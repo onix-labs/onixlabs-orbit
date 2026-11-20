@@ -82,6 +82,9 @@ const weekdayLabels: ReadonlyArray<[Weekday, string]> = [
   templateUrl: './todo-detail.html',
   styleUrl: './todo-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(keydown.escape)': 'onEscape($event)',
+  },
 })
 export class TodoDetail {
   public readonly todo: InputSignal<Todo> = input.required<Todo>();
@@ -157,6 +160,15 @@ export class TodoDetail {
   /** Saves what is typed now, without waiting (before the pane closes). */
   public flush(): void {
     this.save();
+  }
+
+  /** Escape closes the pane, even from one of its fields (what's typed is saved on the way out). */
+  protected onEscape(event: Event): void {
+    if (event.defaultPrevented) {
+      return;
+    }
+    event.preventDefault();
+    this.closed.emit();
   }
 
   protected setPriority(value: string): void {

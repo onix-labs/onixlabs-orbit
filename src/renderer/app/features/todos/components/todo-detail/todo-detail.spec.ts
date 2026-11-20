@@ -93,6 +93,18 @@ describe('TodoDetail', (): void => {
     expect(changes[1]).toEqual({ tags: ['travel'] });
   });
 
+  it('closes on Escape, even from one of its fields', (): void => {
+    let closings: number = 0;
+    fixture.componentInstance.closed.subscribe((): void => {
+      closings++;
+    });
+    const step: HTMLInputElement = field(fixture, 'detail-new-step');
+    const escape: KeyboardEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    step.dispatchEvent(escape);
+    expect(closings).toBe(1);
+    expect(escape.defaultPrevented).toBe(true);
+  });
+
   it('flags and completes through its controls', (): void => {
     const completions: Array<boolean> = [];
     fixture.componentInstance.completedChange.subscribe((isDone: boolean): void => {
