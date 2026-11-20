@@ -61,7 +61,7 @@ export class OpenAiCompatibleProvider extends ModelProvider {
     };
     const response: Response = await this.fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { ...this.headers(), 'content-type': 'application/json', accept: 'text/event-stream' },
+      headers: { ...this.authorization(), 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify(body),
       signal,
     });
@@ -81,7 +81,7 @@ export class OpenAiCompatibleProvider extends ModelProvider {
   public async listModels(signal: AbortSignal): Promise<ReadonlyArray<string>> {
     const response: Response = await this.fetch(`${this.baseUrl}/models`, {
       method: 'GET',
-      headers: this.headers(),
+      headers: this.authorization(),
       signal,
     });
     if (!response.ok) {
@@ -103,7 +103,7 @@ export class OpenAiCompatibleProvider extends ModelProvider {
     }
   }
 
-  private headers(): Readonly<Record<string, string>> {
+  protected authorization(): Readonly<Record<string, string>> {
     return this.apiKey === undefined ? {} : { authorization: `Bearer ${this.apiKey}` };
   }
 }

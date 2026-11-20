@@ -9,6 +9,15 @@ import type { FetchFunction } from './fetch-function';
 import type { ModelProvider } from './model-provider';
 import { ModelProviderFactory } from './model-provider-factory';
 import { OpenAiCompatibleProvider } from './openai/openai-compatible-provider';
+import { OpenAiResponsesProvider } from './openai/openai-responses-provider';
+
+function isOpenAi(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl).hostname === 'api.openai.com';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * {@link ModelProviderFactory} for the real services, over `fetch`.
@@ -26,7 +35,10 @@ export class HttpModelProviderFactory extends ModelProviderFactory {
         }
         return new AnthropicProvider(connection.baseUrl, apiKey, this.fetch);
       case AiProviderKind.OpenAiCompatible:
-        return new OpenAiCompatibleProvider(connection.baseUrl, apiKey, this.fetch);
+        // OpenAI's own models call tools only through the Responses API.
+        return apiKey !== undefined && isOpenAi(connection.baseUrl)
+          ? new OpenAiResponsesProvider(connection.baseUrl, apiKey, this.fetch)
+          : new OpenAiCompatibleProvider(connection.baseUrl, apiKey, this.fetch);
       case AiProviderKind.Ollama:
         return new OllamaModelProvider(new OllamaClient(connection.baseUrl, this.fetch), this.fetch);
     }
