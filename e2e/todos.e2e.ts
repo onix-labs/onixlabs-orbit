@@ -19,7 +19,9 @@ test('adds a to-do with quick add, keeps it across a restart, and completes it',
     await second.window.getByTestId('part-todos').click();
     await second.window.getByTestId('list-To-dos').click();
     await expect(second.window.getByTestId('todo-Call the dentist')).toBeVisible();
-    await second.window.getByTestId('complete-Call the dentist').locator('input').check();
+    // The native checkbox is visually hidden behind the box drawn for it, so click the box, as a
+    // person would.
+    await second.window.getByTestId('complete-Call the dentist').click();
     await expect(second.window.getByTestId('toggle-done')).toContainText('Completed (1)');
   } finally {
     await second.dispose();

@@ -38,7 +38,8 @@ test('reads the unread count from the site title, app badge and notifications', 
   try {
     await dockByAddress(orbit.window, 'Test chat', site.url);
     // The title says 3 and the badge 5; the site's own larger count wins.
-    await expect(orbit.window.getByTestId('dock-unread')).toHaveText('5');
+    // The open app's header shows the same badge, so read the one on the dock.
+    await expect(orbit.window.getByTestId('dock-app-Test chat').getByTestId('dock-unread')).toHaveText('5');
     await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat, 5 unread');
   } finally {
     await orbit.dispose();

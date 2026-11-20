@@ -36,7 +36,7 @@ test('downloads a file and keeps it in the history across a restart', async (): 
   const server: DownloadServer = await DownloadServer.start(256 * 1024, 4 * 1024 * 1024);
   const first: OrbitApp = await OrbitApp.launch();
   try {
-    await startDownload(first.window, server.url('small.bin'));
+    await startDownload(first.window, server.url('small.zip'));
     await openDownloadsPage(first.window);
     await expect(first.window.locator('app-download-row[data-state="completed"]')).toHaveCount(1, {
       timeout: 15_000,
@@ -46,7 +46,7 @@ test('downloads a file and keeps it in the history across a restart', async (): 
     const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
     try {
       await openDownloadsPage(second.window);
-      await expect(second.window.getByText('small.bin')).toBeVisible();
+      await expect(second.window.getByText('small.zip')).toBeVisible();
     } finally {
       await second.dispose();
     }
@@ -61,7 +61,7 @@ test('carries a large download on after quitting', async (): Promise<void> => {
   const server: DownloadServer = await DownloadServer.start(size, 1024 * 1024);
   const first: OrbitApp = await OrbitApp.launch();
   try {
-    await startDownload(first.window, server.url('large.bin'));
+    await startDownload(first.window, server.url('large.zip'));
     await expect(first.window.getByTestId('downloads-button')).toHaveAttribute('aria-label', /in progress/);
     // Long enough for some of it to arrive and be written to the history.
     await first.window.waitForTimeout(3000);
@@ -76,7 +76,7 @@ test('carries a large download on after quitting', async (): Promise<void> => {
         timeout: 60_000,
       });
       expect(server.offsets.at(-1)).toBeGreaterThan(0);
-      const file: number = (await stat(join(first.dataFolder, 'Downloads', 'large.bin'))).size;
+      const file: number = (await stat(join(first.dataFolder, 'Downloads', 'large.zip'))).size;
       expect(file).toBe(size);
     } finally {
       await second.dispose();

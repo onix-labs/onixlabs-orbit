@@ -39,9 +39,29 @@ export class OrbitApp {
       args,
       env: { ...inherited, ...env, ORBIT_USER_DATA_DIR: folder },
     });
-    const window: Page = await application.firstWindow();
+    const window: Page = await OrbitApp.mainWindow(application);
     await window.waitForSelector('[data-testid="side-strip"]');
     return new OrbitApp(application, window, folder);
+  }
+
+  /**
+   * Orbit's own window. Playwright counts every page as a window, so the first one may be a browser
+   * tab, a docked site or a hidden pop-up window rather than the window with the side strip.
+   */
+  private static async mainWindow(application: ElectronApplication): Promise<Page> {
+    const isMain: (page: Page) => boolean = (page: Page): boolean =>
+      page.url().startsWith('app://orbit/') && !page.url().includes('/popup');
+    const deadline: number = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      const found: Page | undefined = application.windows().find(isMain);
+      if (found !== undefined) {
+        return found;
+      }
+      await new Promise<void>((resolve: () => void): void => {
+        setTimeout(resolve, 100);
+      });
+    }
+    throw new Error('Orbit’s window never opened.');
   }
 
   public async close(): Promise<void> {

@@ -111,7 +111,7 @@ test('writes and sends a message, which lands in Sent', async (): Promise<void> 
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('To', { exact: true }).fill('Ada Lovelace <ada@example.com>');
     await dialog.getByLabel('Subject').fill('Engines');
-    await dialog.getByLabel('Message').fill('Hello **Ada**,\n\nHow is the engine?');
+    await dialog.getByLabel('Message', { exact: true }).fill('Hello **Ada**,\n\nHow is the engine?');
     await dialog.getByTestId('compose-send').click();
     await expect(orbit.window.getByText('Message sent')).toBeVisible();
     await orbit.window.getByTestId('folder-sent').click();

@@ -17,7 +17,10 @@ async function addOllamaConnection(orbit: OrbitApp): Promise<void> {
 
 async function chatWith(orbit: OrbitApp, agent: string, text: string): Promise<void> {
   await orbit.window.getByTestId('ai-nav-agents').click();
-  await orbit.window.getByTestId(`enable-${agent}`).locator('input').check();
+  // The native input is visually hidden behind the switch drawn for it, so click the switch, as a
+  // person would.
+  await orbit.window.getByTestId(`enable-${agent}`).click();
+  await expect(orbit.window.getByTestId(`enable-${agent}`).getByRole('switch')).toBeChecked();
   await orbit.window.getByTestId('ai-nav-chat').click();
   await orbit.window.getByTestId('agent-picker').locator('select').selectOption(agent);
   await orbit.window.getByTestId('composer').locator('textarea').fill(text);
