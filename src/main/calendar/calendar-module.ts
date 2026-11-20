@@ -4,7 +4,10 @@ import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { BrowserWindow } from 'electron';
 
+import type { AccountId } from '@shared/accounts/account-id';
+
 import type { AccountDirectory } from '../accounts/account-directory';
+import { iCloudEndpointFor } from '../accounts/icloud/icloud-endpoint-for';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
 import type { Migration } from '../storage/migration';
@@ -82,7 +85,16 @@ export class CalendarModule extends FeatureModule {
     const providers: Map<AccountProvider, CalendarProvider> = new Map<AccountProvider, CalendarProvider>();
     if (directory !== undefined) {
       providers.set(AccountProvider.Microsoft, new GraphCalendarProvider(http, directory, zone));
-      providers.set(AccountProvider.ICloud, new CalDavCalendarProvider(http, directory, ids, zone));
+      providers.set(
+        AccountProvider.ICloud,
+        new CalDavCalendarProvider(
+          http,
+          directory,
+          ids,
+          zone,
+          iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL']),
+        ),
+      );
     }
     const sync: CalendarSync = new CalendarSync({
       calendars,
@@ -117,6 +129,13 @@ export class CalendarModule extends FeatureModule {
       post,
     });
     await service.ensureLocalCalendar();
+    // A new account's calendars show without waiting for the next sync, and a removed account's go.
+    directory?.onAccountsChanged((): void => {
+      sync.requestSoon();
+    });
+    directory?.onAccountRemoved(async (accountId: AccountId): Promise<void> => {
+      await sync.forgetAccount(accountId);
+    });
     new CalendarHandlers(service, sync, reminders, clock).register(context.ipc);
     new CalendarActions(service).register(context.actions);
     this.sync = sync;

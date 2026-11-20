@@ -300,4 +300,16 @@ describe('CalDavCalendarProvider', (): void => {
       provider.delete(account, calendar, { remoteId: 'https://attacker.example/steal.ics', scope: EditScope.Series }),
     ).rejects.toBeInstanceOf(CalendarHttpError);
   });
+
+  it('stops using a password iCloud refused, until the user enters a new one', async (): Promise<void> => {
+    const directory: FakeAccountDirectory = new FakeAccountDirectory(testAccounts, passwords);
+    const provider: CalDavCalendarProvider = new CalDavCalendarProvider(
+      new ScriptedHttpClient((): HttpResponse => ({ status: 401, headers: {}, body: '' })),
+      directory,
+      ids,
+      (): string => 'Europe/London',
+    );
+    await expect(provider.listCalendars(account)).rejects.toBeInstanceOf(CalendarAuthError);
+    expect(directory.refused).toEqual([account.id]);
+  });
 });

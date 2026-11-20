@@ -6,6 +6,7 @@ import type { ConnectedAccount } from '@shared/accounts/connected-account';
 
 import { AccountDirectory } from './account-directory';
 import type { AccountLapsedListener } from './account-lapsed-listener';
+import type { AccountPasswordStore } from './account-password-store';
 import { AccountSignInRequiredError } from './account-sign-in-required-error';
 import type { AccountStore } from './account-store';
 import type { AccountTokenStore } from './account-token-store';
@@ -40,6 +41,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
   public constructor(
     private readonly accounts: AccountStore,
     private readonly tokenStore: AccountTokenStore,
+    private readonly passwords: AccountPasswordStore,
     private readonly settings: SignInSettingsStore,
     private readonly client: OAuthClient,
     private readonly now: () => number,
@@ -61,9 +63,32 @@ export class OrbitAccountDirectory extends AccountDirectory {
     return account === undefined ? undefined : withoutSignInState(account);
   }
 
-  public async getPassword(_accountId: AccountId): Promise<string | undefined> {
-    // No password-based accounts (iCloud) can be connected yet.
-    return Promise.resolve(undefined);
+  public async getPassword(accountId: AccountId): Promise<string | undefined> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account?.provider !== AccountProvider.ICloud || account.needsSignIn) {
+      return undefined;
+    }
+    return this.passwords.read(accountId);
+  }
+
+  public async reportPasswordRefused(accountId: AccountId): Promise<void> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account !== undefined && !account.needsSignIn) {
+      await this.lapse(accountId);
+    }
+  }
+
+  /** Tells the parts listening that the accounts changed; the account manager calls it. */
+  public accountsChanged(): void {
+    this.announceChanged();
+  }
+
+  /**
+   * Tells the parts listening that an account was removed, so they clear what they keep for it.
+   * @param accountId The account.
+   */
+  public async accountRemoved(accountId: AccountId): Promise<void> {
+    await this.announceRemoved(accountId);
   }
 
   // One consent covers every scope Orbit uses for a provider, so the scopes asked for here are not
@@ -75,6 +100,10 @@ export class OrbitAccountDirectory extends AccountDirectory {
     }
     if (account.provider === AccountProvider.Pretend) {
       return pretendAccessToken;
+    }
+    if (account.provider === AccountProvider.ICloud) {
+      // iCloud signs in with a password (see getPassword), never a token.
+      throw new AccountSignInRequiredError(accountId);
     }
     if (account.needsSignIn) {
       throw new AccountSignInRequiredError(accountId);

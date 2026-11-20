@@ -52,6 +52,10 @@ class FakeDirectory extends AccountDirectory {
     return Promise.resolve(undefined);
   }
 
+  public async reportPasswordRefused(_accountId: AccountId): Promise<void> {
+    await Promise.resolve();
+  }
+
   public async getAccessToken(_accountId: AccountId, scopes: ReadonlyArray<string>): Promise<string> {
     this.tokenRequests.push(scopes);
     return Promise.resolve('token-1');

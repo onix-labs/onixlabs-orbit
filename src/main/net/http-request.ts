@@ -8,4 +8,9 @@ export interface HttpRequest {
   readonly url: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body?: string | undefined;
+  /**
+   * Hands a redirect back to the caller rather than refusing it, for a caller that checks where
+   * each redirect goes before sending its credentials on.
+   */
+  readonly manualRedirects?: boolean | undefined;
 }

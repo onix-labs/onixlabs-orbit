@@ -3,6 +3,7 @@ import type { AccountId } from '@shared/accounts/account-id';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
 
+import { AccountPasswordStore } from '../accounts/account-password-store';
 import { AccountStore } from '../accounts/account-store';
 import { AccountTokenStore } from '../accounts/account-token-store';
 import { OAuthClient } from '../accounts/oauth/oauth-client';
@@ -55,6 +56,7 @@ export class MailTestRig {
     const directory: OrbitAccountDirectory = new OrbitAccountDirectory(
       accounts,
       new AccountTokenStore(secrets),
+      new AccountPasswordStore(secrets),
       new SignInSettingsStore(database, secrets, undefined),
       new OAuthClient(new ScriptedHttpClient(), now),
       now,

@@ -2,9 +2,9 @@ import type { ZodSafeParseResult } from 'zod';
 
 import type { CalDavResourceDto } from './caldav-resource-dto';
 import { calDavResourceDtoSchema } from './caldav-resource-dto-schema';
-import { DavNamespace } from './dav-namespaces';
-import { parseXml } from './xml/parse-xml';
-import type { XmlElement } from './xml/xml-element';
+import { DavNamespace } from '../../../net/xml/dav-namespace';
+import { parseXml } from '../../../net/xml/parse-xml';
+import type { XmlElement } from '../../../net/xml/xml-element';
 
 function statusOf(text: string | undefined): number {
   const match: RegExpExecArray | null = /\s(\d{3})\s/.exec(` ${text ?? 'HTTP/1.1 200 OK'} `);

@@ -1,10 +1,12 @@
 import type { AccountRequest } from '@shared/accounts/account-request';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
+import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
 import type { SignInSettings } from '@shared/accounts/sign-in-settings';
 import type { SignInSettingsUpdate } from '@shared/accounts/sign-in-settings-update';
 import { addAccountContract } from '@shared/ipc/contracts/add-account-contract';
+import { connectICloudContract } from '@shared/ipc/contracts/connect-icloud-contract';
 import { cancelSignInContract } from '@shared/ipc/contracts/cancel-sign-in-contract';
 import { getSignInSettingsContract } from '@shared/ipc/contracts/get-sign-in-settings-contract';
 import { listAccountsContract } from '@shared/ipc/contracts/list-accounts-contract';
@@ -32,6 +34,9 @@ export class AccountsHandlers {
     );
     registry.handle(reconnectAccountContract, async (request: AccountRequest): Promise<SignInResult> =>
       this.manager.reconnect(request.accountId),
+    );
+    registry.handle(connectICloudContract, async (request: ConnectICloudRequest): Promise<SignInResult> =>
+      this.manager.connectICloud(request),
     );
     registry.handle(cancelSignInContract, async (): Promise<boolean> => Promise.resolve(this.manager.cancel()));
     registry.handle(removeAccountContract, async (request: AccountRequest): Promise<boolean> =>

@@ -22,6 +22,7 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
@@ -31,8 +32,11 @@ import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
 import type { SignInSettings } from '@shared/accounts/sign-in-settings';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
+import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
 import type { SignInSetupControls } from './sign-in-setup-controls';
 
@@ -76,6 +80,7 @@ export class AccountsSettings implements OnInit {
   public constructor(
     private readonly bridge: OrbitBridge,
     private readonly confirm: PebbleConfirm,
+    private readonly dialogs: PebbleDialog,
     private readonly toasts: PebbleToasts,
     private readonly destroyRef: DestroyRef,
     private readonly pendingTasks: PendingTasks,
@@ -121,8 +126,17 @@ export class AccountsSettings implements OnInit {
     }
   }
 
+  protected async addICloud(): Promise<void> {
+    this.failure.set(undefined);
+    await this.askForICloudPassword({});
+  }
+
   protected async reconnect(account: ConnectedAccount): Promise<void> {
     this.failure.set(undefined);
+    if (account.provider === AccountProvider.ICloud) {
+      await this.askForICloudPassword({ accountId: account.id, email: account.email });
+      return;
+    }
     this.signingIn.set(account.provider);
     try {
       this.report(await this.bridge.accounts.reconnect({ accountId: account.id }));
@@ -139,7 +153,7 @@ export class AccountsSettings implements OnInit {
     const sure: boolean = await this.confirm.ask({
       heading: `Remove ${account.email}?`,
       message:
-        'Orbit forgets its sign-in and the mail it keeps on this computer. The mail itself stays in the account, and you can add it again later.',
+        'Orbit forgets its sign-in and the mail and calendars it keeps on this computer. They stay in the account itself, and you can add it again later.',
       confirmLabel: 'Remove',
       destructive: true,
     });
@@ -184,6 +198,19 @@ export class AccountsSettings implements OnInit {
 
   protected async openGoogleConsole(): Promise<void> {
     await this.bridge.app.openExternal({ url: googleCredentials });
+  }
+
+  private async askForICloudPassword(data: AppleAccountDialogData): Promise<void> {
+    const result: SignInResult | undefined = await firstValueFrom(
+      this.dialogs.open<SignInResult, AppleAccountDialogData, ICloudDialog>(ICloudDialog, {
+        data,
+        label: data.accountId === undefined ? 'Connect iCloud' : 'Sign in to iCloud again',
+        width: '36rem',
+      }).closed,
+    );
+    if (result !== undefined) {
+      this.report(result);
+    }
   }
 
   private async load(): Promise<void> {

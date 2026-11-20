@@ -18,7 +18,7 @@ export class FetchHttpClient extends HttpClient {
         method: request.method,
         headers: request.headers,
         body: request.body ?? null,
-        redirect: 'error',
+        redirect: request.manualRedirects === true ? 'manual' : 'error',
         signal: AbortSignal.timeout(timeoutMilliseconds),
       });
     } catch (error: unknown) {

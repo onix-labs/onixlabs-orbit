@@ -9,6 +9,7 @@ import { AccountDirectory } from '../../accounts/account-directory';
  */
 export class FakeAccountDirectory extends AccountDirectory {
   public readonly tokenRequests: Array<ReadonlyArray<string>> = [];
+  public readonly refused: Array<AccountId> = [];
 
   public constructor(
     private readonly accounts: ReadonlyArray<Account>,
@@ -31,6 +32,24 @@ export class FakeAccountDirectory extends AccountDirectory {
 
   public async getPassword(accountId: AccountId): Promise<string | undefined> {
     return Promise.resolve(this.passwords.get(accountId));
+  }
+
+  public async reportPasswordRefused(accountId: AccountId): Promise<void> {
+    this.refused.push(accountId);
+    await Promise.resolve();
+  }
+
+  /** Says, as the account manager does, that the accounts changed. */
+  public changed(): void {
+    this.announceChanged();
+  }
+
+  /**
+   * Says, as the account manager does, that an account was removed.
+   * @param accountId The account.
+   */
+  public async removed(accountId: AccountId): Promise<void> {
+    await this.announceRemoved(accountId);
   }
 
   public async getAccessToken(accountId: AccountId, scopes: ReadonlyArray<string>): Promise<string> {

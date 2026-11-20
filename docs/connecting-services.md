@@ -12,7 +12,7 @@ in your macOS keychain (through Electron's `safeStorage`), and Orbit has no serv
 |---|---|---|
 | Microsoft (Outlook.com, Microsoft 365) | Mail, calendars, Microsoft To Do | An app registration in Microsoft Entra (free, about five minutes) |
 | Google (Gmail) | Mail | An OAuth client in Google Cloud (free, about ten minutes) |
-| iCloud | Calendars | An app-specific password (see the note: Orbit can't connect it yet) |
+| iCloud | Calendars | An app-specific password (about two minutes) |
 | Claude, ChatGPT, Gemini, Grok, DeepSeek | The assistant and agents | An API key from the service |
 | Ollama | The assistant and agents, on this computer | Nothing, or one click to install it |
 
@@ -129,24 +129,33 @@ assessment.
 
 ## iCloud: calendars
 
-> **Not connectable yet.** Orbit's iCloud calendar support (CalDAV) is written and tested, but
-> Orbit has no way yet to add an iCloud account or store its password: **Settings › Accounts**
-> offers Outlook.com or Microsoft 365 and Gmail only. The steps below are what connecting will need.
-
 iCloud doesn't offer OAuth to other apps. CalDAV clients use your Apple Account email and an
 **app-specific password**, sent only over HTTPS to `caldav.icloud.com` and the `pNN-caldav.icloud.com`
 server iCloud keeps your calendars on.
 
+Your Apple Account password itself won't work, and Orbit refuses it before it leaves the window:
+Apple only lets other apps in with a password made for them, which you can revoke on its own.
+
 1. Two-factor authentication must be on for your Apple Account (it is for almost every account).
-2. Go to [account.apple.com](https://account.apple.com) and sign in.
+2. Go to [appleid.apple.com](https://appleid.apple.com) (it now opens
+   [account.apple.com](https://account.apple.com)) and sign in.
 3. Open **Sign-In and Security › App-Specific Passwords**, choose **Generate an app-specific
    password** (the **+** button), and name it `Orbit`.
 4. Copy the password (it looks like `abcd-efgh-ijkl-mnop`). Apple shows it only once.
-5. In Orbit, connect iCloud with your Apple Account email and that password.
+5. In Orbit, go to **Settings › Accounts**, choose **Add iCloud**, and enter your Apple Account
+   email and that password. The dialog's link opens Apple's page in your usual browser.
 
-Orbit then finds your calendars the standard way (RFC 6764 and RFC 4791). It reads the
-current-user principal and its calendar home, then lists the calendars that hold events (reminders
-lists are left out). If you revoke the password at account.apple.com, Orbit asks for a new one.
+Before keeping anything, Orbit checks the two with iCloud the standard way (RFC 6764 and RFC
+4791): it reads the current-user principal and its calendar home. If iCloud refuses them, Orbit
+says so and saves nothing. Accepted, the password goes only into your keychain, and the calendar
+lists the calendars that hold events (reminders lists are left out; Orbit doesn't sync iCloud
+Reminders yet). They appear within a few seconds, without restarting Orbit.
+
+If you revoke the password at Apple, or change your Apple Account password (which revokes every
+app-specific one), iCloud refuses it at the next sync. Orbit then stops sending it, so Apple
+doesn't lock the account, and shows **Sign in** beside the account in **Settings › Accounts**.
+Choose it and enter a new app-specific password. Removing the account deletes the password from
+your keychain and the account's calendars from Orbit; they stay in iCloud.
 
 ---
 
@@ -207,6 +216,7 @@ Ollama runs open models locally, so nothing leaves your computer and you don't n
 | "…has no matching redirect address" (AADSTS50011) | Add `http://localhost` under **Mobile and desktop applications** |
 | "…refused Orbit's app registration (invalid_client)" | The redirect is registered as **Web**. Move it to **Mobile and desktop applications**, or set **Allow public client flows** to **Yes** |
 | "Microsoft does not know that client id" | Copy the **Application (client) ID** again, not the Object ID or Directory ID |
+| "iCloud refused that email and app-specific password" | Check the email is your Apple Account's, and make a new app-specific password. Your Apple Account password itself won't work |
 | A Google account asks to sign in again every week | Publish the consent screen to **In production** (see above) |
 | "Could not reach …" / "… took too long to answer" | Check the internet connection. Orbit tries again on its next sync |
 | "The service answered 401 …" for an AI connection | Create a new key and paste it into the connection |

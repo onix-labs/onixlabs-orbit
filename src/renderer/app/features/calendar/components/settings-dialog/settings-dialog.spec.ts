@@ -36,7 +36,7 @@ describe('SettingsDialog', (): void => {
     });
     const result: Promise<CalendarSettings | undefined> = firstValueFrom(ref.closed);
     const dialog: DialogHarness = await loader.getHarness(DialogHarness);
-    expect(await dialog.getBodyText()).toContain('sign in to those accounts in Mail');
+    expect(await dialog.getBodyText()).toContain('connect those accounts in Settings › Accounts');
     const selects: ReadonlyArray<SelectHarness> = await dialog.getAllHarnesses(SelectHarness);
     await selects[0]?.choose(Weekday.Sunday);
     await dialog.clickAction('Save');

@@ -7,4 +7,6 @@ export enum HttpMethod {
   Patch = 'PATCH',
   Put = 'PUT',
   Delete = 'DELETE',
+  /** WebDAV's PROPFIND (RFC 4918), for finding an iCloud account's calendars. */
+  Propfind = 'PROPFIND',
 }

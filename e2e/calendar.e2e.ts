@@ -14,8 +14,10 @@ test('opens the calendar on this week with Orbit’s own calendar', async (): Pr
     await expect(orbit.window.getByTestId('time-grid')).toBeVisible();
     await expect(orbit.window.getByTestId('calendar-list')).toContainText('Orbit');
     await expect(orbit.window.getByTestId('now-line')).toBeVisible();
-    // Without mail's sign-in in this build, only Orbit's own and subscribed calendars are offered.
-    await expect(orbit.window.getByTestId('accounts-hint')).toContainText('Sign in to Microsoft or iCloud in Mail');
+    // With no account connected, only Orbit's own and subscribed calendars are offered.
+    await expect(orbit.window.getByTestId('accounts-hint')).toContainText(
+      'Connect Microsoft, Google or iCloud in Settings › Accounts',
+    );
   } finally {
     await orbit.dispose();
   }

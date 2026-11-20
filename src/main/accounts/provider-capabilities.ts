@@ -10,5 +10,7 @@ export const providerCapabilities: ReadonlyMap<AccountProvider, ReadonlyArray<Ac
 >([
   [AccountProvider.Microsoft, [AccountCapability.Mail, AccountCapability.Calendar, AccountCapability.Tasks]],
   [AccountProvider.Google, [AccountCapability.Mail, AccountCapability.Calendar]],
+  // Calendars over CalDAV. Reminders (CalDAV VTODO) are not synced yet.
+  [AccountProvider.ICloud, [AccountCapability.Calendar]],
   [AccountProvider.Pretend, [AccountCapability.Mail]],
 ]);

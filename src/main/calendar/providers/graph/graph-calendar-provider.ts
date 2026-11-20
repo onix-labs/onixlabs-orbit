@@ -276,7 +276,7 @@ export class GraphCalendarProvider extends CalendarProvider {
       throw new CalendarConflictError('The event changed in Outlook since Orbit last fetched it.');
     }
     if (response.status === 401 || response.status === 403) {
-      throw new CalendarAuthError('Microsoft refused the sign-in. Sign in again in Mail.');
+      throw new CalendarAuthError('Microsoft refused the sign-in. Sign in again in Settings › Accounts.');
     }
     if (response.status === 404 && method === 'DELETE') {
       return response;

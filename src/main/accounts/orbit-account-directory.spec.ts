@@ -12,6 +12,7 @@ import { SecretStore } from '../secrets/secret-store';
 import type { InProcessDatabase } from '../storage/in-process-database';
 import { createMailTestDatabase } from '../testing/create-mail-test-database';
 import { MaskingEncryption } from '../testing/masking-encryption';
+import { AccountPasswordStore } from './account-password-store';
 import { AccountSignInRequiredError } from './account-sign-in-required-error';
 import { AccountStore } from './account-store';
 import { AccountTokenStore } from './account-token-store';
@@ -48,6 +49,7 @@ describe('OrbitAccountDirectory', (): void => {
     directory = new OrbitAccountDirectory(
       accounts,
       tokens,
+      new AccountPasswordStore(secrets),
       settings,
       new OAuthClient(http, (): number => now),
       (): number => now,

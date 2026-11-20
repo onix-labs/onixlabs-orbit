@@ -4,6 +4,7 @@ import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
@@ -162,7 +163,7 @@ describe('CalendarSync', (): void => {
     await sync.syncNow();
     expect(await bed.events.get(event.id)).toMatchObject({ syncState: SyncState.Pending });
     expect(await bed.outbox.count()).toBe(1);
-    expect((await outlookCalendar()).syncError).toBe('Sign in again in Mail.');
+    expect((await outlookCalendar()).syncError).toBe('Sign in again in Settings › Accounts.');
     await sync.syncNow();
     expect(await bed.outbox.count()).toBe(0);
   });
@@ -227,5 +228,34 @@ describe('CalendarSync', (): void => {
     expect(scheduler.tasks[0]?.delay).toBe(12_500);
     sync.stop();
     expect(scheduler.tasks[0]?.isCancelled).toBe(true);
+  });
+
+  it("deletes a removed account's calendars, and any left from an account no longer connected", async (): Promise<void> => {
+    provider.events = [remoteEventOf('a')];
+    await sync.syncNow();
+    const outlookId: Account['id'] | undefined = outlook[0]?.id;
+    if (outlookId === undefined) {
+      throw new Error('No Outlook account.');
+    }
+    const calendar: CalendarSummary = await outlookCalendar();
+    await sync.forgetAccount(outlookId);
+    expect(await bed.calendars.get(calendar.id)).toBeUndefined();
+    expect(await bed.events.inCalendar(calendar.id)).toHaveLength(0);
+    expect(bed.changes).toContain('accounts');
+
+    const left: CalendarSummary = calendar;
+    await bed.calendars.save({
+      id: left.id,
+      source: CalendarSourceKind.ICloud,
+      accountId: testAccounts[1]?.id,
+      remoteId: 'https://p52-caldav.icloud.com/1/calendars/home/',
+      name: 'Home',
+      color: CalendarColor.Cyan,
+      isVisible: true,
+      isReadOnly: false,
+      sortOrder: 5,
+    });
+    await sync.syncNow();
+    expect(await bed.calendars.get(left.id)).toBeUndefined();
   });
 });

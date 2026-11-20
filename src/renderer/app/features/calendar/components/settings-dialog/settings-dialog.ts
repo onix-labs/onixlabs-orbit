@@ -95,9 +95,9 @@ export class SettingsDialog {
     ];
     this.accountsMessage =
       data.status?.accountsAvailable === false
-        ? 'Microsoft and iCloud calendars appear here once you sign in to those accounts in Mail.'
+        ? 'Microsoft, Google and iCloud calendars appear here once you connect those accounts in Settings › Accounts.'
         : data.status?.connectedAccounts === 0
-          ? 'Connect a Microsoft or iCloud account in Mail to see its calendars here.'
+          ? 'Connect a Microsoft, Google or iCloud account in Settings › Accounts to see its calendars here.'
           : '';
     const has: (day: Weekday) => boolean = (day: Weekday): boolean => settings.workingDays.includes(day);
     this.form = formBuilder.group<SettingsFormControls>({

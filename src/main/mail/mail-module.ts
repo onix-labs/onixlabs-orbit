@@ -8,11 +8,14 @@ import { MenuCommand } from '@shared/menus/menu-command';
 import { app } from 'electron';
 
 import { AccountManager } from '../accounts/account-manager';
+import { AccountPasswordStore } from '../accounts/account-password-store';
 import { AccountStore } from '../accounts/account-store';
 import { AccountTokenStore } from '../accounts/account-token-store';
 import { AccountsHandlers } from '../accounts/accounts-handlers';
 import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
 import { createAccountId } from '../accounts/create-account-id';
+import { ICloudCredentialCheck } from '../accounts/icloud/icloud-credential-check';
+import { iCloudEndpointFor } from '../accounts/icloud/icloud-endpoint-for';
 import { NodeLoopbackServer } from '../accounts/oauth/node-loopback-server';
 import { OAuthClient } from '../accounts/oauth/oauth-client';
 import { OAuthSignIn } from '../accounts/oauth/oauth-sign-in';
@@ -65,17 +68,30 @@ export class MailModule extends FeatureModule {
     const http: HttpClient = new RetryingHttpClient(new FetchHttpClient(), sleep, now);
     const accounts: AccountStore = new AccountStore(context.database);
     const tokens: AccountTokenStore = new AccountTokenStore(context.secrets);
+    const passwords: AccountPasswordStore = new AccountPasswordStore(context.secrets);
     const signInSettings: SignInSettingsStore = new SignInSettingsStore(
       context.database,
       context.secrets,
       builtInMicrosoftClientId,
     );
     const oauth: OAuthClient = new OAuthClient(http, now);
-    const directory: OrbitAccountDirectory = new OrbitAccountDirectory(accounts, tokens, signInSettings, oauth, now);
+    const directory: OrbitAccountDirectory = new OrbitAccountDirectory(
+      accounts,
+      tokens,
+      passwords,
+      signInSettings,
+      oauth,
+      now,
+    );
     context.accounts.provide(directory);
     const manager: AccountManager = new AccountManager(
       accounts,
       tokens,
+      passwords,
+      new ICloudCredentialCheck(
+        http,
+        iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL']),
+      ),
       signInSettings,
       directory,
       new OAuthSignIn(new NodeLoopbackServer(), new ShellExternalOpener(), new ExternalUrlPolicy(), oauth),

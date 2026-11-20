@@ -1,6 +1,10 @@
 import type { AccountRequest } from '@shared/accounts/account-request';
 import { AccountProvider } from '@shared/accounts/account-provider';
+import type { AccountId } from '@shared/accounts/account-id';
+import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
+import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
+import { isAccountId } from '@shared/accounts/is-account-id';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { ConnectedAccountsListener } from '@shared/accounts/connected-accounts-listener';
 import { pretendAccount } from '@shared/accounts/pretend-account';
@@ -24,6 +28,10 @@ export class PreviewAccounts implements AccountsApi {
     hasGoogleClientSecret: false,
   };
   private readonly listeners: Set<ConnectedAccountsListener> = new Set<ConnectedAccountsListener>();
+  private added: number = 0;
+
+  /** Makes iCloud refuse every password, as it does a wrong or revoked one. */
+  public iCloudRefuses: boolean = false;
 
   public async list(): Promise<ReadonlyArray<ConnectedAccount>> {
     return Promise.resolve([...this.accounts]);
@@ -65,6 +73,39 @@ export class PreviewAccounts implements AccountsApi {
     });
   }
 
+  public async connectICloud(request: ConnectICloudRequest): Promise<SignInResult> {
+    if (this.iCloudRefuses) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'iCloud refused that email and app-specific password.',
+      });
+    }
+    const existing: ConnectedAccount | undefined = this.accounts.find(
+      (account: ConnectedAccount): boolean =>
+        account.id === request.accountId ||
+        (account.provider === AccountProvider.ICloud && account.email.toLowerCase() === request.email.toLowerCase()),
+    );
+    const account: ConnectedAccount =
+      existing === undefined
+        ? {
+            id: this.newId(),
+            provider: AccountProvider.ICloud,
+            email: request.email,
+            displayName: request.email,
+            capabilities: [AccountCapability.Calendar],
+            needsSignIn: false,
+          }
+        : { ...existing, needsSignIn: false };
+    this.accounts = [...this.accounts.filter((other: ConnectedAccount): boolean => other.id !== account.id), account];
+    this.changed();
+    return Promise.resolve({
+      outcome: existing === undefined ? SignInOutcome.Added : SignInOutcome.Reconnected,
+      account,
+      message: existing === undefined ? `Connected ${account.email}.` : `Signed in to ${account.email} again.`,
+    });
+  }
+
   public async cancelSignIn(): Promise<boolean> {
     return Promise.resolve(false);
   }
@@ -98,6 +139,15 @@ export class PreviewAccounts implements AccountsApi {
     return (): void => {
       this.listeners.delete(listener);
     };
+  }
+
+  private newId(): AccountId {
+    this.added++;
+    const id: string = `account-preview-${String(this.added)}`;
+    if (!isAccountId(id)) {
+      throw new Error('A preview account id did not have the expected shape.');
+    }
+    return id;
   }
 
   private changed(): void {

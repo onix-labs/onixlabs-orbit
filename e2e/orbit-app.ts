@@ -9,7 +9,12 @@ import { OrbitProblems } from './orbit-problems';
 // Variables from the shell that would change how Orbit runs under test: VS Code's terminal sets
 // ELECTRON_RUN_AS_NODE (Electron would start as plain Node), and the echo AI is only for the tests
 // that ask for it.
-const droppedVariables: ReadonlyArray<string> = ['ELECTRON_RUN_AS_NODE', 'ORBIT_FAKE_AI', 'ORBIT_USER_DATA_DIR'];
+const droppedVariables: ReadonlyArray<string> = [
+  'ELECTRON_RUN_AS_NODE',
+  'ORBIT_FAKE_AI',
+  'ORBIT_ICLOUD_CALDAV_URL',
+  'ORBIT_USER_DATA_DIR',
+];
 
 /**
  * A running Orbit, started against its own throwaway data folder. Orbit (unpackaged) keeps

@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
+import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { ConnectedAccountsListener } from '@shared/accounts/connected-accounts-listener';
 import { pretendAccount } from '@shared/accounts/pretend-account';
@@ -9,9 +10,13 @@ import type { SignInResult } from '@shared/accounts/sign-in-result';
 
 import type { AppLogger } from '../logging/app-logger';
 import { SecretStorageUnavailableError } from '../secrets/secret-storage-unavailable-error';
+import type { AccountPasswordStore } from './account-password-store';
 import type { AccountRemovedListener } from './account-removed-listener';
 import type { AccountStore } from './account-store';
 import type { AccountTokenStore } from './account-token-store';
+import { ICloudCheckOutcome } from './icloud/icloud-check-outcome';
+import type { CredentialCheckResult } from './icloud/credential-check-result';
+import type { ICloudCredentialCheck } from './icloud/icloud-credential-check';
 import type { IdTokenClaims } from './oauth/id-token-claims';
 import type { OAuthClient } from './oauth/oauth-client';
 import { OAuthGrantRefusedError } from './oauth/oauth-grant-refused-error';
@@ -29,6 +34,7 @@ import type { StoredTokens } from './stored-tokens';
 const providerNames: ReadonlyMap<AccountProvider, string> = new Map<AccountProvider, string>([
   [AccountProvider.Microsoft, 'Microsoft'],
   [AccountProvider.Google, 'Google'],
+  [AccountProvider.ICloud, 'iCloud'],
 ]);
 
 /**
@@ -43,6 +49,8 @@ export class AccountManager {
   public constructor(
     private readonly store: AccountStore,
     private readonly tokens: AccountTokenStore,
+    private readonly passwords: AccountPasswordStore,
+    private readonly iCloud: ICloudCredentialCheck,
     private readonly settings: SignInSettingsStore,
     private readonly directory: OrbitAccountDirectory,
     private readonly oauth: OAuthSignIn,
@@ -86,7 +94,72 @@ export class AccountManager {
     if (account.provider === AccountProvider.Pretend) {
       return { outcome: SignInOutcome.Reconnected, account, message: 'The pretend account needs no sign-in.' };
     }
+    if (account.provider === AccountProvider.ICloud) {
+      return {
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'iCloud signs in with an app-specific password. Enter a new one to sign in again.',
+      };
+    }
     return this.signInTo(account.provider, account);
+  }
+
+  /**
+   * Connects an iCloud account, or signs one in again, with an app-specific password. iCloud is
+   * asked first (the principal, then the calendar home); nothing is kept unless it accepts them.
+   * @param request The email, the password and, to sign in again, the account.
+   * @returns Returns how it went.
+   */
+  public async connectICloud(request: ConnectICloudRequest): Promise<SignInResult> {
+    const expected: ConnectedAccount | undefined =
+      request.accountId === undefined ? undefined : await this.store.get(request.accountId);
+    if (request.accountId !== undefined && expected?.provider !== AccountProvider.ICloud) {
+      return { outcome: SignInOutcome.Failed, account: undefined, message: 'That account is no longer connected.' };
+    }
+    if (expected !== undefined && expected.email.toLowerCase() !== request.email.toLowerCase()) {
+      return {
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: `This account is ${expected.email}. To connect ${request.email}, add it as a new account.`,
+      };
+    }
+    const checked: CredentialCheckResult = await this.iCloud.check(request.email, request.password);
+    if (checked.outcome === ICloudCheckOutcome.Refused) {
+      return {
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message:
+          'iCloud refused that email and app-specific password. Check the email is your Apple Account’s, and make a new app-specific password if this one was revoked. Your Apple Account password itself won’t work here.',
+      };
+    }
+    if (checked.outcome === ICloudCheckOutcome.Failed) {
+      return {
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: `Orbit could not check the password with iCloud: ${checked.message ?? 'something went wrong.'} Nothing was saved.`,
+      };
+    }
+    const existing: ConnectedAccount | undefined =
+      expected ?? (await this.store.findByEmail(AccountProvider.ICloud, request.email));
+    const account: Account = {
+      id: existing?.id ?? this.newId(),
+      provider: AccountProvider.ICloud,
+      email: existing?.email ?? request.email,
+      displayName: checked.displayName ?? existing?.displayName ?? request.email,
+      capabilities: providerCapabilities.get(AccountProvider.ICloud) ?? [],
+    };
+    try {
+      await this.passwords.save(account.id, request.password);
+    } catch (error: unknown) {
+      return this.failure(error, 'iCloud');
+    }
+    await this.store.save(account, this.now());
+    await this.notifyChanged();
+    return {
+      outcome: existing === undefined ? SignInOutcome.Added : SignInOutcome.Reconnected,
+      account: await this.store.get(account.id),
+      message: existing === undefined ? `Connected ${account.email}.` : `Signed in to ${account.email} again.`,
+    };
   }
 
   /**
@@ -112,11 +185,14 @@ export class AccountManager {
     }
     await this.revoke(account);
     await this.tokens.delete(accountId);
+    await this.passwords.delete(accountId);
     this.directory.forget(accountId);
     for (const listener of this.removedListeners) {
       await listener(accountId);
     }
     await this.store.delete(accountId);
+    // After the row is gone, so a calendar sync that runs meanwhile can't bring the account back.
+    await this.directory.accountRemoved(accountId);
     await this.notifyChanged();
     return true;
   }
@@ -134,6 +210,7 @@ export class AccountManager {
     for (const listener of this.changeListeners) {
       listener(accounts);
     }
+    this.directory.accountsChanged();
   }
 
   private async addPretend(): Promise<SignInResult> {

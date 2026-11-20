@@ -1,0 +1,46 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.icloud__text,
+.icloud__checking {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.icloud__checking {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.icloud__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding-left: var(--pebble-space-5);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+
+  code {
+    font-family: var(--pebble-font-mono);
+  }
+}
+
+.icloud__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pebble-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include pebble.focus-ring;
+  }
+}

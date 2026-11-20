@@ -153,7 +153,7 @@ export class CalendarPage implements OnInit {
         return '';
       }
       return !status.accountsAvailable || status.connectedAccounts === 0
-        ? 'Sign in to Microsoft or iCloud in Mail to see those calendars here.'
+        ? 'Connect Microsoft, Google or iCloud in Settings › Accounts to see those calendars here.'
         : '';
     });
     const timer: ReturnType<typeof setInterval> = setInterval((): void => {

@@ -48,7 +48,9 @@ in every line.
 
 **Test data.** With `ORBIT_USER_DATA_DIR` set (honoured only unpackaged), `Application` points
 Electron's `userData` at it and moves the Downloads folder inside it, so the end-to-end tests touch
-nothing of the user's. `ORBIT_FAKE_AI=1` (also unpackaged only) swaps every AI provider for an echo.
+nothing of the user's. `ORBIT_FAKE_AI=1` (also unpackaged only) swaps every AI provider for an echo, and
+`ORBIT_ICLOUD_CALDAV_URL` (unpackaged only) points iCloud at a local stand-in server; the password
+then goes only to that server's own origin.
 
 ## How the parts fit together
 
@@ -196,6 +198,16 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
   `http://localhost:<port>`; Google `http://127.0.0.1:<port>`. Client ids live in `mail_settings`;
   tokens and Google's client secret only in `secrets`. Until ONIXLabs publishes a registration
   (`builtInMicrosoftClientId` is unset), the user makes one; Settings › Accounts gives the steps.
+- **iCloud** has no OAuth: Settings › Accounts asks for the Apple Account email and an
+  app-specific password (`connect-icloud`). `ICloudCredentialCheck` runs CalDAV discovery (the
+  principal, then the calendar home) before anything is kept; the password is then kept only in
+  `secrets` (`AccountPasswordStore`) and handed out by `AccountDirectory.getPassword`. A 401 from
+  iCloud marks the account as needing sign-in (`reportPasswordRefused`), so it is not sent again
+  until the user enters a new one. Passwords go only over HTTPS to `*.icloud.com`
+  (`mayReceiveICloudPassword`), redirects included.
+- **Accounts changing**: the directory tells parts when accounts change (`onAccountsChanged`: the
+  calendar syncs soon, so a new account's calendars show without a restart) and when one is removed
+  (`onAccountRemoved`: the calendar deletes its calendars and events).
 - **Providers** (`MailProvider`): Microsoft Graph (delta queries per folder), Gmail (labels as
   folders, history sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`),
   which every fresh data folder starts with. Every response is checked with zod and mapped.

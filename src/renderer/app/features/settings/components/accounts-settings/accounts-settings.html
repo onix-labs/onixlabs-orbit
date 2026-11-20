@@ -1,8 +1,8 @@
 <pebble-card data-testid="accounts-settings">
   <h2 class="accounts__section">Accounts</h2>
   <p class="accounts__lead">
-    Mail, calendar and to-dos use these accounts. Their sign-in is locked in this computer’s keychain and never leaves
-    Orbit.
+    Mail, calendar and to-dos use these accounts (iCloud for calendars only). Their sign-in is locked in this computer’s
+    keychain and never leaves Orbit.
   </p>
 
   <pebble-list label="Connected accounts">
@@ -76,6 +76,15 @@
       (click)="add(providers.Google)"
     >
       <pebble-icon name="brand-google" /> Add Gmail
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-icloud"
+      [disabled]="signingIn() !== undefined"
+      (click)="addICloud()"
+    >
+      <pebble-icon name="brand-apple" /> Add iCloud
     </button>
     <button
       type="button"

@@ -12,6 +12,9 @@ import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
 import { writeIcsCalendar } from '@shared/calendar/ical/write-ics-calendar';
 
 import type { AccountDirectory } from '../../../accounts/account-directory';
+import { iCloudCalDavEndpoint } from '../../../accounts/icloud/icloud-caldav-endpoint';
+import type { CalDavEndpoint } from '../../../accounts/icloud/caldav-endpoint';
+import { mayReceiveICloudPassword } from '../../../accounts/icloud/may-receive-icloud-password';
 import { CalendarAuthError } from '../../http/calendar-auth-error';
 import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
@@ -39,10 +42,6 @@ import { readMultistatus } from './read-multistatus';
 
 const maximumRedirects: number = 5;
 
-function registrableDomain(host: string): string {
-  return host.split('.').slice(-2).join('.');
-}
-
 /**
  * iCloud calendars (and any CalDAV server) with an app-specific password. Discovery follows RFC
  * 6764: the principal, then its calendar home, then the calendars in it. A series and its changed
@@ -57,9 +56,13 @@ export class CalDavCalendarProvider extends CalendarProvider {
     private readonly accounts: AccountDirectory,
     private readonly ids: IdSource,
     private readonly fallbackTimeZone: () => string,
-    private readonly serverUrl: string = 'https://caldav.icloud.com/',
+    private readonly endpoint: CalDavEndpoint = iCloudCalDavEndpoint,
   ) {
     super();
+  }
+
+  private get serverUrl(): string {
+    return this.endpoint.url;
   }
 
   public async listCalendars(account: Account): Promise<ReadonlyArray<RemoteCalendar>> {
@@ -231,17 +234,17 @@ export class CalDavCalendarProvider extends CalendarProvider {
   ): Promise<HttpResponse> {
     const password: string | undefined = await this.accounts.getPassword(account.id);
     if (password === undefined) {
-      throw new CalendarAuthError('iCloud needs an app-specific password. Add one in Mail.');
+      throw new CalendarAuthError(
+        'iCloud needs a new app-specific password. Choose Sign in for the account in Settings › Accounts.',
+      );
     }
     const authorization: string = `Basic ${Buffer.from(`${account.email}:${password}`, 'utf8').toString('base64')}`;
-    const home: string = registrableDomain(new URL(this.serverUrl).host);
     let url: string = firstUrl;
     for (let redirect: number = 0; redirect <= maximumRedirects; redirect++) {
-      const target: URL = new URL(url);
-      // Credentials only ever go over HTTPS to the server's own domain (iCloud moves accounts
-      // between pNN-caldav.icloud.com hosts).
-      if (target.protocol !== 'https:' || registrableDomain(target.host) !== home) {
-        throw new CalendarHttpError(`Refused to send the iCloud password to ${target.host}.`, 0);
+      // Credentials only ever go over HTTPS to iCloud's own hosts (iCloud moves accounts between
+      // pNN-caldav.icloud.com hosts), or under test to the stand-in server alone.
+      if (!mayReceiveICloudPassword(this.endpoint, url)) {
+        throw new CalendarHttpError(`Refused to send the iCloud password to ${new URL(url).host}.`, 0);
       }
       const response: HttpResponse = await this.http.send({
         method,
@@ -260,8 +263,15 @@ export class CalDavCalendarProvider extends CalendarProvider {
         url = new URL(location, url).toString();
         continue;
       }
-      if (response.status === 401 || response.status === 403) {
-        throw new CalendarAuthError('iCloud refused the app-specific password. Make a new one at appleid.apple.com.');
+      if (response.status === 403) {
+        throw new CalendarHttpError('iCloud does not allow that change on this calendar.', 403);
+      }
+      if (response.status === 401) {
+        // Not sent again until the user enters a new one: Apple locks accounts that keep failing.
+        await this.accounts.reportPasswordRefused(account.id);
+        throw new CalendarAuthError(
+          'iCloud refused the app-specific password. Make a new one at account.apple.com, then choose Sign in for the account in Settings › Accounts.',
+        );
       }
       if (response.status === 412) {
         throw new CalendarConflictError('The event changed in iCloud since Orbit last fetched it.');

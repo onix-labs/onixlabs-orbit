@@ -60,4 +60,23 @@ describe('AccountsSettings', (): void => {
     await fixture.whenStable();
     expect(bridge.openedLinks[0]).toContain('https://entra.microsoft.com/');
   });
+
+  it('connects iCloud through its password dialog', async (): Promise<void> => {
+    queryByTestId(fixture, 'add-icloud')?.click();
+    await fixture.whenStable();
+    const dialog: Element | null = document.querySelector('[data-testid="icloud-dialog"]');
+    expect(dialog?.textContent).toContain('app-specific password');
+    const inputs: ReadonlyArray<HTMLInputElement> = Array.from(dialog?.querySelectorAll('input') ?? []);
+    const [email, password] = inputs;
+    if (email === undefined || password === undefined) {
+      throw new Error('No iCloud fields.');
+    }
+    email.value = 'matthew@icloud.com';
+    email.dispatchEvent(new Event('input'));
+    password.value = 'abcd-efgh-ijkl-mnop';
+    password.dispatchEvent(new Event('input'));
+    document.querySelector<HTMLButtonElement>('[data-testid="icloud-connect"]')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'account-icloud')?.textContent).toContain('matthew@icloud.com');
+  });
 });

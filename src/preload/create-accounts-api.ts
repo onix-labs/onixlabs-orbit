@@ -1,5 +1,6 @@
 import type { AccountRequest } from '@shared/accounts/account-request';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
+import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { ConnectedAccountsListener } from '@shared/accounts/connected-accounts-listener';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
@@ -8,6 +9,7 @@ import type { SignInSettingsUpdate } from '@shared/accounts/sign-in-settings-upd
 import type { AccountsApi } from '@shared/ipc/accounts-api';
 import { accountsChangedContract } from '@shared/ipc/contracts/accounts-changed-contract';
 import { addAccountContract } from '@shared/ipc/contracts/add-account-contract';
+import { connectICloudContract } from '@shared/ipc/contracts/connect-icloud-contract';
 import { cancelSignInContract } from '@shared/ipc/contracts/cancel-sign-in-contract';
 import { getSignInSettingsContract } from '@shared/ipc/contracts/get-sign-in-settings-contract';
 import { listAccountsContract } from '@shared/ipc/contracts/list-accounts-contract';
@@ -31,6 +33,7 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
   const list: Invoker<undefined, ReadonlyArray<ConnectedAccount>> = createInvoker(port, listAccountsContract);
   const add: Invoker<AddAccountRequest, SignInResult> = createInvoker(port, addAccountContract);
   const reconnect: Invoker<AccountRequest, SignInResult> = createInvoker(port, reconnectAccountContract);
+  const connectICloud: Invoker<ConnectICloudRequest, SignInResult> = createInvoker(port, connectICloudContract);
   const cancelSignIn: Invoker<undefined, boolean> = createInvoker(port, cancelSignInContract);
   const remove: Invoker<AccountRequest, boolean> = createInvoker(port, removeAccountContract);
   const getSignInSettings: Invoker<undefined, SignInSettings> = createInvoker(port, getSignInSettingsContract);
@@ -43,6 +46,7 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
     list: async (): Promise<ReadonlyArray<ConnectedAccount>> => list(undefined),
     add: async (request: AddAccountRequest): Promise<SignInResult> => add(request),
     reconnect: async (request: AccountRequest): Promise<SignInResult> => reconnect(request),
+    connectICloud: async (request: ConnectICloudRequest): Promise<SignInResult> => connectICloud(request),
     cancelSignIn: async (): Promise<boolean> => cancelSignIn(undefined),
     remove: async (request: AccountRequest): Promise<boolean> => remove(request),
     getSignInSettings: async (): Promise<SignInSettings> => getSignInSettings(undefined),

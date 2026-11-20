@@ -1,4 +1,5 @@
 import type { Account } from '@shared/accounts/account';
+import type { AccountId } from '@shared/accounts/account-id';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
@@ -42,7 +43,7 @@ const colors: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 
 function messageOf(error: unknown): string {
   if (error instanceof AccountSignInRequiredError || error instanceof CalendarAuthError) {
-    return error instanceof CalendarAuthError ? error.message : 'Sign in again in Mail.';
+    return error instanceof CalendarAuthError ? error.message : 'Sign in again in Settings › Accounts.';
   }
   if (error instanceof CalendarNetworkError) {
     return 'Offline: showing the last copy Orbit has.';
@@ -131,6 +132,23 @@ export class CalendarSync {
     this.deps.changed('sync');
   }
 
+  /**
+   * Deletes the calendars of an account that was removed, with their events and queued changes.
+   * @param accountId The account.
+   */
+  public async forgetAccount(accountId: AccountId): Promise<void> {
+    let removed: number = 0;
+    for (const calendar of await this.deps.calendars.list()) {
+      if (calendar.accountId === accountId) {
+        await this.deps.calendars.delete(calendar.id);
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      this.deps.changed('accounts');
+    }
+  }
+
   /** The span of time kept in the cache: two months back and a year ahead. */
   public window(): SyncWindow {
     const now: number = this.deps.clock.now();
@@ -165,6 +183,18 @@ export class CalendarSync {
     this.runNotes.length = 0;
     const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
     this.connectedAccounts = accounts.length;
+    if (this.deps.accounts.isAvailable) {
+      // Calendars of an account that is no longer connected (removed while Orbit was not running
+      // this part, or before removal cleared them) are not kept.
+      for (const calendar of await this.deps.calendars.list()) {
+        if (
+          calendar.accountId !== undefined &&
+          !accounts.some((account: Account): boolean => account.id === calendar.accountId)
+        ) {
+          await this.deps.calendars.delete(calendar.id);
+        }
+      }
+    }
     const messages: Array<string> = [];
     for (const account of accounts) {
       const provider: CalendarProvider | undefined = this.deps.providers.get(account.provider);

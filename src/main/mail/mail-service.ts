@@ -1,4 +1,5 @@
 import type { Account } from '@shared/accounts/account';
+import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
@@ -51,11 +52,11 @@ export class MailService {
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
     let folders: ReadonlyArray<MailFolder> = await this.cache.listFolders();
-    if (folders.length === 0 && (await this.accounts.list()).length > 0) {
+    if (folders.length === 0 && (await this.accounts.list(AccountCapability.Mail)).length > 0) {
       await this.syncNow();
       folders = await this.cache.listFolders();
     }
-    const accounts: ReadonlyArray<AccountId> = (await this.accounts.list()).map(
+    const accounts: ReadonlyArray<AccountId> = (await this.accounts.list(AccountCapability.Mail)).map(
       (account: Account): AccountId => account.id,
     );
     return [...folders].sort(
@@ -93,7 +94,7 @@ export class MailService {
       return this.listMessages({ limit });
     }
     const accounts: ReadonlyArray<Account> =
-      accountId === undefined ? await this.accounts.list() : [await this.account(accountId)];
+      accountId === undefined ? await this.accounts.list(AccountCapability.Mail) : [await this.account(accountId)];
     const messages: Array<MailMessageSummary> = [];
     for (const account of accounts) {
       const folder: MailFolder | undefined = await this.cache.folderByRole(account.id, role);
