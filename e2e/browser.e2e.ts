@@ -43,11 +43,16 @@ test('puts the tabs in the title strip', async (): Promise<void> => {
 test('opens the browser menu over the page and opens a private window from it', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
-    const opened: Promise<Page> = orbit.application.waitForEvent('window', {
-      predicate: (page: Page): boolean => page.url().includes('private=1'),
-    });
     await chooseFromBrowserMenu(orbit, 'new-private-window');
-    const privateWindow: Page = await opened;
+    await expect
+      .poll((): boolean => orbit.application.windows().some((page: Page): boolean => page.url().includes('private=1')))
+      .toBe(true);
+    const privateWindow: Page | undefined = orbit.application
+      .windows()
+      .find((page: Page): boolean => page.url().includes('private=1'));
+    if (privateWindow === undefined) {
+      throw new Error('No private window.');
+    }
     await expect(privateWindow.getByTestId('private-badge')).toBeVisible();
   } finally {
     await orbit.dispose();
