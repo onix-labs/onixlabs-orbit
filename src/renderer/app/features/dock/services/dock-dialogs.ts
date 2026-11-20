@@ -1,5 +1,6 @@
 import type { DialogRef } from '@angular/cdk/dialog';
 import { Injectable } from '@angular/core';
+import { Router } from '@angular/router';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
@@ -9,6 +10,7 @@ import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 import { firstValueFrom } from 'rxjs';
 
+import { AppPath } from '../../../app-path';
 import type { DockAddDialog } from '../components/dock-add-dialog/dock-add-dialog';
 import type { DockAddDialogData } from '../components/dock-add-dialog/dock-add-dialog-data';
 import type { DockAppEditor } from '../components/dock-app-editor/dock-app-editor';
@@ -27,14 +29,21 @@ export class DockDialogs {
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     private readonly store: DockStore,
+    private readonly router: Router,
   ) {}
 
   /**
-   * Asks which site to dock, docks it, and shows it.
+   * Asks which site to dock, docks it, and shows it. Web pages draw over everything, so the question
+   * is asked on the apps page, where none is drawn; cancelling goes back to where the user was.
    * @returns Returns the new app, or `undefined` when the user cancelled.
    */
   public async add(): Promise<DockAppState | undefined> {
     const currentTab: DockTabCandidate | undefined = await this.store.currentTab();
+    const appsUrl: string = `/${AppPath.Apps}`;
+    const returnTo: string = this.router.url;
+    if (returnTo !== appsUrl) {
+      await this.router.navigateByUrl(appsUrl);
+    }
     const { DockAddDialog: component } = await import('../components/dock-add-dialog/dock-add-dialog');
     const ref: DialogRef<AddDockAppRequest, DockAddDialog> = this.dialogs.open<
       AddDockAppRequest,
@@ -43,6 +52,9 @@ export class DockDialogs {
     >(component, { data: { currentTab }, label: 'Add an app', width: '36rem' });
     const request: AddDockAppRequest | undefined = await firstValueFrom(ref.closed);
     if (request === undefined) {
+      if (returnTo !== appsUrl) {
+        await this.router.navigateByUrl(returnTo);
+      }
       return undefined;
     }
     const app: DockAppState = await this.store.add(request);

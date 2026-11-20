@@ -1,0 +1,86 @@
+import { expect, type Page, test } from '@playwright/test';
+
+import { OrbitApp } from './orbit-app';
+import { TestSite } from './test-site';
+
+async function dockByAddress(window: Page, name: string, address: string): Promise<void> {
+  await window.getByTestId('dock-add').click();
+  const dialog: ReturnType<Page['getByRole']> = window.getByRole('dialog', { name: 'Add an app' });
+  await dialog.getByLabel('Name').fill(name);
+  await dialog.getByLabel('Address').fill(address);
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(window.getByTestId(`dock-app-${name}`)).toBeVisible();
+}
+
+test('docks a site, shows it in app mode, and keeps it across a restart', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const first: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(first.window, 'Test chat', site.url);
+    await expect(first.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+    await expect(first.window.getByTestId('dock-app-page')).toContainText('Test chat');
+    await first.close();
+
+    const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+    try {
+      await expect(second.window.getByTestId('dock-app-Test chat')).toBeVisible();
+    } finally {
+      await second.dispose();
+    }
+  } finally {
+    await site.stop();
+  }
+});
+
+test('reads the unread count from the site title, app badge and notifications', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    // The title says 3 and the badge 5; the site's own larger count wins.
+    await expect(orbit.window.getByTestId('dock-unread')).toHaveText('5');
+    await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat, 5 unread');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('switches between browser mode and app mode with one button', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    await orbit.window.getByTestId('dock-mode').click();
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await orbit.window.getByTestId('dock-mode').click();
+    await expect(orbit.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('renames, mutes and removes an app from the apps page', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    await orbit.window.getByTestId('dock-manage').click();
+    await orbit.window.getByTestId('dock-edit-Test chat').click();
+    const editor: ReturnType<Page['getByRole']> = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
+    await editor.getByLabel('Name').fill('Team chat');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(orbit.window.getByTestId('dock-app-Team chat')).toBeVisible();
+
+    await orbit.window.getByTestId('dock-mute-Team chat').click();
+    await expect(orbit.window.getByTestId('dock-mute-Team chat')).toHaveAttribute('aria-pressed', 'true');
+
+    await orbit.window.getByTestId('dock-remove-Team chat').click();
+    await orbit.window.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(orbit.window.getByTestId('dock-app-Team chat')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
