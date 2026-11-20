@@ -43,6 +43,7 @@ const typeRules = {
     { selector: 'enumMember', format: ['PascalCase'] },
     { selector: 'interface', format: ['PascalCase'], custom: { regex: '^I[A-Z]', match: false } },
     { selector: 'objectLiteralProperty', format: null },
+    { selector: 'typeProperty', modifiers: ['requiresQuotes'], format: null },
     { selector: 'import', format: null },
   ],
   'no-restricted-syntax': [

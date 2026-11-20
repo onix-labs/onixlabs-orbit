@@ -9,8 +9,10 @@ import { app, type BrowserWindow, nativeTheme, session } from 'electron';
 
 import { BrowserSession } from '../browser/browser-session';
 import { BrowserWindows } from '../browser/browser-windows';
+import { composeClientHints } from '../browser/compose-client-hints';
 import { composeUserAgent } from '../browser/compose-user-agent';
 import { TabIdSource } from '../browser/tab-id-source';
+import type { UserAgentParts } from '../browser/user-agent-parts';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
 import { EventPublisher } from '../ipc/event-publisher';
@@ -105,13 +107,15 @@ export class Application {
     const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
     new AppHandlers(this.appInfo(), new ExternalUrlPolicy(), new ShellExternalOpener()).register(registry);
     new SettingsHandlers(settings, events).register(registry);
+    const identity: UserAgentParts = {
+      chromiumVersion: process.versions.chrome,
+      platform: process.platform,
+      brandName: 'Orbit',
+      brandVersion: app.getVersion(),
+    };
     const browser: BrowserSession = new BrowserSession(
-      composeUserAgent({
-        chromiumVersion: process.versions.chrome,
-        platform: process.platform,
-        brandName: 'Orbit',
-        brandVersion: app.getVersion(),
-      }),
+      composeUserAgent(identity),
+      composeClientHints(identity),
       this.logger,
     );
     new BrowserHandlers(
