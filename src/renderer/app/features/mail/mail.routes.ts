@@ -1,15 +1,9 @@
 import type { Routes } from '@angular/router';
 
-import { PlaceholderPage } from '../../shared/ui/placeholder-page/placeholder-page';
+import { MailPage } from './pages/mail-page/mail-page';
+import { MailStore } from './services/mail-store';
 
 /**
  * The Mail part's routes.
  */
-export const mailRoutes: Routes = [
-  {
-    path: '',
-    title: 'Mail · Orbit',
-    component: PlaceholderPage,
-    data: { heading: 'Mail', icon: 'mail', epic: 'Epic 6' },
-  },
-];
+export const mailRoutes: Routes = [{ path: '', title: 'Mail · Orbit', component: MailPage, providers: [MailStore] }];

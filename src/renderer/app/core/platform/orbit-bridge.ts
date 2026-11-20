@@ -7,6 +7,8 @@ import type { RendererApi } from '@shared/ipc/renderer-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
 import type { DownloadsApi } from '@shared/ipc/downloads-api';
 import type { TodosApi } from '@shared/ipc/todos-api';
+import type { MailApi } from '@shared/ipc/mail-api';
+import type { AccountsApi } from '@shared/ipc/accounts-api';
 
 /**
  * The window's only way to the operating system. Components and stores depend on this abstraction;
@@ -21,4 +23,6 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly notes: NotesApi;
   public abstract readonly todos: TodosApi;
   public abstract readonly ai: AiApi;
+  public abstract readonly mail: MailApi;
+  public abstract readonly accounts: AccountsApi;
 }

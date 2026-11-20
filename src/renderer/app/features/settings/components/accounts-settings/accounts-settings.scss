@@ -1,0 +1,84 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-5);
+}
+
+.accounts__section {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.accounts__provider {
+  margin: var(--pebble-space-2) 0 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-md);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.accounts__lead,
+.accounts__email {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.accounts__name {
+  display: block;
+  color: var(--pebble-heading);
+}
+
+.accounts__email {
+  display: block;
+}
+
+.accounts__actions,
+.accounts__add,
+.accounts__save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.accounts__save {
+  justify-content: flex-end;
+}
+
+.accounts__setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.accounts__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding-left: var(--pebble-space-5);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+
+  code {
+    font-family: var(--pebble-font-mono);
+  }
+}
+
+.accounts__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pebble-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include pebble.focus-ring;
+  }
+}

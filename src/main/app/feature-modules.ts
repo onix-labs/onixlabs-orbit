@@ -6,6 +6,7 @@ import { DownloadsModule } from '../downloads/downloads-module';
 import { NotesModule } from '../notes/notes-module';
 import { TodosModule } from '../todos/todos-module';
 import type { FeatureModule } from './feature-module';
+import { MailModule } from '../mail/mail-module';
 
 /**
  * Every part's module, in start order. Mail provides the account directory, so it starts before
@@ -18,6 +19,7 @@ export function createFeatureModules(): ReadonlyArray<FeatureModule> {
     new BrowserModule(signInWindows),
     new DockModule(signInWindows),
     new DownloadsModule(),
+    new MailModule(),
     new TodosModule(),
     new NotesModule(),
     new AiModule(),

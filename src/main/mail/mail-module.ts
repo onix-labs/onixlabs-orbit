@@ -1,0 +1,143 @@
+import { pretendAccount } from '@shared/accounts/pretend-account';
+import type { AccountId } from '@shared/accounts/account-id';
+import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import { accountsChangedContract } from '@shared/ipc/contracts/accounts-changed-contract';
+import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
+import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+import { app } from 'electron';
+
+import { AccountManager } from '../accounts/account-manager';
+import { AccountStore } from '../accounts/account-store';
+import { AccountTokenStore } from '../accounts/account-token-store';
+import { AccountsHandlers } from '../accounts/accounts-handlers';
+import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
+import { createAccountId } from '../accounts/create-account-id';
+import { NodeLoopbackServer } from '../accounts/oauth/node-loopback-server';
+import { OAuthClient } from '../accounts/oauth/oauth-client';
+import { OAuthSignIn } from '../accounts/oauth/oauth-sign-in';
+import { OrbitAccountDirectory } from '../accounts/orbit-account-directory';
+import { SignInSettingsStore } from '../accounts/sign-in-settings-store';
+import type { FeatureContext } from '../app/feature-context';
+import { FeatureModule } from '../app/feature-module';
+import { FetchHttpClient } from '../net/fetch-http-client';
+import { ExternalUrlPolicy } from '../security/external-url-policy';
+import { ShellExternalOpener } from '../security/shell-external-opener';
+import type { Migration } from '../storage/migration';
+import { registerMailActions } from './actions/register-mail-actions';
+import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
+import { MailCacheStore } from './cache/mail-cache-store';
+import type { MailSearchMode } from './cache/mail-search-mode';
+import { MailHandlers } from './mail-handlers';
+import { mailMigrations } from './mail-migrations';
+import { MailService } from './mail-service';
+import { MessageDetailLoader } from './message-detail-loader';
+import { NewMailAnnouncer } from './new-mail-announcer';
+import { OrbitMailProviderFactory } from './orbit-mail-provider-factory';
+import { MailProviderRegistry } from './providers/mail-provider-registry';
+import { MailSynchronizer } from './sync/mail-synchronizer';
+import { NodeSyncTimer } from './sync/node-sync-timer';
+import { SyncScheduler } from './sync/sync-scheduler';
+
+/** About every three minutes, give or take a fifth. */
+const syncIntervalMilliseconds: number = 3 * 60_000;
+/** The first sync waits for the window to settle. */
+const firstSyncDelayMilliseconds: number = 1500;
+
+/**
+ * The mail part, which also owns account sign-in: it provides the account directory that calendar
+ * and to-dos use, so it starts before them.
+ */
+export class MailModule extends FeatureModule {
+  public readonly name: string = 'mail';
+  public readonly migrations: ReadonlyArray<Migration> = mailMigrations;
+  private scheduler: SyncScheduler | undefined = undefined;
+
+  public async start(context: FeatureContext): Promise<void> {
+    const now: () => number = (): number => Date.now();
+    const http: FetchHttpClient = new FetchHttpClient();
+    const accounts: AccountStore = new AccountStore(context.database);
+    const tokens: AccountTokenStore = new AccountTokenStore(context.secrets);
+    const signInSettings: SignInSettingsStore = new SignInSettingsStore(
+      context.database,
+      context.secrets,
+      builtInMicrosoftClientId,
+    );
+    const oauth: OAuthClient = new OAuthClient(http, now);
+    const directory: OrbitAccountDirectory = new OrbitAccountDirectory(accounts, tokens, signInSettings, oauth, now);
+    context.accounts.provide(directory);
+    const manager: AccountManager = new AccountManager(
+      accounts,
+      tokens,
+      signInSettings,
+      directory,
+      new OAuthSignIn(new NodeLoopbackServer(), new ShellExternalOpener(), new ExternalUrlPolicy(), oauth),
+      oauth,
+      createAccountId,
+      now,
+      context.logger,
+    );
+
+    const cache: MailCacheStore = new MailCacheStore(context.database);
+    const mode: MailSearchMode = await cache.open();
+    context.logger.info('mail', `Mail search uses ${mode}.`);
+    const providers: MailProviderRegistry = new MailProviderRegistry(
+      new OrbitMailProviderFactory(http, directory, new PretendMailbox(pretendAccount, new Date()), now),
+    );
+    const details: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
+    const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
+      accountId: AccountId | undefined,
+    ): Promise<void> => {
+      context.events.publish(mailChangedContract, { accountId, unreadCount: await cache.unreadInboxCount() });
+    };
+    const synchronizer: MailSynchronizer = new MailSynchronizer(
+      accounts,
+      cache,
+      providers,
+      new NewMailAnnouncer(details, context.orbitEvents, context.logger, now),
+      publishChange,
+      context.logger,
+      now,
+    );
+    const scheduler: SyncScheduler = new SyncScheduler(
+      new NodeSyncTimer(),
+      async (): Promise<void> => synchronizer.syncAll(),
+      syncIntervalMilliseconds,
+      Math.random,
+      context.logger,
+    );
+    this.scheduler = scheduler;
+    const service: MailService = new MailService(
+      directory,
+      cache,
+      providers,
+      details,
+      synchronizer,
+      new FolderAttachmentSaver((): string => app.getPath('downloads')),
+      async (): Promise<void> => scheduler.runNow(),
+      (): void => {
+        scheduler.requestSoon();
+      },
+      publishChange,
+      now,
+    );
+
+    manager.onRemoved(async (accountId: AccountId): Promise<void> => {
+      await cache.clearAccount(accountId);
+      providers.forget(accountId);
+      await publishChange(undefined);
+    });
+    manager.onChanged((connected: ReadonlyArray<ConnectedAccount>): void => {
+      context.events.publish(accountsChangedContract, connected);
+      scheduler.requestSoon();
+    });
+    new AccountsHandlers(manager, signInSettings).register(context.ipc);
+    new MailHandlers(service).register(context.ipc);
+    registerMailActions(context.actions, service);
+    scheduler.start(firstSyncDelayMilliseconds);
+  }
+
+  public override async stop(): Promise<void> {
+    this.scheduler?.stop();
+    await Promise.resolve();
+  }
+}

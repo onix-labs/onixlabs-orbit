@@ -1,0 +1,111 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  height: 100%;
+  padding: var(--pebble-space-3);
+  overflow-y: auto;
+}
+
+.reading__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.reading__subject {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.reading__people {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pebble-space-3);
+}
+
+.reading__addresses {
+  flex: 1;
+  min-width: 0;
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.reading__from {
+  color: var(--pebble-heading);
+}
+
+.reading__muted {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.reading__thread,
+.reading__meeting,
+.reading__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.reading__thread-item--open {
+  color: var(--pebble-primary);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.reading__attachments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading__file {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 20rem;
+}
+
+.reading__text {
+  margin: 0;
+  padding: var(--pebble-space-3);
+  color: var(--pebble-text);
+  font-family: var(--pebble-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reading__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pebble-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include pebble.focus-ring;
+  }
+}

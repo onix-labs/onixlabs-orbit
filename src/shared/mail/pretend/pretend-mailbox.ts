@@ -1,0 +1,348 @@
+import type { Account } from '../../accounts/account';
+import { findMeetingLinks } from '../find-meeting-links';
+import { htmlToText } from '../html-to-text';
+import { isMailAttachmentId } from '../is-mail-attachment-id';
+import { isMailFolderId } from '../is-mail-folder-id';
+import { isMailMessageId } from '../is-mail-message-id';
+import { isMailThreadId } from '../is-mail-thread-id';
+import type { MailAttachment } from '../mail-attachment';
+import type { MailAttachmentId } from '../mail-attachment-id';
+import type { MailBody } from '../mail-body';
+import { MailBodyKind } from '../mail-body-kind';
+import type { MailFolder } from '../mail-folder';
+import type { MailFolderId } from '../mail-folder-id';
+import { MailFolderRole } from '../mail-folder-role';
+import type { MailMessage } from '../mail-message';
+import type { MailMessageId } from '../mail-message-id';
+import type { MailMessageSummary } from '../mail-message-summary';
+import type { MailThreadId } from '../mail-thread-id';
+import type { OutgoingMail } from '../outgoing-mail';
+import { parseIcsUid } from '../parse-ics-uid';
+import { pretendArrivals } from './pretend-arrivals';
+import type { PretendEntry } from './pretend-entry';
+import type { PretendFile } from './pretend-file';
+import { PretendFolderKey } from './pretend-folder-key';
+import { pretendSeed } from './pretend-seed';
+import type { PretendSeedAttachment } from './pretend-seed-attachment';
+import type { PretendSeedMessage } from './pretend-seed-message';
+
+const folderNames: ReadonlyMap<PretendFolderKey, string> = new Map<PretendFolderKey, string>([
+  [PretendFolderKey.Inbox, 'Inbox'],
+  [PretendFolderKey.Drafts, 'Drafts'],
+  [PretendFolderKey.Sent, 'Sent'],
+  [PretendFolderKey.Archive, 'Archive'],
+  [PretendFolderKey.Junk, 'Junk'],
+  [PretendFolderKey.Trash, 'Deleted'],
+  [PretendFolderKey.Receipts, 'Receipts'],
+]);
+
+const folderRoles: ReadonlyMap<PretendFolderKey, MailFolderRole> = new Map<PretendFolderKey, MailFolderRole>([
+  [PretendFolderKey.Inbox, MailFolderRole.Inbox],
+  [PretendFolderKey.Drafts, MailFolderRole.Drafts],
+  [PretendFolderKey.Sent, MailFolderRole.Sent],
+  [PretendFolderKey.Archive, MailFolderRole.Archive],
+  [PretendFolderKey.Junk, MailFolderRole.Junk],
+  [PretendFolderKey.Trash, MailFolderRole.Trash],
+  [PretendFolderKey.Receipts, MailFolderRole.Other],
+]);
+
+function folderId(key: PretendFolderKey): MailFolderId {
+  const id: string = `pretend-folder-${key}`;
+  if (!isMailFolderId(id)) {
+    throw new Error(`${id} is not a folder id.`);
+  }
+  return id;
+}
+
+function messageId(key: string): MailMessageId {
+  const id: string = `pretend-message-${key}`;
+  if (!isMailMessageId(id)) {
+    throw new Error(`${id} is not a message id.`);
+  }
+  return id;
+}
+
+function threadId(key: string): MailThreadId {
+  const id: string = `pretend-thread-${key}`;
+  if (!isMailThreadId(id)) {
+    throw new Error(`${id} is not a conversation id.`);
+  }
+  return id;
+}
+
+function attachmentId(index: number): MailAttachmentId {
+  const id: string = `pretend-attachment-${String(index)}`;
+  if (!isMailAttachmentId(id)) {
+    throw new Error(`${id} is not an attachment id.`);
+  }
+  return id;
+}
+
+function previewOf(body: MailBody): string {
+  const text: string = body.kind === MailBodyKind.Html ? htmlToText(body.content) : body.content;
+  return text.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * The pretend account's mailbox, in memory: folders, messages and attachments that behave like a
+ * real account's (reading, flagging, moving, deleting, sending and drafts). Used by the main
+ * process's pretend provider and by the renderer's preview, so both show the same inbox.
+ */
+export class PretendMailbox {
+  private entries: Array<PretendEntry>;
+  private readonly arrivals: Array<PretendSeedMessage> = [...pretendArrivals];
+  private nextKey: number = 1;
+  private nextAttachment: number = 1;
+
+  /**
+   * @param account The account the mailbox belongs to.
+   * @param now The time the seed's relative times count back from.
+   */
+  public constructor(
+    private readonly account: Account,
+    now: Date,
+  ) {
+    this.entries = pretendSeed.map((seed: PretendSeedMessage): PretendEntry => this.entryFrom(seed, now));
+  }
+
+  public folders(): ReadonlyArray<MailFolder> {
+    return [...folderNames.entries()].map(([key, name]: [PretendFolderKey, string]): MailFolder => {
+      const id: MailFolderId = folderId(key);
+      const inFolder: Array<PretendEntry> = this.entries.filter(
+        (entry: PretendEntry): boolean => entry.message.folderId === id,
+      );
+      return {
+        accountId: this.account.id,
+        id,
+        name,
+        role: folderRoles.get(key) ?? MailFolderRole.Other,
+        unreadCount: inFolder.filter((entry: PretendEntry): boolean => !entry.message.isRead).length,
+        totalCount: inFolder.length,
+      };
+    });
+  }
+
+  public folderFor(role: MailFolderRole): MailFolderId | undefined {
+    return this.folders().find((folder: MailFolder): boolean => folder.role === role)?.id;
+  }
+
+  public messages(folder: MailFolderId): ReadonlyArray<MailMessageSummary> {
+    return this.sorted(this.entries.filter((entry: PretendEntry): boolean => entry.message.folderId === folder));
+  }
+
+  public allMessages(): ReadonlyArray<MailMessageSummary> {
+    return this.sorted(this.entries);
+  }
+
+  public message(id: MailMessageId): MailMessage | undefined {
+    return this.find(id)?.message;
+  }
+
+  public attachment(id: MailMessageId, attachment: MailAttachmentId): PretendFile | undefined {
+    return this.find(id)?.files.find((file: PretendFile): boolean => file.id === attachment);
+  }
+
+  public setRead(id: MailMessageId, isRead: boolean): boolean {
+    return this.update(id, (message: MailMessage): MailMessage => ({ ...message, isRead }));
+  }
+
+  public setFlagged(id: MailMessageId, isFlagged: boolean): boolean {
+    return this.update(id, (message: MailMessage): MailMessage => ({ ...message, isFlagged }));
+  }
+
+  public move(id: MailMessageId, folder: MailFolderId): boolean {
+    if (!this.folders().some((candidate: MailFolder): boolean => candidate.id === folder)) {
+      return false;
+    }
+    return this.update(id, (message: MailMessage): MailMessage => ({ ...message, folderId: folder }));
+  }
+
+  /**
+   * Moves a message to Deleted, or deletes it for good when it is already there.
+   * @param id The message.
+   * @returns Returns `false` when there is no such message.
+   */
+  public delete(id: MailMessageId): boolean {
+    const entry: PretendEntry | undefined = this.find(id);
+    if (entry === undefined) {
+      return false;
+    }
+    const trash: MailFolderId = folderId(PretendFolderKey.Trash);
+    if (entry.message.folderId === trash) {
+      this.entries = this.entries.filter((candidate: PretendEntry): boolean => candidate !== entry);
+      return true;
+    }
+    return this.move(id, trash);
+  }
+
+  /**
+   * Puts a sent message in Sent. Nothing leaves the computer.
+   * @param mail What the user wrote.
+   * @param now When it was sent.
+   * @returns Returns the new message's id.
+   */
+  public send(mail: OutgoingMail, now: Date): MailMessageId {
+    return this.store(mail, PretendFolderKey.Sent, now);
+  }
+
+  public saveDraft(mail: OutgoingMail, now: Date): MailMessageId {
+    return this.store(mail, PretendFolderKey.Drafts, now);
+  }
+
+  /**
+   * Delivers the next waiting message to the inbox, as a sync would find it.
+   * @param now When it arrives.
+   * @returns Returns the message, or `undefined` when none is waiting.
+   */
+  public deliverNext(now: Date): MailMessageSummary | undefined {
+    const seed: PretendSeedMessage | undefined = this.arrivals.shift();
+    if (seed === undefined) {
+      return undefined;
+    }
+    const entry: PretendEntry = this.entryFrom(seed, now);
+    this.entries.push(entry);
+    return this.summaryOf(entry.message);
+  }
+
+  public search(query: string, limit: number): ReadonlyArray<MailMessageSummary> {
+    const words: Array<string> = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((word: string): boolean => word !== '');
+    const matches: Array<PretendEntry> = this.entries.filter((entry: PretendEntry): boolean => {
+      const message: MailMessage = entry.message;
+      const haystack: string = [
+        message.subject,
+        message.from.name,
+        message.from.address,
+        message.body.kind === MailBodyKind.Html ? htmlToText(message.body.content) : message.body.content,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return words.every((word: string): boolean => haystack.includes(word));
+    });
+    return this.sorted(matches).slice(0, limit);
+  }
+
+  private store(mail: OutgoingMail, folder: PretendFolderKey, now: Date): MailMessageId {
+    const key: string = `${folder}-${String(this.nextKey++)}`;
+    const original: MailMessage | undefined = mail.original === undefined ? undefined : this.message(mail.original);
+    const body: MailBody = {
+      kind: MailBodyKind.Html,
+      content: mail.body
+        .split(/\n{2,}/)
+        .map((paragraph: string): string => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`)
+        .join(''),
+    };
+    const message: MailMessage = {
+      accountId: this.account.id,
+      id: messageId(key),
+      folderId: folderId(folder),
+      threadId: original?.threadId ?? threadId(key),
+      from: { name: this.account.displayName, address: this.account.email },
+      to: mail.to,
+      cc: mail.cc,
+      replyTo: [],
+      subject: mail.subject,
+      preview: previewOf(body),
+      receivedAt: now.toISOString(),
+      isRead: true,
+      isFlagged: false,
+      hasAttachments: false,
+      body,
+      attachments: [],
+      meetingLinks: findMeetingLinks(body.content),
+      invitationUid: undefined,
+      remoteImagesAllowed: false,
+    };
+    // A draft that is sent, or saved again, replaces the one it came from.
+    this.entries = this.entries.filter(
+      (entry: PretendEntry): boolean =>
+        !(entry.message.folderId === folderId(PretendFolderKey.Drafts) && entry.message.id === mail.original),
+    );
+    this.entries.push({ message, files: [] });
+    return message.id;
+  }
+
+  private entryFrom(seed: PretendSeedMessage, now: Date): PretendEntry {
+    const files: Array<PretendFile> = seed.attachments.map((attachment: PretendSeedAttachment): PretendFile => ({
+      id: attachmentId(this.nextAttachment++),
+      name: attachment.name,
+      contentType: attachment.contentType,
+      content: attachment.content,
+    }));
+    const invitation: PretendFile | undefined = files.find(
+      (file: PretendFile): boolean => file.contentType === 'text/calendar' || file.name.toLowerCase().endsWith('.ics'),
+    );
+    const message: MailMessage = {
+      accountId: this.account.id,
+      id: messageId(seed.key),
+      folderId: folderId(seed.folder),
+      threadId: threadId(seed.thread),
+      from: seed.from,
+      to: seed.to,
+      cc: seed.cc,
+      replyTo: [],
+      subject: seed.subject,
+      preview: previewOf(seed.body),
+      receivedAt: new Date(now.getTime() - seed.minutesAgo * 60_000).toISOString(),
+      isRead: seed.isRead,
+      isFlagged: seed.isFlagged,
+      hasAttachments: files.length > 0,
+      body: seed.body,
+      attachments: files.map((file: PretendFile): MailAttachment => ({
+        id: file.id,
+        name: file.name,
+        contentType: file.contentType,
+        size: new TextEncoder().encode(file.content).length,
+        isInline: false,
+      })),
+      meetingLinks: findMeetingLinks(seed.body.content),
+      invitationUid: invitation === undefined ? undefined : parseIcsUid(invitation.content),
+      remoteImagesAllowed: false,
+    };
+    return { message, files };
+  }
+
+  private find(id: MailMessageId): PretendEntry | undefined {
+    return this.entries.find((entry: PretendEntry): boolean => entry.message.id === id);
+  }
+
+  private update(id: MailMessageId, change: (message: MailMessage) => MailMessage): boolean {
+    const entry: PretendEntry | undefined = this.find(id);
+    if (entry === undefined) {
+      return false;
+    }
+    this.entries = this.entries.map((candidate: PretendEntry): PretendEntry =>
+      candidate === entry ? { message: change(candidate.message), files: candidate.files } : candidate,
+    );
+    return true;
+  }
+
+  private sorted(entries: ReadonlyArray<PretendEntry>): ReadonlyArray<MailMessageSummary> {
+    return entries
+      .map((entry: PretendEntry): MailMessageSummary => this.summaryOf(entry.message))
+      .sort((a: MailMessageSummary, b: MailMessageSummary): number => b.receivedAt.localeCompare(a.receivedAt));
+  }
+
+  private summaryOf(message: MailMessage): MailMessageSummary {
+    return {
+      accountId: message.accountId,
+      id: message.id,
+      folderId: message.folderId,
+      threadId: message.threadId,
+      from: message.from,
+      to: message.to,
+      subject: message.subject,
+      preview: message.preview,
+      receivedAt: message.receivedAt,
+      isRead: message.isRead,
+      isFlagged: message.isFlagged,
+      hasAttachments: message.hasAttachments,
+    };
+  }
+}

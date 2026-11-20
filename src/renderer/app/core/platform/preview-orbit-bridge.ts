@@ -16,6 +16,8 @@ import { PreviewDownloads } from './preview-downloads';
 import { PreviewDock } from './preview-dock';
 import { PreviewNotes } from './preview-notes';
 import { PreviewTodos } from './preview-todos';
+import { PreviewMail } from './preview-mail';
+import { PreviewAccounts } from './preview-accounts';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -37,6 +39,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
   };
 
   public readonly browser: PreviewBrowser = new PreviewBrowser();
+  public readonly mail: PreviewMail = new PreviewMail();
+  public readonly accounts: PreviewAccounts = new PreviewAccounts();
 
   public readonly downloads: PreviewDownloads = new PreviewDownloads();
   public readonly dock: PreviewDock = new PreviewDock();

@@ -1,0 +1,41 @@
+import type { Account } from '@shared/accounts/account';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+
+import type { AccessTokenSource } from '../accounts/access-token-source';
+import type { HttpClient } from '../net/http-client';
+import { MailUnsupportedError } from './errors/mail-unsupported-error';
+import { GmailClient } from './gmail/gmail-client';
+import { GmailMailProvider } from './gmail/gmail-mail-provider';
+import { GraphClient } from './graph/graph-client';
+import { GraphMailProvider } from './graph/graph-mail-provider';
+import { PretendMailProvider } from './pretend/pretend-mail-provider';
+import type { MailProvider } from './providers/mail-provider';
+import { MailProviderFactory } from './providers/mail-provider-factory';
+
+/**
+ * Makes Microsoft Graph, Gmail or pretend providers, by the account's provider.
+ */
+export class OrbitMailProviderFactory extends MailProviderFactory {
+  public constructor(
+    private readonly http: HttpClient,
+    private readonly tokens: AccessTokenSource,
+    private readonly pretend: PretendMailbox,
+    private readonly now: () => number,
+  ) {
+    super();
+  }
+
+  public create(account: Account): MailProvider {
+    switch (account.provider) {
+      case AccountProvider.Microsoft:
+        return new GraphMailProvider(new GraphClient(this.http, this.tokens, account.id), account, this.now);
+      case AccountProvider.Google:
+        return new GmailMailProvider(new GmailClient(this.http, this.tokens, account.id), account, this.now);
+      case AccountProvider.Pretend:
+        return new PretendMailProvider(this.pretend, this.now);
+      case AccountProvider.ICloud:
+        throw new MailUnsupportedError('iCloud mail is not supported yet.');
+    }
+  }
+}

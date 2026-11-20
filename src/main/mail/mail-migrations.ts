@@ -1,0 +1,71 @@
+import type { Migration } from '../storage/migration';
+
+/**
+ * The mail part's migrations (versions 200–299): the accounts it signs in to, its own settings, and
+ * the local copy of recent mail. Tokens and passwords are never here; they are in `secrets`.
+ */
+export const mailMigrations: ReadonlyArray<Migration> = [
+  {
+    version: 200,
+    description: 'Accounts and sign-in settings, with the pretend account',
+    statements: [
+      `CREATE TABLE mail_accounts (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        email TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        capabilities TEXT NOT NULL,
+        needs_sign_in INTEGER NOT NULL DEFAULT 0,
+        added_at INTEGER NOT NULL
+      )`,
+      'CREATE TABLE mail_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      `INSERT INTO mail_accounts (id, provider, email, display_name, capabilities, needs_sign_in, added_at)
+       VALUES ('account-pretend', 'pretend', 'you@orbit.example', 'Pretend inbox', '["mail"]', 0, 0)`,
+    ],
+  },
+  {
+    version: 201,
+    description: 'The local copy of recent mail',
+    statements: [
+      `CREATE TABLE mail_folders (
+        account_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        unread_count INTEGER NOT NULL,
+        total_count INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        sync_cursor TEXT,
+        synced_at INTEGER,
+        PRIMARY KEY (account_id, id)
+      )`,
+      `CREATE TABLE mail_messages (
+        account_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        folder_id TEXT NOT NULL,
+        thread_id TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        from_address TEXT NOT NULL,
+        to_json TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        preview TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        is_read INTEGER NOT NULL,
+        is_flagged INTEGER NOT NULL,
+        has_attachments INTEGER NOT NULL,
+        PRIMARY KEY (account_id, id)
+      )`,
+      'CREATE INDEX mail_messages_by_folder ON mail_messages (account_id, folder_id, received_at DESC)',
+      'CREATE INDEX mail_messages_by_time ON mail_messages (received_at DESC)',
+      `CREATE TABLE mail_bodies (
+        account_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        detail_json TEXT NOT NULL,
+        body_text TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, message_id)
+      )`,
+      'CREATE TABLE mail_trusted_senders (address TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
+    ],
+  },
+];

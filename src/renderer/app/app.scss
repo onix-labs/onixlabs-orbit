@@ -65,6 +65,7 @@
 }
 
 .side-strip__link {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -86,6 +87,13 @@
     outline: 2px solid var(--pebble-focus);
     outline-offset: 2px;
   }
+}
+
+.side-strip__badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: var(--pebble-text-xs);
 }
 
 .side-strip__link--active {

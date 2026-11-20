@@ -1,0 +1,137 @@
+import { pretendAccount } from '@shared/accounts/pretend-account';
+import type { MailApi } from '@shared/ipc/mail-api';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
+import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { MailChangeListener } from '@shared/mail/mail-change-listener';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MarkReadRequest } from '@shared/mail/mark-read-request';
+import type { MessageRef } from '@shared/mail/message-ref';
+import type { MoveMessageRequest } from '@shared/mail/move-message-request';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { PretendFile } from '@shared/mail/pretend/pretend-file';
+import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+import type { SavedAttachment } from '@shared/mail/saved-attachment';
+import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { SenderRequest } from '@shared/mail/sender-request';
+
+/**
+ * The pretend inbox in memory, for {@link PreviewOrbitBridge}: the same messages the main process's
+ * pretend account has, so the mail screens work in tests and in a plain browser.
+ */
+export class PreviewMail implements MailApi {
+  public readonly sent: Array<OutgoingMail> = [];
+  public readonly savedAttachments: Array<string> = [];
+  public readonly mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date());
+
+  private readonly trustedSenders: Set<string> = new Set<string>();
+  private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
+
+  public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
+    return Promise.resolve(this.mailbox.folders());
+  }
+
+  public async listMessages(request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>> {
+    const folder: MailFolderId | undefined = request.folder?.folderId ?? this.mailbox.folderFor(MailFolderRole.Inbox);
+    return Promise.resolve(folder === undefined ? [] : this.mailbox.messages(folder).slice(0, request.limit));
+  }
+
+  public async search(request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> {
+    return Promise.resolve(this.mailbox.search(request.query, request.limit));
+  }
+
+  public async getMessage(request: MessageRef): Promise<MailMessage> {
+    const message: MailMessage | undefined = this.mailbox.message(request.messageId);
+    if (message === undefined) {
+      throw new Error('There is no such message.');
+    }
+    return Promise.resolve({
+      ...message,
+      remoteImagesAllowed: this.trustedSenders.has(message.from.address.toLowerCase()),
+    });
+  }
+
+  public async markRead(request: MarkReadRequest): Promise<boolean> {
+    return this.changed(this.mailbox.setRead(request.messageId, request.isRead));
+  }
+
+  public async flag(request: FlagMessageRequest): Promise<boolean> {
+    return this.changed(this.mailbox.setFlagged(request.messageId, request.isFlagged));
+  }
+
+  public async move(request: MoveMessageRequest): Promise<MailMessageId> {
+    await this.changed(this.mailbox.move(request.messageId, request.folderId));
+    return request.messageId;
+  }
+
+  public async archive(request: MessageRef): Promise<MailMessageId> {
+    const archive: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Archive);
+    await this.changed(archive !== undefined && this.mailbox.move(request.messageId, archive));
+    return request.messageId;
+  }
+
+  public async delete(request: MessageRef): Promise<boolean> {
+    return this.changed(this.mailbox.delete(request.messageId));
+  }
+
+  public async send(mail: OutgoingMail): Promise<boolean> {
+    this.sent.push(mail);
+    this.mailbox.send(mail, new Date());
+    return this.changed(true);
+  }
+
+  public async saveDraft(mail: OutgoingMail): Promise<MailMessageId> {
+    const id: MailMessageId = this.mailbox.saveDraft(mail, new Date());
+    await this.changed(true);
+    return id;
+  }
+
+  public async saveAttachment(request: AttachmentRequest): Promise<SavedAttachment> {
+    const file: PretendFile | undefined = this.mailbox.attachment(request.messageId, request.attachmentId);
+    if (file === undefined) {
+      throw new Error('There is no such attachment.');
+    }
+    this.savedAttachments.push(file.name);
+    return Promise.resolve({ fileName: file.name });
+  }
+
+  public async allowSenderImages(request: SenderRequest): Promise<boolean> {
+    this.trustedSenders.add(request.address.toLowerCase());
+    return Promise.resolve(true);
+  }
+
+  public async refresh(): Promise<boolean> {
+    return this.changed(true);
+  }
+
+  public async getUnreadCount(): Promise<number> {
+    return Promise.resolve(this.unreadCount());
+  }
+
+  public onChanged(listener: MailChangeListener): Unsubscribe {
+    this.listeners.add(listener);
+    return (): void => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private unreadCount(): number {
+    return this.mailbox
+      .folders()
+      .filter((folder: MailFolder): boolean => folder.role === MailFolderRole.Inbox)
+      .reduce((total: number, folder: MailFolder): number => total + folder.unreadCount, 0);
+  }
+
+  private async changed(done: boolean): Promise<boolean> {
+    for (const listener of this.listeners) {
+      listener({ accountId: pretendAccount.id, unreadCount: this.unreadCount() });
+    }
+    return Promise.resolve(done);
+  }
+}

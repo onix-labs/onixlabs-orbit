@@ -1,0 +1,58 @@
+<div class="sidebar">
+  <button
+    type="button"
+    pebble-button
+    class="sidebar__compose"
+    data-testid="compose"
+    [variant]="primary"
+    (click)="compose.emit()"
+  >
+    <pebble-icon name="pencil" />
+    New message
+  </button>
+
+  <nav class="sidebar__nav" aria-label="Mailboxes">
+    <pebble-list flush label="All accounts">
+      <pebble-list-item
+        interactive
+        data-testid="mailbox-unified"
+        [selected]="isUnified()"
+        (activated)="selectUnified.emit()"
+      >
+        <pebble-icon pebbleListLeading name="inbox" />
+        All inboxes
+        @if (unifiedUnread() > 0) {
+          <pebble-badge pebbleListTrailing pill [intent]="primaryIntent">{{ unifiedUnread() }}</pebble-badge>
+        }
+      </pebble-list-item>
+    </pebble-list>
+
+    @for (account of accounts(); track account.id) {
+      <h2 class="sidebar__account" [attr.title]="account.email">
+        <pebble-avatar [name]="account.displayName" [size]="small" />
+        <span class="sidebar__account-name">{{ account.displayName }}</span>
+        @if (account.needsSignIn) {
+          <pebble-badge [intent]="warning">Sign in</pebble-badge>
+        }
+      </h2>
+      <pebble-list flush [label]="account.displayName + ' folders'">
+        @for (folder of foldersOf(account); track folder.id) {
+          <pebble-list-item
+            interactive
+            [attr.data-testid]="'folder-' + folder.role"
+            [selected]="isSelected(folder)"
+            (activated)="selectFolder.emit(folder)"
+          >
+            <pebble-icon pebbleListLeading [name]="iconFor(folder)" />
+            <span class="sidebar__folder">{{ folder.name }}</span>
+            @if (folder.unreadCount > 0) {
+              <span pebbleListTrailing class="sidebar__count" [attr.aria-label]="folder.unreadCount + ' unread'">{{
+                folder.unreadCount
+              }}</span>
+            }
+          </pebble-list-item>
+        }
+      </pebble-list>
+    }
+  </nav>
+</div>

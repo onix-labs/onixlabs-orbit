@@ -1,0 +1,220 @@
+import type { Account } from '@shared/accounts/account';
+import { AccountCapability } from '@shared/accounts/account-capability';
+import type { AccountId } from '@shared/accounts/account-id';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { AccessTokenSource } from '../../accounts/access-token-source';
+import { HttpMethod } from '../../net/http-method';
+import { ScriptedHttpClient } from '../../net/scripted-http-client';
+import { asAccountId } from '../../testing/as-account-id';
+import { asFolderId } from '../../testing/as-folder-id';
+import type { FetchedMessage } from '../providers/fetched-message';
+import type { FolderSyncPage } from '../providers/folder-sync-page';
+import { GmailClient } from './gmail-client';
+import { GmailMailProvider } from './gmail-mail-provider';
+
+class FixedTokens extends AccessTokenSource {
+  public async getAccessToken(_accountId: AccountId, _scopes: ReadonlyArray<string>): Promise<string> {
+    return Promise.resolve('gmail-token');
+  }
+}
+
+const account: Account = {
+  id: asAccountId('account-gmail'),
+  provider: AccountProvider.Google,
+  email: 'ada@gmail.example',
+  displayName: 'Ada',
+  capabilities: [AccountCapability.Mail],
+};
+
+const inbox: MailFolder = {
+  accountId: account.id,
+  id: asFolderId('INBOX'),
+  name: 'Inbox',
+  role: MailFolderRole.Inbox,
+  unreadCount: 0,
+  totalCount: 0,
+};
+
+function metadataOf(id: string, labels: ReadonlyArray<string>): unknown {
+  return {
+    id,
+    threadId: `thread-${id}`,
+    labelIds: labels,
+    snippet: 'It&#39;s ready',
+    internalDate: '1795161600000',
+    payload: {
+      mimeType: 'multipart/mixed',
+      headers: [
+        { name: 'From', value: '"Sam Rivera" <sam@example.com>' },
+        { name: 'To', value: 'ada@gmail.example' },
+        { name: 'Subject', value: 'Report' },
+      ],
+    },
+  };
+}
+
+describe('GmailMailProvider', (): void => {
+  let http: ScriptedHttpClient;
+  let provider: GmailMailProvider;
+
+  beforeEach((): void => {
+    http = new ScriptedHttpClient();
+    provider = new GmailMailProvider(new GmailClient(http, new FixedTokens(), account.id), account, (): number => 0);
+  });
+
+  it('shows system labels as folders, in order, and hides the rest', async (): Promise<void> => {
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/labels$/,
+        body: {
+          labels: [
+            { id: 'Label_1', name: 'Receipts', type: 'user' },
+            { id: 'CATEGORY_PROMOTIONS', name: 'CATEGORY_PROMOTIONS', type: 'system' },
+            { id: 'INBOX', name: 'INBOX', type: 'system' },
+          ],
+        },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /labels\/INBOX$/,
+        body: { id: 'INBOX', name: 'INBOX', messagesUnread: 2, messagesTotal: 5 },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /labels\/Label_1$/,
+        body: { id: 'Label_1', name: 'Receipts', messagesUnread: 0, messagesTotal: 1 },
+      });
+    const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
+    expect(
+      folders.map((folder: MailFolder): string => `${folder.role}:${folder.name}:${String(folder.unreadCount)}`),
+    ).toEqual(['inbox:Inbox:2', 'other:Receipts:0']);
+  });
+
+  it('lists a folder first, then reads only its history', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } })
+      .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds=INBOX/, body: { messages: [{ id: 'm1' }] } })
+      .reply({
+        method: HttpMethod.Get,
+        url: /messages\/m1\?format=metadata/,
+        body: metadataOf('m1', ['INBOX', 'UNREAD']),
+      });
+    const first: FolderSyncPage = await provider.syncFolder(inbox, undefined);
+    expect(first).toMatchObject({ replacesAll: true, cursor: '100' });
+    expect(first.changed[0]).toMatchObject({ isRead: false, preview: "It's ready", from: { name: 'Sam Rivera' } });
+
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/history\?startHistoryId=100/,
+        body: {
+          historyId: '120',
+          history: [
+            { messagesAdded: [{ message: { id: 'm2' } }] },
+            { labelsRemoved: [{ message: { id: 'm1' } }] },
+            { messagesDeleted: [{ message: { id: 'm0' } }] },
+          ],
+        },
+      })
+      .reply({ method: HttpMethod.Get, url: /messages\/m2\?format=metadata/, body: metadataOf('m2', ['INBOX']) })
+      .reply({ method: HttpMethod.Get, url: /messages\/m1\?format=metadata/, body: metadataOf('m1', ['ARCHIVE']) });
+    const next: FolderSyncPage = await provider.syncFolder(inbox, first.cursor);
+    expect(next.changed.map((message: MailMessageSummary): string => message.id)).toEqual(['m2']);
+    expect([...next.removed].sort()).toEqual(['m0', 'm1']);
+    expect(next.cursor).toBe('120');
+  });
+
+  it('starts a folder over when its history is too old', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/history/, status: 404 })
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '500' } })
+      .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds/, body: {} });
+    await expect(provider.syncFolder(inbox, '1')).resolves.toMatchObject({ replacesAll: true, cursor: '500' });
+  });
+
+  it('reads the HTML part and the attachments of a whole message', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /messages\/m1\?format=full/,
+      body: {
+        id: 'm1',
+        threadId: 't1',
+        payload: {
+          mimeType: 'multipart/mixed',
+          headers: [{ name: 'Cc', value: 'Grace <grace@example.com>' }],
+          parts: [
+            {
+              mimeType: 'multipart/alternative',
+              parts: [
+                { mimeType: 'text/plain', body: { data: Buffer.from('Hi').toString('base64url') } },
+                { mimeType: 'text/html', body: { data: Buffer.from('<p>Hi</p>').toString('base64url') } },
+              ],
+            },
+            { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'att-1', size: 300 } },
+          ],
+        },
+      },
+    });
+    const summary: MailMessageSummary | undefined = (
+      await (async (): Promise<FolderSyncPage> => {
+        http
+          .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '1' } })
+          .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds/, body: { messages: [{ id: 'm1' }] } })
+          .reply({ method: HttpMethod.Get, url: /messages\/m1\?format=metadata/, body: metadataOf('m1', ['INBOX']) });
+        return provider.syncFolder(inbox, undefined);
+      })()
+    ).changed[0];
+    if (summary === undefined) {
+      throw new Error('No summary.');
+    }
+    const fetched: FetchedMessage = await provider.getMessage(summary);
+    expect(fetched.body).toEqual({ kind: 'html', content: '<p>Hi</p>' });
+    expect(fetched.cc).toEqual([{ name: 'Grace', address: 'grace@example.com' }]);
+    expect(fetched.attachments[0]).toMatchObject({ name: 'report.pdf', size: 300, isInline: false });
+  });
+
+  it('sends a reply in its thread, as a raw message', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '1' } })
+      .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds/, body: { messages: [{ id: 'm1' }] } })
+      .reply({ method: HttpMethod.Get, url: /messages\/m1\?format=metadata/, body: metadataOf('m1', ['INBOX']) });
+    const original: MailMessageSummary | undefined = (await provider.syncFolder(inbox, undefined)).changed[0];
+    if (original === undefined) {
+      throw new Error('No message.');
+    }
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /messages\/m1\?format=full/,
+        body: { id: 'm1', payload: { headers: [{ name: 'Message-ID', value: '<abc@mail.example>' }] } },
+      })
+      .reply({ method: HttpMethod.Post, url: /\/messages\/send$/, body: { id: 'sent-1' } });
+    await provider.send(
+      {
+        accountId: account.id,
+        mode: ComposeMode.Reply,
+        original: original.id,
+        to: [original.from],
+        cc: [],
+        bcc: [],
+        subject: 'Re: Report',
+        body: 'Thanks!',
+      },
+      original,
+    );
+    const sent: unknown = JSON.parse(http.sentTo(/send$/)[0]?.body ?? '{}');
+    const raw: string =
+      typeof sent === 'object' && sent !== null && 'raw' in sent && typeof sent.raw === 'string' ? sent.raw : '';
+    const mime: string = Buffer.from(raw, 'base64url').toString('utf8');
+    expect(mime).toContain('In-Reply-To: <abc@mail.example>');
+    expect(mime).toContain('To: "Sam Rivera" <sam@example.com>');
+    expect(sent).toMatchObject({ threadId: 'thread-m1' });
+  });
+});

@@ -1,9 +1,11 @@
 import { CdkPortalOutlet } from '@angular/cdk/portal';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Inject, type Signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Badge } from '@pebble/components/badge/badge';
 import { Icon } from '@pebble/components/icon/icon';
 import { ToastHost } from '@pebble/components/toast-host/toast-host';
+import { Intent } from '@pebble/core/intent';
 
 import { AppPath } from './app-path';
 import { DownloadsButton } from './features/downloads/components/downloads-button/downloads-button';
@@ -13,6 +15,7 @@ import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
 import { isBarePath } from './shell/is-bare-path';
 import { TitleStripSlot } from './shell/title-strip-slot';
+import { UnreadMailCount } from './shell/unread-mail-count';
 
 /**
  * The window's shell: a title strip the window is dragged by, a side strip of Orbit's parts, and
@@ -30,6 +33,7 @@ import { TitleStripSlot } from './shell/title-strip-slot';
     DownloadsButton,
     DockStrip,
     ApprovalTray,
+    Badge,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -43,11 +47,19 @@ export class App {
   protected readonly settingsPath: AppPath = AppPath.Settings;
   /** Pop-ups and sign-in windows show only their page: no strips. */
   protected readonly isBare: boolean;
+  protected readonly mailPath: AppPath = AppPath.Mail;
+  protected readonly badgeIntent: Intent = Intent.Primary;
+  protected readonly unreadMail: Signal<number>;
 
   public constructor(
     protected readonly titleStrip: TitleStripSlot,
+    unread: UnreadMailCount,
     @Inject(DOCUMENT) document: Document,
   ) {
     this.isBare = isBarePath(document.location.pathname);
+    this.unreadMail = unread.count;
+    if (!this.isBare) {
+      void unread.start();
+    }
   }
 }

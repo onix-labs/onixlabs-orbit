@@ -1,0 +1,71 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.mail {
+  @include pebble.surface;
+
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mail__panes {
+  height: 100%;
+}
+
+.mail__list,
+.mail__reading {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mail__list-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-3) var(--pebble-space-3) var(--pebble-space-2);
+}
+
+.mail__list-title {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.mail__heading {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail__notice {
+  margin: 0 var(--pebble-space-3) var(--pebble-space-2);
+}
+
+.mail__rows {
+  flex: 1;
+  min-height: 0;
+}
+
+.mail__loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--pebble-space-6);
+}
+
+.mail__empty {
+  margin: auto;
+  padding: var(--pebble-space-6);
+}

@@ -8,6 +8,7 @@ import { isColorScheme } from '@shared/models/is-color-scheme';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
+import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
 import { colorSchemeOptions } from './color-scheme-options';
 
 /**
@@ -15,7 +16,7 @@ import { colorSchemeOptions } from './color-scheme-options';
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [Card, SegmentedControl],
+  imports: [Card, SegmentedControl, AccountsSettings],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,0 +1,38 @@
+<pebble-list flush label="Messages" data-testid="message-list">
+  @for (row of rows(); track row.latest.accountId + row.latest.id) {
+    <pebble-list-item
+      interactive
+      data-testid="message-row"
+      [selected]="isSelected(row)"
+      (activated)="open.emit(row.latest)"
+    >
+      <pebble-avatar pebbleListLeading [name]="senderOf(row)" />
+      <span class="row" [class.row--unread]="row.unreadCount > 0">
+        <span class="row__top">
+          <span class="row__sender">{{ senderOf(row) }}</span>
+          @if (row.messages.length > 1) {
+            <span class="row__count" [attr.aria-label]="row.messages.length + ' messages'">{{
+              row.messages.length
+            }}</span>
+          }
+        </span>
+        <span class="row__subject">{{ row.latest.subject || '(no subject)' }}</span>
+        <span class="row__preview">{{ row.latest.preview }}</span>
+      </span>
+      <span pebbleListTrailing class="row__meta">
+        <time class="row__date" [attr.datetime]="row.latest.receivedAt">{{ dateOf(row) }}</time>
+        <span class="row__icons">
+          @if (row.unreadCount > 0) {
+            <span class="row__unread" role="img" aria-label="Unread"></span>
+          }
+          @if (row.isFlagged) {
+            <pebble-icon class="row__flag" name="flag" label="Flagged" />
+          }
+          @if (row.hasAttachments) {
+            <pebble-icon name="paperclip" label="Has attachments" />
+          }
+        </span>
+      </span>
+    </pebble-list-item>
+  }
+</pebble-list>
