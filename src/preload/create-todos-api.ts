@@ -1,0 +1,128 @@
+import { getOverviewTodosContract } from '@shared/ipc/contracts/get-overview-todos-contract';
+import { listTodosTodosContract } from '@shared/ipc/contracts/list-todos-todos-contract';
+import { createListTodosContract } from '@shared/ipc/contracts/create-list-todos-contract';
+import { updateListTodosContract } from '@shared/ipc/contracts/update-list-todos-contract';
+import { deleteListTodosContract } from '@shared/ipc/contracts/delete-list-todos-contract';
+import { reorderListsTodosContract } from '@shared/ipc/contracts/reorder-lists-todos-contract';
+import { createTodoTodosContract } from '@shared/ipc/contracts/create-todo-todos-contract';
+import { updateTodoTodosContract } from '@shared/ipc/contracts/update-todo-todos-contract';
+import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
+import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos-contract';
+import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
+import { getLinkServicesTodosContract } from '@shared/ipc/contracts/get-link-services-todos-contract';
+import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
+import { linkListTodosContract } from '@shared/ipc/contracts/link-list-todos-contract';
+import { unlinkListTodosContract } from '@shared/ipc/contracts/unlink-list-todos-contract';
+import { syncListTodosContract } from '@shared/ipc/contracts/sync-list-todos-contract';
+import { moveListTodosContract } from '@shared/ipc/contracts/move-list-todos-contract';
+import { importRemoteListTodosContract } from '@shared/ipc/contracts/import-remote-list-todos-contract';
+import { exportTodosContract } from '@shared/ipc/contracts/export-todos-contract';
+import { importTodosContract } from '@shared/ipc/contracts/import-todos-contract';
+import { todosChangedContract } from '@shared/ipc/contracts/todos-changed-contract';
+import type { EmptyRequest } from '@shared/ipc/empty-request';
+import type { TodosApi } from '@shared/ipc/todos-api';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { CompleteTodoRequest } from '@shared/todos/complete-todo-request';
+import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
+import type { CreateTodoListRequest } from '@shared/todos/create-todo-list-request';
+import type { CreateTodoRequest } from '@shared/todos/create-todo-request';
+import type { ExportTodosRequest } from '@shared/todos/export-todos-request';
+import type { ExportTodosResult } from '@shared/todos/export-todos-result';
+import type { ImportRemoteListRequest } from '@shared/todos/import-remote-list-request';
+import type { ImportTodosRequest } from '@shared/todos/import-todos-request';
+import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import type { LinkTodoListRequest } from '@shared/todos/link-todo-list-request';
+import type { ListRemoteListsRequest } from '@shared/todos/list-remote-lists-request';
+import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
+import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
+import type { ReorderTodoListsRequest } from '@shared/todos/reorder-todo-lists-request';
+import type { ReorderTodosRequest } from '@shared/todos/reorder-todos-request';
+import type { Todo } from '@shared/todos/todo';
+import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
+import type { TodoList } from '@shared/todos/todo-list';
+import type { TodoListRequest } from '@shared/todos/todo-list-request';
+import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoRequest } from '@shared/todos/todo-request';
+import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+import type { TodosOverview } from '@shared/todos/todos-overview';
+import type { UpdateTodoListRequest } from '@shared/todos/update-todo-list-request';
+import type { UpdateTodoRequest } from '@shared/todos/update-todo-request';
+import type { TodosChanged } from '@shared/todos/todos-changed';
+import type { TodosChangedListener } from '@shared/todos/todos-changed-listener';
+
+import { createInvoker } from './create-invoker';
+import { createSubscriber } from './create-subscriber';
+import type { Invoker } from './invoker';
+import type { IpcRendererPort } from './ipc-renderer-port';
+import type { Subscriber } from './subscriber';
+
+/**
+ * Builds the to-dos part of `window.orbit`.
+ * @param port The channel to the main process.
+ * @returns Returns the API.
+ */
+export function createTodosApi(port: IpcRendererPort): TodosApi {
+  const getOverviewInvoker: Invoker<EmptyRequest, TodosOverview> = createInvoker(port, getOverviewTodosContract);
+  const listTodosInvoker: Invoker<TodoQuery, ReadonlyArray<Todo>> = createInvoker(port, listTodosTodosContract);
+  const createListInvoker: Invoker<CreateTodoListRequest, TodoList> = createInvoker(port, createListTodosContract);
+  const updateListInvoker: Invoker<UpdateTodoListRequest, TodoList> = createInvoker(port, updateListTodosContract);
+  const deleteListInvoker: Invoker<TodoListRequest, TodosOverview> = createInvoker(port, deleteListTodosContract);
+  const reorderListsInvoker: Invoker<ReorderTodoListsRequest, TodosOverview> = createInvoker(
+    port,
+    reorderListsTodosContract,
+  );
+  const createTodoInvoker: Invoker<CreateTodoRequest, Todo> = createInvoker(port, createTodoTodosContract);
+  const updateTodoInvoker: Invoker<UpdateTodoRequest, Todo> = createInvoker(port, updateTodoTodosContract);
+  const completeTodoInvoker: Invoker<CompleteTodoRequest, CompleteTodoResult> = createInvoker(
+    port,
+    completeTodoTodosContract,
+  );
+  const deleteTodoInvoker: Invoker<TodoRequest, TodosOverview> = createInvoker(port, deleteTodoTodosContract);
+  const reorderTodosInvoker: Invoker<ReorderTodosRequest, TodosOverview> = createInvoker(
+    port,
+    reorderTodosTodosContract,
+  );
+  const getLinkServicesInvoker: Invoker<EmptyRequest, ReadonlyArray<TodoLinkServiceInfo>> = createInvoker(
+    port,
+    getLinkServicesTodosContract,
+  );
+  const listRemoteListsInvoker: Invoker<ListRemoteListsRequest, ReadonlyArray<RemoteTodoList>> = createInvoker(
+    port,
+    listRemoteListsTodosContract,
+  );
+  const linkListInvoker: Invoker<LinkTodoListRequest, TodoList> = createInvoker(port, linkListTodosContract);
+  const unlinkListInvoker: Invoker<TodoListRequest, TodoList> = createInvoker(port, unlinkListTodosContract);
+  const syncListInvoker: Invoker<TodoListRequest, TodoSyncResult> = createInvoker(port, syncListTodosContract);
+  const moveListInvoker: Invoker<MoveTodoListRequest, TodoList> = createInvoker(port, moveListTodosContract);
+  const importRemoteListInvoker: Invoker<ImportRemoteListRequest, TodoList> = createInvoker(
+    port,
+    importRemoteListTodosContract,
+  );
+  const exportTodosInvoker: Invoker<ExportTodosRequest, ExportTodosResult> = createInvoker(port, exportTodosContract);
+  const importTodosInvoker: Invoker<ImportTodosRequest, ImportTodosResult> = createInvoker(port, importTodosContract);
+  const onTodosChanged: Subscriber<TodosChanged> = createSubscriber(port, todosChangedContract);
+  return {
+    getOverview: async (): Promise<TodosOverview> => getOverviewInvoker(undefined),
+    listTodos: async (request: TodoQuery): Promise<ReadonlyArray<Todo>> => listTodosInvoker(request),
+    createList: async (request: CreateTodoListRequest): Promise<TodoList> => createListInvoker(request),
+    updateList: async (request: UpdateTodoListRequest): Promise<TodoList> => updateListInvoker(request),
+    deleteList: async (request: TodoListRequest): Promise<TodosOverview> => deleteListInvoker(request),
+    reorderLists: async (request: ReorderTodoListsRequest): Promise<TodosOverview> => reorderListsInvoker(request),
+    createTodo: async (request: CreateTodoRequest): Promise<Todo> => createTodoInvoker(request),
+    updateTodo: async (request: UpdateTodoRequest): Promise<Todo> => updateTodoInvoker(request),
+    completeTodo: async (request: CompleteTodoRequest): Promise<CompleteTodoResult> => completeTodoInvoker(request),
+    deleteTodo: async (request: TodoRequest): Promise<TodosOverview> => deleteTodoInvoker(request),
+    reorderTodos: async (request: ReorderTodosRequest): Promise<TodosOverview> => reorderTodosInvoker(request),
+    getLinkServices: async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> => getLinkServicesInvoker(undefined),
+    listRemoteLists: async (request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>> =>
+      listRemoteListsInvoker(request),
+    linkList: async (request: LinkTodoListRequest): Promise<TodoList> => linkListInvoker(request),
+    unlinkList: async (request: TodoListRequest): Promise<TodoList> => unlinkListInvoker(request),
+    syncList: async (request: TodoListRequest): Promise<TodoSyncResult> => syncListInvoker(request),
+    moveList: async (request: MoveTodoListRequest): Promise<TodoList> => moveListInvoker(request),
+    importRemoteList: async (request: ImportRemoteListRequest): Promise<TodoList> => importRemoteListInvoker(request),
+    exportTodos: async (request: ExportTodosRequest): Promise<ExportTodosResult> => exportTodosInvoker(request),
+    importTodos: async (request: ImportTodosRequest): Promise<ImportTodosResult> => importTodosInvoker(request),
+    onChanged: (listener: TodosChangedListener): Unsubscribe => onTodosChanged(listener),
+  };
+}
