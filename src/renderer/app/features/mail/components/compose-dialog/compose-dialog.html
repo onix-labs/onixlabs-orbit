@@ -6,13 +6,7 @@
       <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
       <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
-      <pebble-text-area
-        label="Message"
-        formControlName="body"
-        autoGrow
-        hint="Plain text. **Bold**, *italic*, lists and links work."
-        [rows]="10"
-      />
+      <pebble-text-area label="Message" formControlName="body" autoGrow [hint]="bodyHint" [rows]="10" />
     </div>
     <button
       type="button"

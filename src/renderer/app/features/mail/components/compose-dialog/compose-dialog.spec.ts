@@ -2,6 +2,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import { mailMessageIdSchema } from '@shared/mail/mail-message-id-schema';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -100,5 +101,31 @@ describe('ComposeDialog', (): void => {
     type(fixture, 'Subject', 'Later');
     queryByTestId(fixture, 'compose-save-draft')?.click();
     expect(ref.result?.action).toBe(ComposeAction.SaveDraft);
+  });
+});
+
+describe('ComposeDialog forwarding', (): void => {
+  it('says the forwarded message goes below what the user writes', async (): Promise<void> => {
+    const data: ComposeDialogData = {
+      draft: {
+        mode: ComposeMode.Forward,
+        accountId: pretendAccount.id,
+        original: mailMessageIdSchema.parse('message-1'),
+        to: '',
+        cc: '',
+        subject: 'Fwd: Plans',
+        body: '',
+      },
+      accounts: [{ ...pretendAccount, needsSignIn: false }],
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DIALOG_DATA, useValue: data },
+        { provide: DialogRef, useValue: new ClosingRef() },
+      ],
+    });
+    const fixture: ComponentFixture<ComposeDialog> = TestBed.createComponent(ComposeDialog);
+    await fixture.whenStable();
+    expect(hostElement(fixture).textContent).toContain('The forwarded message goes below what you write.');
   });
 });

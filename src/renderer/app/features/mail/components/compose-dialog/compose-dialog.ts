@@ -20,6 +20,8 @@ import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeResult } from '../../services/compose-result';
 import type { ComposeFormControls } from './compose-form-controls';
 
+const formattingHint: string = 'Plain text. **Bold**, *italic*, lists and links work.';
+
 const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>([
   [ComposeMode.New, 'New message'],
   [ComposeMode.Reply, 'Reply'],
@@ -43,6 +45,7 @@ export class ComposeDialog {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly form: FormGroup<ComposeFormControls>;
   protected readonly heading: string;
+  protected readonly bodyHint: string;
   protected readonly accountOptions: ReadonlyArray<SelectOption>;
   protected readonly toError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly ccError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
@@ -56,6 +59,11 @@ export class ComposeDialog {
   ) {
     const draft: ComposeDialogData['draft'] = data.draft;
     this.heading = headings.get(draft.mode) ?? 'New message';
+    // The mail service adds the forwarded message itself, so the box starts empty; say so.
+    this.bodyHint =
+      draft.mode === ComposeMode.Forward
+        ? `${formattingHint} The forwarded message goes below what you write.`
+        : formattingHint;
     this.accountOptions = data.accounts.map((account: ConnectedAccount): SelectOption => ({
       value: account.id,
       label: `${account.displayName} <${account.email}>`,
