@@ -53,7 +53,15 @@
       />
     </form>
   } @else {
-    <button type="button" pebble-button [variant]="ghost" [size]="small" data-testid="new-list" (click)="startAdding()">
+    <button
+      type="button"
+      class="sidebar__action"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      data-testid="new-list"
+      (click)="startAdding()"
+    >
       <pebble-icon name="plus" /> New list
     </button>
   }
@@ -61,6 +69,7 @@
   <div class="sidebar__footer">
     <button
       type="button"
+      class="sidebar__action"
       pebble-button
       [variant]="ghost"
       [size]="small"

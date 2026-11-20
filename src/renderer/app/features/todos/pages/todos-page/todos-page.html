@@ -1,11 +1,13 @@
 <div class="todos" data-testid="todos">
   <pebble-split-pane
+    class="todos__panes"
     [(sizes)]="paneSizes"
     [minSize]="180"
     [maxSize]="640"
     [resizeLabels]="['Resize lists', 'Resize to-dos']"
   >
     <app-todo-sidebar
+      class="todos__tile"
       pebbleSplitFirst
       [lists]="lists()"
       [counts]="counts()"
@@ -17,6 +19,7 @@
       (exportAll)="exportTodos($event, undefined)"
     />
     <app-todo-list-pane
+      class="todos__tile"
       pebbleSplitSecond
       [heading]="heading()"
       [icon]="icon()"
@@ -39,6 +42,7 @@
     />
     @if (openTodo(); as todo) {
       <app-todo-detail
+        class="todos__tile"
         [todo]="todo"
         [lists]="lists()"
         (changed)="update(todo.id, $event)"
@@ -47,7 +51,7 @@
         (closed)="closeDetail()"
       />
     } @else {
-      <div class="todos__empty" data-testid="no-todo-open">
+      <div class="todos__tile todos__empty" data-testid="no-todo-open">
         <pebble-empty-state
           icon="clipboard-list"
           heading="No to-do open"

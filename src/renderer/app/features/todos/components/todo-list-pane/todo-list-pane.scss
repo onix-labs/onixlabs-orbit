@@ -1,5 +1,3 @@
-@use 'pebble/mixins' as pebble;
-
 :host {
   display: block;
   height: 100%;
@@ -57,9 +55,10 @@
   overflow-y: auto;
 }
 
+// Flat on the pane's own raised tile, rather than a second surface raised off it.
 .pane__list {
-  @include pebble.surface(md);
-
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
   overflow: hidden;
 }
 

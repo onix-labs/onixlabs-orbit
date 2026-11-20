@@ -62,6 +62,16 @@
   }
 }
 
+// The sidebar's own actions line up with the nav items above them: same inset, icon column and
+// gap, rather than centred buttons.
+.sidebar .sidebar__action {
+  justify-content: flex-start;
+  gap: var(--pebble-space-3);
+  width: 100%;
+  padding-inline: var(--pebble-space-3);
+  color: var(--pebble-text-muted);
+}
+
 .sidebar__footer {
   margin-top: auto;
   padding-top: var(--pebble-space-3);
