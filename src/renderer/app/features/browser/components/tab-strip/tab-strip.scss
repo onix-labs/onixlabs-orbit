@@ -195,13 +195,13 @@
 }
 
 .strip__new {
-  @include pebble.icon-button(1.75rem);
+  @include pebble.icon-button(2rem);
 
-  --pebble-icon-size: 1rem;
+  --pebble-icon-size: 1.25rem;
 
   // Centred on the macOS window buttons' line, as the sidebar toggle is.
   align-self: flex-start;
-  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - 0.875rem);
+  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - 1rem);
   -webkit-app-region: no-drag;
 
   &:focus-visible {
