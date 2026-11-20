@@ -465,67 +465,114 @@ These are kept here and asked when the epic they belong to starts:
 
 ## 9. Progress
 
-### First overnight build (20–21 November 2026)
+_Status on 21 November 2026, after the eight parts were built side by side and integrated. Every
+item below is proven only by unit tests and type-checked end-to-end tests. **Nothing has been run in
+Electron yet**: the AI's sandbox cannot start it, so "done" means "built and tested in code, waiting
+for the user to see it run"._
 
-**Done and committed (nothing pushed):**
+### Status by epic
 
-- **1.1 Project set-up.** Electron 45, Angular 22, esbuild, strict TypeScript and ESLint, Prettier.
-- **1.2 Secure window baseline.** Sandbox, one window factory, `app://orbit` with a content security
-  policy, refused permissions and navigation, HTTPS-only external links.
-- **1.3 Checked messaging bridge.** zod contracts checked on both sides, sender checks, typed
-  `window.orbit`.
-- **1.4 Storage.** SQLite on its own thread with migrations; settings; encrypted secrets.
-- **1.5 Logging.** Secrets hidden in every line; batched, rotated log file when packaged.
-- **1.6 Tests and CI.** Vitest for both sides (31 screen and 78 main-process unit tests), Playwright tests that drive the real
-  app, and a GitHub Actions workflow. The Playwright tests are written but not yet run (see below).
-- **1.7 (part).** electron-builder settings for an unsigned `.dmg`. Signing and updates wait for the
-  Apple developer identity.
-- **2.1 Pebble foundations.** Tokens, fonts and mixins from onixplayer; Tabler icons.
-- **2.2 (start).** Button, Icon, Card and SegmentedControl.
-- **2.5 (first pass).** The shell: drag strip, side strip of parts, placeholders for the parts not
-  built yet, and a settings page with the colour scheme.
-- **3.1 (start).** Tabs, the address bar, back, forward, reload and stop, with pages drawn by the main
-  process.
-- **3.2 (part).** `Sec-CH-UA` client hints that match Orbit's User-Agent, sent with every secure
-  request.
+| Feature | Status | Notes |
+|---|---|---|
+| **1 Foundations** | | |
+| 1.1 Project set-up | Done | Electron 45, Angular 22, esbuild, strict TypeScript and ESLint, Prettier |
+| 1.2 Secure window baseline | Done | Sandbox, `WindowFactory`, `app://orbit` with a CSP, refused permissions and navigation |
+| 1.3 Checked messaging bridge | Done | zod contracts on both sides, sender checks |
+| 1.4 Storage | Done | SQLite on its own thread, per-part migrations, settings, encrypted secrets |
+| 1.5 Logging | Done | Secrets hidden in every line; rotating file when packaged |
+| 1.6 Tests and CI | Done, e2e not run | Vitest both sides; Playwright tests written and type-checked, never run |
+| 1.7 Packaging, signing, updates | Partial | Unsigned `.dmg` settings only; signing and updates wait for the Apple identity |
+| 1.8 Shared app services | Partial | Notifications per part and light/dark/system themes; user-editable shortcuts and a first-run setup not started |
+| **2 Pebble and the shell** | | |
+| 2.1 Pebble foundations | Done | |
+| 2.2 Core building blocks | Done for what the parts use | Not checked item by item against Stride's list |
+| 2.3 Over-the-page pop-ups | Done | Neo's `PopupHost` with Pebble menus, dialogs, suggestions and notices |
+| 2.4 Catalog page | Done | `/catalog` |
+| 2.5 App shell | Done, not approved | Title strip, side strip, dock strip, approval tray, downloads button; needs the user's review in light and dark |
+| **3 Browser** | | |
+| 3.1 Pages and tabs | Done | Pin, mute, duplicate, reopen, reorder, find, zoom, private windows, window lock |
+| 3.2 Browser identity | Done | Client hints, per-site overrides by header |
+| 3.3 Sign-in pop-ups | Done, untested live | Google and Microsoft sign-in not tried for real |
+| 3.4 Bookmarks and history | Done | Including HTML import and export, address suggestions |
+| 3.5 Site permissions | Done | |
+| 3.6 Session restore | Done | Reads Orbit's and Neo's saved sessions |
+| 3.7 New tab page and tidying | Partial | New tab page, pin, mute, clear data; tab groups not built |
+| 3.8 Error pages | Done | |
+| 3.9 Passkeys | Not started (guard only) | Waits for signing |
+| **4 App dock** | Done | 4.1–4.4: own sessions with copied cookies, unread counts, notifications, ⇧⌘M |
+| **5 Downloads** | Done | 5.1 and 5.2; private-window downloads leave with the window |
+| **6 Email** | | |
+| 6.1 Pretend inbox | Done | Every fresh data folder starts with it |
+| 6.2 Outlook.com | Built, untested live | Graph provider and sign-in; needs the user's Entra app registration |
+| 6.3 Mail screens | Done | Three columns, unified inbox, search, compose; to-do, note and invitation buttons |
+| 6.4 Local cache | Done | |
+| 6.5 Safe display | Done | |
+| 6.6 Microsoft 365, then Gmail | Built ahead, untested live | `common` authority covers 365; Gmail provider written |
+| **7 AI engine** | | |
+| 7.1 Providers | Done, differently | Anthropic, OpenAI-compatible and Ollama in the main process behind `ModelProvider`, not Studio's separate harness processes |
+| 7.2–7.7 | Done | Connections and keys, Ollama install, action lists, approvals, activity and usage, untrusted content |
+| **8 Agents** | | |
+| 8.1 How agents wake | Done | Mail, calendar, to-dos and notes wake on their own events; the browser agent only when asked |
+| 8.2 One suggestion per thing | Done | By `subjectKey` |
+| 8.3 Email agent | Done, untested with a model | Prompts and actions; quality unknown until a real model runs |
+| 8.4 Browser agent | Partial | Research tabs, summaries, saving to notes and to-dos; no form-filling action |
+| 8.5 Calendar, to-do, notes agents | Done (thin) | |
+| 8.6 Out-of-scope answers | Done | `browser.search-web` |
+| **9 Calendar** | | |
+| 9.1 Microsoft calendars | Built, untested live | |
+| 9.2 iCloud calendars | Built, untested live | CalDAV with an app-specific password |
+| 9.3 Calendar screens | Done | Day, work week, week, month, agenda; invitations accepted from mail too |
+| **10 To-dos** | | |
+| 10.1 Orbit's own lists | Done | |
+| 10.2 Apple Reminders link | Partial, untested live | Through `osascript` (JXA), not a native helper; also a Microsoft To Do link |
+| 10.3 Export and move | Done | JSON, CSV, Markdown |
+| **11 Notes** | | |
+| 11.1 Orbit's own notes | Done, differently | A Markdown source editor with preview, not Milkdown |
+| 11.2 Import files | Done | |
+| 11.3 Notion import | Done | The .zip or its folder |
+| **12 Windows and Linux** | Not started | |
+| **13 Torrents** | Not started | |
+| **Integration** (21 November) | Done | Start order checked, mail ↔ calendar/to-dos/notes, browser → notes/to-dos, wake and untrusted rules, Ask buttons, session unregistering, menu extension point, shell layout, one Settings page, e2e harness |
 
-**Not yet checked in the running app.** The AI's sandbox can't start Electron, so everything above
-passes its tests but hasn't been seen running. Morning checklist:
+**Known gaps to decide on:** ⌘N is New Window everywhere (mail's New Message is ⌥⌘N, and the
+notes page's own ⌘N is likely taken by the menu); the search engine is fixed to DuckDuckGo; the
+approval tray's panel is covered by a web page on the browser part.
 
-1. `npm install` (or `npx install-electron` if Electron didn't download), then `npm start`.
-2. The window opens on the browser with DuckDuckGo loaded in a rounded page area.
-3. Type an address and a search; open, switch and close tabs; back, forward and reload.
-4. Settings: switch between light, dark and match system; restart and check it's kept.
-5. `npm run test:e2e` runs the Playwright tests in the real app.
+### Morning checklist
 
-**Next:** 2.3 over-the-page pop-ups (needed before any menu can show over a page), 3.3 sign-in
-pop-ups with an address bar, and the rest of 2.2. Paused here on purpose, so the foundation is seen
-running before more is built on it.
-
-### Browser build (20–21 November 2026, branch of its own)
-
-**Done and committed (nothing pushed), all proven by unit tests; not yet seen running:**
-
-- **2.3 Over-the-page pop-ups.** Neo's `PopupHost` with zod-checked contracts, its own preload, and a
-  `/popup` route drawing Pebble menus, dialogs, suggestions and notices.
-- **3.1 Tabs and windows.** Pin, mute (with an audible marker), duplicate, reopen closed, drag to
-  reorder, close others, ⌘T/W/⇧T/L/R/[ ]/1–9/F through the application menu, find in page with a count,
-  zoom per site (kept), the new tab page, page and tab context menus, new and private windows, and
-  Neo's window lock.
-- **3.2 Identity.** Per-site User-Agent overrides, by header, without Neo's reload trick.
-- **3.3 Sign-in pop-ups** as real windows with a read-only address strip.
-- **3.4 History and bookmarks** in SQLite, a history page, a bookmarks page, a bookmarks bar, the
-  side panel's tree, HTML import and export, and address bar suggestions over the page.
-- **3.5 Permissions** asked over the page, remembered per site, and a site permissions page.
-- **3.6 Session restore**, reading Orbit's and Neo's saved sessions; private windows never saved.
-- **3.7 (part)** New tab page, pin, mute, clear browsing data. Tab groups are not built.
-- **3.8 Error and certificate pages** drawn by Orbit.
-- **3.9 (guard only)** Neo's passkey guard with a notice over the page.
-- **2.5 (part)** The tabs moved into the title strip; a collapsible side panel in the browser.
-- **Actions** for agents: open, list, read, search, close, bookmark.
-
-**Check in the running app:** the menus and suggestions appear over the page in the right place and
-size; a Google and a Microsoft sign-in pop-up open with the address strip and finish; WhatsApp Web
-loads; a camera prompt appears over the page; Cmd+W, Cmd+Shift+T, Cmd+1–9 and Cmd+F work while a page
-has the keyboard; quit and reopen restores the windows.
-
+1. **Install and run.** `npm install` (if Electron didn't download, `npx install-electron`), then
+   `npm start`. Check the window: the macOS buttons clear of the tabs, the title strip (tabs,
+   downloads button), the side strip (parts, Mail's unread badge, the dock, Settings), light and dark
+   (Settings › Appearance).
+2. **Browser.** Type an address and a search; open, switch, pin and close tabs; ⌘T, ⌘W, ⇧⌘T, ⌘L,
+   ⌘1–9 and ⌘F while a page has the keyboard; the browser menu and a right-click menu appear over
+   the page in the right place; a camera prompt; a private window; sign in to Google and Microsoft
+   in their pop-ups; the browser menu's "Save Page to Notes" and "Add Page as To-do"; quit and
+   reopen to see the windows restored.
+3. **Dock.** Dock WhatsApp Web or Notion from the side strip; check its unread count and a
+   notification; ⇧⌘M between browser and app mode; remove it.
+4. **Downloads.** Download a large file, quit during it, reopen and carry on; try an `.dmg` to see
+   the warning; Settings › Downloads shows the folder.
+5. **Mail (pretend inbox).** Open Mail: the pretend inbox is there. Open "Design sync": Join Google
+   Meet, Add to calendar, then Accept (it says a reply is sent; the reply appears in Sent). Make a
+   to-do and a note from "Dinner on Saturday?" and find them in To-dos and Notes. Click a link (it
+   opens a tab). File › New Message (⌥⌘N).
+6. **Connect Outlook.com.** Settings › Accounts › Sign-in setup shows the steps: in Microsoft Entra
+   › App registrations, New registration named Orbit, "Accounts in any organizational directory and
+   personal Microsoft accounts", redirect URI Public client/native `http://localhost`; copy the
+   Application (client) ID into Settings and save; then Add Microsoft and sign in in your browser.
+   If sign-in says a client secret is needed (AADSTS7000218), turn on "Allow public client flows"
+   under Authentication. Your mail, calendars (Calendar) and Microsoft To Do lists (To-dos › list
+   settings) then appear.
+7. **Calendar.** Week and month views, drag to create and move an event, a reminder notification;
+   add an iCloud calendar with an app-specific password if you use one.
+8. **To-dos and notes.** Quick add ("Call mum tomorrow 5pm !high"), a due reminder; a note with a
+   `[[link]]`, an image, the trash; import a folder of Markdown or a Notion export.
+9. **Connect an AI.** Assistant › Connections: add Claude (Anthropic key), ChatGPT (OpenAI key) or
+   Ollama (install it there, then pull a model); test the connection, then Assistant › Agents to
+   switch an agent on and give it the connection. Ask the Mail agent (the Ask button in Mail's
+   header) to summarise the inbox; ask it to send something and approve or refuse it in the title
+   strip's approval tray. Check Rules, Activity and Usage.
+10. **Menus.** Go › Browser…Assistant (⌃1–⌃6), Downloads (⌥⌘L), Settings… (⌘,).
+11. **End-to-end tests.** `npm run test:e2e` builds and drives the real app (they have never been run,
+    so expect some to need fixing).

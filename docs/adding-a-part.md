@@ -22,25 +22,32 @@ parts can be worked on side by side without touching each other.
    honestly: anything that sends, deletes, books, pays or shares always needs the user's approval.
    Parts use each other only through actions, never by importing each other.
 7. **Web sessions** a part creates are registered with `context.webSessions`, so downloads and
-   permissions reach them.
+   permissions reach them, and unregistered (`unregister`) when they are gone.
 8. **Events**: post what happened (a message arrived, an invitation came in) to
    `context.orbitEvents` as an `OrbitEvent` with a `subjectKey` that names the thing itself (an
    invitation's iCalendar UID, not the email it came in), so agents can avoid asking twice.
 9. **Accounts**: mail owns sign-in and provides the `AccountDirectory` through
    `context.accounts.provide(...)` at start; calendar and to-dos read it with
    `context.accounts.get()` and ask it for access tokens.
-10. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
+10. **The application menu** belongs to the browser. Add items with `context.menu.add(...)`
+   (`AppMenuExtension`: a section, a label, a shortcut that isn't taken, and a `MenuCommand`); the
+   focused window receives the command and goes where `targetOfMenuCommand` points.
+11. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
    abstract class, so the logic is tested in plain Node with fakes.
-11. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
-12. **Agents** (see "The AI engine and the agents" in `architecture.md`). The AI module starts last,
+12. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
+13. **Agents** (see "The AI engine and the agents" in `architecture.md`). The AI module starts last,
    so keep `AiModule` at the end of `feature-modules.ts`. For the part's agent to work well:
    - Write each action's `description` for a model: what it does, when to use it, what it answers.
      Every agent sees every action.
-   - Reads from mail, the browser and the calendar are treated as untrusted content (other people
-     wrote it), so after one the agent asks before anything but a read. Mark such actions `Read`.
-   - The agents wake on `mail.message-received`, `calendar.invitation-received` and
-     `todos.todo-due`. Put what an agent needs to triage into `details` (sender, subject, a short
-     body, meeting links) and keep it plain data.
+   - Reads from mail, the browser and the calendar, and reading a note's text, are treated as
+     untrusted content (other people may have written it), so after one the agent asks before
+     anything but a read (`is-untrusted-source.ts`). Mark such actions `Read`.
+   - The agents wake on `mail.message-received`, `calendar.invitation-received`, `todos.todo-due`
+     and `notes.note-saved`; the browser agent only when asked. Put what an agent needs to triage
+     into `details` (sender, subject, a short body, meeting links) and keep it plain data.
+   - To hand work to another part on the user's click, run its action from your own handler
+     (`context.actions.get(name)?.invoke(input)`) and check the answer with your own schema; the
+     click is the approval.
    - The browser part should offer `browser.search-web` (open a tab with search results for a
      query): agents use it to answer questions outside their job.
 
@@ -63,5 +70,7 @@ One function building the part's API from its contracts; one line in `create-ren
   in-memory `Preview<Part>` class in `core/platform/` used by `PreviewOrbitBridge`, so the part
   works in tests and in a plain browser.
 - Use Pebble's building blocks from `src/pebble/components/`; add to Pebble rather than styling one-offs.
-- An "Ask" button: drop in `<app-assistant-launcher part="mail" />`
-  (`features/ai/components/assistant-launcher/`), which opens the assistant on the part's agent.
+- Features never import each other; anything two parts use goes in `app/shared/`.
+- An "Ask" button in the part's header: `<app-assistant-launcher [part]="assistantPart" />`
+  (`app/shared/ui/assistant-launcher/`, with `assistantPart: OrbitPartName` on the component),
+  which opens the assistant on the part's agent.

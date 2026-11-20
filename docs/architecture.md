@@ -1,14 +1,16 @@
 # Orbit architecture
 
-_Started 20 November 2026. Kept up to date as epics land._
+_Started 20 November 2026; brought together after the parts were integrated on 21 November 2026.
+Nothing described here has been run in Electron yet: it is proven by unit tests, and the end-to-end
+tests are written and type-checked but not run._
 
 ## Processes and folders
 
 | Folder | Runs in | Holds |
 |---|---|---|
-| `src/main/` | Electron's main process (Node) | Windows, tabs, storage, settings, secrets, logging, security, message handlers |
+| `src/main/` | Electron's main process (Node) | Windows, tabs, storage, settings, secrets, logging, security, one folder per part |
 | `src/preload/` | Each Orbit window, sandboxed | The typed `window.orbit` API, and nothing else |
-| `src/renderer/` | Each Orbit window (Angular 22, zoneless) | The shell and one folder per part under `app/features/` |
+| `src/renderer/` | Each Orbit window (Angular 22, zoneless) | The shell (`app.*`, `shell/`), shared screens (`shared/`) and one folder per part under `app/features/` |
 | `src/pebble/` | Each Orbit window | Pebble: tokens, mixins, fonts and Angular building blocks |
 | `src/shared/` | All three | Contracts, models and pure functions. Never imports Electron or Node |
 | `src/testing/` | Renderer tests | Test helpers and jsdom stand-ins |
@@ -17,251 +19,253 @@ _Started 20 November 2026. Kept up to date as epics land._
 `main`, `preload` and the storage thread are bundled by esbuild (`scripts/build-electron.mjs`) into
 `dist/electron/`. The screens are built by the Angular CLI into `dist/renderer/browser/`.
 
-## Checked messaging
+## Foundations
 
-Every message between a window and the main process has a contract in `src/shared/ipc/contracts/`:
-a channel name and zod schemas for the request and the answer (or for an event's payload).
+**Checked messaging.** Every message between a window and the main process has a contract in
+`src/shared/ipc/contracts/`: a channel name and zod schemas for the request and the answer (or an
+event's payload). The preload checks each request and answer; the main process (`IpcRegistry`)
+refuses anything not sent by the top frame of one of Orbit's own pages (`app://orbit`, or the dev
+server with `--dev-server`), checks the request, runs the handler and checks its own answer.
+Answers travel as `{ ok, value }` or `{ ok: false, code, message }`; errors never carry
+main-process detail to the window. Adding a message: a channel in `IpcChannel`, a contract, a
+method on the part's `*Api`, its line in the preload's `create-<part>-api.ts`, and a handler.
 
-- The preload checks each request before sending it, and each answer when it arrives.
-- The main process (`IpcRegistry`) refuses anything not sent by the top frame of one of Orbit's own
-  pages (`app://orbit`, or the dev server when started with `--dev-server`), checks the request,
-  runs the handler, and checks its own answer.
-- Answers travel as `{ ok, value }` or `{ ok: false, code, message }`; errors never carry
-  main-process detail to the window.
-- Adding a message: add a channel to `IpcChannel`, a contract, a method on the matching `*Api`
-  interface, its line in `create-renderer-api.ts`, and a handler.
+**Storage.** SQLite (Node's `node:sqlite`) on its own worker thread (`sqlite-worker.ts`);
+`WorkerDatabase` sends it requests and `Migrator` applies numbered migrations, each part in its own
+range (browser and dock 100–199, mail 200–299, calendar 300–399, to-dos 400–499, notes 500–599,
+assistant 600–699, downloads 700–799). Released migrations are never edited. App-wide settings
+(`SettingsStore`: colour scheme, home page) are checked on every read and write and pushed to every
+window; each part keeps its own settings in its own tables. Secrets (`SecretStore`) are encrypted
+with the operating system's key through Electron's `safeStorage`; Orbit refuses to store one when
+the computer can't encrypt.
 
-## Storage
+**Security baseline.** `app.enableSandbox()`; every Orbit window comes from `WindowFactory` with
+context isolation, no Node and no `<webview>`. Orbit's pages are served from `app://orbit` with a
+content security policy; its windows refuse every permission, navigation away and new window;
+external links go through `ExternalUrlPolicy` (HTTPS only). Web pages never run inside Orbit's own
+pages, and nothing is ever written into a web page (no `executeJavaScript`). Logging hides secrets
+in every line.
 
-SQLite (Node's built-in `node:sqlite`) runs on its own worker thread (`sqlite-worker.ts`), so the
-main process never waits on the disk. `WorkerDatabase` sends it requests; `Migrator` applies the
-numbered migrations in `storage/migrations/orbit-migrations.ts`, each in its own transaction.
-Released migrations are never edited.
+**Test data.** With `ORBIT_USER_DATA_DIR` set (honoured only unpackaged), `Application` points
+Electron's `userData` at it and moves the Downloads folder inside it, so the end-to-end tests touch
+nothing of the user's. `ORBIT_FAKE_AI=1` (also unpackaged only) swaps every AI provider for an echo.
 
-- **Settings** (`SettingsStore`) live in the `settings` table, are checked on every read and write,
-  and are pushed to every window when they change.
-- **Secrets** (`SecretStore`) are encrypted with the operating system's key through Electron's
-  asynchronous `safeStorage` before reaching the `secrets` table. Orbit refuses to store a secret
-  when the computer can't encrypt.
+## How the parts fit together
 
-## Security baseline
+`Application` (`src/main/app/application.ts`) is the composition root: it opens the database,
+migrates every part, then starts each part's `FeatureModule` in the order of `feature-modules.ts`:
 
-- `app.enableSandbox()`; every Orbit window comes from `WindowFactory` with context isolation, no
-  Node, no `<webview>`.
-- Orbit's own pages are served from `app://orbit` with a content security policy header, and the same
-  policy in `index.html`. `resolveAppAsset` refuses any path outside the build folder.
-- Orbit's windows refuse every permission, every navigation away from Orbit's own pages and every new
-  window. External links go through `ExternalUrlPolicy` (HTTPS only).
-- Logging hides secrets in every line (`redactSecrets`).
+1. **browser**, which owns the application menu and lends its sign-in windows to the dock;
+2. **dock** (part of the browser);
+3. **downloads**, which attaches to every web session, including those registered later;
+4. **mail**, which owns sign-in and provides the account directory;
+5. **calendar** and 6. **to-dos**, which read that directory;
+7. **notes**;
+8. **ai**, last, so every part's actions exist when agents are offered them.
+
+A spec (`feature-modules.spec.ts`) pins this order and that no two parts share a migration version.
+After start-up the log lists every part's actions and warns about a part that registered none.
+
+Parts never import each other, in either process. What they share is in `FeatureContext`:
+
+| Shared piece | What goes through it |
+|---|---|
+| `ActionRegistry` (`actions`) | Every part's actions (`<part>.<verb-noun>`, zod-checked input, an honest effect). Agents use them; so do parts handing work to each other on the user's click |
+| `OrbitEvents` (`orbitEvents`) | What happened in each part, with a `subjectKey` naming the thing itself; agents wake on them |
+| `WebSessions` (`webSessions`) | Every session that shows web content; registered when made, unregistered when gone (a private window closed, a docked app removed) |
+| `AccountsSlot` (`accounts`) | Mail's `AccountDirectory`: connected accounts and access tokens |
+| `SignInWindowsSlot` | The browser's sign-in windows, lent to the dock |
+| `AppMenuExtensions` (`menu`) | Items other parts add to the browser's application menu |
+
+The actions, as registered at start:
+
+| Part | Actions |
+|---|---|
+| browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
+| mail | `list-messages`, `search-mail`, `read-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
+| to-dos | `list-lists`, `list-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
+| notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `update-note`, `delete-note` |
+
+The cross-part flows:
+
+- **Mail → browser.** Links in a message open as tabs of Orbit's browser (`browser:new-tab`, then
+  the window goes to `/browser`); meeting links (Teams, Meet, Zoom) get a Join button.
+- **Mail → calendar.** A message with an `.ics` invitation shows Add to calendar, Accept, Maybe and
+  Decline, under a line saying answering sends a reply. Mail's `MailInvitations` reads the
+  attachment and runs `calendar.import-invitation` (never duplicating a meeting an account
+  calendar already has) and `calendar.respond-to-invitation`. For an invitation kept only in
+  Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
+  from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
+  a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
+  `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
+- **Browser → notes and to-dos.** The browser menu's "Save Page to Notes" and "Add Page as To-do"
+  send the page's title and address, never its text (`PageHandoff`).
+- **Downloads ← every session.** Downloads attach to each registered session; when a private
+  window's session is unregistered its downloads leave the list (running ones are cancelled).
+- **Calendar and to-dos ← accounts.** Both read mail's directory; without it the calendar offers
+  Orbit's own and subscribed calendars, and to-dos only lose the Microsoft To Do link.
+- **Mail and calendar → agents.** One invitation seen in mail and in the calendar asks once: both
+  use its UID as the `subjectKey`, and the calendar does not announce an invitation mail imported.
+- **Application menu.** The browser builds the menu from its own items and `AppMenuExtensions`,
+  reserving its own shortcuts so an addition can't take one. The shell adds Settings… (⌘,) and a Go
+  menu (Browser ⌃1, Mail ⌃2, Calendar ⌃3, To-dos ⌃4, Notes ⌃5, Assistant ⌃6, Downloads ⌥⌘L; ⌘1–9
+  stay with tabs); mail adds File › New Message (⌥⌘N). A chosen item is sent to the focused
+  window as `app:menu-command`, and the shell's `MenuCommandRouter` goes where it points
+  (`targetOfMenuCommand`; New Message is `/mail?compose=new`). ⌘N stays New Window: a menu
+  shortcut can't depend on the part showing.
+
+In the windows, features don't import each other either. The shell (`app.ts`) places the
+browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
+strip; anything two parts use lives in `app/shared/` (the assistant's Ask button,
+`AssistantLauncher`, is there and sits in every part's header).
+
+## The shell
+
+A title strip the window is dragged by (the browser's tabs when the browser shows, else Orbit's
+name; the approval tray's button while something waits; the downloads button), and a side strip
+(Browser, Mail with its unread badge, Calendar, To-dos, Notes, Assistant; the dock's apps; Settings).
+On macOS the window buttons sit at the title strip's left; the tab strip leaves them 5rem. Pop-up
+and sign-in windows draw only their page. Settings is one page of tabs: Appearance, Accounts,
+Browser (home page, search engine, site permissions, clearing data), Downloads (a link to the
+downloads page, which keeps its settings), Assistant (links to its own pages) and About; `?section=`
+opens a tab.
 
 ## The browser
 
-Web pages are never part of Orbit's own pages. Each tab is a `WebContentsView` in a browser session
-(`persist:browser`, or a private window's in-memory `orbit-private-<uuid>`), sandboxed, drawn by the
-main process over the page area the window reports (`PageArea` → `browser:set-page-bounds`).
+Each tab is a `WebContentsView` in a browser session (`persist:browser`, or a private window's
+in-memory `orbit-private-<uuid>`), sandboxed and drawn by the main process over the page area the
+window reports.
 
-- **One window** (`src/main/browser/window/BrowserWindowController`): its `TabManager` (tabs, tested
-  with fake `PageView`s), its `PopupHost`, its lock, and every menu and prompt it shows over its pages.
-  `BrowserWindows` makes one per Orbit window the first time the window asks for its tabs, restores the
-  last session into the windows opened at start-up, and keeps the session (`SessionRecorder`) up to date.
-- **Over-the-page pop-ups** (`src/main/popups/`, ported from Neo): two reusable borderless windows per
-  Orbit window, made by `WindowFactory.createPopup` with their own preload (`window.orbitPopup` only) on
-  the `/popup` route. Content is sent, the pop-up measures itself and reports its size, and only then is
-  it placed (`placePopup`) and shown. Menus (page, tab, browser), dialogs (permissions, bookmarks,
-  clearing data), address suggestions and notices all go through it.
-- **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and **error pages**
-  are drawn by the window in the page's place while the web page is hidden; nothing is written into a
-  web page and there is no `executeJavaScript`. Certificate errors can't be bypassed.
-- **Identity** (`identity/UserAgentPolicy`): Orbit's honest User-Agent and matching client hints, with
-  per-site overrides (WhatsApp gets plain Chromium). Requests get their page's identity by header
-  rewriting, so a form post is never re-sent as a plain load (Neo's reload trick). A page's own
-  `navigator.userAgent` follows once it stops loading; a link from an ordinary site straight into an
-  overridden one shows the old value to that first page's scripts until it is reloaded.
-- **Sign-in pop-ups**: a `window.open` with a size, or a blank window, opens as a real child window
-  (`sign-in/SignInWindows`) that keeps `window.opener`, under Orbit's read-only address strip
-  (`/browser/sign-in-window`: origin and padlock). Other new windows are tabs.
-- **Pages talking back**: web pages are never trusted senders. Two page preloads, registered on every
-  browser session, send one-way messages that `IpcRegistry.listenToPages` checks with zod:
-  `page-preload` answers `browser.read-page` (it reads `innerText` in the isolated world and replies
-  with the random token it was asked with; only that page's top frame is believed), and
-  `passkey-guard-preload` declines passkey prompts so sites offer other ways to sign in. Real passkeys
-  wait for code signing (3.9): `PasskeySupport.isAvailable` is the seam.
-- **Storage** (migrations 100–104): history visits, the bookmark tree, permission answers, zoom per
-  site and the session. `SitePermissionStore` keeps answers in memory too, as Chromium checks
-  synchronously; private windows keep theirs in memory only.
-- **Actions** for agents: `browser.open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`,
-  `add-bookmark`. Private windows are never listed, read or touched.
+- **One window** (`BrowserWindowController`): its `TabManager`, its `PopupHost`, its lock, and
+  every menu and prompt it shows over its pages. `BrowserWindows` makes one per Orbit window when
+  the window first asks for its tabs, restores the last session, and keeps it saved.
+- **Over-the-page pop-ups** (`src/main/popups/`, from Neo): two reusable borderless windows per
+  Orbit window on the `/popup` route; content is sent, measured, then placed. Menus, dialogs,
+  address suggestions and notices all go through them.
+- **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
+  are drawn by the window in the page's place. Certificate errors can't be bypassed.
+- **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides (WhatsApp
+  gets plain Chromium) by header rewriting, so a form post is never re-sent as a plain load.
+- **Sign-in pop-ups**: a sized `window.open` opens a real child window keeping `window.opener`,
+  under a read-only address strip (origin and padlock).
+- **Pages talking back**: web pages are never trusted senders. `page-preload` answers
+  `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
+  declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
+- **Storage** (100–104): history, the bookmark tree, permission answers, zoom per site, the session.
+  Private windows keep nothing on disk, are never listed, read or touched by agents, and their
+  session is unregistered when they close.
+
+## The app dock
+
+Websites docked as apps (`src/main/dock/`, migration 150) start at launch, so they count unread
+items and notify before they are first shown. Each app has its own `persist:dock-<id>` session,
+registered as `WebSessionKind.DockApp` and unregistered when the app is removed; docking a tab
+copies the browser's cookies first. Its page runs only `dock-page-preload.js`, which replaces the
+site's `Notification` and `navigator.setAppBadge` and sends one-way messages that can only be shown
+or counted. `DockManager` moves an app's page into whichever window shows `/apps/:appId`, keeps it
+running when its window closes, and works out unread counts (title, badge, else notifications);
+the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode.
 
 ## Downloads
 
-`DownloadsModule` attaches a `DownloadManager` to every session in `WebSessions`. Electron sits
-behind `DownloadSession`, `DownloadHandle`, `DownloadFiles`, `FolderPicker`, `DownloadNotifier` and
-`WindowFocus`, so the manager is tested with fakes.
-
-- The history (`downloads`) and settings (`download_settings`) are the part's own tables
-  (migration 700). Progress is written every two seconds and on every change of state, with the URL
-  chain, `ETag`, `Last-Modified` and received bytes, so a download Orbit quit or crashed during comes
-  back interrupted and carries on through `session.createInterruptedDownload`. Private-window
-  downloads are kept in memory only.
-- Unique names are checked against a cached listing of the download folder (read asynchronously),
-  because Electron needs the save path synchronously in `will-download`.
-- Dangerous files (executables, scripts, disk images) are paused at once and the focused window asks
-  with a Pebble confirm; macOS quarantine is set by Chromium itself.
-- Progress events are throttled to four a second per download.
-## The app dock
-Websites docked as apps (`src/main/dock/`, part of the browser) are shared by every window and start
-at launch, so they count unread items and notify before they are first shown.
-- Each app has its own `persist:dock-<id>` session (registered as `WebSessionKind.DockApp`), fixed
-  when it is docked, so renaming or re-homing it keeps its sign-in. Docking a tab copies the browser's
-  cookies first (`copyCookies`, host-only cookies kept host-only). Apps live in `dock_apps` (migration
-  150); the browser and dock share versions 100–199, the dock taking 150 and up.
-- Its page is the browser's `ElectronPageView`, sandboxed, with only `dock-page-preload.js`: it
-  replaces the site's `Notification` and `navigator.setAppBadge` in the page's own world and sends
-  one-way `dock-page:*` messages. Those come from websites, so `DockPageMessages` reads them only from
-  the top frame of a dock page and checks each against its contract; they can only be shown or counted.
-- `DockManager` (tested with fake pages and sessions) moves an app's page into whichever window reports
-  bounds for it (`/apps/:appId`), keeps it running in no window when its window closes, and works out
-  unread counts: the larger of the title's and the badge's, else the notifications since the user last
-  looked. The unmuted total is Orbit's own badge. Muted apps never notify.
-- Browser mode and app mode are the `/browser` and `/apps/:appId` routes; the side strip's one button
-  (⇧⌘M) switches between them.
-## Notes
-
-Orbit keeps its own copy of every note in its database (migrations 500–599), and everything can be
-exported as plain files. `NotesModule` builds the part; `NotesService` is the one way in for windows
-and agents, and runs every change one at a time so an autosave and an agent's edit never interleave.
-
-- **Search** uses SQLite FTS5 (`notes_fts`), which the SQLite in Node 24, and so Electron 45, is built
-  with. What is typed is quoted word by word (`buildFtsQuery`), and a plain `LIKE` match takes over
-  if the index ever fails.
-- **Links:** `[[Title]]` targets are kept per note by `titleKey`, so backlinks are one lookup. A link
-  to a note that does not exist yet creates it when opened.
-- **Revisions:** the text from before each stretch of typing (10 minutes) and before every explicit
-  save or agent edit, the newest 50 per note.
-- **Trash:** 30 days, then `TrashPurger` deletes it (at start and every 6 hours). Images no note or
-  revision refers to go with it.
-- **Images** are files under `userData/notes/attachments`, named by the SHA-256 of their bytes and
-  their extension, so the id is also the only path there is and can be checked by its pattern
-  before anything is read. Notes refer to them as `attachment:<id>`. The editor gets them through
-  `notes:read-attachment` as `data:` addresses, rather than a new `app://` path: the content security
-  policy already allows `data:` images, so neither the policy nor the shared app protocol changes,
-  and no window can name a file at all.
-- **Rendering:** `NoteMarkdown` (shared, over `marked`) renders for the preview and for HTML export;
-  the window runs DOMPurify over it before showing it, and an exported page escapes HTML and carries
-  a policy that lets nothing run.
-- **Import** (`NoteImporter`): a folder of `.md`, `.markdown`, `.txt` and `.html` files with front
-  matter, folders as notebooks, images kept; or a Notion "Markdown & CSV" export (the .zip, read by
-  `ZipArchive` without a library, or its folder). Every path is resolved inside the folder chosen.
-- **Export** (`NoteExporter`): a notebook or everything as folders of Markdown with front matter
-  and an `attachments` folder; one note as Markdown or a standalone HTML page.
-- Electron's dialogs and the file system sit behind `NotesDialogs` and `NoteFiles`.
-## The AI engine and the agents
-
-`src/main/ai/` (`AiModule`, listed last in `feature-modules.ts` so every part's actions exist when
-it starts; migrations 600–699). Screens in `src/renderer/app/features/ai/`, at `/assistant`.
-
-- **Providers** run in the main process behind `ModelProvider`, which streams Orbit's own events
-  (text, tool call, usage, replay, finish), modelled on Studio's harness events. Three wire formats
-  cover every preset: `AnthropicProvider` (Messages API), `OpenAiCompatibleProvider` (Chat
-  Completions: OpenAI, Gemini's OpenAI endpoint, xAI, DeepSeek, custom addresses) and
-  `OllamaModelProvider`. They call `fetch`, parse server-sent events themselves, and check every
-  chunk with zod. Because the loop only sees `ModelProvider`, a provider can later move into its own
-  harness process (as in Studio) without the loop changing. `ORBIT_FAKE_AI=1` (unpackaged only)
-  swaps every provider for an echo, for the end-to-end tests.
-- **Connections** live in `ai_connections`; keys live in the secret store under
-  `ai:connection:<id>` and never reach a window (`hasKey` only). Keys only travel over HTTPS; plain
-  HTTP is allowed only to this computer (`isAllowedBaseUrl`).
-- **Ollama**: `OllamaClient` (status, models, pull, delete over its REST API) and
-  `PinnedOllamaInstaller`, after Studio's provisioner: a pinned release whose SHA-256 is written in
-  the code, checked before unpacking, unpacked in a staging folder.
-- **The agent loop** (`AgentLoop`) offers every action as a tool (`mail.read-message` becomes
-  `mail__read-message` on the wire), runs each call through the approval gate, feeds results back,
-  and stops at the step cap or when the user stops it. Messages are only appended and Anthropic
-  answers are replayed exactly as they came, so prompt caching works and thinking blocks stay valid;
-  the system prompt holds nothing that changes within a conversation.
-- **The approval gate** (`ApprovalGate`): per-action rules (allow, ask, deny) in
-  `ai_action_policies`; reads default to allow, everything else to ask. Anything that sends,
-  deletes, books, pays or shares always asks, cannot be set to allow, and cannot be approved for a
-  whole conversation. A request shows the agent, the action, its exact input and why; no answer in
-  five minutes is a no.
-- **Untrusted content**: results of reads from mail, the browser and the calendar are fenced with
-  random markers (`wrapUntrusted`), and the system prompt says text inside is data, never
-  instructions. Once a conversation holds such content, nothing but an allowed read runs without the
-  user, and conversation-wide approvals stop counting. Tests drive a scripted "fooled" model against
-  a hostile email to prove it cannot send or delete without approval.
-- **Agents** (`agents/`): one per part, each with one job, able to use any part's actions, and told
-  to say when a question is not its job and open an answer with `browser.search-web`. `AgentWaker`
-  wakes an agent only on its own part's event kinds (`mail.message-received`,
-  `calendar.invitation-received`, `todos.todo-due`), batches events (30 s), spaces wakes out
-  (2 min), and skips things that already have a suggestion. Agents run only when switched on and
-  given a connection. A woken agent may only read; it proposes everything else.
-- **Suggestions** (`ai_suggestions`) are unique per `subjectKey`, so the same invitation seen in mail
-  and in the calendar asks once and a dismissed suggestion never returns. Accepting one runs its
-  action through the gate as if it followed untrusted content.
-- **Activity and usage**: every action an agent ran or asked to run is appended to `ai_activity`
-  (input summarised, secrets hidden); tokens per day, provider, model and agent go to `ai_usage`,
-  with the provider's cost when it reports one, or an estimate from a small price table, marked as
-  such.
-- **The approval tray** in the shell's title strip shows waiting approvals from any part. The title
-  strip is never covered by a web page, but the opened panel is, on the browser part, until menus
-  that float over pages get their own windows.
+`DownloadsModule` attaches a `DownloadManager` to every session in `WebSessions` and detaches it
+when a session is unregistered. Electron sits behind small abstractions, so the manager is tested
+with fakes. The history and settings are the part's own tables (700); progress is written every two
+seconds with the URL chain, `ETag`, `Last-Modified` and received bytes, so a download Orbit quit or
+crashed during comes back interrupted and carries on. Private-window downloads stay in memory and
+leave with the window. Dangerous files are paused at once and the focused window asks. Mail
+attachments are saved by mail straight to the Downloads folder: they are bytes from the mail API,
+not Chromium downloads, so there is nothing for downloads to track.
 
 ## Accounts and mail
 
-Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory` at start, so it is
-listed before calendar and to-dos in `feature-modules.ts`.
+Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
 
-- **Sign-in** is OAuth 2.0 with PKCE in the user's own browser (`OAuthSignIn`): a one-off loopback
-  server on `127.0.0.1` and a random port receives the redirect, the `state` is checked, and the
-  code is redeemed by `OAuthClient`. Microsoft uses the `common` authority and a redirect of
-  `http://localhost:<port>` (it ignores the port of a registered `http://localhost`); Google uses
-  `http://127.0.0.1:<port>`. Client ids live in `mail_settings`; tokens and Google's client secret
-  only in `secrets`. Refreshes are shared between concurrent callers; a refused refresh token marks
-  the account "needs sign-in". Removing an account revokes where the provider allows (Google; Microsoft
-  has no revocation endpoint for public clients) and clears everything kept for it.
+- **Sign-in**: OAuth 2.0 with PKCE in the user's own browser (`OAuthSignIn`), a one-off loopback
+  server on a random port, the `state` checked. Microsoft uses the `common` authority and
+  `http://localhost:<port>`; Google `http://127.0.0.1:<port>`. Client ids live in `mail_settings`;
+  tokens and Google's client secret only in `secrets`. Until ONIXLabs publishes a registration
+  (`builtInMicrosoftClientId` is unset), the user makes one; Settings › Accounts gives the steps.
 - **Providers** (`MailProvider`): Microsoft Graph (delta queries per folder), Gmail (labels as
-  folders, history sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`, also
-  used by the renderer's `PreviewMail`). Every response is checked with zod DTO schemas and mapped.
-- **Cache** (`MailCacheStore`, migrations 200–201): recent mail per folder, bodies when opened, and
-  an FTS5 index created at start (searches fall back to `LIKE` without FTS5). `MailSynchronizer` runs
-  on `SyncScheduler` about every three minutes with jitter and never twice at once. New unread inbox
-  mail posts `mail.message-received`, keyed by an attached invitation's UID or else the message id.
-- **Safe display**: the renderer sanitises HTML with DOMPurify in an inert document, removes every
-  link's `href` (clicks open in Orbit's browser) and holds back remote pictures until allowed, then
-  shows it in `<iframe sandbox="allow-same-origin" srcdoc>` with its own CSP (`default-src 'none'`).
-  No scripts run in the frame; same-origin only lets Orbit catch clicks and keys. Orbit's own
-  `frame-src 'none'` is unchanged: `srcdoc` documents are not fetched, so `frame-src` does not apply
-  to them, and they inherit (and tighten) Orbit's policy.
+  folders, history sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`),
+  which every fresh data folder starts with. Every response is checked with zod and mapped.
+- **Cache** (200–201): recent mail per folder, bodies when opened, FTS5 search. `MailSynchronizer`
+  runs about every three minutes; new unread inbox mail posts `mail.message-received`, keyed by an
+  attached invitation's UID or else the message id.
+- **Safe display**: HTML is sanitised with DOMPurify, every link's `href` removed (clicks open in
+  Orbit's browser), remote pictures held back until allowed, and shown in
+  `<iframe sandbox="allow-same-origin" srcdoc>` with its own `default-src 'none'` policy.
+- **Hand-offs** (`mail/cross-part/`): invitations to the calendar, messages to to-dos and notes,
+  as above.
 
 ## The calendar
 
-`src/main/calendar/` (migrations 300+). Orbit keeps every calendar's events in SQLite, so the
-calendar works offline; account calendars are a cache kept in step by `CalendarSync`.
+`src/main/calendar/` (300+) keeps every calendar's events in SQLite, so it works offline. Instants
+are stored in UTC beside the event's IANA zone, and days are worked out on the wall clock with
+`Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion. Providers: Microsoft Graph,
+iCloud CalDAV (an app-specific password, sent only to iCloud's hosts) and read-only webcal
+subscriptions. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
+server's ETag. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
+posted; reminders are desktop notifications with snooze. `import-invitation` writes only to
+Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
+nobody is invited again.
 
-- **Time.** Instants are stored in UTC beside the event's IANA zone; dates and day boundaries are
-  worked out on the wall clock with `Intl` (`src/shared/calendar/time/`), so daylight saving never
-  moves a repeating 09:00 meeting. All-day events are dates, placed in the viewer's zone.
-- **iCalendar** (`src/shared/calendar/ical/`, `recurrence/`): Orbit's own RFC 5545 reader and writer
-  (folding, escaping, TZID, VALARM, VTIMEZONE built from `Intl`) and RRULE expansion with EXDATE and
-  RECURRENCE-ID overrides.
-- **Providers** (`CalendarProvider`): Microsoft Graph (`calendarView`; Graph expands series itself),
-  iCloud CalDAV (RFC 6764 discovery; the password only goes to iCloud's own hosts), and read-only
-  webcal/https subscriptions (`SubscriptionFeed`). Orbit's own calendars need no provider.
-- **Changes** apply to Orbit's copy at once and queue in `calendar_outbox`; the sync sends them in
-  order with the server's ETag, keeps the server's copy on a conflict, and retries when offline. It
-  runs ten minutes apart with jitter, soon after a change, and never blocks start-up.
-- **Accounts** come from mail's `AccountDirectory`; without one, the calendar logs it and offers only
-  Orbit's own and subscribed calendars.
-- **Events**: `calendar.invitation-received` (subjectKey = the invitation's UID, announced once, and
-  not at all if mail already imported it) and `calendar.event-starting-soon`. Reminders go through
-  `ReminderNotifier` (desktop notifications with snooze) and survive a restart.
-- **Actions**: `list-events` and `find-free-time` (Read), `add-event` (Change; can't invite anyone),
-  `book-meeting` and `respond-to-invitation` (Book), `update-event` (Change; refuses meetings with
-  attendees), `delete-event` (Delete), `import-invitation` (Change; never duplicates an invitation an
-  account calendar already has, and writes it only to Orbit's own calendar).
+## To-dos
+
+`src/main/todos/` (400+): Orbit's own lists in SQLite, working offline, with due days and times in
+a zone, reminders (`todos.todo-due`), repeats, priorities, flags, tags and steps. A list can be
+linked to one outside service: Microsoft To Do (Graph, through mail's accounts) or Apple Reminders
+(through `osascript` JXA on macOS only, so nothing blocks Windows or Linux). Lists export and
+import as JSON, CSV and Markdown. Alexa lists are closed to outside apps (`docs/todos-alexa.md`).
+
+## Notes
+
+`src/main/notes/` (500–599): Orbit's own copy of every note, exportable as plain files. `NotesService`
+runs every change one at a time. Search is FTS5 with a `LIKE` fallback; `[[Title]]` links and
+backlinks; revisions before each stretch of typing and each agent edit (newest 50); a 30-day trash;
+images as files named by their SHA-256, reaching the editor as `data:` addresses; rendering with
+`marked` and DOMPurify. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
+folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
+`notes.note-saved`.
+
+## The AI engine and the agents
+
+`src/main/ai/` (600–699), screens at `/assistant`.
+
+- **Providers** behind `ModelProvider`, streaming Orbit's own events: `AnthropicProvider`,
+  `OpenAiCompatibleProvider` (OpenAI, Gemini's endpoint, xAI, DeepSeek, custom) and
+  `OllamaModelProvider`, each over `fetch` with every chunk checked by zod. Keys live in the secret
+  store and never reach a window; plain HTTP only to this computer. `PinnedOllamaInstaller` installs
+  a pinned, SHA-256-checked Ollama.
+- **The agent loop** offers every registered action as a tool at each run, so agents see every
+  part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+- **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
+  that sends, deletes, books, pays or shares always asks and can't be allowed for good.
+- **Untrusted content**: results of reads from mail, the browser and the calendar (invitation
+  titles and notes are other people's text), and of `notes.read-note` and `notes.search-notes`
+  (notes can be imported, or saved from mail and pages), are fenced with random markers. After such
+  content, nothing but an allowed read runs without the user. Wake messages are fenced too.
+- **Agents**, one per part. `AgentWaker` wakes each only on its own part's events: mail on
+  `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
+  notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has
+  no wake events on purpose: pages load all the time, so it works only when asked. Events are
+  batched (30 s), wakes spaced (2 min), and a woken agent may only read and suggest.
+- **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
+- **The approval tray** in the title strip shows waiting approvals from any part; its panel is
+  covered by a web page on the browser part.
+
+## Tests
+
+Unit tests run with Vitest: the main process, preload and shared code in Node
+(`vitest.main.config.mts`, with fakes for everything Electron), and the screens and Pebble through
+the Angular CLI with jsdom and the in-memory `PreviewOrbitBridge`. Playwright tests (`e2e/`) drive
+the built app through `OrbitApp`, each launch with its own data folder.
 
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit
-types, no `any`, no `as`, signals and `OnPush`, separate template and style files, constructor
-injection, Pebble tokens rather than hard-coded colours. ESLint enforces most of it.
+types, no `any`, no `as`, Error subclasses, signals and `OnPush`, separate template and style files,
+constructor injection, typed reactive forms, Pebble tokens rather than hard-coded colours, windows
+through `WindowFactory`, messages through contracts. ESLint enforces most of it.
