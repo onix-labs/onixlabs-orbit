@@ -22,7 +22,7 @@ import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { ConnectionForm } from '../../components/connection-form/connection-form';
 import type { ConnectionFormValue } from '../../components/connection-form/connection-form-value';
 import { OllamaPanel } from '../../components/ollama-panel/ollama-panel';
@@ -34,7 +34,7 @@ import { OllamaPanel } from '../../components/ollama-panel/ollama-panel';
  */
 @Component({
   selector: 'app-connections-page',
-  imports: [AiNav, Badge, Button, Card, ConnectionForm, Notice, OllamaPanel],
+  imports: [AiShell, Badge, Button, Card, ConnectionForm, Notice, OllamaPanel],
   templateUrl: './connections-page.html',
   styleUrl: './connections-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

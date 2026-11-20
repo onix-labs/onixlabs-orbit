@@ -26,7 +26,7 @@ import { ExportFormat } from '@shared/ai/export-format';
 import { debounceTime } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { decisionLabels } from '../../services/decision-labels';
 import { partLabels } from '../../../../shared/parts/part-labels';
 import type { ActivityFilterControls } from './activity-filter-controls';
@@ -43,7 +43,7 @@ const approved: ReadonlySet<ActivityDecision> = new Set<ActivityDecision>([
  */
 @Component({
   selector: 'app-activity-page',
-  imports: [AiNav, Badge, Button, Card, DatePipe, EmptyState, ReactiveFormsModule, Select, TextField],
+  imports: [AiShell, Badge, Button, Card, DatePipe, EmptyState, ReactiveFormsModule, Select, TextField],
   templateUrl: './activity-page.html',
   styleUrl: './activity-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,24 +1,29 @@
-<div class="page">
-  <app-ai-nav />
-  <header class="page__header">
-    <h1 class="page__heading">Suggestions</h1>
-    <pebble-switch [value]="showClosed()" (valueChange)="show($event)" data-testid="show-closed"
-      >Show closed</pebble-switch
-    >
-  </header>
-  <p class="page__intro">
-    Agents look at what arrives in their own part and propose what to do. Accepting runs the action, and anything that
-    changes, sends or books still asks you to approve its exact input first.
-  </p>
-  @for (suggestion of suggestions(); track suggestion.id) {
-    <app-suggestion-card [suggestion]="suggestion" (accepted)="accept(suggestion)" (dismissed)="dismiss(suggestion)" />
-  } @empty {
-    <pebble-card>
-      <pebble-empty-state
-        icon="bulb"
-        heading="Nothing to suggest"
-        text="Suggestions appear here as agents notice things."
+<app-ai-shell>
+  <div class="page">
+    <header class="page__header">
+      <h1 class="page__heading">Suggestions</h1>
+      <pebble-switch [value]="showClosed()" (valueChange)="show($event)" data-testid="show-closed"
+        >Show closed</pebble-switch
+      >
+    </header>
+    <p class="page__intro">
+      Agents look at what arrives in their own part and propose what to do. Accepting runs the action, and anything that
+      changes, sends or books still asks you to approve its exact input first.
+    </p>
+    @for (suggestion of suggestions(); track suggestion.id) {
+      <app-suggestion-card
+        [suggestion]="suggestion"
+        (accepted)="accept(suggestion)"
+        (dismissed)="dismiss(suggestion)"
       />
-    </pebble-card>
-  }
-</div>
+    } @empty {
+      <pebble-card>
+        <pebble-empty-state
+          icon="bulb"
+          heading="Nothing to suggest"
+          text="Suggestions appear here as agents notice things."
+        />
+      </pebble-card>
+    }
+  </div>
+</app-ai-shell>

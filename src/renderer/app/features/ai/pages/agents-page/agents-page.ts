@@ -7,7 +7,7 @@ import type { AgentSummary } from '@shared/ai/agent-summary';
 import type { AiConnection } from '@shared/ai/ai-connection';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 
 /**
  * One agent per part: switch each on or off, and pick its connection and model. An agent that is
@@ -15,7 +15,7 @@ import { AiNav } from '../../components/ai-nav/ai-nav';
  */
 @Component({
   selector: 'app-agents-page',
-  imports: [AiNav, Card, Select, Switch],
+  imports: [AiShell, Card, Select, Switch],
   templateUrl: './agents-page.html',
   styleUrl: './agents-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

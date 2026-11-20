@@ -5,7 +5,7 @@ import { Switch } from '@pebble/components/switch/switch';
 import type { Suggestion } from '@shared/ai/suggestion';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { SuggestionCard } from '../../components/suggestion-card/suggestion-card';
 import { AssistantState } from '../../services/assistant-state';
 
@@ -15,7 +15,7 @@ import { AssistantState } from '../../services/assistant-state';
  */
 @Component({
   selector: 'app-suggestions-page',
-  imports: [AiNav, Card, EmptyState, SuggestionCard, Switch],
+  imports: [AiShell, Card, EmptyState, SuggestionCard, Switch],
   templateUrl: './suggestions-page.html',
   styleUrl: './suggestions-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

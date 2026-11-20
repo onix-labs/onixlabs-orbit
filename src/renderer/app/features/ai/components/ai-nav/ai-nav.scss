@@ -4,6 +4,6 @@
 
 .ai-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--pebble-space-1);
 }

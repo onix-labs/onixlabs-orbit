@@ -26,7 +26,7 @@ import type { ConversationId } from '@shared/ai/conversation-id';
 
 import { AppPath } from '../../../../app-path';
 import { AiPath } from '../../ai-path';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { ApprovalCard } from '../../components/approval-card/approval-card';
 import { ConversationList } from '../../components/conversation-list/conversation-list';
 import { ToolCallCard } from '../../components/tool-call-card/tool-call-card';
@@ -43,7 +43,7 @@ import type { ComposerFormControls } from './composer-form-controls';
 @Component({
   selector: 'app-assistant-page',
   imports: [
-    AiNav,
+    AiShell,
     ApprovalCard,
     Button,
     ConversationList,

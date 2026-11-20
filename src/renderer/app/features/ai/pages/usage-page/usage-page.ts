@@ -17,7 +17,7 @@ import type { UsageRow } from '@shared/ai/usage-row';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { formatCost } from '../../services/format-cost';
 import { partLabels } from '../../../../shared/parts/part-labels';
 
@@ -27,7 +27,7 @@ import { partLabels } from '../../../../shared/parts/part-labels';
  */
 @Component({
   selector: 'app-usage-page',
-  imports: [AiNav, Card, DecimalPipe, EmptyState, SegmentedControl, Stat],
+  imports: [AiShell, Card, DecimalPipe, EmptyState, SegmentedControl, Stat],
   templateUrl: './usage-page.html',
   styleUrl: './usage-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -21,7 +21,7 @@ import { ActionPolicy } from '@shared/ai/action-policy';
 import type { ActionPolicyEntry } from '@shared/ai/action-policy-entry';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { AiNav } from '../../components/ai-nav/ai-nav';
+import { AiShell } from '../../components/ai-shell/ai-shell';
 import { effectLabels } from '../../services/effect-labels';
 import { partLabels } from '../../../../shared/parts/part-labels';
 import type { RuleGroup } from './rule-group';
@@ -32,7 +32,7 @@ import type { RuleGroup } from './rule-group';
  */
 @Component({
   selector: 'app-rules-page',
-  imports: [AiNav, Badge, Button, Card, Notice, Select],
+  imports: [AiShell, Badge, Button, Card, Notice, Select],
   templateUrl: './rules-page.html',
   styleUrl: './rules-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

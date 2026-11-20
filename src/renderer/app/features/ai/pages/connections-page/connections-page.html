@@ -1,85 +1,92 @@
-<div class="page">
-  <app-ai-nav />
-  <header class="page__header">
-    <h1 class="page__heading">AI connections</h1>
-    @if (!adding()) {
-      <button type="button" pebble-button [variant]="primary" data-testid="add-connection" (click)="adding.set(true)">
-        Add a connection
-      </button>
-    }
-  </header>
-  <p class="page__intro">
-    Bring your own AI: Claude, ChatGPT, Gemini, Grok, DeepSeek, any service that speaks the OpenAI format, or Ollama on
-    this computer. Keys are kept in this computer's secure storage and are never shown again.
-  </p>
-
-  @if (adding()) {
-    <pebble-card>
-      <h2 class="page__section">New connection</h2>
-      <app-connection-form (submitted)="add($event)" (cancelled)="adding.set(false)" />
-    </pebble-card>
-  }
-
-  @for (connection of connections(); track connection.id) {
-    <pebble-card [attr.data-testid]="'connection-' + connection.label">
-      @if (editingId() === connection.id) {
-        <h2 class="page__section">Edit {{ connection.label }}</h2>
-        <app-connection-form
-          [connection]="connection"
-          (submitted)="save(connection, $event)"
-          (cancelled)="editingId.set(undefined)"
-        />
-      } @else {
-        <div class="connection">
-          <header class="connection__header">
-            <h2 class="page__section">{{ connection.label }}</h2>
-            <pebble-badge>{{ presetLabel(connection) }}</pebble-badge>
-            @if (connection.needsKey) {
-              @if (connection.hasKey) {
-                <pebble-badge [intent]="success">Key saved</pebble-badge>
-              } @else {
-                <pebble-badge [intent]="warning">No key</pebble-badge>
-              }
-            }
-          </header>
-          <p class="connection__detail">{{ connection.baseUrl }}</p>
-          <p class="connection__detail">
-            Default model <code>{{ connection.defaultModel || 'none' }}</code> · {{ connection.models.length }} models
-          </p>
-          @if (resultFor(connection); as result) {
-            <pebble-notice [intent]="result.ok ? success : danger" data-testid="test-result">{{
-              result.message
-            }}</pebble-notice>
-          }
-          <div class="connection__actions">
-            <button
-              type="button"
-              pebble-button
-              [size]="small"
-              [disabled]="testing() === connection.id"
-              data-testid="test-connection"
-              (click)="test(connection)"
-            >
-              {{ testing() === connection.id ? 'Testing…' : 'Test and discover models' }}
-            </button>
-            <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="editingId.set(connection.id)">
-              Edit
-            </button>
-            <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="remove(connection)">
-              Remove
-            </button>
-          </div>
-        </div>
+<app-ai-shell>
+  <div class="page">
+    <header class="page__header">
+      <h1 class="page__heading">AI connections</h1>
+      @if (!adding()) {
+        <button type="button" pebble-button [variant]="primary" data-testid="add-connection" (click)="adding.set(true)">
+          Add a connection
+        </button>
       }
-    </pebble-card>
-  } @empty {
-    @if (!adding()) {
-      <pebble-notice>No AI is connected yet, so the agents are switched off.</pebble-notice>
-    }
-  }
+    </header>
+    <p class="page__intro">
+      Bring your own AI: Claude, ChatGPT, Gemini, Grok, DeepSeek, any service that speaks the OpenAI format, or Ollama
+      on this computer. Keys are kept in this computer's secure storage and are never shown again.
+    </p>
 
-  <pebble-card>
-    <h2 class="page__section">Ollama on this computer</h2>
-    <app-ollama-panel [hasConnection]="hasOllama()" (useAsConnection)="useOllama($event)" />
-  </pebble-card>
-</div>
+    @if (adding()) {
+      <pebble-card>
+        <h2 class="page__section">New connection</h2>
+        <app-connection-form (submitted)="add($event)" (cancelled)="adding.set(false)" />
+      </pebble-card>
+    }
+
+    @for (connection of connections(); track connection.id) {
+      <pebble-card [attr.data-testid]="'connection-' + connection.label">
+        @if (editingId() === connection.id) {
+          <h2 class="page__section">Edit {{ connection.label }}</h2>
+          <app-connection-form
+            [connection]="connection"
+            (submitted)="save(connection, $event)"
+            (cancelled)="editingId.set(undefined)"
+          />
+        } @else {
+          <div class="connection">
+            <header class="connection__header">
+              <h2 class="page__section">{{ connection.label }}</h2>
+              <pebble-badge>{{ presetLabel(connection) }}</pebble-badge>
+              @if (connection.needsKey) {
+                @if (connection.hasKey) {
+                  <pebble-badge [intent]="success">Key saved</pebble-badge>
+                } @else {
+                  <pebble-badge [intent]="warning">No key</pebble-badge>
+                }
+              }
+            </header>
+            <p class="connection__detail">{{ connection.baseUrl }}</p>
+            <p class="connection__detail">
+              Default model <code>{{ connection.defaultModel || 'none' }}</code> · {{ connection.models.length }} models
+            </p>
+            @if (resultFor(connection); as result) {
+              <pebble-notice [intent]="result.ok ? success : danger" data-testid="test-result">{{
+                result.message
+              }}</pebble-notice>
+            }
+            <div class="connection__actions">
+              <button
+                type="button"
+                pebble-button
+                [size]="small"
+                [disabled]="testing() === connection.id"
+                data-testid="test-connection"
+                (click)="test(connection)"
+              >
+                {{ testing() === connection.id ? 'Testing…' : 'Test and discover models' }}
+              </button>
+              <button
+                type="button"
+                pebble-button
+                [size]="small"
+                [variant]="ghost"
+                (click)="editingId.set(connection.id)"
+              >
+                Edit
+              </button>
+              <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="remove(connection)">
+                Remove
+              </button>
+            </div>
+          </div>
+        }
+      </pebble-card>
+    } @empty {
+      @if (!adding()) {
+        <pebble-notice>No AI is connected yet, so the agents are switched off.</pebble-notice>
+      }
+    }
+
+    <pebble-card>
+      <h2 class="page__section">Ollama on this computer</h2>
+      <app-ollama-panel [hasConnection]="hasOllama()" (useAsConnection)="useOllama($event)" />
+    </pebble-card>
+  </div>
+</app-ai-shell>

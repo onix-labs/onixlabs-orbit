@@ -1,50 +1,51 @@
-<div class="page">
-  <app-ai-nav />
-  <header class="page__header">
-    <h1 class="page__heading">Usage</h1>
-    <pebble-segmented-control label="Period" [options]="dayOptions" [value]="days()" (valueChange)="choose($event)" />
-  </header>
-  <div class="totals">
-    <pebble-stat label="Tokens in" [value]="(inputTokens() | number) ?? '0'" />
-    <pebble-stat label="Tokens out" [value]="(outputTokens() | number) ?? '0'" />
-    <pebble-stat label="Cost" [value]="totalCost()" data-testid="total-cost" />
-  </div>
-  <pebble-card>
-    @if (rows().length === 0) {
-      <pebble-empty-state icon="chart-bar" heading="No usage yet" text="Tokens appear here once agents run." />
-    } @else {
-      <table class="usage" data-testid="usage-table">
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col">Provider</th>
-            <th scope="col">Model</th>
-            <th scope="col">Agent</th>
-            <th scope="col">In</th>
-            <th scope="col">Out</th>
-            <th scope="col">Cost</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of rows(); track row.day + row.provider + row.model + row.agent) {
+<app-ai-shell>
+  <div class="page">
+    <header class="page__header">
+      <h1 class="page__heading">Usage</h1>
+      <pebble-segmented-control label="Period" [options]="dayOptions" [value]="days()" (valueChange)="choose($event)" />
+    </header>
+    <div class="totals">
+      <pebble-stat label="Tokens in" [value]="(inputTokens() | number) ?? '0'" />
+      <pebble-stat label="Tokens out" [value]="(outputTokens() | number) ?? '0'" />
+      <pebble-stat label="Cost" [value]="totalCost()" data-testid="total-cost" />
+    </div>
+    <pebble-card>
+      @if (rows().length === 0) {
+        <pebble-empty-state icon="chart-bar" heading="No usage yet" text="Tokens appear here once agents run." />
+      } @else {
+        <table class="usage" data-testid="usage-table">
+          <thead>
             <tr>
-              <td>{{ row.day }}</td>
-              <td>{{ provider(row) }}</td>
-              <td>
-                <code>{{ row.model }}</code>
-              </td>
-              <td>{{ agent(row) }}</td>
-              <td>{{ row.inputTokens | number }}</td>
-              <td>{{ row.outputTokens | number }}</td>
-              <td>{{ cost(row) }}</td>
+              <th scope="col">Day</th>
+              <th scope="col">Provider</th>
+              <th scope="col">Model</th>
+              <th scope="col">Agent</th>
+              <th scope="col">In</th>
+              <th scope="col">Out</th>
+              <th scope="col">Cost</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    }
-  </pebble-card>
-  <p class="page__note">
-    Costs marked “estimate” are worked out from list prices for well-known models, without caching or batch discounts,
-    and may be out of date. Ollama runs on this computer and costs nothing.
-  </p>
-</div>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.day + row.provider + row.model + row.agent) {
+              <tr>
+                <td>{{ row.day }}</td>
+                <td>{{ provider(row) }}</td>
+                <td>
+                  <code>{{ row.model }}</code>
+                </td>
+                <td>{{ agent(row) }}</td>
+                <td>{{ row.inputTokens | number }}</td>
+                <td>{{ row.outputTokens | number }}</td>
+                <td>{{ cost(row) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </pebble-card>
+    <p class="page__note">
+      Costs marked “estimate” are worked out from list prices for well-known models, without caching or batch discounts,
+      and may be out of date. Ollama runs on this computer and costs nothing.
+    </p>
+  </div>
+</app-ai-shell>

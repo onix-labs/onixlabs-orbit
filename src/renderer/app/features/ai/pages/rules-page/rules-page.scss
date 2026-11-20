@@ -1,16 +1,15 @@
 :host {
   display: block;
   height: 100%;
-  overflow-y: auto;
 }
 
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--pebble-space-4);
-  max-width: 52rem;
+  max-width: 60rem;
   margin: 0 auto;
-  padding: var(--pebble-space-3) var(--pebble-space-4) var(--pebble-space-6);
+  padding: var(--pebble-space-5) var(--pebble-space-5) var(--pebble-space-6);
 }
 
 .page__heading {
