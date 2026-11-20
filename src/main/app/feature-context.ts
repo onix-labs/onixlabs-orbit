@@ -1,6 +1,7 @@
 import type { AppInfo } from '@shared/models/app-info';
 
 import type { ActionRegistry } from '../actions/action-registry';
+import type { OrbitEvents } from '../events/orbit-events';
 import type { EventPublisher } from '../ipc/event-publisher';
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
@@ -8,6 +9,7 @@ import type { SecretStore } from '../secrets/secret-store';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Database } from '../storage/database';
 import type { WebSessions } from '../web/web-sessions';
+import type { AccountsSlot } from './accounts-slot';
 import type { AppWindows } from '../windows/app-windows';
 
 /**
@@ -23,6 +25,13 @@ export interface FeatureContext {
   readonly ipc: IpcRegistry;
   readonly events: EventPublisher;
   readonly actions: ActionRegistry;
+  /** What happened in each part; agents listen here. */
+  readonly orbitEvents: OrbitEvents;
+  /**
+   * The connected accounts. Provided by the mail module (which owns sign-in) through
+   * `provideAccounts`; parts that start later read it from here.
+   */
+  readonly accounts: AccountsSlot;
   readonly webSessions: WebSessions;
   readonly windows: AppWindows;
   readonly logger: AppLogger;

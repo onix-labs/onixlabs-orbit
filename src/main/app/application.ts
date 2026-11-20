@@ -8,6 +8,7 @@ import { PlatformName } from '@shared/models/platform-name';
 import { app, BrowserWindow, nativeTheme, session } from 'electron';
 
 import { ActionRegistry } from '../actions/action-registry';
+import { OrbitEvents } from '../events/orbit-events';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
 import { EventPublisher } from '../ipc/event-publisher';
@@ -38,6 +39,7 @@ import { WorkerDatabase } from '../storage/worker-database';
 import { WebSessions } from '../web/web-sessions';
 import { AppWindows } from '../windows/app-windows';
 import { WindowFactory } from '../windows/window-factory';
+import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
@@ -108,6 +110,10 @@ export class Application {
       ipc,
       events,
       actions: new ActionRegistry(),
+      orbitEvents: new OrbitEvents((error: unknown): void => {
+        this.logger.error('events', 'An event listener failed.', error);
+      }),
+      accounts: new AccountsSlot(),
       webSessions: new WebSessions(),
       windows,
       logger: this.logger,

@@ -23,9 +23,15 @@ parts can be worked on side by side without touching each other.
    Parts use each other only through actions, never by importing each other.
 7. **Web sessions** a part creates are registered with `context.webSessions`, so downloads and
    permissions reach them.
-8. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
+8. **Events**: post what happened (a message arrived, an invitation came in) to
+   `context.orbitEvents` as an `OrbitEvent` with a `subjectKey` that names the thing itself (an
+   invitation's iCalendar UID, not the email it came in), so agents can avoid asking twice.
+9. **Accounts**: mail owns sign-in and provides the `AccountDirectory` through
+   `context.accounts.provide(...)` at start; calendar and to-dos read it with
+   `context.accounts.get()` and ask it for access tokens.
+10. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
    abstract class, so the logic is tested in plain Node with fakes.
-9. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
+11. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
 
 ## Shared: `src/shared/<part>/` and `src/shared/ipc/`
 
