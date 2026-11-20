@@ -1,5 +1,6 @@
 import { BrowserModule } from '../browser/browser-module';
 import { DownloadsModule } from '../downloads/downloads-module';
+import { DockModule } from '../dock/dock-module';
 import type { FeatureModule } from './feature-module';
 
 /**
@@ -7,5 +8,5 @@ import type { FeatureModule } from './feature-module';
  * after it.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
-  return [new BrowserModule(), new DownloadsModule()];
+  return [new BrowserModule(), new DockModule(), new DownloadsModule()];
 }

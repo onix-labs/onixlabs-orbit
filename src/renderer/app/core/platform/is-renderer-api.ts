@@ -1,5 +1,8 @@
 import type { RendererApi } from '@shared/ipc/renderer-api';
 
+// One line per part of the API, so each part adds its own line.
+const parts: ReadonlyArray<string> = ['app', 'browser', 'settings', 'downloads', 'dock'];
+
 /**
  * Checks that a value is the API the preload exposes.
  * @param value The value, usually `window.orbit`.
@@ -9,11 +12,8 @@ export function isRendererApi(value: unknown): value is RendererApi {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
-  const app: unknown = Reflect.get(value, 'app');
-  const browser: unknown = Reflect.get(value, 'browser');
-  const settings: unknown = Reflect.get(value, 'settings');
-  const downloads: unknown = Reflect.get(value, 'downloads');
-  return [app, browser, settings, downloads].every(
-    (part: unknown): boolean => typeof part === 'object' && part !== null,
-  );
+  return parts.every((name: string): boolean => {
+    const part: unknown = Reflect.get(value, name);
+    return typeof part === 'object' && part !== null;
+  });
 }

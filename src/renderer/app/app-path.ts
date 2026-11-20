@@ -11,4 +11,5 @@ export enum AppPath {
   Settings = 'settings',
   Catalog = 'catalog',
   Downloads = 'downloads',
+  Apps = 'apps',
 }

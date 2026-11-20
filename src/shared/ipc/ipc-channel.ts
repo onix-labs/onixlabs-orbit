@@ -26,4 +26,18 @@ export enum IpcChannel {
   DownloadsListChanged = 'downloads:list-changed',
   DownloadsDangerDetected = 'downloads:danger-detected',
   DownloadsSettingsChanged = 'downloads:settings-changed',
+  DockGetState = 'dock:get-state',
+  DockAddApp = 'dock:add-app',
+  DockUpdateApp = 'dock:update-app',
+  DockMoveApp = 'dock:move-app',
+  DockSignOutApp = 'dock:sign-out-app',
+  DockRemoveApp = 'dock:remove-app',
+  DockRunCommand = 'dock:run-command',
+  DockSetPageBounds = 'dock:set-page-bounds',
+  DockStateChanged = 'dock:state-changed',
+  DockAppRequested = 'dock:app-requested',
+  // One-way messages between the main process and docked apps' pages (websites, never trusted).
+  DockPageNotification = 'dock-page:notification',
+  DockPageBadge = 'dock-page:badge',
+  DockPageNotificationClicked = 'dock-page:notification-clicked',
 }

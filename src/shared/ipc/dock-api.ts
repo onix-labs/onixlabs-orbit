@@ -1,0 +1,29 @@
+import type { AddDockAppRequest } from '../dock/add-dock-app-request';
+import type { DockAppCommandRequest } from '../dock/dock-app-command-request';
+import type { DockAppRequest } from '../dock/dock-app-request';
+import type { DockAppRequestedListener } from '../dock/dock-app-requested-listener';
+import type { DockAppState } from '../dock/dock-app-state';
+import type { DockPageBoundsRequest } from '../dock/dock-page-bounds-request';
+import type { DockState } from '../dock/dock-state';
+import type { DockStateListener } from '../dock/dock-state-listener';
+import type { MoveDockAppRequest } from '../dock/move-dock-app-request';
+import type { UpdateDockAppRequest } from '../dock/update-dock-app-request';
+import type { Unsubscribe } from './unsubscribe';
+
+/**
+ * The app dock: websites docked as apps, shared by every window. Every change answers with the dock
+ * as it now stands.
+ */
+export interface DockApi {
+  getState(): Promise<DockState>;
+  addApp(request: AddDockAppRequest): Promise<DockAppState>;
+  updateApp(request: UpdateDockAppRequest): Promise<DockState>;
+  moveApp(request: MoveDockAppRequest): Promise<DockState>;
+  signOutApp(request: DockAppRequest): Promise<DockState>;
+  removeApp(request: DockAppRequest): Promise<DockState>;
+  runCommand(request: DockAppCommandRequest): Promise<DockState>;
+  setPageBounds(request: DockPageBoundsRequest): Promise<DockState>;
+  onStateChanged(listener: DockStateListener): Unsubscribe;
+  /** The main process asks this window to show an app, as when one of its notifications is clicked. */
+  onAppRequested(listener: DockAppRequestedListener): Unsubscribe;
+}

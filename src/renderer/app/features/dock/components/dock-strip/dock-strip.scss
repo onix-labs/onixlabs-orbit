@@ -1,0 +1,70 @@
+:host {
+  display: flex;
+  min-height: 0;
+}
+
+.dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  width: 100%;
+  min-height: 0;
+  padding-top: var(--pebble-space-3);
+  border-top: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.dock__apps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-height: 0;
+  margin: 0;
+  padding: var(--pebble-space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+// Matches the parts' links above it in the side strip.
+.dock__app,
+.dock__button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  background: transparent;
+  color: var(--pebble-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--pebble-transition),
+    color var(--pebble-transition);
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
+    color: var(--pebble-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+.dock__app--active,
+.dock__button--active {
+  background: var(--pebble-button-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-shadow-sm);
+}
+
+.dock__mode--apps {
+  color: var(--pebble-primary);
+}

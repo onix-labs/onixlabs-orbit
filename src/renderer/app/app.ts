@@ -5,6 +5,7 @@ import { ToastHost } from '@pebble/components/toast-host/toast-host';
 
 import { AppPath } from './app-path';
 import { DownloadsButton } from './features/downloads/components/downloads-button/downloads-button';
+import { DockStrip } from './features/dock/components/dock-strip/dock-strip';
 import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
 
@@ -14,7 +15,7 @@ import { orbitParts } from './shell/orbit-parts';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, ToastHost, DownloadsButton],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, ToastHost, DownloadsButton, DockStrip],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

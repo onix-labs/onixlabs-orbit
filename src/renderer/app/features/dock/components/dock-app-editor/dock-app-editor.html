@@ -1,0 +1,52 @@
+<form class="editor" [formGroup]="form" (ngSubmit)="save()">
+  <pebble-dialog [heading]="'Edit ' + app.name">
+    <div class="editor__icon">
+      <pebble-avatar [name]="app.name" [src]="iconUrl()" [size]="large" />
+      <div class="editor__icon-actions">
+        <label class="editor__choose">
+          <input
+            class="editor__file"
+            type="file"
+            accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+            data-testid="dock-editor-icon-file"
+            (change)="chooseIcon($event)"
+          />
+          <span>Choose an image…</span>
+        </label>
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          data-testid="dock-editor-site-icon"
+          (click)="useSiteIconAgain()"
+        >
+          Use the site's icon
+        </button>
+      </div>
+    </div>
+    @if (iconError(); as message) {
+      <p class="editor__error" role="alert">{{ message }}</p>
+    }
+    <div class="editor__fields">
+      <pebble-text-field label="Name" formControlName="name" data-testid="dock-editor-name" />
+      <pebble-text-field
+        label="Home address"
+        formControlName="homeUrl"
+        data-testid="dock-editor-url"
+        [error]="addressError()"
+      />
+      <pebble-select
+        label="Identify as"
+        hint="Some sites only work with browsers they know."
+        formControlName="userAgent"
+        data-testid="dock-editor-user-agent"
+        [options]="userAgentOptions"
+      />
+      <pebble-switch formControlName="isMuted" data-testid="dock-editor-muted">
+        Mute notifications and leave out of the unread total
+      </pebble-switch>
+    </div>
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Save</button>
+  </pebble-dialog>
+</form>

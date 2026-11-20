@@ -81,6 +81,23 @@ behind `DownloadSession`, `DownloadHandle`, `DownloadFiles`, `FolderPicker`, `Do
 - Dangerous files (executables, scripts, disk images) are paused at once and the focused window asks
   with a Pebble confirm; macOS quarantine is set by Chromium itself.
 - Progress events are throttled to four a second per download.
+## The app dock
+Websites docked as apps (`src/main/dock/`, part of the browser) are shared by every window and start
+at launch, so they count unread items and notify before they are first shown.
+- Each app has its own `persist:dock-<id>` session (registered as `WebSessionKind.DockApp`), fixed
+  when it is docked, so renaming or re-homing it keeps its sign-in. Docking a tab copies the browser's
+  cookies first (`copyCookies`, host-only cookies kept host-only). Apps live in `dock_apps` (migration
+  150); the browser and dock share versions 100–199, the dock taking 150 and up.
+- Its page is the browser's `ElectronPageView`, sandboxed, with only `dock-page-preload.js`: it
+  replaces the site's `Notification` and `navigator.setAppBadge` in the page's own world and sends
+  one-way `dock-page:*` messages. Those come from websites, so `DockPageMessages` reads them only from
+  the top frame of a dock page and checks each against its contract; they can only be shown or counted.
+- `DockManager` (tested with fake pages and sessions) moves an app's page into whichever window reports
+  bounds for it (`/apps/:appId`), keeps it running in no window when its window closes, and works out
+  unread counts: the larger of the title's and the badge's, else the notifications since the user last
+  looked. The unmuted total is Orbit's own badge. Muted apps never notify.
+- Browser mode and app mode are the `/browser` and `/apps/:appId` routes; the side strip's one button
+  (⇧⌘M) switches between them.
 
 ## House style
 

@@ -54,6 +54,12 @@
   list-style: none;
 }
 
+.side-strip__dock {
+  flex: 1;
+  width: 100%;
+  margin: var(--pebble-space-3) 0;
+}
+
 .side-strip__link {
   display: flex;
   align-items: center;

@@ -1,0 +1,44 @@
+<form class="add" [formGroup]="form" (ngSubmit)="save()">
+  <pebble-dialog heading="Add an app">
+    @if (currentTab; as tab) {
+      <button type="button" class="add__tab" data-testid="dock-add-current-tab" (click)="useCurrentTab()">
+        <pebble-icon name="browser" />
+        <span class="add__tab-text">
+          <span class="add__tab-name">Dock the current tab</span>
+          <span class="add__tab-url">{{ tab.url }}</span>
+        </span>
+      </button>
+    }
+    <p class="add__label" id="dock-suggestions-label">Suggestions</p>
+    <ul class="add__suggestions" aria-labelledby="dock-suggestions-label">
+      @for (suggestion of suggestions; track suggestion.homeUrl) {
+        <li>
+          <button
+            type="button"
+            class="add__suggestion"
+            [attr.data-testid]="'dock-suggestion-' + suggestion.name"
+            (click)="choose(suggestion)"
+          >
+            <pebble-icon [name]="suggestion.icon" />
+            <span>{{ suggestion.name }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+    <div class="add__fields">
+      <pebble-text-field label="Name" placeholder="WhatsApp" formControlName="name" data-testid="dock-add-name" />
+      <pebble-text-field
+        label="Address"
+        placeholder="web.whatsapp.com"
+        formControlName="homeUrl"
+        data-testid="dock-add-url"
+        [error]="addressError()"
+      />
+      <pebble-switch formControlName="copySignIn" data-testid="dock-add-copy-sign-in">
+        Start signed in as in the browser
+      </pebble-switch>
+    </div>
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Add</button>
+  </pebble-dialog>
+</form>

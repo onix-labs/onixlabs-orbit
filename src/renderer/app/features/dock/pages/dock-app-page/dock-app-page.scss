@@ -1,0 +1,47 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--pebble-space-2);
+  height: 100%;
+}
+
+.app__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+}
+
+.app__titles {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+  margin-left: var(--pebble-space-2);
+}
+
+.app__name {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-md);
+  font-weight: var(--pebble-weight-semibold);
+  white-space: nowrap;
+}
+
+.app__title {
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app__page {
+  min-height: 0;
+}
