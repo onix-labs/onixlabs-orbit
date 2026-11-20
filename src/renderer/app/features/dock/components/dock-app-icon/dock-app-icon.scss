@@ -1,0 +1,23 @@
+:host {
+  display: inline-flex;
+}
+
+// The count sits over the icon's corner, so it stays readable at the side strip's size.
+.icon__count {
+  min-width: 1.125rem;
+  padding-inline: var(--pebble-space-1);
+  font-size: var(--pebble-text-xs);
+  box-shadow: 0 0 0 2px var(--pebble-bg);
+}
+
+.icon__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-danger);
+  box-shadow: 0 0 0 2px var(--pebble-bg);
+}
+
+.icon__dot--muted {
+  background: var(--pebble-text-muted);
+}

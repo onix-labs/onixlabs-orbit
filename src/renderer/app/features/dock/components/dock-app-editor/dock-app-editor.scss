@@ -1,0 +1,49 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.editor {
+  display: block;
+  height: 100%;
+}
+
+.editor__icon {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-4);
+  margin-bottom: var(--pebble-space-4);
+}
+
+.editor__icon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+}
+
+.editor__choose {
+  @include pebble.button(secondary, sm);
+
+  position: relative;
+
+  &:focus-within {
+    @include pebble.focus-ring;
+  }
+}
+
+.editor__file {
+  @include pebble.visually-hidden-input;
+}
+
+.editor__error {
+  @include pebble.field-error;
+
+  margin: 0 0 var(--pebble-space-3);
+}
+
+.editor__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}

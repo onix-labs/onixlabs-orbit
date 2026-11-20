@@ -1,0 +1,98 @@
+<div class="apps" data-testid="dock-apps-page">
+  <header class="apps__header">
+    <h1 class="apps__heading">Apps</h1>
+    <button type="button" pebble-button [variant]="primary" data-testid="dock-apps-add" (click)="add()">
+      <pebble-icon name="plus" />
+      Add an app
+    </button>
+  </header>
+  <p class="apps__intro">
+    Sites docked as apps keep running in the background, each signed in on its own, with their unread counts and
+    notifications in the side strip.
+  </p>
+
+  @if (apps().length === 0) {
+    <pebble-empty-state
+      icon="apps"
+      heading="No apps yet"
+      text="Dock WhatsApp, Notion, Outlook or any site you keep open all day."
+    >
+      <button type="button" pebble-button (click)="add()">Add an app</button>
+    </pebble-empty-state>
+  } @else {
+    <pebble-card>
+      <ol class="apps__list">
+        @for (app of apps(); track app.id; let index = $index, last = $last) {
+          <li class="apps__row" [attr.data-testid]="'dock-row-' + app.name">
+            <app-dock-app-icon [app]="app" [size]="iconSize" />
+            <button type="button" class="apps__open" (click)="open(app)">
+              <span class="apps__name">{{ app.name }}</span>
+              <span class="apps__url">{{ app.homeUrl }}</span>
+            </button>
+            <div class="apps__actions">
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="'Move ' + app.name + ' up'"
+                [attr.title]="'Move up'"
+                [disabled]="index === 0"
+                (click)="move(app, index - 1)"
+              >
+                <pebble-icon name="arrow-up" />
+              </button>
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="'Move ' + app.name + ' down'"
+                [attr.title]="'Move down'"
+                [disabled]="last"
+                (click)="move(app, index + 1)"
+              >
+                <pebble-icon name="arrow-down" />
+              </button>
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="(app.isMuted ? 'Unmute ' : 'Mute ') + app.name"
+                [attr.title]="app.isMuted ? 'Unmute' : 'Mute'"
+                [attr.aria-pressed]="app.isMuted"
+                [attr.data-testid]="'dock-mute-' + app.name"
+                (click)="toggleMuted(app)"
+              >
+                <pebble-icon [name]="app.isMuted ? 'bell-off' : 'bell'" />
+              </button>
+              <button
+                type="button"
+                pebble-button
+                [size]="small"
+                [attr.data-testid]="'dock-edit-' + app.name"
+                (click)="edit(app)"
+              >
+                Edit
+              </button>
+              <button type="button" pebble-button [size]="small" (click)="signOut(app)">Sign out</button>
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="'Remove ' + app.name"
+                [attr.title]="'Remove'"
+                [attr.data-testid]="'dock-remove-' + app.name"
+                (click)="remove(app)"
+              >
+                <pebble-icon name="trash" />
+              </button>
+            </div>
+          </li>
+        }
+      </ol>
+    </pebble-card>
+  }
+</div>

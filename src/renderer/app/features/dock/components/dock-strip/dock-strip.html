@@ -1,0 +1,51 @@
+<section class="dock" aria-label="Docked apps" data-testid="dock-strip">
+  <button
+    type="button"
+    class="dock__button dock__mode"
+    [class.dock__mode--apps]="isAppMode()"
+    [attr.aria-label]="modeLabel()"
+    [attr.title]="modeLabel()"
+    [attr.aria-pressed]="isAppMode()"
+    data-testid="dock-mode"
+    (click)="toggleMode()"
+  >
+    <pebble-icon [name]="isAppMode() ? 'world' : 'apps'" />
+  </button>
+  <ul class="dock__apps">
+    @for (app of apps(); track app.id) {
+      <li>
+        <a
+          class="dock__app"
+          [routerLink]="['/', appsPath, app.id]"
+          routerLinkActive="dock__app--active"
+          [attr.aria-label]="labelOf(app)"
+          [attr.title]="labelOf(app)"
+          [attr.data-testid]="'dock-app-' + app.name"
+        >
+          <app-dock-app-icon [app]="app" />
+        </a>
+      </li>
+    }
+  </ul>
+  <button
+    type="button"
+    class="dock__button"
+    aria-label="Add an app"
+    title="Add an app"
+    data-testid="dock-add"
+    (click)="add()"
+  >
+    <pebble-icon name="plus" />
+  </button>
+  <a
+    class="dock__button"
+    [routerLink]="['/', appsPath]"
+    routerLinkActive="dock__button--active"
+    [routerLinkActiveOptions]="{ exact: true }"
+    aria-label="Manage apps"
+    title="Manage apps"
+    data-testid="dock-manage"
+  >
+    <pebble-icon name="adjustments-horizontal" />
+  </a>
+</section>

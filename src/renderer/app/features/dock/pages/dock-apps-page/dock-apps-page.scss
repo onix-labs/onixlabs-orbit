@@ -1,0 +1,92 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-5) var(--pebble-space-4);
+}
+
+.apps__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.apps__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-2xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.apps__intro {
+  margin: 0;
+  color: var(--pebble-text-muted);
+}
+
+.apps__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.apps__row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  padding: var(--pebble-space-3) 0;
+
+  & + & {
+    border-top: var(--pebble-border-width) solid var(--pebble-border);
+  }
+}
+
+.apps__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include pebble.focus-ring;
+  }
+}
+
+.apps__name {
+  color: var(--pebble-heading);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.apps__url {
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apps__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pebble-space-1);
+}
