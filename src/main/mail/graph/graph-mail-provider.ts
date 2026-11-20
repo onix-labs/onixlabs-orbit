@@ -11,6 +11,7 @@ import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
+import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import { renderMailMarkdown } from '../compose/render-mail-markdown';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
@@ -114,15 +115,7 @@ export class GraphMailProvider extends MailProvider {
   }
 
   public async syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage> {
-    const since: string = new Date(this.now() - firstSyncDays * 86_400_000).toISOString();
-    const url: string =
-      cursor ??
-      `/me/mailFolders/${encodeURIComponent(folder.id)}/messages/delta?$select=${messageSelect}&$filter=${encodeURIComponent(
-        `receivedDateTime ge ${since}`,
-      )}`;
-    const page: GraphMessagePageDto = await this.graph.get(url, graphMessagePageSchema, {
-      prefer: 'odata.maxpagesize=50',
-    });
+    const page: GraphMessagePageDto = await this.deltaPage(folder, cursor);
     const changed: Array<MailMessageSummary> = [];
     const removed: Array<MailMessageId> = [];
     for (const item of page.value) {
@@ -233,6 +226,28 @@ export class GraphMailProvider extends MailProvider {
 
   public async deletePermanently(message: MailMessageSummary): Promise<void> {
     await this.graph.delete(`/me/messages/${encodeURIComponent(message.id)}`);
+  }
+
+  private async deltaPage(folder: MailFolder, cursor: string | undefined): Promise<GraphMessagePageDto> {
+    const headers: Readonly<Record<string, string>> = { prefer: 'odata.maxpagesize=50' };
+    if (cursor !== undefined) {
+      return this.graph.get(cursor, graphMessagePageSchema, headers);
+    }
+    const start: string = `/me/mailFolders/${encodeURIComponent(folder.id)}/messages/delta?$select=${messageSelect}`;
+    const since: string = new Date(this.now() - firstSyncDays * 86_400_000).toISOString();
+    try {
+      return await this.graph.get(
+        `${start}&$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}`,
+        graphMessagePageSchema,
+        headers,
+      );
+    } catch (error: unknown) {
+      // Should a mailbox refuse the date filter on a delta query, sync the folder without it.
+      if (error instanceof UnexpectedResponseError && error.status === 400) {
+        return this.graph.get(start, graphMessagePageSchema, headers);
+      }
+      throw error;
+    }
   }
 
   private async folderRoles(): Promise<ReadonlyMap<string, MailFolderRole>> {

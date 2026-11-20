@@ -140,6 +140,19 @@ describe('GraphMailProvider', (): void => {
     });
   });
 
+  it('syncs without the date filter if a mailbox refuses it', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /delta\?.*filter/, status: 400 })
+      .reply({
+        method: HttpMethod.Get,
+        url: /delta\?\$select=[^&]*$/,
+        body: { value: [message], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/d' },
+      });
+    const page: FolderSyncPage = await provider.syncFolder(inbox(), undefined);
+    expect(page.changed).toHaveLength(1);
+    expect(http.sent).toHaveLength(2);
+  });
+
   it('refuses to send the token to a paging link outside Graph', async (): Promise<void> => {
     await expect(provider.syncFolder(inbox(), 'https://evil.example/steal')).rejects.toBeInstanceOf(
       UnexpectedResponseError,

@@ -20,6 +20,9 @@ import type { MailProviderRegistry } from '../providers/mail-provider-registry';
 /** At most this many pages per folder per sync; the next sync carries on from the cursor. */
 const maximumPages: number = 10;
 
+/** How much earlier than the last sync a message may say it arrived and still count as new. */
+const arrivalMarginMilliseconds: number = 15 * 60_000;
+
 /**
  * Brings the cache up to date with each account: its folders, then each system folder and every
  * folder the user has opened. New unread mail in an inbox that was synced before is announced.
@@ -76,7 +79,7 @@ export class MailSynchronizer {
   public async syncFolder(account: Account, folder: MailFolder): Promise<boolean> {
     const provider: MailProvider = this.providers.for(account);
     const ref: MailFolderRef = { accountId: account.id, folderId: folder.id };
-    const wasSynced: boolean = await this.cache.wasSynced(ref);
+    const lastSynced: number | undefined = await this.cache.syncedAt(ref);
     let cursor: string | undefined = await this.cache.cursor(ref);
     let changed: boolean = false;
     const arrivals: Array<MailMessageSummary> = [];
@@ -90,9 +93,12 @@ export class MailSynchronizer {
         break;
       }
     }
-    if (wasSynced && folder.role === MailFolderRole.Inbox) {
+    if (lastSynced !== undefined && folder.role === MailFolderRole.Inbox) {
+      // A first sync can take several rounds to page through older mail; only what arrived since the
+      // last sync (with a margin for clocks) is new.
+      const since: number = lastSynced - arrivalMarginMilliseconds;
       const unread: Array<MailMessageSummary> = arrivals.filter(
-        (message: MailMessageSummary): boolean => !message.isRead,
+        (message: MailMessageSummary): boolean => !message.isRead && Date.parse(message.receivedAt) >= since,
       );
       if (unread.length > 0) {
         await this.announcer.announce(account, unread);

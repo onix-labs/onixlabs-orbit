@@ -1,4 +1,5 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
+import type { OrbitEvent } from '@shared/events/orbit-event';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
@@ -122,6 +123,17 @@ describe('MailService', (): void => {
       limit: 50,
     });
     expect(draftMessages.some((message: MailMessageSummary): boolean => message.subject === 'Half-written')).toBe(true);
+  });
+
+  it('does not announce older mail that a later sync round brings in', async (): Promise<void> => {
+    await rig.synchronizer.syncAll();
+    const inbox: MailFolder = await folder(MailFolderRole.Inbox);
+    const old: MailMessageSummary = await inboxMessage('Dinner');
+    await rig.cache.delete(old);
+    await rig.synchronizer.syncFolder(pretendAccount, inbox);
+    expect(rig.events.map((event: OrbitEvent): unknown => event.details['subject'])).not.toContain(
+      'Dinner on Saturday?',
+    );
   });
 
   it('announces new mail once the inbox was synced, naming an invitation by its UID', async (): Promise<void> => {

@@ -129,11 +129,21 @@ export class MailCacheStore {
    * @returns Returns `true` when it has.
    */
   public async wasSynced(ref: MailFolderRef): Promise<boolean> {
+    return (await this.syncedAt(ref)) !== undefined;
+  }
+
+  /**
+   * When a folder was last synced.
+   * @param ref The folder.
+   * @returns Returns the time in milliseconds since the epoch, or `undefined` when it never was.
+   */
+  public async syncedAt(ref: MailFolderRef): Promise<number | undefined> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT synced_at AS syncedAt FROM mail_folders WHERE account_id = ? AND id = ?',
       [ref.accountId, ref.folderId],
     );
-    return typeof rows[0]?.['syncedAt'] === 'number';
+    const syncedAt: unknown = rows[0]?.['syncedAt'];
+    return typeof syncedAt === 'number' ? syncedAt : undefined;
   }
 
   /**
