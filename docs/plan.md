@@ -476,7 +476,7 @@ These are kept here and asked when the epic they belong to starts:
   `window.orbit`.
 - **1.4 Storage.** SQLite on its own thread with migrations; settings; encrypted secrets.
 - **1.5 Logging.** Secrets hidden in every line; batched, rotated log file when packaged.
-- **1.6 Tests and CI.** Vitest for both sides (105 unit tests), Playwright tests that drive the real
+- **1.6 Tests and CI.** Vitest for both sides (109 unit tests), Playwright tests that drive the real
   app, and a GitHub Actions workflow. The Playwright tests are written but not yet run (see below).
 - **1.7 (part).** electron-builder settings for an unsigned `.dmg`. Signing and updates wait for the
   Apple developer identity.
@@ -486,6 +486,8 @@ These are kept here and asked when the epic they belong to starts:
   built yet, and a settings page with the colour scheme.
 - **3.1 (start).** Tabs, the address bar, back, forward, reload and stop, with pages drawn by the main
   process.
+- **3.2 (part).** `Sec-CH-UA` client hints that match Orbit's User-Agent, sent with every secure
+  request.
 
 **Not yet checked in the running app.** The AI's sandbox can't start Electron, so everything above
 passes its tests but hasn't been seen running. Morning checklist:
@@ -496,5 +498,6 @@ passes its tests but hasn't been seen running. Morning checklist:
 4. Settings: switch between light, dark and match system; restart and check it's kept.
 5. `npm run test:e2e` runs the Playwright tests in the real app.
 
-**Next:** 2.3 over-the-page pop-ups (needed before any menu can show over a page), then 3.2 browser
-identity (`Sec-CH-UA`), 3.3 sign-in pop-ups with an address bar, and the rest of 2.2.
+**Next:** 2.3 over-the-page pop-ups (needed before any menu can show over a page), 3.3 sign-in
+pop-ups with an address bar, and the rest of 2.2. Paused here on purpose, so the foundation is seen
+running before more is built on it.
