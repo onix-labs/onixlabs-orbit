@@ -1,0 +1,77 @@
+import type { Migration } from '../storage/migration';
+
+/**
+ * The notes part's migrations (versions 500–599). Released migrations are never edited.
+ *
+ * - `notes.seq` is an integer key of its own so the search index can use it as its row id: a
+ *   table's hidden row id may change when SQLite vacuums, an `INTEGER PRIMARY KEY` never does.
+ * - Tags are kept as a JSON array on the note and queried with `json_each`, which is plenty for
+ *   one person's notes and keeps each note one row.
+ * - `notes_links` holds the titles each note links to with `[[…]]`, by their `titleKey`, so
+ *   backlinks are one indexed lookup.
+ * - `linked_service` and `linked_reference` are where a notebook will record the one outside
+ *   service it is linked to (the plan's "one outside service per notebook"); unused for now.
+ * - Search uses FTS5, which the SQLite inside Node 24 (and so Electron 45) is built with.
+ */
+export const notesMigrations: ReadonlyArray<Migration> = [
+  {
+    version: 500,
+    description: 'Notes: notebooks, notes, links, revisions, attachments and search',
+    statements: [
+      `CREATE TABLE notes_notebooks (
+        id TEXT PRIMARY KEY,
+        parent_id TEXT,
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        linked_service TEXT,
+        linked_reference TEXT
+      )`,
+      'CREATE INDEX notes_notebooks_by_parent ON notes_notebooks (parent_id)',
+      `CREATE TABLE notes (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        notebook_id TEXT,
+        custom_title TEXT NOT NULL,
+        title TEXT NOT NULL,
+        title_key TEXT NOT NULL,
+        body TEXT NOT NULL,
+        preview TEXT NOT NULL,
+        word_count INTEGER NOT NULL,
+        tags TEXT NOT NULL,
+        is_pinned INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        trashed_at TEXT
+      )`,
+      'CREATE INDEX notes_by_notebook ON notes (notebook_id)',
+      'CREATE INDEX notes_by_title_key ON notes (title_key)',
+      'CREATE INDEX notes_by_state ON notes (state, updated_at)',
+      `CREATE TABLE notes_links (
+        source_id TEXT NOT NULL,
+        target_key TEXT NOT NULL,
+        PRIMARY KEY (source_id, target_key)
+      )`,
+      'CREATE INDEX notes_links_by_target ON notes_links (target_key)',
+      `CREATE TABLE notes_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        note_id TEXT NOT NULL,
+        custom_title TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        word_count INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      'CREATE INDEX notes_revisions_by_note ON notes_revisions (note_id, id)',
+      `CREATE TABLE notes_attachments (
+        id TEXT PRIMARY KEY,
+        file_name TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE VIRTUAL TABLE notes_fts USING fts5(title, body, tags, tokenize = 'porter unicode61 remove_diacritics 2')",
+    ],
+  },
+];
