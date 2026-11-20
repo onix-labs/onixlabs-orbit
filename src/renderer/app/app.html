@@ -16,6 +16,11 @@
             [attr.data-testid]="'part-' + part.path"
           >
             <pebble-icon [name]="part.icon" />
+            @if (part.path === mailPath && unreadMail() > 0) {
+              <pebble-badge class="side-strip__badge" pill data-testid="mail-unread" [intent]="badgeIntent">{{
+                unreadMail()
+              }}</pebble-badge>
+            }
           </a>
         </li>
       }

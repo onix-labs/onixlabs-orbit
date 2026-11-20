@@ -1,0 +1,220 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type OnInit,
+  PendingTasks,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
+import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Avatar } from '@pebble/components/avatar/avatar';
+import { Badge } from '@pebble/components/badge/badge';
+import { Button } from '@pebble/components/button/button';
+import { ButtonSize } from '@pebble/components/button/button-size';
+import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Card } from '@pebble/components/card/card';
+import { Icon } from '@pebble/components/icon/icon';
+import { List } from '@pebble/components/list/list';
+import { ListItem } from '@pebble/components/list-item/list-item';
+import { Notice } from '@pebble/components/notice/notice';
+import { TextField } from '@pebble/components/text-field/text-field';
+import { TextFieldType } from '@pebble/components/text-field/text-field-type';
+import { Intent } from '@pebble/core/intent';
+import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import { googleClientIdPattern } from '@shared/accounts/google-client-id-pattern';
+import { microsoftClientIdPattern } from '@shared/accounts/microsoft-client-id-pattern';
+import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
+import type { SignInResult } from '@shared/accounts/sign-in-result';
+import type { SignInSettings } from '@shared/accounts/sign-in-settings';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { providerNames } from './provider-names';
+import type { SignInSetupControls } from './sign-in-setup-controls';
+
+const entraRegistrations: string =
+  'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade';
+const googleCredentials: string = 'https://console.cloud.google.com/apis/credentials';
+
+/**
+ * Settings › Accounts: the connected accounts (shared by mail, calendar and to-dos), adding,
+ * signing in again and removing them, and the app registrations sign-in needs, with the steps to
+ * create one.
+ */
+@Component({
+  selector: 'app-accounts-settings',
+  imports: [ReactiveFormsModule, Avatar, Badge, Button, Card, Icon, List, ListItem, Notice, TextField],
+  templateUrl: './accounts-settings.html',
+  styleUrl: './accounts-settings.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class AccountsSettings implements OnInit {
+  protected readonly providers: typeof AccountProvider = AccountProvider;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
+  protected readonly small: ButtonSize = ButtonSize.Small;
+  protected readonly password: TextFieldType = TextFieldType.Password;
+  protected readonly info: Intent = Intent.Info;
+  protected readonly danger: Intent = Intent.Danger;
+  protected readonly warning: Intent = Intent.Warning;
+  protected readonly accounts: WritableSignal<ReadonlyArray<ConnectedAccount>> = signal<
+    ReadonlyArray<ConnectedAccount>
+  >([]);
+  protected readonly setup: WritableSignal<SignInSettings | undefined> = signal<SignInSettings | undefined>(undefined);
+  protected readonly signingIn: WritableSignal<AccountProvider | undefined> = signal<AccountProvider | undefined>(
+    undefined,
+  );
+  protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  protected readonly microsoftError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  protected readonly googleError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  protected readonly form: FormGroup<SignInSetupControls>;
+
+  public constructor(
+    private readonly bridge: OrbitBridge,
+    private readonly confirm: PebbleConfirm,
+    private readonly toasts: PebbleToasts,
+    private readonly destroyRef: DestroyRef,
+    private readonly pendingTasks: PendingTasks,
+    formBuilder: NonNullableFormBuilder,
+  ) {
+    this.form = formBuilder.group<SignInSetupControls>({
+      microsoftClientId: formBuilder.control<string>(''),
+      googleClientId: formBuilder.control<string>(''),
+      googleClientSecret: formBuilder.control<string>(''),
+    });
+  }
+
+  public ngOnInit(): void {
+    const unsubscribe: Unsubscribe = this.bridge.accounts.onChanged(
+      (accounts: ReadonlyArray<ConnectedAccount>): void => {
+        this.accounts.set(accounts);
+      },
+    );
+    this.destroyRef.onDestroy(unsubscribe);
+    // Tracked, so the page counts as settled (for tests) once the accounts are in.
+    this.pendingTasks.run(async (): Promise<void> => this.load());
+  }
+
+  protected nameOf(provider: AccountProvider): string {
+    return providerNames.get(provider) ?? provider;
+  }
+
+  protected signingInText(provider: AccountProvider): string {
+    return provider === AccountProvider.Pretend
+      ? 'Adding the pretend inbox…'
+      : `Orbit opened ${this.nameOf(provider)}’s sign-in page in your web browser, where your password manager and passkeys work. Come back here once you have signed in.`;
+  }
+
+  protected async add(provider: AccountProvider): Promise<void> {
+    this.failure.set(undefined);
+    this.signingIn.set(provider);
+    try {
+      this.report(await this.bridge.accounts.add({ provider }));
+    } catch {
+      this.failure.set('Orbit could not start signing in. Try again.');
+    } finally {
+      this.signingIn.set(undefined);
+    }
+  }
+
+  protected async reconnect(account: ConnectedAccount): Promise<void> {
+    this.failure.set(undefined);
+    this.signingIn.set(account.provider);
+    try {
+      this.report(await this.bridge.accounts.reconnect({ accountId: account.id }));
+    } finally {
+      this.signingIn.set(undefined);
+    }
+  }
+
+  protected async cancel(): Promise<void> {
+    await this.bridge.accounts.cancelSignIn();
+  }
+
+  protected async remove(account: ConnectedAccount): Promise<void> {
+    const sure: boolean = await this.confirm.ask({
+      heading: `Remove ${account.email}?`,
+      message:
+        'Orbit forgets its sign-in and the mail it keeps on this computer. The mail itself stays in the account, and you can add it again later.',
+      confirmLabel: 'Remove',
+      destructive: true,
+    });
+    if (sure && (await this.bridge.accounts.remove({ accountId: account.id }))) {
+      this.toasts.show(`Removed ${account.email}`, Intent.Neutral);
+    }
+  }
+
+  protected async saveSetup(): Promise<void> {
+    const microsoft: string = this.form.controls.microsoftClientId.value.trim();
+    const googleId: string = this.form.controls.googleClientId.value.trim();
+    const googleSecret: string = this.form.controls.googleClientSecret.value.trim();
+    this.microsoftError.set(
+      microsoft === '' || microsoftClientIdPattern.test(microsoft)
+        ? undefined
+        : 'A client ID looks like 00000000-0000-0000-0000-000000000000.',
+    );
+    this.googleError.set(
+      googleId === '' || googleClientIdPattern.test(googleId)
+        ? undefined
+        : 'A client ID ends in .apps.googleusercontent.com.',
+    );
+    if (this.microsoftError() !== undefined || this.googleError() !== undefined) {
+      return;
+    }
+    const saved: SignInSettings = await this.bridge.accounts.updateSignInSettings({
+      microsoftClientId: microsoft,
+      googleClientId: googleId,
+      ...(googleSecret === '' ? {} : { googleClientSecret: googleSecret }),
+    });
+    this.show(saved);
+    this.toasts.show('Sign-in setup saved', Intent.Success);
+  }
+
+  protected async forgetGoogleSecret(): Promise<void> {
+    this.show(await this.bridge.accounts.updateSignInSettings({ googleClientSecret: '' }));
+  }
+
+  protected async openEntra(): Promise<void> {
+    await this.bridge.app.openExternal({ url: entraRegistrations });
+  }
+
+  protected async openGoogleConsole(): Promise<void> {
+    await this.bridge.app.openExternal({ url: googleCredentials });
+  }
+
+  private async load(): Promise<void> {
+    this.accounts.set(await this.bridge.accounts.list());
+    this.show(await this.bridge.accounts.getSignInSettings());
+  }
+
+  private show(settings: SignInSettings): void {
+    this.setup.set(settings);
+    this.form.setValue({
+      microsoftClientId: settings.microsoftClientId,
+      googleClientId: settings.googleClientId,
+      googleClientSecret: '',
+    });
+  }
+
+  private report(result: SignInResult): void {
+    switch (result.outcome) {
+      case SignInOutcome.Added:
+      case SignInOutcome.Reconnected:
+        this.toasts.show(result.message, Intent.Success);
+        return;
+      case SignInOutcome.Cancelled:
+        this.toasts.show(result.message, Intent.Neutral);
+        return;
+      case SignInOutcome.NotConfigured:
+        this.failure.set(`${result.message} The steps are under Sign-in setup, below.`);
+        return;
+      case SignInOutcome.Failed:
+        this.failure.set(result.message);
+        return;
+    }
+  }
+}

@@ -1,0 +1,184 @@
+<pebble-card data-testid="accounts-settings">
+  <h2 class="accounts__section">Accounts</h2>
+  <p class="accounts__lead">
+    Mail, calendar and to-dos use these accounts. Their sign-in is locked in this computer’s keychain and never leaves
+    Orbit.
+  </p>
+
+  <pebble-list label="Connected accounts">
+    @for (account of accounts(); track account.id) {
+      <pebble-list-item [attr.data-testid]="'account-' + account.provider">
+        <pebble-avatar pebbleListLeading [name]="account.displayName" />
+        <span class="accounts__name">{{ account.displayName }}</span>
+        <span class="accounts__email">{{ account.email }} · {{ nameOf(account.provider) }}</span>
+        <span pebbleListTrailing class="accounts__actions">
+          @if (account.needsSignIn) {
+            <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
+            <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
+          }
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            [attr.aria-label]="'Remove ' + account.email"
+            [attr.data-testid]="'remove-' + account.provider"
+            (click)="remove(account)"
+          >
+            Remove
+          </button>
+        </span>
+      </pebble-list-item>
+    } @empty {
+      <pebble-list-item>
+        <span class="accounts__email"
+          >No accounts yet. Add one below, or add the pretend inbox to try Orbit’s mail.</span
+        >
+      </pebble-list-item>
+    }
+  </pebble-list>
+
+  @if (signingIn(); as provider) {
+    <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">
+      {{ signingInText(provider) }}
+      @if (provider !== providers.Pretend) {
+        <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="cancel()">Cancel</button>
+      }
+    </pebble-notice>
+  }
+  @if (failure(); as message) {
+    <pebble-notice
+      heading="The account was not connected"
+      data-testid="sign-in-failure"
+      dismissible
+      [intent]="danger"
+      (dismissed)="failure.set(undefined)"
+    >
+      {{ message }}
+    </pebble-notice>
+  }
+
+  <div class="accounts__add">
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-microsoft"
+      [disabled]="signingIn() !== undefined"
+      (click)="add(providers.Microsoft)"
+    >
+      <pebble-icon name="brand-windows" /> Add Outlook.com or Microsoft 365
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-google"
+      [disabled]="signingIn() !== undefined"
+      (click)="add(providers.Google)"
+    >
+      <pebble-icon name="brand-google" /> Add Gmail
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-pretend"
+      [variant]="ghost"
+      [disabled]="signingIn() !== undefined"
+      (click)="add(providers.Pretend)"
+    >
+      <pebble-icon name="flask" /> Add the pretend inbox
+    </button>
+  </div>
+</pebble-card>
+
+<pebble-card data-testid="sign-in-setup">
+  <h2 class="accounts__section">Sign-in setup</h2>
+  <p class="accounts__lead">
+    To connect real accounts, Orbit needs an app registration of your own with Microsoft or Google until ONIXLabs
+    publishes one. It is free, takes about five minutes, and is done once.
+  </p>
+
+  <form class="accounts__setup" [formGroup]="form" (ngSubmit)="saveSetup()">
+    <h3 class="accounts__provider">Microsoft: Outlook.com and Microsoft 365</h3>
+    @if (setup()?.hasBuiltInMicrosoftClientId) {
+      <p class="accounts__lead">
+        This version of Orbit has its own Microsoft registration. You only need yours to use a different one.
+      </p>
+    }
+    <ol class="accounts__steps">
+      <li>
+        Open
+        <button type="button" class="accounts__link" (click)="openEntra()">Microsoft Entra › App registrations</button>,
+        sign in with your Microsoft account and choose <strong>New registration</strong>.
+      </li>
+      <li>
+        Name it <strong>Orbit</strong>. Under <strong>Supported account types</strong>, choose
+        <strong>Accounts in any organizational directory and personal Microsoft accounts</strong>.
+      </li>
+      <li>
+        Under <strong>Redirect URI</strong>, choose <strong>Public client/native (mobile &amp; desktop)</strong> and
+        enter <code>http://localhost</code>. Choose <strong>Register</strong>.
+      </li>
+      <li>
+        Copy the <strong>Application (client) ID</strong> from the overview page into the field below. No client secret
+        is needed.
+      </li>
+      <li>
+        If signing in later says a client secret is required (AADSTS7000218), open <strong>Authentication</strong> and
+        turn on <strong>Allow public client flows</strong>.
+      </li>
+    </ol>
+    <pebble-text-field
+      label="Microsoft application (client) ID"
+      placeholder="00000000-0000-0000-0000-000000000000"
+      data-testid="microsoft-client-id"
+      formControlName="microsoftClientId"
+      [error]="microsoftError()"
+    />
+
+    <h3 class="accounts__provider">Google: Gmail</h3>
+    <ol class="accounts__steps">
+      <li>
+        Open the
+        <button type="button" class="accounts__link" (click)="openGoogleConsole()">Google Cloud console</button>, create
+        a project, and enable the <strong>Gmail API</strong> and the <strong>Google Calendar API</strong>.
+      </li>
+      <li>
+        Under <strong>OAuth consent screen</strong>, choose <strong>External</strong> and add your Google address as a
+        test user.
+      </li>
+      <li>
+        Under <strong>Credentials</strong>, create an <strong>OAuth client ID</strong> of type
+        <strong>Desktop app</strong>.
+      </li>
+      <li>Copy its client ID and client secret into the fields below.</li>
+    </ol>
+    <pebble-text-field
+      label="Google client ID"
+      placeholder="…apps.googleusercontent.com"
+      formControlName="googleClientId"
+      [error]="googleError()"
+    />
+    <pebble-text-field
+      label="Google client secret"
+      formControlName="googleClientSecret"
+      autocomplete="off"
+      [type]="password"
+      [hint]="
+        setup()?.hasGoogleClientSecret
+          ? 'A secret is saved in your keychain. Type a new one to replace it.'
+          : 'Kept in your keychain.'
+      "
+    />
+
+    <div class="accounts__save">
+      @if (setup()?.hasGoogleClientSecret) {
+        <button type="button" pebble-button [variant]="ghost" (click)="forgetGoogleSecret()">
+          Forget Google secret
+        </button>
+      }
+      <button type="submit" pebble-button data-testid="save-sign-in-setup" [variant]="primary">
+        Save sign-in setup
+      </button>
+    </div>
+  </form>
+</pebble-card>
