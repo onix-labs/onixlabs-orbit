@@ -1,0 +1,41 @@
+<div class="split__pane" [style.flex-basis.px]="sizes()[0]">
+  <ng-content select="[pebbleSplitFirst]" />
+</div>
+<div
+  class="split__handle"
+  role="separator"
+  tabindex="0"
+  aria-orientation="vertical"
+  [attr.aria-label]="labelFor(0)"
+  [attr.aria-valuenow]="sizes()[0]"
+  [attr.aria-valuemin]="minSize()"
+  [attr.aria-valuemax]="maxSize()"
+  (keydown)="onKeydown($event, 0)"
+  (pointerdown)="startDrag($event, 0)"
+  (pointermove)="moveDrag($event)"
+  (pointerup)="endDrag($event)"
+  (pointercancel)="endDrag($event)"
+></div>
+@if (sizes().length > 1) {
+  <div class="split__pane" [style.flex-basis.px]="sizes()[1]">
+    <ng-content select="[pebbleSplitSecond]" />
+  </div>
+  <div
+    class="split__handle"
+    role="separator"
+    tabindex="0"
+    aria-orientation="vertical"
+    [attr.aria-label]="labelFor(1)"
+    [attr.aria-valuenow]="sizes()[1]"
+    [attr.aria-valuemin]="minSize()"
+    [attr.aria-valuemax]="maxSize()"
+    (keydown)="onKeydown($event, 1)"
+    (pointerdown)="startDrag($event, 1)"
+    (pointermove)="moveDrag($event)"
+    (pointerup)="endDrag($event)"
+    (pointercancel)="endDrag($event)"
+  ></div>
+}
+<div class="split__pane split__pane--fill">
+  <ng-content />
+</div>
