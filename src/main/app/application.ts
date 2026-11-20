@@ -43,6 +43,7 @@ export class Application {
   private windows: WindowFactory | undefined = undefined;
 
   public async start(): Promise<void> {
+    this.useTestDataFolder();
     app.enableSandbox();
     AppProtocol.registerScheme();
     if (!app.requestSingleInstanceLock()) {
@@ -129,6 +130,15 @@ export class Application {
       sinks.push(new FileLogSink(join(app.getPath('logs'), 'orbit.log')));
     }
     return new AppLogger(sinks, app.isPackaged ? LogLevel.Info : LogLevel.Debug);
+  }
+
+  // End-to-end tests run each launch against a throwaway folder. Only honoured unpackaged, so a
+  // released app can never be pointed at another folder by its environment.
+  private useTestDataFolder(): void {
+    const folder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
+    if (!app.isPackaged && folder !== undefined && folder !== '') {
+      app.setPath('userData', folder);
+    }
   }
 
   private watchProcess(): void {

@@ -1,0 +1,22 @@
+appId: io.onixlabs.orbit
+productName: Orbit
+copyright: Copyright © 2026 ONIXLabs
+directories:
+  output: release
+files:
+  - dist/electron/**
+  - dist/renderer/**
+  - package.json
+asar: true
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+  hardenedRuntime: true
+  # Signing and notarisation arrive with feature 1.7, once the Apple developer identity exists.
+  identity: null
+win:
+  target: nsis
+linux:
+  target: AppImage
