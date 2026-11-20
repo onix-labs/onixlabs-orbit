@@ -48,6 +48,19 @@ describe('AssistantPage', (): void => {
     expect(queryByTestId(fixture, 'message-assistant')?.textContent).toContain('You asked the Email agent');
   });
 
+  it('opens the agent and conversation last shown when it comes back from the side strip', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    const first: ComponentFixture<AssistantPage> = await create(bridge, 'mail');
+    type(first, 'Anything urgent?');
+    queryByTestId(first, 'send')?.click();
+    await settle(first);
+    first.destroy();
+    const second: ComponentFixture<AssistantPage> = TestBed.createComponent(AssistantPage);
+    await settle(second);
+    expect(hostElement(second).textContent).toContain('Email agent');
+    expect(queryByTestId(second, 'message-user')?.textContent).toBe('Anything urgent?');
+  });
+
   it('shows a tool call and its approval in line, and runs on once approved', async (): Promise<void> => {
     const fixture: ComponentFixture<AssistantPage> = await create(new PreviewOrbitBridge(), 'todos');
     type(fixture, 'Remind me to water the plants');
