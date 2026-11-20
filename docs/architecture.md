@@ -65,6 +65,33 @@ the window reports (`PageArea` → `browser:set-page-bounds`).
 - Because pages draw over everything, menus and prompts that must appear above a page will need their
   own small windows (Neo's `PopupHost`, feature 2.3).
 
+## The calendar
+
+`src/main/calendar/` (migrations 300+). Orbit keeps every calendar's events in SQLite, so the
+calendar works offline; account calendars are a cache kept in step by `CalendarSync`.
+
+- **Time.** Instants are stored in UTC beside the event's IANA zone; dates and day boundaries are
+  worked out on the wall clock with `Intl` (`src/shared/calendar/time/`), so daylight saving never
+  moves a repeating 09:00 meeting. All-day events are dates, placed in the viewer's zone.
+- **iCalendar** (`src/shared/calendar/ical/`, `recurrence/`): Orbit's own RFC 5545 reader and writer
+  (folding, escaping, TZID, VALARM, VTIMEZONE built from `Intl`) and RRULE expansion with EXDATE and
+  RECURRENCE-ID overrides.
+- **Providers** (`CalendarProvider`): Microsoft Graph (`calendarView`; Graph expands series itself),
+  iCloud CalDAV (RFC 6764 discovery; the password only goes to iCloud's own hosts), and read-only
+  webcal/https subscriptions (`SubscriptionFeed`). Orbit's own calendars need no provider.
+- **Changes** apply to Orbit's copy at once and queue in `calendar_outbox`; the sync sends them in
+  order with the server's ETag, keeps the server's copy on a conflict, and retries when offline. It
+  runs ten minutes apart with jitter, soon after a change, and never blocks start-up.
+- **Accounts** come from mail's `AccountDirectory`; without one, the calendar logs it and offers only
+  Orbit's own and subscribed calendars.
+- **Events**: `calendar.invitation-received` (subjectKey = the invitation's UID, announced once, and
+  not at all if mail already imported it) and `calendar.event-starting-soon`. Reminders go through
+  `ReminderNotifier` (desktop notifications with snooze) and survive a restart.
+- **Actions**: `list-events` and `find-free-time` (Read), `add-event` (Change; can't invite anyone),
+  `book-meeting` and `respond-to-invitation` (Book), `update-event` (Change; refuses meetings with
+  attendees), `delete-event` (Delete), `import-invitation` (Change; never duplicates an invitation an
+  account calendar already has, and writes it only to Orbit's own calendar).
+
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit
