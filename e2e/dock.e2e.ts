@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { OrbitUi } from './orbit-ui';
 import { TestSite } from './test-site';
 
 async function dockByAddress(window: Page, name: string, address: string): Promise<void> {
@@ -19,6 +20,16 @@ test('docks a site, shows it in app mode, and keeps it across a restart', async 
     await dockByAddress(first.window, 'Test chat', site.url);
     await expect(first.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
     await expect(first.window.getByTestId('dock-app-page')).toContainText('Test chat');
+    // Away to another part and back from the side strip: the app is still running, and shows.
+    await first.window.getByTestId('part-mail').click();
+    await expect(first.window).toHaveURL(/\/mail$/);
+    await first.window.getByTestId('dock-app-Test chat').click();
+    await expect(first.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> =>
+        new OrbitUi(first).webPagesOver(first.window.locator('app-page-area')),
+      )
+      .toEqual([site.url]);
     await first.close();
 
     const second: OrbitApp = await OrbitApp.launch(first.dataFolder);

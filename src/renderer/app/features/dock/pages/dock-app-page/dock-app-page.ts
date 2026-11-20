@@ -24,6 +24,7 @@ import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 
 import { AppPath } from '../../../../app-path';
+import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { PageArea } from '../../../browser/components/page-area/page-area';
 import { DockAppIcon } from '../../components/dock-app-icon/dock-app-icon';
 import { DockDialogs } from '../../services/dock-dialogs';
@@ -34,7 +35,8 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
 /**
  * App mode: one docked app's page, drawn by the main process over the page area, under a small bar
  * with its name and its back, forward, reload and home buttons. The page is hidden while a dialog
- * covers it, since pages draw over everything.
+ * or another of the window's overlays (the downloads popover) is open, since pages draw over
+ * everything.
  */
 @Component({
   selector: 'app-dock-app-page',
@@ -61,6 +63,7 @@ export class DockAppPage implements OnInit {
   public constructor(
     private readonly store: DockStore,
     private readonly dialogs: DockDialogs,
+    private readonly overlays: OpenOverlays,
     destroyRef: DestroyRef,
   ) {
     this.app = computed<DockAppState | undefined>((): DockAppState | undefined => store.find(this.appId()));
@@ -72,7 +75,7 @@ export class DockAppPage implements OnInit {
     );
     effect((): void => {
       const appId: DockAppId | undefined = shownAppId();
-      const isCovered: boolean = this.isCovered();
+      const isCovered: boolean = this.isCovered() || overlays.isOpen();
       untracked((): void => {
         this.sync(appId, isCovered);
       });
@@ -91,7 +94,7 @@ export class DockAppPage implements OnInit {
 
   protected place(bounds: PageBounds): void {
     this.lastBounds = bounds;
-    this.sync(this.app()?.id, this.isCovered());
+    this.sync(this.app()?.id, this.isCovered() || this.overlays.isOpen());
   }
 
   protected async run(command: DockAppCommand): Promise<void> {

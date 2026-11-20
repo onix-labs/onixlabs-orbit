@@ -28,6 +28,7 @@ import type { TabState } from '@shared/browser/tab-state';
 import type { WindowLock } from '@shared/browser/window-lock';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
 
+import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { AddressBar } from '../../components/address-bar/address-bar';
 import { BookmarksBar } from '../../components/bookmarks-bar/bookmarks-bar';
@@ -47,11 +48,15 @@ import { BookmarksState } from '../../services/bookmarks-state';
 import { BrowserStore } from '../../services/browser-store';
 import { containsBookmark } from '../../services/contains-bookmark';
 
+const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
+
 /**
  * The browser: the window's tabs (in the title strip), the address bar, the bookmarks bar, the side
  * panel, the find bar and the page. The page itself is drawn by the main process over the page
  * area; Orbit's own pages (new tab, history, bookmarks, site permissions) and error pages are drawn
- * here, in the page's place, while the main process keeps the web page hidden.
+ * here, in the page's place, while the main process keeps the web page hidden. The page is hidden too
+ * while one of the window's overlays is open (the downloads popover, a dialog), since pages draw over
+ * everything.
  */
 @Component({
   selector: 'app-browser-page',
@@ -88,10 +93,12 @@ export class BrowserPage implements OnInit {
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
   private readonly titleTabs: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTabs');
   private readonly findBar: Signal<FindBar | undefined> = viewChild(FindBar);
+  private lastBounds: PageBounds | undefined = undefined;
 
   public constructor(
     private readonly store: BrowserStore,
     private readonly bookmarksState: BookmarksState,
+    private readonly overlays: OpenOverlays,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -124,7 +131,13 @@ export class BrowserPage implements OnInit {
         titleStrip.release(portal);
       }
       // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
-      void store.placePage({ x: 0, y: 0, width: 0, height: 0, isVisible: false });
+      void store.placePage(hiddenBounds);
+    });
+    effect((): void => {
+      const isCovered: boolean = overlays.isOpen();
+      untracked((): void => {
+        this.showPage(isCovered);
+      });
     });
     effect((): void => {
       const event: ShellCommandEvent | undefined = store.command();
@@ -163,8 +176,9 @@ export class BrowserPage implements OnInit {
     await this.store.run(command);
   }
 
-  protected async placePage(bounds: PageBounds): Promise<void> {
-    await this.store.placePage(bounds);
+  protected placePage(bounds: PageBounds): void {
+    this.lastBounds = bounds;
+    this.showPage(this.overlays.isOpen());
   }
 
   protected async showTabMenu(tabId: TabId): Promise<void> {
@@ -212,6 +226,12 @@ export class BrowserPage implements OnInit {
   protected async closeFind(): Promise<void> {
     this.isFindOpen.set(false);
     await this.store.stopFind();
+  }
+
+  private showPage(isCovered: boolean): void {
+    if (this.lastBounds !== undefined) {
+      void this.store.placePage(isCovered ? hiddenBounds : this.lastBounds);
+    }
   }
 
   private onCommand(command: ShellCommand): void {

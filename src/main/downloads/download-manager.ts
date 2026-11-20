@@ -257,6 +257,9 @@ export class DownloadManager {
     const originalUrl: string = handle.urlChain()[0] ?? handle.url();
     const retried: TrackedDownload | undefined = this.retrying.get(originalUrl);
     this.retrying.delete(originalUrl);
+    // A retry may take its own earlier name back: that file was the cancelled try's, and the
+    // folder's listing may not know it has gone yet.
+    const freed: string | undefined = retried === undefined || retried.savePath === '' ? undefined : retried.savePath;
     const tracked: TrackedDownload = retried ?? new TrackedDownload(this.services.ids());
     tracked.url = handle.url();
     tracked.urlChain = handle.urlChain();
@@ -276,7 +279,7 @@ export class DownloadManager {
     tracked.source = attached;
     tracked.isDangerous = isDangerousDownload(tracked.fileName, tracked.mimeType, tracked.url);
     tracked.rate.reset();
-    this.chooseSavePath(tracked, handle);
+    this.chooseSavePath(tracked, handle, freed);
     this.bind(tracked, handle);
     this.downloads.set(tracked.id, tracked);
     if (tracked.isDangerous) {
@@ -291,10 +294,13 @@ export class DownloadManager {
     }
   }
 
-  private chooseSavePath(tracked: TrackedDownload, handle: DownloadHandle): void {
+  private chooseSavePath(tracked: TrackedDownload, handle: DownloadHandle, freed: string | undefined): void {
     const settings: DownloadSettings = this.services.settings.settings;
     const folder: string = dirname(join(settings.folder, 'file'));
     const taken: Set<string> = new Set<string>(this.folderNames);
+    if (freed !== undefined && dirname(freed) === folder) {
+      taken.delete(basename(freed).toLowerCase());
+    }
     for (const other of this.downloads.values()) {
       if (other !== tracked && other.savePath !== '' && dirname(other.savePath) === folder) {
         taken.add(basename(other.savePath).toLowerCase());

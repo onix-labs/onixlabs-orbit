@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { ApprovalTray } from './approval-tray';
 
 async function settle(): Promise<void> {
@@ -37,9 +38,12 @@ describe('ApprovalTray', (): void => {
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'approval-button')?.textContent).toContain('1 waiting for your approval');
     expect(queryByTestId(fixture, 'approval-todos.create-todo')).toBeDefined();
+    // The open panel reaches over the page area, so a web page steps aside for it.
+    expect(TestBed.inject(OpenOverlays).isOpen()).toBe(true);
     queryByTestId(fixture, 'approve-once')?.click();
     await settle();
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'approval-button')).toBeUndefined();
+    expect(TestBed.inject(OpenOverlays).isOpen()).toBe(false);
   });
 });

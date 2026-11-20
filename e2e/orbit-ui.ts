@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type { MenuItem, WebContents } from 'electron';
+import type {
+  BrowserWindow,
+  MenuItem,
+  OpenDialogReturnValue,
+  Rectangle,
+  SaveDialogReturnValue,
+  WebContents,
+} from 'electron';
 
 import type { OrbitApp } from './orbit-app';
 
@@ -66,6 +73,58 @@ export class OrbitUi {
         .map((contents: WebContents): string => contents.getURL())
         .filter((url: string): boolean => !url.startsWith('app://') && url !== ''),
     );
+  }
+
+  /**
+   * The addresses of the web pages drawn over `element` in Orbit's main window. Web pages are
+   * views the main process lays over the window, so anything of the window's own under one is
+   * hidden from the person using it, whatever the window's DOM says.
+   */
+  public async webPagesOver(element: Locator): Promise<ReadonlyArray<string>> {
+    const box: Rectangle | null = await element.boundingBox();
+    expect(box, 'the element is on screen').not.toBeNull();
+    return this.orbit.application.evaluate(
+      ({ BrowserWindow: windows, WebContentsView }, area: Rectangle): Array<string> => {
+        const main: BrowserWindow | undefined = windows
+          .getAllWindows()
+          .find(
+            (window: BrowserWindow): boolean =>
+              window.getParentWindow() === null &&
+              window.webContents.getURL().startsWith('app://orbit/') &&
+              !window.webContents.getURL().includes('/popup'),
+          );
+        const covering: Array<string> = [];
+        for (const view of main?.contentView.children ?? []) {
+          const bounds: Rectangle = view.getBounds();
+          const overlaps: boolean =
+            bounds.x < area.x + area.width &&
+            area.x < bounds.x + bounds.width &&
+            bounds.y < area.y + area.height &&
+            area.y < bounds.y + bounds.height;
+          if (view instanceof WebContentsView && view.getVisible() && overlaps) {
+            covering.push(view.webContents.getURL());
+          }
+        }
+        return covering;
+      },
+      box ?? { x: 0, y: 0, width: 0, height: 0 },
+    );
+  }
+
+  /**
+   * Answers the next file dialogs Orbit opens with `path`, as a person picking it would: the
+   * operating system's dialogs can't be driven by Playwright.
+   * @param path The file (or folder) chosen in every open and save dialog from now on.
+   */
+  public async chooseInFileDialogs(path: string): Promise<void> {
+    await this.orbit.application.evaluate(({ dialog }, chosen: string): void => {
+      Object.assign(dialog, {
+        showSaveDialog: async (): Promise<SaveDialogReturnValue> =>
+          Promise.resolve({ canceled: false, filePath: chosen }),
+        showOpenDialog: async (): Promise<OpenDialogReturnValue> =>
+          Promise.resolve({ canceled: false, filePaths: [chosen] }),
+      });
+    }, path);
   }
 
   /** Orbit's own windows (not pop-ups, not web pages). */

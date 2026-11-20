@@ -1,15 +1,25 @@
-import { ChangeDetectionStrategy, Component, effect, signal, type Signal, type WritableSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  type EffectCleanupRegisterFn,
+  signal,
+  type Signal,
+  type WritableSignal,
+} from '@angular/core';
 import { Icon } from '@pebble/components/icon/icon';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 
+import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { AssistantState } from '../../services/assistant-state';
 import { ApprovalCard } from '../approval-card/approval-card';
 
 /**
  * The shell's approval tray: a button in the title strip whenever an agent is waiting for the
  * user, wherever they are in Orbit, opening the requests to answer. It opens by itself when a new
- * request arrives. The title strip is never covered by a web page, so the button always shows.
+ * request arrives. The title strip is never covered by a web page, so the button always shows; the
+ * open panel reaches over the page area, so it counts as an open overlay and the page steps aside.
  */
 @Component({
   selector: 'app-approval-tray',
@@ -23,7 +33,10 @@ export class ApprovalTray {
   protected readonly isOpen: WritableSignal<boolean> = signal<boolean>(false);
   private seen: ReadonlySet<string> = new Set<string>();
 
-  public constructor(private readonly state: AssistantState) {
+  public constructor(
+    private readonly state: AssistantState,
+    overlays: OpenOverlays,
+  ) {
     this.approvals = state.approvals;
     void state.start();
     effect((): void => {
@@ -37,6 +50,11 @@ export class ApprovalTray {
         this.isOpen.set(false);
       }
       this.seen = ids;
+    });
+    effect((onCleanup: EffectCleanupRegisterFn): void => {
+      if (this.isOpen()) {
+        onCleanup(overlays.cover());
+      }
     });
   }
 

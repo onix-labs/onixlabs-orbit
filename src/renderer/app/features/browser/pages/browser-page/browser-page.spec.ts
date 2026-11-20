@@ -1,3 +1,4 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ShellCommand } from '@shared/browser/shell-command';
@@ -38,6 +39,26 @@ describe('BrowserPage', (): void => {
 
   it('shows the address of the first tab', (): void => {
     expect(queryInputByTestId(fixture, 'address')?.value).toBe('https://duckduckgo.com/');
+  });
+
+  it('hides the page while one of the window’s overlays is open over it', async (): Promise<void> => {
+    expect(bridge.browser.lastBounds).toMatchObject({ isVisible: true });
+    const container: HTMLElement = TestBed.inject(OverlayContainer).getContainerElement();
+    const pane: HTMLElement = document.createElement('div');
+    pane.className = 'cdk-overlay-pane pebble-popover-pane';
+    pane.append(document.createElement('section'));
+    container.append(pane);
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    await fixture.whenStable();
+    expect(bridge.browser.lastBounds).toMatchObject({ isVisible: false });
+    pane.remove();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    await fixture.whenStable();
+    expect(bridge.browser.lastBounds).toMatchObject({ isVisible: true });
   });
 
   it('hands its tabs to the window’s title strip', (): void => {

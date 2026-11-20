@@ -377,6 +377,18 @@ describe('DownloadManager', (): void => {
     expect(only()).toMatchObject({ id, state: DownloadState.Progressing, pageUrl: 'https://example.com/page' });
   });
 
+  it('retries under the same name, though the folder still listed the cancelled file', async (): Promise<void> => {
+    const handle: FakeHandle = session.start(new FakeHandle('https://example.com/a.zip', 'a.zip'));
+    expect(handle.path).toBe('/Users/me/Downloads/a.zip');
+    // Chromium had not yet deleted the cancelled file when Orbit looked at the folder.
+    files.folder.push('a.zip');
+    handle.cancel();
+    await manager.restore();
+    await manager.run({ id: only().id, command: DownloadCommand.Retry });
+    const again: FakeHandle = session.start(new FakeHandle('https://example.com/a.zip', 'a.zip'), undefined);
+    expect(again.path).toBe('/Users/me/Downloads/a.zip');
+  });
+
   it('opens, reveals and removes a finished download', async (): Promise<void> => {
     session.start(new FakeHandle('https://example.com/a.zip', 'a.zip')).finish(DownloadOutcome.Completed);
     const id: string = only().id;
