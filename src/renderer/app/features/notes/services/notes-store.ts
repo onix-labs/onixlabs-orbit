@@ -1,0 +1,556 @@
+import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
+import { Intent } from '@pebble/core/intent';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { Attachment } from '@shared/notes/attachment';
+import type { ExportResult } from '@shared/notes/export-result';
+import type { ImportResult } from '@shared/notes/import-result';
+import type { ImportSource } from '@shared/notes/import-source';
+import type { ListNotesRequest } from '@shared/notes/list-notes-request';
+import type { Note } from '@shared/notes/note';
+import type { NoteExportFormat } from '@shared/notes/note-export-format';
+import type { NoteId } from '@shared/notes/note-id';
+import type { NoteLink } from '@shared/notes/note-link';
+import type { NoteRevision } from '@shared/notes/note-revision';
+import type { NoteRevisionDetail } from '@shared/notes/note-revision-detail';
+import { NoteScope } from '@shared/notes/note-scope';
+import { NoteSort } from '@shared/notes/note-sort';
+import { NoteState } from '@shared/notes/note-state';
+import type { NoteSummary } from '@shared/notes/note-summary';
+import type { Notebook } from '@shared/notes/notebook';
+import type { NotebookId } from '@shared/notes/notebook-id';
+import type { NotesChanged } from '@shared/notes/notes-changed';
+import type { TagCount } from '@shared/notes/tag-count';
+import { toggleTask } from '@shared/notes/toggle-task';
+import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { AttachmentImages } from './attachment-images';
+import type { DraftPatch } from './draft-patch';
+import { EditorMode } from './editor-mode';
+import { NoteDraft } from './note-draft';
+import type { NoteFilter } from './note-filter';
+import type { NotebookNode } from './notebook-node';
+import { readAsDataUrl } from './read-as-data-url';
+
+const searchDelay: number = 200;
+const everyday: NoteFilter = { scope: NoteScope.All, notebookId: undefined, tag: undefined };
+
+/**
+ * The notes screen's state: the sidebar's notebooks, tags and pinned notes, the list as filtered,
+ * searched and sorted, and the open note with its draft. The main process owns the notes; this
+ * store mirrors them, refreshes when they change elsewhere, and makes sure the open note is saved
+ * before another is opened or the screen goes.
+ */
+@Injectable()
+export class NotesStore {
+  public readonly notebooks: Signal<ReadonlyArray<Notebook>>;
+  public readonly tags: Signal<ReadonlyArray<TagCount>>;
+  public readonly pinned: Signal<ReadonlyArray<NoteSummary>>;
+  public readonly notes: Signal<ReadonlyArray<NoteSummary>>;
+  public readonly filter: Signal<NoteFilter>;
+  public readonly query: Signal<string>;
+  public readonly sort: Signal<NoteSort>;
+  public readonly current: Signal<Note | undefined>;
+  public readonly draft: Signal<NoteDraft | undefined>;
+  public readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
+  public readonly isLoaded: Signal<boolean>;
+  public readonly mode: WritableSignal<EditorMode> = signal<EditorMode>(EditorMode.Split);
+  public readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
+
+  public readonly notebookTree: Signal<ReadonlyArray<NotebookNode>> = computed<ReadonlyArray<NotebookNode>>(
+    (): ReadonlyArray<NotebookNode> => this.treeOf(this.allNotebooks()),
+  );
+  public readonly heading: Signal<string> = computed<string>((): string => this.headingOf(this.currentFilter()));
+  public readonly isReadOnly: Signal<boolean> = computed<boolean>(
+    (): boolean => this.openNote()?.state === NoteState.Trashed,
+  );
+
+  private readonly allNotebooks: WritableSignal<ReadonlyArray<Notebook>> = signal<ReadonlyArray<Notebook>>([]);
+  private readonly allTags: WritableSignal<ReadonlyArray<TagCount>> = signal<ReadonlyArray<TagCount>>([]);
+  private readonly pinnedNotes: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
+  private readonly listed: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
+  private readonly currentFilter: WritableSignal<NoteFilter> = signal<NoteFilter>(everyday);
+  private readonly currentQuery: WritableSignal<string> = signal<string>('');
+  private readonly currentSort: WritableSignal<NoteSort> = signal<NoteSort>(NoteSort.Updated);
+  private readonly openNote: WritableSignal<Note | undefined> = signal<Note | undefined>(undefined);
+  private readonly openDraft: WritableSignal<NoteDraft | undefined> = signal<NoteDraft | undefined>(undefined);
+  private readonly linksHere: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
+  private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+  private unsubscribe: Unsubscribe | undefined = undefined;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private listRequest: number = 0;
+
+  public constructor(
+    private readonly bridge: OrbitBridge,
+    private readonly images: AttachmentImages,
+    private readonly toasts: PebbleToasts,
+  ) {
+    this.notebooks = this.allNotebooks.asReadonly();
+    this.tags = this.allTags.asReadonly();
+    this.pinned = this.pinnedNotes.asReadonly();
+    this.notes = this.listed.asReadonly();
+    this.filter = this.currentFilter.asReadonly();
+    this.query = this.currentQuery.asReadonly();
+    this.sort = this.currentSort.asReadonly();
+    this.current = this.openNote.asReadonly();
+    this.draft = this.openDraft.asReadonly();
+    this.backlinks = this.linksHere.asReadonly();
+    this.isLoaded = this.loaded.asReadonly();
+  }
+
+  public async start(): Promise<void> {
+    if (this.unsubscribe !== undefined) {
+      return;
+    }
+    this.unsubscribe = this.bridge.notes.onChanged((change: NotesChanged): void => {
+      void this.changedElsewhere(change);
+    });
+    await this.refresh();
+    this.loaded.set(true);
+    const first: NoteSummary | undefined = this.listed()[0];
+    if (first !== undefined && this.openNote() === undefined) {
+      await this.open(first.id);
+    }
+  }
+
+  /** Saves the open note as a checkpoint and stops listening, when the screen goes. */
+  public async stop(): Promise<void> {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    clearTimeout(this.searchTimer);
+    await this.leave();
+  }
+
+  public async refresh(): Promise<void> {
+    await Promise.all([this.loadSidebar(), this.loadNotes()]);
+  }
+
+  public async choose(filter: NoteFilter): Promise<void> {
+    this.currentFilter.set(filter);
+    await this.loadNotes();
+  }
+
+  public async chooseScope(scope: NoteScope): Promise<void> {
+    await this.choose({ scope, notebookId: undefined, tag: undefined });
+  }
+
+  public async chooseNotebook(notebookId: NotebookId): Promise<void> {
+    await this.choose({ scope: NoteScope.All, notebookId, tag: undefined });
+  }
+
+  public async chooseTag(tag: string): Promise<void> {
+    await this.choose({ scope: NoteScope.All, notebookId: undefined, tag });
+  }
+
+  /** Searches as the user types, once they pause. */
+  public search(query: string): void {
+    this.currentQuery.set(query);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout((): void => {
+      void this.loadNotes();
+    }, searchDelay);
+  }
+
+  public async setSort(sort: NoteSort): Promise<void> {
+    this.currentSort.set(sort);
+    await this.loadNotes();
+  }
+
+  public async loadNotes(): Promise<void> {
+    const ticket: number = ++this.listRequest;
+    const filter: NoteFilter = this.currentFilter();
+    const query: string = this.currentQuery().trim();
+    const request: ListNotesRequest = {
+      scope: filter.scope,
+      sort: this.currentSort(),
+      notebookId: filter.notebookId,
+      tag: filter.tag,
+      query: query === '' ? undefined : query,
+    };
+    const notes: ReadonlyArray<NoteSummary> = await this.bridge.notes.listNotes(request);
+    // A slower, older search must not replace the answer to a newer one.
+    if (ticket === this.listRequest) {
+      this.listed.set(notes);
+    }
+  }
+
+  public async open(id: NoteId): Promise<void> {
+    if (this.openNote()?.id === id) {
+      return;
+    }
+    await this.leave();
+    const note: Note | undefined = await this.bridge.notes.getNote({ id });
+    if (note === undefined) {
+      this.toasts.show('That note no longer exists.', Intent.Warning);
+      return;
+    }
+    this.show(note);
+  }
+
+  public async create(): Promise<void> {
+    const filter: NoteFilter = this.currentFilter();
+    if (filter.scope !== NoteScope.All) {
+      this.currentFilter.set(everyday);
+    }
+    await this.leave();
+    const note: Note = await this.bridge.notes.createNote({
+      notebookId: filter.notebookId,
+      tags: filter.tag === undefined ? [] : [filter.tag],
+    });
+    this.show(note);
+    await this.loadNotes();
+  }
+
+  public edit(patch: DraftPatch): void {
+    if (!this.isReadOnly()) {
+      this.openDraft()?.edit(patch);
+    }
+  }
+
+  /** Saves now, as a checkpoint (⌘S). */
+  public async save(): Promise<void> {
+    await this.openDraft()?.flush(true);
+  }
+
+  public toggleTask(index: number): void {
+    const draft: NoteDraft | undefined = this.openDraft();
+    if (draft !== undefined) {
+      this.edit({ body: toggleTask(draft.body(), index) });
+    }
+  }
+
+  public async togglePin(): Promise<void> {
+    await this.change({ isPinned: !(this.openNote()?.isPinned ?? false) });
+  }
+
+  public async moveTo(notebookId: NotebookId): Promise<void> {
+    await this.change({ notebookId });
+  }
+
+  public async setState(state: NoteState): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    const changed: Note = await this.bridge.notes.setNoteState({ id: note.id, state });
+    this.openNote.set(changed);
+    if (state === NoteState.Trashed) {
+      this.toasts.show('Moved the note to the trash.', Intent.Neutral, {
+        label: 'Undo',
+        run: (): void => {
+          void this.restore(note.id, note.state);
+        },
+      });
+    }
+    await this.refresh();
+  }
+
+  public async deleteForever(): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.bridge.notes.deleteNote({ id: note.id });
+    this.close();
+    await this.refresh();
+  }
+
+  public async emptyTrash(): Promise<void> {
+    const count: number = await this.bridge.notes.emptyTrash();
+    if (this.openNote()?.state === NoteState.Trashed) {
+      this.close();
+    }
+    this.toasts.show(count === 1 ? 'Deleted 1 note for good.' : `Deleted ${String(count)} notes for good.`);
+    await this.refresh();
+  }
+
+  /** Opens the note a `[[link]]` names, or creates it when there is none yet. */
+  public async openLink(title: string): Promise<void> {
+    const found: Note | undefined = await this.bridge.notes.findNote({ title });
+    if (found !== undefined) {
+      await this.open(found.id);
+      return;
+    }
+    await this.leave();
+    const note: Note = await this.bridge.notes.createNote({
+      body: `# ${title}\n\n`,
+      notebookId: this.openNote()?.notebookId ?? this.currentFilter().notebookId,
+    });
+    this.show(note);
+    this.toasts.show(`Created "${title}".`, Intent.Success);
+    await this.refresh();
+  }
+
+  public async suggestLinks(query: string): Promise<ReadonlyArray<NoteLink>> {
+    const links: ReadonlyArray<NoteLink> = await this.bridge.notes.suggestLinks({ query, limit: 8 });
+    return links.filter((link: NoteLink): boolean => link.id !== this.openNote()?.id);
+  }
+
+  /**
+   * Keeps an image with the notes, such as one pasted or dropped into the editor.
+   * @param file The image.
+   * @returns Returns the Markdown that shows it.
+   */
+  public async attachImage(file: Blob, name: string): Promise<string> {
+    const dataUrl: string = await readAsDataUrl(file);
+    const attachment: Attachment = await this.bridge.notes.addAttachment({ fileName: name, dataUrl });
+    this.images.remember(attachment.id, dataUrl);
+    const description: string = name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '');
+    return `![${description}](attachment:${attachment.id})`;
+  }
+
+  public async createNotebook(name: string, parentId: NotebookId | undefined): Promise<void> {
+    const notebook: Notebook = await this.bridge.notes.createNotebook({ name, parentId });
+    await this.loadSidebar();
+    await this.chooseNotebook(notebook.id);
+  }
+
+  public async renameNotebook(id: NotebookId, name: string): Promise<void> {
+    await this.bridge.notes.renameNotebook({ id, name });
+    await this.loadSidebar();
+  }
+
+  public async deleteNotebook(id: NotebookId): Promise<void> {
+    await this.openDraft()?.flush(false);
+    const moved: number = await this.bridge.notes.deleteNotebook({ id });
+    if (this.currentFilter().notebookId === id) {
+      this.currentFilter.set(everyday);
+    }
+    this.toasts.show(
+      moved === 0 ? 'Deleted the notebook.' : `Deleted the notebook and moved its ${String(moved)} notes to the trash.`,
+    );
+    const open: Note | undefined = this.openNote();
+    if (open !== undefined) {
+      const reloaded: Note | undefined = await this.bridge.notes.getNote({ id: open.id });
+      if (reloaded !== undefined) {
+        this.openNote.set(reloaded);
+      }
+    }
+    await this.refresh();
+  }
+
+  public async importNotes(source: ImportSource): Promise<void> {
+    try {
+      const result: ImportResult | undefined = await this.bridge.notes.importNotes({ source });
+      if (result === undefined) {
+        return;
+      }
+      const skipped: string =
+        result.skipped.length === 0 ? '' : ` ${String(result.skipped.length)} files were left out.`;
+      this.toasts.show(
+        `Imported ${String(result.notes)} notes into ${String(result.notebooks)} notebooks.${skipped}`,
+        Intent.Success,
+      );
+      await this.refresh();
+    } catch {
+      this.toasts.show('Those notes could not be imported.', Intent.Danger);
+    }
+  }
+
+  public async exportNotes(notebookId: NotebookId | undefined): Promise<void> {
+    await this.openDraft()?.flush(false);
+    try {
+      const result: ExportResult | undefined = await this.bridge.notes.exportNotes({ notebookId });
+      if (result !== undefined) {
+        this.toasts.show(`Exported ${String(result.notes)} notes.`, Intent.Success);
+      }
+    } catch {
+      this.toasts.show('The notes could not be exported.', Intent.Danger);
+    }
+  }
+
+  public async exportNote(format: NoteExportFormat): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    try {
+      const result: ExportResult | undefined = await this.bridge.notes.exportNote({ id: note.id, format });
+      if (result !== undefined) {
+        this.toasts.show('Exported the note.', Intent.Success);
+      }
+    } catch {
+      this.toasts.show('The note could not be exported.', Intent.Danger);
+    }
+  }
+
+  public async revisions(): Promise<ReadonlyArray<NoteRevision>> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return [];
+    }
+    await this.openDraft()?.flush(true);
+    return this.bridge.notes.listRevisions({ id: note.id });
+  }
+
+  public async revision(id: number): Promise<NoteRevisionDetail | undefined> {
+    return this.bridge.notes.getRevision({ id });
+  }
+
+  public async restoreRevision(revisionId: number): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    const restored: Note = await this.bridge.notes.restoreRevision({ noteId: note.id, revisionId });
+    this.openDraft()?.dispose();
+    this.show(restored);
+    this.toasts.show('Restored the earlier version.', Intent.Success);
+    await this.refresh();
+  }
+
+  private async restore(id: NoteId, state: NoteState): Promise<void> {
+    const restored: Note = await this.bridge.notes.setNoteState({ id, state });
+    if (this.openNote()?.id === id) {
+      this.openNote.set(restored);
+    }
+    await this.refresh();
+  }
+
+  private async change(request: Omit<UpdateNoteRequest, 'id'>): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    const changed: Note = await this.bridge.notes.updateNote({ ...request, id: note.id });
+    this.openNote.set(changed);
+    await this.refresh();
+  }
+
+  private show(note: Note): void {
+    const draft: NoteDraft = new NoteDraft(
+      note,
+      async (request: UpdateNoteRequest): Promise<Note> => this.bridge.notes.updateNote(request),
+      (saved: Note): void => {
+        this.saved(saved);
+      },
+    );
+    this.openDraft.set(draft);
+    this.openNote.set(note);
+    void this.loadBacklinks(note.id);
+  }
+
+  /** Saves the open note as a checkpoint before another is opened, and lets it go. */
+  private async leave(): Promise<void> {
+    const draft: NoteDraft | undefined = this.openDraft();
+    if (draft === undefined) {
+      return;
+    }
+    await draft.flush(true);
+    draft.dispose();
+  }
+
+  private close(): void {
+    this.openDraft()?.dispose();
+    this.openDraft.set(undefined);
+    this.openNote.set(undefined);
+    this.linksHere.set([]);
+  }
+
+  private saved(note: Note): void {
+    if (this.openNote()?.id === note.id) {
+      this.openNote.set(note);
+    }
+    this.listed.update((notes: ReadonlyArray<NoteSummary>): ReadonlyArray<NoteSummary> =>
+      notes.map((each: NoteSummary): NoteSummary =>
+        each.id === note.id ? { ...each, ...this.summaryOf(note) } : each,
+      ),
+    );
+  }
+
+  private async changedElsewhere(change: NotesChanged): Promise<void> {
+    const open: Note | undefined = this.openNote();
+    const draft: NoteDraft | undefined = this.openDraft();
+    if (open !== undefined && change.noteId === open.id && draft !== undefined && !draft.isDirty) {
+      const latest: Note | undefined = await this.bridge.notes.getNote({ id: open.id });
+      if (latest !== undefined && latest.updatedAt !== this.openNote()?.updatedAt) {
+        draft.reset(latest);
+        this.openNote.set(latest);
+      }
+    }
+    await this.refresh();
+  }
+
+  private async loadSidebar(): Promise<void> {
+    const [notebooks, tags, pinned]: [ReadonlyArray<Notebook>, ReadonlyArray<TagCount>, ReadonlyArray<NoteSummary>] =
+      await Promise.all([
+        this.bridge.notes.listNotebooks(),
+        this.bridge.notes.listTags(),
+        this.bridge.notes.listNotes({ scope: NoteScope.Pinned, sort: NoteSort.Title }),
+      ]);
+    this.allNotebooks.set(notebooks);
+    this.allTags.set(tags);
+    this.pinnedNotes.set(pinned);
+  }
+
+  private async loadBacklinks(id: NoteId): Promise<void> {
+    const links: ReadonlyArray<NoteSummary> = await this.bridge.notes.listBacklinks({ id });
+    if (this.openNote()?.id === id) {
+      this.linksHere.set(links);
+    }
+  }
+
+  private treeOf(notebooks: ReadonlyArray<Notebook>): ReadonlyArray<NotebookNode> {
+    const ids: ReadonlySet<NotebookId> = new Set<NotebookId>(
+      notebooks.map((notebook: Notebook): NotebookId => notebook.id),
+    );
+    const nodes: Array<NotebookNode> = [];
+    const visit: (parentId: NotebookId | undefined, depth: number) => void = (
+      parentId: NotebookId | undefined,
+      depth: number,
+    ): void => {
+      for (const notebook of notebooks) {
+        const parent: NotebookId | undefined =
+          notebook.parentId !== undefined && ids.has(notebook.parentId) ? notebook.parentId : undefined;
+        if (parent === parentId && depth < 8) {
+          nodes.push({ notebook, depth });
+          visit(notebook.id, depth + 1);
+        }
+      }
+    };
+    visit(undefined, 0);
+    return nodes;
+  }
+
+  private headingOf(filter: NoteFilter): string {
+    if (filter.tag !== undefined) {
+      return `#${filter.tag}`;
+    }
+    if (filter.notebookId !== undefined) {
+      return (
+        this.allNotebooks().find((notebook: Notebook): boolean => notebook.id === filter.notebookId)?.name ?? 'Notebook'
+      );
+    }
+    switch (filter.scope) {
+      case NoteScope.All:
+        return 'All notes';
+      case NoteScope.Pinned:
+        return 'Pinned';
+      case NoteScope.Archived:
+        return 'Archive';
+      case NoteScope.Trash:
+        return 'Trash';
+    }
+  }
+
+  private summaryOf(note: Note): NoteSummary {
+    return {
+      id: note.id,
+      notebookId: note.notebookId,
+      title: note.title,
+      preview: note.preview,
+      tags: note.tags,
+      isPinned: note.isPinned,
+      state: note.state,
+      createdAt: note.createdAt,
+      updatedAt: note.updatedAt,
+      trashedAt: note.trashedAt,
+      wordCount: note.wordCount,
+    };
+  }
+}

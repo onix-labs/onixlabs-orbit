@@ -1,0 +1,83 @@
+<section class="list" aria-labelledby="note-list-heading" data-testid="note-list">
+  <header class="list__header">
+    <h2 class="list__heading" id="note-list-heading">{{ heading() }}</h2>
+    <button
+      type="button"
+      class="list__icon-button"
+      aria-label="New note"
+      pebbleTooltip="New note (⌘N)"
+      (click)="create()"
+    >
+      <pebble-icon name="pencil" />
+    </button>
+  </header>
+  <div class="list__tools">
+    <pebble-text-field
+      class="list__search"
+      label="Search notes"
+      hideLabel
+      icon="search"
+      placeholder="Search"
+      data-testid="note-search"
+      [type]="searchType"
+      [value]="query()"
+      (valueChange)="search($event)"
+    />
+    <pebble-select
+      class="list__sort"
+      label="Sort notes by"
+      hideLabel
+      [options]="sortOptions"
+      [value]="sort()"
+      (valueChange)="setSort($event)"
+    />
+  </div>
+  @if (isTrash() && notes().length > 0) {
+    <div class="list__trash">
+      <span>Notes here are deleted for good after 30 days.</span>
+      <button type="button" pebble-button [size]="sizes.Small" [variant]="variants.Danger" (click)="emptyTrash()">
+        Empty trash
+      </button>
+    </div>
+  }
+  <pebble-scroll-area class="list__scroll" label="Notes">
+    @if (notes().length > 0) {
+      <pebble-list label="Notes" flush>
+        @for (note of notes(); track note.id) {
+          <pebble-list-item
+            interactive
+            [selected]="note.id === openId()"
+            [attr.data-testid]="'note-' + note.title"
+            (activated)="open(note.id)"
+          >
+            <span class="note">
+              <span class="note__title">
+                @if (note.isPinned) {
+                  <pebble-icon class="note__pin" name="pin" label="Pinned" />
+                }
+                {{ note.title }}
+              </span>
+              <span class="note__preview">{{ note.preview === '' ? 'No text yet' : note.preview }}</span>
+              <span class="note__meta">
+                <span>{{ note.updatedAt | date: 'd MMM y' }}</span>
+                @for (tag of note.tags; track tag) {
+                  <span class="note__tag">#{{ tag }}</span>
+                }
+              </span>
+            </span>
+          </pebble-list-item>
+        }
+      </pebble-list>
+    } @else if (isLoaded()) {
+      @if (isSearching()) {
+        <pebble-empty-state icon="search" heading="Nothing matches" text="Try other words, or search everything." />
+      } @else if (isTrash()) {
+        <pebble-empty-state icon="trash" heading="The trash is empty" text="Deleted notes stay here for 30 days." />
+      } @else {
+        <pebble-empty-state icon="notes" heading="No notes here yet" text="Write one, or import the files you have.">
+          <button type="button" pebble-button [size]="sizes.Small" (click)="create()">New note</button>
+        </pebble-empty-state>
+      }
+    }
+  </pebble-scroll-area>
+</section>

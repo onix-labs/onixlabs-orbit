@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.notes {
+  height: 100%;
+}
+
+.notes__panes {
+  height: 100%;
+}
+
+.notes--focused {
+  padding: var(--pebble-space-4);
+  box-sizing: border-box;
+}
+
+.notes__focused {
+  height: 100%;
+}

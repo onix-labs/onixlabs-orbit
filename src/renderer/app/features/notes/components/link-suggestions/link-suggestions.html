@@ -1,0 +1,22 @@
+<ul
+  class="suggestions"
+  role="listbox"
+  aria-label="Notes to link to"
+  data-testid="link-suggestions"
+  [id]="listId()"
+  [style.top.px]="point().top"
+  [style.left.px]="point().left"
+>
+  @for (link of links(); track link.id; let index = $index) {
+    <li
+      class="suggestions__item"
+      role="option"
+      [id]="listId() + '-' + index"
+      [class.suggestions__item--active]="index === active()"
+      [attr.aria-selected]="index === active()"
+      (mousedown)="pick($event, link)"
+    >
+      <span class="suggestions__brackets" aria-hidden="true">[[</span>{{ link.title }}
+    </li>
+  }
+</ul>

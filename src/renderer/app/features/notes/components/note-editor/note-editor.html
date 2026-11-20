@@ -1,0 +1,238 @@
+@if (note(); as current) {
+  @if (draft(); as editing) {
+    <article
+      class="editor"
+      data-testid="note-editor"
+      [class.editor--focused]="isFocused()"
+      [attr.aria-label]="current.title"
+    >
+      @if (current.state === states.Trashed) {
+        <pebble-notice class="editor__notice" heading="In the trash" [intent]="warning">
+          This note will be deleted for good on {{ deletesOn() | date: 'd MMMM y' }}.
+          <button
+            type="button"
+            pebble-button
+            pebbleNoticeActions
+            data-testid="restore-note"
+            [size]="sizes.Small"
+            (click)="setState(states.Active)"
+          >
+            Restore
+          </button>
+          <button
+            type="button"
+            pebble-button
+            pebbleNoticeActions
+            [size]="sizes.Small"
+            [variant]="variants.Danger"
+            (click)="deleteForever()"
+          >
+            Delete for good
+          </button>
+        </pebble-notice>
+      }
+
+      <header class="editor__header">
+        <input
+          class="editor__title"
+          aria-label="Title"
+          data-testid="note-title"
+          [maxLength]="300"
+          [placeholder]="titlePlaceholder()"
+          [value]="editing.title()"
+          [readOnly]="isReadOnly()"
+          (input)="setTitle($event)"
+        />
+        <pebble-segmented-control
+          class="editor__modes"
+          label="View"
+          [options]="modeOptions"
+          [value]="mode()"
+          (valueChange)="setMode($event)"
+        />
+        <button
+          type="button"
+          class="editor__icon-button"
+          data-testid="pin-note"
+          [attr.aria-pressed]="current.isPinned"
+          [attr.aria-label]="current.isPinned ? 'Unpin' : 'Pin'"
+          [pebbleTooltip]="current.isPinned ? 'Unpin' : 'Pin to the sidebar'"
+          [disabled]="isReadOnly()"
+          (click)="togglePin()"
+        >
+          <pebble-icon [name]="current.isPinned ? 'pinned' : 'pin'" [filled]="current.isPinned" />
+        </button>
+        <button
+          type="button"
+          class="editor__icon-button"
+          [attr.aria-pressed]="isFocused()"
+          [attr.aria-label]="isFocused() ? 'Leave focus mode' : 'Focus mode'"
+          [pebbleTooltip]="isFocused() ? 'Leave focus mode (⌘.)' : 'Focus mode (⌘.)'"
+          (click)="toggleFocus()"
+        >
+          <pebble-icon [name]="isFocused() ? 'arrows-minimize' : 'arrows-maximize'" />
+        </button>
+        <button
+          type="button"
+          class="editor__icon-button"
+          aria-label="More for this note"
+          data-testid="note-menu"
+          [pebbleMenuTrigger]="noteMenu"
+        >
+          <pebble-icon name="dots" />
+        </button>
+        <ng-template #noteMenu>
+          <pebble-menu>
+            <button type="button" pebble-menu-item icon="history" (triggered)="revisionsOpen.set(true)">
+              Earlier versions…
+            </button>
+            <button type="button" pebble-menu-item icon="file-export" (triggered)="exportAs(formats.Markdown)">
+              Export as Markdown…
+            </button>
+            <button type="button" pebble-menu-item icon="file-export" (triggered)="exportAs(formats.Html)">
+              Export as a web page…
+            </button>
+            <pebble-menu-divider />
+            @if (current.state === states.Archived) {
+              <button type="button" pebble-menu-item icon="archive-off" (triggered)="setState(states.Active)">
+                Take out of the archive
+              </button>
+            } @else if (current.state === states.Active) {
+              <button type="button" pebble-menu-item icon="archive" (triggered)="setState(states.Archived)">
+                Archive
+              </button>
+            }
+            @if (current.state !== states.Trashed) {
+              <button
+                type="button"
+                pebble-menu-item
+                icon="trash"
+                destructive
+                data-testid="trash-note"
+                (triggered)="setState(states.Trashed)"
+              >
+                Move to the trash
+              </button>
+            }
+          </pebble-menu>
+        </ng-template>
+      </header>
+
+      <div class="editor__meta">
+        <pebble-select
+          class="editor__notebook"
+          label="Notebook"
+          hideLabel
+          placeholder="No notebook"
+          [options]="notebookOptions()"
+          [value]="current.notebookId ?? ''"
+          (valueChange)="move($event)"
+        />
+        @for (tag of editing.tags(); track tag) {
+          <pebble-chip removable [removeLabel]="'Remove the tag ' + tag" (removed)="removeTag(tag)"
+            >#{{ tag }}</pebble-chip
+          >
+        }
+        @if (!isReadOnly()) {
+          <input
+            class="editor__tag-input"
+            aria-label="Add a tag"
+            placeholder="Add a tag"
+            data-testid="note-tag-input"
+            (keydown.enter)="addTag($event)"
+          />
+        }
+      </div>
+
+      @if (mode() !== editorModes.Preview && !isReadOnly()) {
+        <pebble-toolbar class="editor__toolbar" label="Formatting">
+          @for (tool of tools; track tool.command) {
+            <button
+              type="button"
+              class="editor__tool"
+              [attr.aria-label]="tool.label"
+              [attr.data-testid]="'tool-' + tool.command"
+              [pebbleTooltip]="tool.shortcut === '' ? tool.label : tool.label + ' (' + tool.shortcut + ')'"
+              (mousedown)="$event.preventDefault()"
+              (click)="run(tool.command)"
+            >
+              <pebble-icon [name]="tool.icon" />
+            </button>
+          }
+        </pebble-toolbar>
+      }
+
+      <div
+        class="editor__panes"
+        [class.editor__panes--split]="mode() === editorModes.Split"
+        [class.editor__panes--preview]="mode() === editorModes.Preview || isReadOnly()"
+      >
+        @if (mode() !== editorModes.Preview && !isReadOnly()) {
+          <div class="editor__source">
+            <textarea
+              #source
+              class="editor__textarea"
+              aria-label="Note, in Markdown"
+              placeholder="Start writing. Markdown works: # headings, **bold**, - [ ] checklists, [[links]] to other notes."
+              spellcheck="true"
+              data-testid="note-body"
+              role="combobox"
+              aria-autocomplete="list"
+              [attr.aria-expanded]="suggestions().length > 0"
+              [attr.aria-controls]="suggestions().length > 0 ? suggestionListId : null"
+              [attr.aria-activedescendant]="
+                suggestions().length > 0 ? suggestionListId + '-' + activeSuggestion() : null
+              "
+              [value]="editing.body()"
+              (input)="onInput()"
+              (keydown)="onSourceKeydown($event)"
+              (click)="onCaretMoved()"
+              (blur)="closeSuggestions()"
+              (paste)="onPaste($event)"
+              (dragover)="onDragOver($event)"
+              (drop)="onDrop($event)"
+            ></textarea>
+            @if (suggestions().length > 0) {
+              <app-link-suggestions
+                [links]="suggestions()"
+                [active]="activeSuggestion()"
+                [point]="suggestionPoint()"
+                [listId]="suggestionListId"
+                (chosen)="complete($event)"
+              />
+            }
+          </div>
+        }
+        @if (mode() !== editorModes.Write || isReadOnly()) {
+          <app-markdown-preview
+            class="editor__preview"
+            [body]="editing.body()"
+            (taskToggled)="toggleTask($event)"
+            (linkOpened)="openLink($event)"
+          />
+        }
+      </div>
+
+      <footer class="editor__status">
+        <span data-testid="word-count">{{ wordCount() === 1 ? '1 word' : wordCount() + ' words' }}</span>
+        <span class="editor__save" data-testid="save-state" aria-live="polite">{{ saveLabel() }}</span>
+        @if (backlinks().length > 0) {
+          <span class="editor__backlinks" data-testid="backlinks">
+            <pebble-icon name="link" />
+            Linked from
+            @for (link of backlinks(); track link.id) {
+              <button type="button" class="editor__backlink" (click)="open(link.id)">{{ link.title }}</button>
+            }
+          </span>
+        }
+      </footer>
+    </article>
+    <app-revision-sheet [(open)]="revisionsOpen" />
+  }
+} @else {
+  <div class="editor editor--empty">
+    <pebble-empty-state icon="notes" heading="No note open" text="Choose a note from the list, or start a new one.">
+      <button type="button" pebble-button [size]="sizes.Small" (click)="create()">New note</button>
+    </pebble-empty-state>
+  </div>
+}

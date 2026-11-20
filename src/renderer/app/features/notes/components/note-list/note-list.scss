@@ -1,0 +1,99 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  height: 100%;
+  padding: var(--pebble-space-3) var(--pebble-space-2);
+  box-sizing: border-box;
+}
+
+.list__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--pebble-space-2);
+}
+
+.list__heading {
+  @include pebble.heading(lg);
+
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list__icon-button {
+  @include pebble.icon-button;
+}
+
+.list__tools {
+  display: grid;
+  grid-template-columns: 1fr 8.5rem;
+  gap: var(--pebble-space-2);
+}
+
+.list__trash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.list__scroll {
+  flex: 1;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.note__title {
+  --pebble-icon-size: 0.85rem;
+
+  overflow: hidden;
+  color: var(--pebble-heading);
+  font-weight: var(--pebble-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note__pin {
+  margin-right: var(--pebble-space-1);
+  color: var(--pebble-text-muted);
+}
+
+.note__preview {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.note__tag {
+  color: var(--pebble-label);
+}

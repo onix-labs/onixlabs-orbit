@@ -1,0 +1,34 @@
+<pebble-offcanvas heading="Earlier versions" width="44rem" [(open)]="open">
+  <div class="sheet" data-testid="revision-sheet">
+    @if (revisions().length === 0) {
+      <pebble-empty-state
+        icon="history"
+        heading="No earlier versions yet"
+        text="Orbit keeps the text from before each stretch of writing, and each time you save with ⌘S."
+      />
+    } @else {
+      <pebble-list class="sheet__list" label="Versions">
+        @for (revision of revisions(); track revision.id) {
+          <pebble-list-item interactive [selected]="selected()?.id === revision.id" (activated)="choose(revision.id)">
+            {{ revision.createdAt | date: 'd MMM y, HH:mm' }}
+            <span pebbleListTrailing>{{ revision.wordCount }} words</span>
+          </pebble-list-item>
+        }
+      </pebble-list>
+      @if (selected(); as revision) {
+        <div class="sheet__version">
+          <app-markdown-preview class="sheet__preview" [body]="revision.body" />
+          <button
+            type="button"
+            pebble-button
+            data-testid="restore-revision"
+            [variant]="primary"
+            (click)="restore(revision)"
+          >
+            Restore this version
+          </button>
+        </div>
+      }
+    }
+  </div>
+</pebble-offcanvas>

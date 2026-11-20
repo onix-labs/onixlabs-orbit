@@ -1,0 +1,73 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { hostElement } from '../../../../../../testing/host-element';
+import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { AttachmentImages } from '../../services/attachment-images';
+import { NotesStore } from '../../services/notes-store';
+import { NotesPage } from './notes-page';
+
+describe('NotesPage', (): void => {
+  let bridge: PreviewOrbitBridge;
+  let fixture: ComponentFixture<NotesPage>;
+
+  beforeEach(async (): Promise<void> => {
+    bridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({
+      providers: [{ provide: OrbitBridge, useValue: bridge }, NotesStore, AttachmentImages],
+    });
+    fixture = TestBed.createComponent(NotesPage);
+    await fixture.whenStable();
+    await fixture.whenStable();
+  });
+
+  afterEach((): void => {
+    vi.useRealTimers();
+  });
+
+  it('shows the three panes with the first note open', (): void => {
+    expect(queryByTestId(fixture, 'notes-sidebar')).toBeDefined();
+    expect(queryByTestId(fixture, 'note-list')).toBeDefined();
+    expect(queryByTestId(fixture, 'note-title')).toBeDefined();
+    expect(hostElement(fixture).textContent).toContain('Welcome to Notes');
+  });
+
+  it('saves what is typed after a pause', async (): Promise<void> => {
+    vi.useFakeTimers();
+    const area: HTMLElement | undefined = queryByTestId(fixture, 'note-body');
+    if (!(area instanceof HTMLTextAreaElement)) {
+      throw new Error('No text box.');
+    }
+    area.value = '# Welcome to Notes\n\nTyped in the test';
+    area.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(1000);
+    await fixture.whenStable();
+    const store: NotesStore = TestBed.inject(NotesStore);
+    await expect(
+      bridge.notes.getNote({ id: store.current()?.id ?? store.notes()[0]?.id ?? never() }),
+    ).resolves.toMatchObject({
+      body: '# Welcome to Notes\n\nTyped in the test',
+    });
+    expect(queryByTestId(fixture, 'save-state')?.textContent).toBe('Saved');
+  });
+
+  it('creates a note with ⌘N and saves the open one first', async (): Promise<void> => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', metaKey: true, bubbles: true }));
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(bridge.notes.requests).toContain('updateNote:checkpoint');
+    expect(bridge.notes.requests).toContain('createNote');
+  });
+
+  it('saves the open note as a checkpoint when the page goes', async (): Promise<void> => {
+    fixture.destroy();
+    await Promise.resolve();
+    expect(bridge.notes.requests).toContain('updateNote:checkpoint');
+  });
+
+  function never(): never {
+    throw new Error('No note open.');
+  }
+});

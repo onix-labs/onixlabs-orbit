@@ -1,0 +1,17 @@
+<div class="notes" [class.notes--focused]="isFocused()" data-testid="notes-page">
+  @if (isFocused()) {
+    <app-note-editor class="notes__focused" />
+  } @else {
+    <pebble-split-pane
+      class="notes__panes"
+      [minSize]="180"
+      [maxSize]="440"
+      [resizeLabels]="['Resize the notebooks', 'Resize the note list']"
+      [(sizes)]="paneSizes"
+    >
+      <app-notes-sidebar pebbleSplitFirst />
+      <app-note-list pebbleSplitSecond />
+      <app-note-editor />
+    </pebble-split-pane>
+  }
+</div>
