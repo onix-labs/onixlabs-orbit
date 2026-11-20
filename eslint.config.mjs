@@ -57,6 +57,8 @@ const typeRules = {
 export default tseslint.config(
   {
     ignores: [
+      '.claude/**',
+      'release/**',
       'dist/**',
       'out-tsc/**',
       'coverage/**',
