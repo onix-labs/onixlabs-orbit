@@ -9,8 +9,10 @@ import {
   type Signal,
 } from '@angular/core';
 
+import { phosphorNames } from './phosphor-names';
+
 /**
- * A Tabler icon, by name: `<pebble-icon name="mail" />`. Decorative unless it has a label, in which
+ * A Phosphor icon, by Orbit's name for it: `<pebble-icon name="mail" />`. Decorative unless it has a label, in which
  * case screen readers announce the label.
  */
 @Component({
@@ -31,7 +33,9 @@ export class Icon {
   });
   public readonly label: InputSignal<string | undefined> = input<string | undefined>(undefined);
 
-  protected readonly glyphClass: Signal<string> = computed<string>(
-    (): string => `ti ti-${this.name()}${this.filled() ? ' ti-filled' : ''}`,
-  );
+  // Phosphor draws its regular and filled icons from two fonts, picked by the first class.
+  protected readonly glyphClass: Signal<string> = computed<string>((): string => {
+    const glyph: string = phosphorNames.get(this.name()) ?? this.name();
+    return `${this.filled() ? 'ph-fill' : 'ph'} ph-${glyph}`;
+  });
 }

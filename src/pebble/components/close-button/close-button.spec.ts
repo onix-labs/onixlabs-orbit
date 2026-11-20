@@ -11,6 +11,6 @@ describe('CloseButton', (): void => {
     await fixture.whenStable();
     const icon: Element | null = hostElement(fixture).querySelector('pebble-icon');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
-    expect(icon?.querySelector('.ti-x')).not.toBeNull();
+    expect(icon?.querySelector('.ph-x')).not.toBeNull();
   });
 });

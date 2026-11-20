@@ -30,6 +30,7 @@
 // Matches the parts' links above it in the side strip.
 .dock__app,
 .dock__button {
+  text-decoration: none;
   display: flex;
   flex: none;
   align-items: center;

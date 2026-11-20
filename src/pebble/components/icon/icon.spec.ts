@@ -13,19 +13,19 @@ describe('Icon', (): void => {
     fixture.componentRef.setInput('name', 'mail');
   });
 
-  it('draws the named Tabler glyph', async (): Promise<void> => {
+  it('draws the Phosphor glyph for the name', async (): Promise<void> => {
     await fixture.whenStable();
     const glyph: Element | null = hostElement(fixture).querySelector('i');
-    expect(glyph?.className).toBe('ti ti-mail');
+    expect(glyph?.className).toBe('ph ph-envelope-simple');
   });
 
-  it('asks for the filled glyph through ti-filled, keeping the icon name', async (): Promise<void> => {
+  it('draws the filled glyph from the filled font', async (): Promise<void> => {
     fixture.componentRef.setInput('name', 'star');
     fixture.componentRef.setInput('filled', true);
     await fixture.whenStable();
     const glyph: Element | null = hostElement(fixture).querySelector('i');
-    // Angular's class binding may reorder the classes; what matters is that all three are there.
-    expect([...(glyph?.classList ?? [])].sort()).toEqual(['ti', 'ti-filled', 'ti-star']);
+    // Angular's class binding may reorder the classes; what matters is that both are there.
+    expect([...(glyph?.classList ?? [])].sort()).toEqual(['ph-fill', 'ph-star']);
   });
 
   it('is hidden from screen readers when it has no label', async (): Promise<void> => {

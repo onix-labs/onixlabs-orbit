@@ -23,7 +23,7 @@ describe('MenuItem', (): void => {
   it('shows its shortcut and icon', (): void => {
     const remove: Element | undefined = Array.from(document.querySelectorAll('[pebble-menu-item]')).at(-1);
     expect(remove?.querySelector('pebble-kbd')?.textContent.trim()).toBe('⌫');
-    expect(remove?.querySelector('.ti-trash')).not.toBeNull();
+    expect(remove?.querySelector('.ph-trash')).not.toBeNull();
     expect(remove?.hasAttribute('data-destructive')).toBe(true);
   });
 });

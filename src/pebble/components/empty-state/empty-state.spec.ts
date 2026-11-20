@@ -23,7 +23,7 @@ describe('EmptyState', (): void => {
     fixture.componentRef.setInput('icon', 'inbox');
     fixture.componentRef.setInput('text', 'No new mail.');
     await fixture.whenStable();
-    expect(hostElement(fixture).querySelector('.ti-inbox')).not.toBeNull();
+    expect(hostElement(fixture).querySelector('.ph-tray')).not.toBeNull();
     expect(hostElement(fixture).querySelector('.empty__text')?.textContent).toBe('No new mail.');
   });
 });
