@@ -19,14 +19,16 @@
     "test": "ng test --no-watch",
     "test:watch": "ng test",
     "test:main": "vitest run --config vitest.main.config.mts",
-    "test:e2e": "npm run build && playwright test -c e2e/playwright.config.ts",
+    "test:e2e": "node scripts/e2e-docker.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run build && npm test && npm run test:main",
     "package": "npm run build && electron-builder --mac",
     "postinstall": "install-electron",
-    "test:packaged": "npm run build && electron-builder --mac --dir -c.electronDist=node_modules/electron/dist -c.mac.identity=null && playwright test -c e2e/capture.config.ts e2e/packaged.capture.ts"
+    "test:packaged": "npm run build && electron-builder --mac --dir -c.electronDist=node_modules/electron/dist -c.mac.identity=null && playwright test -c e2e/capture.config.ts e2e/packaged.capture.ts",
+    "test:e2e:local": "npm run build && playwright test -c e2e/playwright.config.ts",
+    "capture:screens": "node scripts/e2e-docker.mjs -c e2e/capture.config.ts e2e/screens.capture.ts"
   },
   "prettier": {
     "printWidth": 120,
