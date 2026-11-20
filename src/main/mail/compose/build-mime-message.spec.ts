@@ -32,4 +32,22 @@ describe('buildMimeMessage', (): void => {
     expect(message).toContain(Buffer.from('<p>Hello</p>').toString('base64'));
     expect(message.endsWith('--orbit-boundary--\r\n')).toBe(true);
   });
+
+  it('adds an invitation reply as a text/calendar alternative with its iTIP method', (): void => {
+    const reply: string = buildMimeMessage({
+      from: { name: '', address: 'zoe@example.com' },
+      to: [{ name: '', address: 'organiser@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'Accepted: Design sync',
+      text: 'Accepted',
+      html: '<p>Accepted</p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      calendarReply: 'BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR',
+      boundary: 'orbit-boundary',
+    });
+    expect(reply).toContain('Content-Type: text/calendar; method=REPLY; charset="UTF-8"');
+    expect(reply).toContain(Buffer.from('BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR').toString('base64'));
+    expect(message).not.toContain('text/calendar');
+  });
 });

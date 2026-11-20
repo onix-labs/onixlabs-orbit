@@ -55,11 +55,17 @@
 
 .reading__thread,
 .reading__meeting,
+.reading__invitation,
 .reading__attachments {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--pebble-space-2);
+}
+
+.reading__invitation-note {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .reading__thread-item--open {

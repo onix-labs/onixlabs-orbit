@@ -6,14 +6,19 @@ import { AccountCapability } from '@shared/accounts/account-capability';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
+import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AddedInvitation } from '@shared/mail/added-invitation';
+import type { CopiedMessage } from '@shared/mail/copied-message';
 import { groupConversations } from '@shared/mail/group-conversations';
+import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MessageRef } from '@shared/mail/message-ref';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
@@ -304,6 +309,87 @@ export class MailStore implements OnDestroy {
     }
   }
 
+  /** Adds the open message's invitation to the calendar, without answering it. */
+  public async addInvitation(): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      const added: AddedInvitation = await this.bridge.mail.addInvitation(ref);
+      if (added.isCancelled) {
+        this.toasts.show(
+          `${added.title || 'The meeting'} was cancelled and removed from your calendar`,
+          Intent.Neutral,
+        );
+      } else {
+        this.toasts.show(
+          added.isNew ? `Added ${added.title} to your calendar` : `${added.title} is already in your calendar`,
+          Intent.Success,
+        );
+      }
+    } catch {
+      this.toasts.show('Orbit could not add the invitation to your calendar.', Intent.Danger);
+    }
+  }
+
+  /**
+   * Answers the open message's invitation, which tells its organiser. The buttons that call this
+   * say so, so pressing one is the user's approval of the reply.
+   * @param response The answer.
+   */
+  public async answerInvitation(response: InvitationResponse): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    const verb: string =
+      response === InvitationResponse.Accept
+        ? 'Accepted'
+        : response === InvitationResponse.Tentative
+          ? 'Tentatively accepted'
+          : 'Declined';
+    try {
+      const answer: InvitationAnswer = await this.bridge.mail.answerInvitation({ ...ref, response });
+      this.toasts.show(
+        answer.repliedTo === undefined
+          ? `${verb} ${answer.title}. Your calendar tells the organiser.`
+          : `${verb} ${answer.title}. Your reply was sent to ${answer.repliedTo}.`,
+        Intent.Success,
+      );
+    } catch {
+      this.toasts.show('Orbit could not answer the invitation.', Intent.Danger);
+    }
+  }
+
+  /** Makes a to-do from the open message. */
+  public async createTodo(): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      const created: CopiedMessage = await this.bridge.mail.createTodo(ref);
+      this.toasts.show(`Added the to-do “${created.title}”`, Intent.Success);
+    } catch {
+      this.toasts.show('Orbit could not make a to-do from this email.', Intent.Danger);
+    }
+  }
+
+  /** Saves the open message as a note. */
+  public async saveToNotes(): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      const created: CopiedMessage = await this.bridge.mail.saveToNotes(ref);
+      this.toasts.show(`Saved “${created.title}” to notes`, Intent.Success);
+    } catch {
+      this.toasts.show('Orbit could not save this email to notes.', Intent.Danger);
+    }
+  }
+
   /**
    * Sends what the user wrote, or keeps it as a draft.
    * @param result What the compose dialog closed with.
@@ -409,5 +495,10 @@ export class MailStore implements OnDestroy {
       (folder: MailFolder): boolean =>
         folder.role === role && (accountId === undefined || folder.accountId === accountId),
     );
+  }
+
+  private openRef(): MessageRef | undefined {
+    const message: MailMessage | undefined = this.openMessage();
+    return message === undefined ? undefined : { accountId: message.accountId, messageId: message.id };
   }
 }

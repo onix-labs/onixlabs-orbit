@@ -27,6 +27,30 @@
       type="button"
       pebble-button
       pebbleToolbarEnd
+      data-testid="create-todo"
+      title="Create a to-do from this email"
+      [size]="small"
+      [variant]="ghost"
+      (click)="createTodo.emit()"
+    >
+      <pebble-icon name="list-check" label="Create a to-do from this email" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="save-to-notes"
+      title="Save to notes"
+      [size]="small"
+      [variant]="ghost"
+      (click)="saveToNotes.emit()"
+    >
+      <pebble-icon name="notes" label="Save to notes" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
       data-testid="archive"
       title="Archive (E)"
       [size]="small"
@@ -112,16 +136,60 @@
     </nav>
   }
 
-  @if (message().meetingLinks.length > 0 || message().invitationUid !== undefined) {
+  @if (message().meetingLinks.length > 0) {
     <div class="reading__meeting" data-testid="meeting">
       @for (meeting of message().meetingLinks; track meeting) {
         <button type="button" pebble-button [size]="small" [title]="meeting" (click)="openLink.emit(meeting)">
           <pebble-icon name="video" /> {{ meetingLabel(meeting) }}
         </button>
       }
-      @if (message().invitationUid !== undefined) {
-        <pebble-badge [intent]="info"><pebble-icon name="calendar-event" /> Invitation attached</pebble-badge>
-      }
+    </div>
+  }
+
+  @if (message().invitationUid !== undefined) {
+    <div class="reading__invitation" data-testid="invitation" role="group" aria-label="Invitation">
+      <pebble-badge [intent]="info"><pebble-icon name="calendar-event" /> Invitation attached</pebble-badge>
+      <button
+        type="button"
+        pebble-button
+        data-testid="add-to-calendar"
+        title="Add to your calendar without answering"
+        [size]="small"
+        (click)="addToCalendar.emit()"
+      >
+        <pebble-icon name="calendar-plus" /> Add to calendar
+      </button>
+      <button
+        type="button"
+        pebble-button
+        data-testid="accept-invitation"
+        title="Accept, and send your reply to the organiser"
+        [size]="small"
+        (click)="answerInvitation.emit(responses.Accept)"
+      >
+        <pebble-icon name="check" /> Accept
+      </button>
+      <button
+        type="button"
+        pebble-button
+        data-testid="tentative-invitation"
+        title="Tentatively accept, and send your reply to the organiser"
+        [size]="small"
+        (click)="answerInvitation.emit(responses.Tentative)"
+      >
+        <pebble-icon name="help" /> Maybe
+      </button>
+      <button
+        type="button"
+        pebble-button
+        data-testid="decline-invitation"
+        title="Decline, and send your reply to the organiser"
+        [size]="small"
+        (click)="answerInvitation.emit(responses.Decline)"
+      >
+        <pebble-icon name="x" /> Decline
+      </button>
+      <p class="reading__muted reading__invitation-note">Accept, Maybe and Decline send your reply to the organiser.</p>
     </div>
   }
 

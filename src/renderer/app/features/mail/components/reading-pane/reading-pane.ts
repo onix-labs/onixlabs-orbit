@@ -17,6 +17,7 @@ import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
 import { Toolbar } from '@pebble/components/toolbar/toolbar';
 import { Intent } from '@pebble/core/intent';
+import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { formatAddressList } from '@shared/mail/format-address-list';
 import { linkifyText } from '@shared/mail/linkify-text';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
@@ -65,6 +66,11 @@ export class ReadingPane {
   public readonly showImages: OutputEmitterRef<void> = output();
   public readonly alwaysShowImages: OutputEmitterRef<void> = output();
   public readonly saveAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly addToCalendar: OutputEmitterRef<void> = output();
+  /** The user answered the attached invitation; the pane says this sends a reply. */
+  public readonly answerInvitation: OutputEmitterRef<InvitationResponse> = output<InvitationResponse>();
+  public readonly createTodo: OutputEmitterRef<void> = output();
+  public readonly saveToNotes: OutputEmitterRef<void> = output();
   public readonly openLink: OutputEmitterRef<string> = output<string>();
   public readonly openMessage: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();
   public readonly keyPressed: OutputEmitterRef<KeyboardEvent> = output<KeyboardEvent>();
@@ -73,6 +79,7 @@ export class ReadingPane {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly info: Intent = Intent.Info;
   protected readonly link: TextSegmentKind = TextSegmentKind.Link;
+  protected readonly responses: typeof InvitationResponse = InvitationResponse;
 
   protected readonly imagesAllowed: Signal<boolean> = computed<boolean>(
     (): boolean => this.message().remoteImagesAllowed || this.imagesShown(),

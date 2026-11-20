@@ -5,6 +5,7 @@ import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
+import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
@@ -34,6 +35,13 @@ export abstract class MailProvider {
    * @param original The message replied to or forwarded.
    */
   public abstract send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void>;
+
+  /**
+   * Sends an invitation reply to its organiser. Only ever called because the user pressed Accept,
+   * Maybe or Decline on an invitation kept only in Orbit, under a note that a reply will be sent.
+   * @param reply The reply.
+   */
+  public abstract sendCalendarReply(reply: CalendarReply): Promise<void>;
 
   /**
    * Saves a draft in the account's Drafts folder, without sending it.

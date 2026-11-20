@@ -13,6 +13,7 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import { renderMailMarkdown } from '../compose/render-mail-markdown';
+import type { CalendarReply } from '../cross-part/calendar-reply';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 import type { AttachmentContent } from '../providers/attachment-content';
@@ -181,6 +182,27 @@ export class GraphMailProvider extends MailProvider {
         comment: html,
       },
     );
+  }
+
+  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
+    // Graph cannot send a bare text/calendar part, so the reply goes as an attachment with the
+    // iTIP method in its type, which Outlook, Google Calendar and Apple Calendar all read.
+    await this.graph.postWithoutAnswer('/me/sendMail', {
+      message: {
+        subject: reply.subject,
+        body: { contentType: 'Text', content: reply.text },
+        toRecipients: recipients([reply.to]),
+        attachments: [
+          {
+            '@odata.type': '#microsoft.graph.fileAttachment',
+            name: 'reply.ics',
+            contentType: 'text/calendar; method=REPLY; charset=UTF-8',
+            contentBytes: Buffer.from(reply.ics, 'utf8').toString('base64'),
+          },
+        ],
+      },
+      saveToSentItems: true,
+    });
   }
 
   public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {

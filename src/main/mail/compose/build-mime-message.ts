@@ -29,7 +29,7 @@ function oneLine(text: string): string {
 }
 
 /**
- * Builds an RFC 5322 message with a plain-text and an HTML part. Every header value is kept to one
+ * Builds an RFC 5322 message with a plain-text and an HTML part (and an invitation reply, if any). Every header value is kept to one
  * line, so nothing the user typed can add a header.
  * @param input What goes in.
  * @returns Returns the message, with CRLF line endings.
@@ -70,6 +70,15 @@ export function buildMimeMessage(input: MimeMessageInput): string {
     'Content-Transfer-Encoding: base64',
     '',
     base64Lines(input.html),
+    ...(input.calendarReply === undefined
+      ? []
+      : [
+          `--${input.boundary}`,
+          'Content-Type: text/calendar; method=REPLY; charset="UTF-8"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          base64Lines(input.calendarReply),
+        ]),
     `--${input.boundary}--`,
     '',
   ].join('\r\n');

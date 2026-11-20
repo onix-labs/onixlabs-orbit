@@ -15,6 +15,7 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import { buildMimeMessage } from '../compose/build-mime-message';
+import type { CalendarReply } from '../cross-part/calendar-reply';
 import { renderMailMarkdown } from '../compose/render-mail-markdown';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { mapWithConcurrency } from '../map-with-concurrency';
@@ -187,6 +188,22 @@ export class GmailMailProvider extends MailProvider {
 
   public async send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void> {
     await this.gmail.postWithoutAnswer('/messages/send', await this.rawMessage(mail, original));
+  }
+
+  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
+    const raw: string = buildMimeMessage({
+      from: { name: this.account.displayName, address: this.account.email },
+      to: [reply.to],
+      cc: [],
+      bcc: [],
+      subject: reply.subject,
+      text: reply.text,
+      html: renderMailMarkdown(reply.text),
+      date: new Date(this.now()),
+      calendarReply: reply.ics,
+      boundary: `orbit-${randomBytes(12).toString('hex')}`,
+    });
+    await this.gmail.postWithoutAnswer('/messages/send', { raw: Buffer.from(raw, 'utf8').toString('base64url') });
   }
 
   public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {

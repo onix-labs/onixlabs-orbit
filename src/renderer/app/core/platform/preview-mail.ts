@@ -1,7 +1,11 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AddedInvitation } from '@shared/mail/added-invitation';
+import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
 import type { MailChangeListener } from '@shared/mail/mail-change-listener';
@@ -28,6 +32,8 @@ import type { SenderRequest } from '@shared/mail/sender-request';
 export class PreviewMail implements MailApi {
   public readonly sent: Array<OutgoingMail> = [];
   public readonly savedAttachments: Array<string> = [];
+  /** What was handed to the calendar, to-dos and notes, as `<what>:<message id>`. */
+  public readonly handedOff: Array<string> = [];
   public readonly mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date());
 
   private readonly trustedSenders: Set<string> = new Set<string>();
@@ -114,11 +120,36 @@ export class PreviewMail implements MailApi {
     return Promise.resolve(this.unreadCount());
   }
 
+  public async addInvitation(request: MessageRef): Promise<AddedInvitation> {
+    this.handedOff.push(`invitation:${request.messageId}`);
+    return Promise.resolve({ title: this.subjectOf(request), start: '', isNew: true, isCancelled: false });
+  }
+
+  public async answerInvitation(request: AnswerInvitationRequest): Promise<InvitationAnswer> {
+    this.handedOff.push(`${request.response}:${request.messageId}`);
+    const message: MailMessage | undefined = this.mailbox.message(request.messageId);
+    return Promise.resolve({ title: this.subjectOf(request), repliedTo: message?.from.address });
+  }
+
+  public async createTodo(request: MessageRef): Promise<CopiedMessage> {
+    this.handedOff.push(`todo:${request.messageId}`);
+    return Promise.resolve({ title: this.subjectOf(request) });
+  }
+
+  public async saveToNotes(request: MessageRef): Promise<CopiedMessage> {
+    this.handedOff.push(`note:${request.messageId}`);
+    return Promise.resolve({ title: this.subjectOf(request) });
+  }
+
   public onChanged(listener: MailChangeListener): Unsubscribe {
     this.listeners.add(listener);
     return (): void => {
       this.listeners.delete(listener);
     };
+  }
+
+  private subjectOf(request: MessageRef): string {
+    return this.mailbox.message(request.messageId)?.subject ?? '';
   }
 
   private unreadCount(): number {

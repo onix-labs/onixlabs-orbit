@@ -20,8 +20,10 @@ import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 
 import type { AccountDirectory } from '../accounts/account-directory';
 import type { AttachmentSaver } from './attachments/attachment-saver';
+import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
 import type { MailMessageDetail } from './cache/mail-message-detail';
+import type { CalendarReply } from './cross-part/calendar-reply';
 import { MailNotFoundError } from './errors/mail-not-found-error';
 import type { MessageDetailLoader } from './message-detail-loader';
 import type { AttachmentContent } from './providers/attachment-content';
@@ -234,6 +236,32 @@ export class MailService {
       request.attachmentId,
     );
     return { fileName: await this.saver.save(attachment.name, content.bytes) };
+  }
+
+  /**
+   * The text of the invitation (`.ics`) attached to a message.
+   * @param ref The message.
+   * @returns Returns the iCalendar text, as it came.
+   */
+  public async invitationText(ref: MessageRef): Promise<string> {
+    const account: Account = await this.account(ref.accountId);
+    const detail: MailMessageDetail = await this.details.load(account, await this.summary(ref));
+    const invitation: MailAttachment | undefined = detail.attachments.find(isInvitationAttachment);
+    if (invitation === undefined) {
+      throw new MailNotFoundError('That message has no invitation attached.');
+    }
+    const content: AttachmentContent = await this.provider(account).getAttachment(ref.messageId, invitation.id);
+    return new TextDecoder().decode(content.bytes);
+  }
+
+  /**
+   * Sends an invitation reply from an account. Only reached when the user answered an invitation.
+   * @param accountId The account the invitation came to.
+   * @param reply The reply.
+   */
+  public async sendCalendarReply(accountId: AccountId, reply: CalendarReply): Promise<void> {
+    await this.provider(await this.account(accountId)).sendCalendarReply(reply);
+    this.syncSoon();
   }
 
   public async allowSenderImages(address: string): Promise<boolean> {

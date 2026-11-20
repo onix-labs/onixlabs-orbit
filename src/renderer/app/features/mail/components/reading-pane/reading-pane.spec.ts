@@ -70,7 +70,7 @@ describe('ReadingPane', (): void => {
   it('offers to join the meeting and shows the invitation and attachments', async (): Promise<void> => {
     await show(messageAbout('Design sync'));
     expect(queryByTestId(fixture, 'meeting')?.textContent).toContain('Join Google Meet');
-    expect(queryByTestId(fixture, 'meeting')?.textContent).toContain('Invitation attached');
+    expect(queryByTestId(fixture, 'invitation')?.textContent).toContain('Invitation attached');
     expect(queryByTestId(fixture, 'attachment')?.textContent).toContain('invite.ics');
   });
 });

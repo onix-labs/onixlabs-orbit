@@ -1,3 +1,7 @@
+import { addMailInvitationContract } from '@shared/ipc/contracts/add-mail-invitation-contract';
+import { answerMailInvitationContract } from '@shared/ipc/contracts/answer-mail-invitation-contract';
+import { createTodoFromMailContract } from '@shared/ipc/contracts/create-todo-from-mail-contract';
+import { saveMailToNotesContract } from '@shared/ipc/contracts/save-mail-to-notes-contract';
 import { allowSenderImagesContract } from '@shared/ipc/contracts/allow-sender-images-contract';
 import { archiveMailMessageContract } from '@shared/ipc/contracts/archive-mail-message-contract';
 import { deleteMailMessageContract } from '@shared/ipc/contracts/delete-mail-message-contract';
@@ -16,7 +20,11 @@ import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AddedInvitation } from '@shared/mail/added-invitation';
+import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
 import type { MailChange } from '@shared/mail/mail-change';
@@ -63,6 +71,13 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const allowSenderImages: Invoker<SenderRequest, boolean> = createInvoker(port, allowSenderImagesContract);
   const refresh: Invoker<undefined, boolean> = createInvoker(port, refreshMailContract);
   const getUnreadCount: Invoker<undefined, number> = createInvoker(port, getMailUnreadCountContract);
+  const addInvitation: Invoker<MessageRef, AddedInvitation> = createInvoker(port, addMailInvitationContract);
+  const answerInvitation: Invoker<AnswerInvitationRequest, InvitationAnswer> = createInvoker(
+    port,
+    answerMailInvitationContract,
+  );
+  const createTodo: Invoker<MessageRef, CopiedMessage> = createInvoker(port, createTodoFromMailContract);
+  const saveToNotes: Invoker<MessageRef, CopiedMessage> = createInvoker(port, saveMailToNotesContract);
   const onChanged: Subscriber<MailChange> = createSubscriber(port, mailChangedContract);
   return {
     listFolders: async (): Promise<ReadonlyArray<MailFolder>> => listFolders(undefined),
@@ -81,6 +96,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     allowSenderImages: async (request: SenderRequest): Promise<boolean> => allowSenderImages(request),
     refresh: async (): Promise<boolean> => refresh(undefined),
     getUnreadCount: async (): Promise<number> => getUnreadCount(undefined),
+    addInvitation: async (request: MessageRef): Promise<AddedInvitation> => addInvitation(request),
+    answerInvitation: async (request: AnswerInvitationRequest): Promise<InvitationAnswer> => answerInvitation(request),
+    createTodo: async (request: MessageRef): Promise<CopiedMessage> => createTodo(request),
+    saveToNotes: async (request: MessageRef): Promise<CopiedMessage> => saveToNotes(request),
     onChanged: (listener: MailChangeListener): Unsubscribe => onChanged(listener),
   };
 }

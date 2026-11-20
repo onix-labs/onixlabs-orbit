@@ -26,6 +26,9 @@ import type { Migration } from '../storage/migration';
 import { registerMailActions } from './actions/register-mail-actions';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
+import { MailCopies } from './cross-part/mail-copies';
+import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
+import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
 import { MailHandlers } from './mail-handlers';
 import { mailMigrations } from './mail-migrations';
@@ -132,6 +135,12 @@ export class MailModule extends FeatureModule {
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service).register(context.ipc);
+    // The calendar, to-dos and notes start after mail, so their actions are looked up when the
+    // user presses a button, never here.
+    new MailCrossPartHandlers(
+      new MailInvitations(service, context.actions),
+      new MailCopies(service, context.actions),
+    ).register(context.ipc);
     registerMailActions(context.actions, service);
     scheduler.start(firstSyncDelayMilliseconds);
   }

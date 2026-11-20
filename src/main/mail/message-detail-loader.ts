@@ -6,6 +6,7 @@ import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { parseIcsUid } from '@shared/mail/parse-ics-uid';
 
+import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
 import type { MailMessageDetail } from './cache/mail-message-detail';
 import type { AttachmentContent } from './providers/attachment-content';
@@ -15,12 +16,6 @@ import type { MailProviderRegistry } from './providers/mail-provider-registry';
 
 /** Invitations are small; anything bigger is not read for its UID. */
 const maximumInvitationBytes: number = 1024 * 1024;
-
-function isInvitation(attachment: MailAttachment): boolean {
-  return (
-    attachment.contentType.toLowerCase().startsWith('text/calendar') || attachment.name.toLowerCase().endsWith('.ics')
-  );
-}
 
 /**
  * Fetches a message's body on demand and keeps it: the cache first, the provider otherwise. Finds
@@ -63,7 +58,7 @@ export class MessageDetailLoader {
     summary: MailMessageSummary,
     attachments: ReadonlyArray<MailAttachment>,
   ): Promise<string | undefined> {
-    const invitation: MailAttachment | undefined = attachments.find(isInvitation);
+    const invitation: MailAttachment | undefined = attachments.find(isInvitationAttachment);
     if (invitation === undefined || invitation.size > maximumInvitationBytes) {
       return undefined;
     }

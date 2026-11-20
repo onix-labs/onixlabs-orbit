@@ -1,4 +1,8 @@
+import type { AddedInvitation } from '../mail/added-invitation';
+import type { AnswerInvitationRequest } from '../mail/answer-invitation-request';
 import type { AttachmentRequest } from '../mail/attachment-request';
+import type { CopiedMessage } from '../mail/copied-message';
+import type { InvitationAnswer } from '../mail/invitation-answer';
 import type { FlagMessageRequest } from '../mail/flag-message-request';
 import type { ListMessagesRequest } from '../mail/list-messages-request';
 import type { MailChangeListener } from '../mail/mail-change-listener';
@@ -35,5 +39,11 @@ export interface MailApi {
   allowSenderImages(request: SenderRequest): Promise<boolean>;
   refresh(): Promise<boolean>;
   getUnreadCount(): Promise<number>;
+  /** Adds the attached invitation to the calendar, without answering it. */
+  addInvitation(request: MessageRef): Promise<AddedInvitation>;
+  /** Answers the attached invitation; this tells the organiser. */
+  answerInvitation(request: AnswerInvitationRequest): Promise<InvitationAnswer>;
+  createTodo(request: MessageRef): Promise<CopiedMessage>;
+  saveToNotes(request: MessageRef): Promise<CopiedMessage>;
   onChanged(listener: MailChangeListener): Unsubscribe;
 }
