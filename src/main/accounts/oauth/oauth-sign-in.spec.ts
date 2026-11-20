@@ -84,4 +84,17 @@ describe('OAuthSignIn', (): void => {
     const { signIn } = setUp(browser);
     await expect(signIn.run(config, new AbortController().signal)).rejects.toBeInstanceOf(SignInCancelledError);
   });
+
+  it('explains a Microsoft app registration that only takes personal accounts', async (): Promise<void> => {
+    const browser: FakeBrowser = new FakeBrowser(
+      (url: URL): URLSearchParams =>
+        new URLSearchParams({
+          error: 'invalid_request',
+          error_description: 'AADSTS9002331: Application is configured for use by Microsoft Account users only.',
+          state: url.searchParams.get('state') ?? '',
+        }),
+    );
+    const { signIn } = setUp(browser);
+    await expect(signIn.run(config, new AbortController().signal)).rejects.toThrow(/supported account types/);
+  });
 });

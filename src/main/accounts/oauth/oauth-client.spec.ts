@@ -56,6 +56,40 @@ describe('OAuthClient', (): void => {
     ).rejects.toBeInstanceOf(OAuthGrantRefusedError);
   });
 
+  it('asks to sign in again when Microsoft wants multi-factor or consent', async (): Promise<void> => {
+    for (const error of ['interaction_required', 'consent_required']) {
+      const http: ScriptedHttpClient = new ScriptedHttpClient().reply({
+        method: HttpMethod.Post,
+        url: /token$/,
+        status: 400,
+        body: { error, error_description: 'AADSTS50076: detail' },
+      });
+      await expect(
+        new OAuthClient(http, (): number => 0).refresh(
+          createMicrosoftOAuthConfig('11111111-2222-3333-4444-555555555555'),
+          'x',
+        ),
+      ).rejects.toBeInstanceOf(OAuthGrantRefusedError);
+    }
+  });
+
+  it('says when the app registration is not a public client', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient().reply({
+      method: HttpMethod.Post,
+      url: /token$/,
+      status: 401,
+      body: { error: 'invalid_client', error_description: 'AADSTS7000218: client_assertion or client_secret' },
+    });
+    await expect(
+      new OAuthClient(http, (): number => 0).exchangeCode(
+        createMicrosoftOAuthConfig('11111111-2222-3333-4444-555555555555'),
+        'code',
+        'verifier',
+        'http://localhost:5000',
+      ),
+    ).rejects.toThrow(/desktop app/);
+  });
+
   it('only revokes where the provider supports it', async (): Promise<void> => {
     const http: ScriptedHttpClient = new ScriptedHttpClient().reply({
       method: HttpMethod.Post,

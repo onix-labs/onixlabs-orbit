@@ -1,6 +1,7 @@
 import type { ExternalOpener } from '../../security/external-opener';
 import type { ExternalUrlPolicy } from '../../security/external-url-policy';
 import { buildAuthorizeUrl } from './build-authorize-url';
+import { describeAuthorizeError } from './describe-authorize-error';
 import { createPkcePair } from './create-pkce-pair';
 import { createRandomState } from './create-random-state';
 import type { LoopbackRedirect } from './loopback-redirect';
@@ -55,7 +56,7 @@ export class OAuthSignIn {
         throw new SignInCancelledError();
       }
       if (error !== null) {
-        throw new SignInFailedError(`The provider refused the sign-in (${error.replace(/[^a-z_]/g, '')}).`);
+        throw new SignInFailedError(describeAuthorizeError(error, parameters.get('error_description')));
       }
       if (parameters.get('state') !== state) {
         throw new SignInFailedError('The sign-in came back without Orbit’s own state, so it was refused.');

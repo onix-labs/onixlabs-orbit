@@ -14,6 +14,22 @@ import { OAuthTokenMapper } from './oauth-token-mapper';
 import type { OAuthTokenResponseDto } from './oauth-token-response-dto';
 import { oauthTokenResponseSchema } from './oauth-token-response-schema';
 import type { OAuthTokens } from './oauth-tokens';
+import { SignInFailedError } from './sign-in-failed-error';
+
+/**
+ * The error codes that mean only signing in again in the browser helps: the grant expired or was
+ * revoked (RFC 6749 section 5.2), or Microsoft wants the user to pass multi-factor or conditional
+ * access, or to consent to a scope again (OpenID Connect Core section 3.1.2.6).
+ */
+const signInAgainCodes: ReadonlySet<string> = new Set<string>([
+  'invalid_grant',
+  'interaction_required',
+  'consent_required',
+  'login_required',
+]);
+
+/** The error codes that mean the app registration itself is set up wrongly. */
+const registrationCodes: ReadonlySet<string> = new Set<string>(['invalid_client', 'unauthorized_client']);
 
 /**
  * Talks to a provider's token endpoint: redeems sign-in codes, refreshes tokens and revokes them.
@@ -91,8 +107,13 @@ export class OAuthClient {
     });
     if (response.status >= 400) {
       const code: string | undefined = this.errorCode(response);
-      if (code === 'invalid_grant') {
-        throw new OAuthGrantRefusedError('The provider refused the sign-in grant (invalid_grant).');
+      if (code !== undefined && signInAgainCodes.has(code)) {
+        throw new OAuthGrantRefusedError(`The provider refused the sign-in grant (${code}).`);
+      }
+      if (code !== undefined && registrationCodes.has(code)) {
+        throw new SignInFailedError(
+          `The provider refused Orbit’s app registration (${code}). Check that it is a desktop app (a public client) with a loopback redirect address.`,
+        );
       }
       throw new UnexpectedResponseError(
         `The token request failed${code === undefined ? '' : ` (${code})`}.`,
