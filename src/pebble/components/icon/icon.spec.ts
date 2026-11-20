@@ -24,7 +24,8 @@ describe('Icon', (): void => {
     fixture.componentRef.setInput('filled', true);
     await fixture.whenStable();
     const glyph: Element | null = hostElement(fixture).querySelector('i');
-    expect(glyph?.className).toBe('ti ti-star ti-filled');
+    // Angular's class binding may reorder the classes; what matters is that all three are there.
+    expect([...(glyph?.classList ?? [])].sort()).toEqual(['ti', 'ti-filled', 'ti-star']);
   });
 
   it('is hidden from screen readers when it has no label', async (): Promise<void> => {
