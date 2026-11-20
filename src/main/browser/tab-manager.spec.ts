@@ -162,6 +162,26 @@ describe('TabManager', (): void => {
       expect(urls()).toEqual([home, 'https://c.example/']);
     });
 
+    it('closes the tabs to the right, showing the tab whose menu it was', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.newTab('d.example');
+      tabs.closeToRight(id(1));
+      expect(urls()).toEqual([home, 'https://b.example/']);
+      expect(tabs.state.activeTabId).toBe(id(1));
+    });
+
+    it('keeps the tab showing when it is not to the right', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.activate(id(0));
+      tabs.closeToRight(id(1));
+      expect(urls()).toEqual([home, 'https://b.example/']);
+      expect(tabs.state.activeTabId).toBe(id(0));
+    });
+
     it('opens the source of a web page, and nothing else', (): void => {
       tabs.ensureTab();
       expect(tabs.openUrl('view-source:https://a.example/', false)).toBeDefined();

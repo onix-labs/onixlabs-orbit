@@ -197,6 +197,36 @@ export class TabManager extends PageReports {
     return this.changed();
   }
 
+  /** Closes the tabs after this one, leaving pinned tabs, which come first anyway. */
+  public closeToRight(id: TabId): BrowserState {
+    const index: number = this.order.indexOf(id);
+    if (this.lock.lockTabs || index === -1) {
+      return this.state;
+    }
+    const closing: ReadonlyArray<TabId> = this.order
+      .slice(index + 1)
+      .filter((other: TabId): boolean => this.tabs.get(other)?.state.isPinned !== true);
+    // When the tab showing goes, the tab whose menu it was shows, as in other browsers.
+    const wasShowing: boolean = this.activeId !== undefined && closing.includes(this.activeId);
+    for (const other of closing) {
+      this.remove(other);
+    }
+    if (wasShowing) {
+      this.show(id);
+    }
+    return this.changed();
+  }
+
+  /**
+   * Where a tab would reopen from: its address, as a session keeps it.
+   * @param id The tab.
+   * @returns Returns the address (`orbit://` for Orbit's own pages), or `undefined` for an unknown tab.
+   */
+  public reopenableUrl(id: TabId): string | undefined {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    return entry === undefined ? undefined : (entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url);
+  }
+
   public reopenClosed(): BrowserState {
     const last: ClosedTab | undefined = this.closed.pop();
     if (last === undefined) {

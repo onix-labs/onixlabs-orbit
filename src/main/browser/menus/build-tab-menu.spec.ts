@@ -66,5 +66,17 @@ describe('buildTabMenu', (): void => {
     );
     expect(find(menu, 'close')?.disabled).toBe(true);
     expect(find(menu, 'close-others')?.disabled).toBe(true);
+    expect(find(menu, 'close-to-right')?.disabled).toBe(true);
+    expect(find(menu, 'move-to-new-window')?.disabled).toBe(true);
+  });
+
+  it('offers closing the tabs to the right only when there are some', (): void => {
+    expect(find(buildTabMenu(first, state, 'darwin'), 'close-to-right')?.disabled).toBe(false);
+    expect(find(buildTabMenu(tab('tab-2'), state, 'darwin'), 'close-to-right')?.disabled).toBe(true);
+  });
+
+  it('offers moving a tab to a new window only when the window has another', (): void => {
+    expect(find(buildTabMenu(first, state, 'darwin'), 'move-to-new-window')?.disabled).toBe(false);
+    expect(find(buildTabMenu(first, { ...state, tabs: [first] }, 'darwin'), 'move-to-new-window')?.disabled).toBe(true);
   });
 });

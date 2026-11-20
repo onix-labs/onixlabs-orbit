@@ -578,3 +578,35 @@ test('opens a link in a private window, edits a field and shows the source from 
     await site.stop();
   }
 });
+
+test('moves a tab to a new window and closes the tabs to its right from its menu', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    for (const path of ['/b', '/c', '/find']) {
+      await orbit.window.getByTestId('new-tab').click();
+      await ui.go(site.url(path));
+    }
+    await expect(tabs(orbit)).toHaveCount(4);
+
+    await tab(orbit, 'Page B').click({ button: 'right' });
+    await (await ui.interactivePopup()).getByTestId('menu-item-close-to-right').click();
+    await expect(tabs(orbit)).toHaveCount(2);
+    await expect(tab(orbit, 'Page C')).toHaveCount(0);
+
+    await tab(orbit, 'Page B').click({ button: 'right' });
+    await (await ui.interactivePopup()).getByTestId('menu-item-move-to-new-window').click();
+    await expect(tabs(orbit)).toHaveCount(1);
+    await expect.poll((): number => ui.orbitWindows().length).toBe(2);
+    const moved: Page | undefined = ui.orbitWindows().find((page: Page): boolean => page !== orbit.window);
+    if (moved === undefined) {
+      throw new Error('No new window.');
+    }
+    await expect(moved.locator('[data-testid^="tab-tab-"]').filter({ hasText: 'Page B' })).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

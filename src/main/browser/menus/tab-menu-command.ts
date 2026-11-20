@@ -4,6 +4,7 @@
 export enum TabMenuCommand {
   Reload = 'reload',
   Duplicate = 'duplicate',
+  MoveToNewWindow = 'move-to-new-window',
   Pin = 'pin',
   Unpin = 'unpin',
   Mute = 'mute',
@@ -11,5 +12,6 @@ export enum TabMenuCommand {
   Bookmark = 'bookmark',
   Close = 'close',
   CloseOthers = 'close-others',
+  CloseToRight = 'close-to-right',
   ReopenClosed = 'reopen-closed',
 }

@@ -457,12 +457,31 @@ export class BrowserWindowController {
       case TabMenuCommand.CloseOthers:
         tabs.closeOthers(tabId);
         return;
+      case TabMenuCommand.CloseToRight:
+        tabs.closeToRight(tabId);
+        return;
+      case TabMenuCommand.MoveToNewWindow:
+        this.moveToNewWindow(tabId);
+        return;
       case TabMenuCommand.ReopenClosed:
         tabs.reopenClosed();
         return;
       default:
         return;
     }
+  }
+
+  // A tab's page belongs to its window's tab manager and view factory, so the tab is reopened at its
+  // address in a new window of the same kind and closed here, rather than its live page moved: what
+  // the page held (a form half filled, its scroll) is lost, as when a tab is reopened.
+  private moveToNewWindow(tabId: TabId): void {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const url: string | undefined = tabs.reopenableUrl(tabId);
+    if (url === undefined || this.lock.lockTabs || tabs.state.tabs.length < 2) {
+      return;
+    }
+    this.dependencies.commands.openUrlInNewWindow(url, this.dependencies.isPrivate);
+    tabs.close(tabId);
   }
 
   private async runBrowserMenu(choice: string | undefined): Promise<void> {

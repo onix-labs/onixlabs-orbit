@@ -333,6 +333,25 @@ describe('BrowserWindowController', (): void => {
     expect(tabs.state.tabs).toHaveLength(2);
   });
 
+  it('moves a tab to a new window by reopening it there', async (): Promise<void> => {
+    tabs.newTab('b.example');
+    popups.menuAnswer = 'move-to-new-window';
+    await controller.showTabMenu(active());
+    expect(commands.windows).toEqual(['ordinary https://b.example/']);
+    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toEqual(['https://home.example/']);
+    await controller.showTabMenu(active());
+    expect(commands.windows).toHaveLength(1);
+  });
+
+  it('closes the tabs to the right from the tab menu', async (): Promise<void> => {
+    tabs.newTab('b.example');
+    tabs.newTab('c.example');
+    tabs.activateAt(1);
+    popups.menuAnswer = 'close-to-right';
+    await controller.showTabMenu(active());
+    expect(tabs.state.tabs).toHaveLength(1);
+  });
+
   it('toggles the window lock from the browser menu', async (): Promise<void> => {
     popups.menuAnswer = 'keep-on-top';
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });

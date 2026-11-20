@@ -7,7 +7,8 @@ import { MenuEntries } from './menu-entries';
 import { TabMenuCommand } from './tab-menu-command';
 
 /**
- * The menu for a right-click on a tab. Closing is not offered while the window's tabs are locked.
+ * The menu for a right-click on a tab. Closing and moving are not offered while the window's tabs
+ * are locked.
  * @param tab The tab.
  * @param state The window's tabs.
  * @param platform The platform, for the shortcuts.
@@ -16,6 +17,8 @@ import { TabMenuCommand } from './tab-menu-command';
 export function buildTabMenu(tab: TabState, state: BrowserState, platform: string): ReadonlyArray<MenuEntry> {
   const isLocked: boolean = state.lock.lockTabs;
   const hasOthers: boolean = state.tabs.some((other: TabState): boolean => other.id !== tab.id && !other.isPinned);
+  const index: number = state.tabs.findIndex((other: TabState): boolean => other.id === tab.id);
+  const hasRight: boolean = state.tabs.slice(index + 1).some((other: TabState): boolean => !other.isPinned);
   const menu: MenuEntries = new MenuEntries()
     .item(TabMenuCommand.Reload, 'Reload', {
       icon: 'refresh',
@@ -23,6 +26,11 @@ export function buildTabMenu(tab: TabState, state: BrowserState, platform: strin
       disabled: tab.internalPage !== undefined,
     })
     .item(TabMenuCommand.Duplicate, 'Duplicate', { icon: 'copy' })
+    // A window's only tab has nowhere to move from: the window would be left with a new tab page.
+    .item(TabMenuCommand.MoveToNewWindow, 'Move Tab to New Window', {
+      icon: 'app-window',
+      disabled: isLocked || state.tabs.length < 2,
+    })
     .item(tab.isPinned ? TabMenuCommand.Unpin : TabMenuCommand.Pin, tab.isPinned ? 'Unpin' : 'Pin', { icon: 'pin' })
     .item(tab.isMuted ? TabMenuCommand.Unmute : TabMenuCommand.Mute, tab.isMuted ? 'Unmute Site' : 'Mute Site', {
       icon: tab.isMuted ? 'volume' : 'volume-off',
@@ -38,6 +46,7 @@ export function buildTabMenu(tab: TabState, state: BrowserState, platform: strin
       shortcut: formatShortcut('CmdOrCtrl+W', platform),
     })
     .item(TabMenuCommand.CloseOthers, 'Close Other Tabs', { disabled: isLocked || !hasOthers })
+    .item(TabMenuCommand.CloseToRight, 'Close Tabs to the Right', { disabled: isLocked || !hasRight })
     .separator()
     .item(TabMenuCommand.ReopenClosed, 'Reopen Closed Tab', {
       icon: 'arrow-back-up',
