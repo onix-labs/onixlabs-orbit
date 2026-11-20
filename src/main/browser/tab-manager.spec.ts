@@ -161,6 +161,13 @@ describe('TabManager', (): void => {
       tabs.closeOthers(id(2));
       expect(urls()).toEqual([home, 'https://c.example/']);
     });
+
+    it('opens the source of a web page, and nothing else', (): void => {
+      tabs.ensureTab();
+      expect(tabs.openUrl('view-source:https://a.example/', false)).toBeDefined();
+      expect(tabs.openUrl('view-source:file:///etc/hosts', false)).toBeUndefined();
+      expect(history.visits).toEqual([]);
+    });
   });
 
   describe('order', (): void => {

@@ -528,3 +528,53 @@ test('shows the page’s right-click menu over the page, inside the window', asy
     await site.stop();
   }
 });
+
+test('opens a link in a private window, edits a field and shows the source from the page’s menu', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/links'));
+    const links: Page = await ui.webPage('/links');
+    await links.locator('#blank').click({ button: 'right' });
+    await (await ui.interactivePopup()).getByTestId('menu-item-open-link-in-private-window').click();
+    await expect
+      .poll((): boolean => orbit.application.windows().some((page: Page): boolean => page.url().includes('private=1')))
+      .toBe(true);
+    await expect.poll(async (): Promise<ReadonlyArray<string>> => ui.webAddresses()).toContain(site.url('/b'));
+
+    await orbit.window.bringToFront();
+    await ui.go(site.url('/form'));
+    const form: Page = await ui.webPage('/form');
+    await form.locator('#field').click({ button: 'right' });
+    const popup: Page = await ui.interactivePopup();
+    await expect(popup.getByTestId('menu-item-paste-and-match-style')).toBeVisible();
+    await popup.getByTestId('menu-item-select-all').click();
+    await expect
+      .poll(async (): Promise<string> =>
+        form.evaluate((): string => {
+          const field: HTMLInputElement | null = document.querySelector('#field');
+          return field === null ? '' : field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
+        }),
+      )
+      .toBe('hello there');
+
+    await form.locator('h1').click({ button: 'right' });
+    await (await ui.interactivePopup()).getByTestId('menu-item-view-source').click();
+    await expect(tab(orbit, 'view-source')).toHaveCount(1);
+    const sourceUrl: string = `view-source:${site.url('/form')}`;
+    await expect.poll(async (): Promise<ReadonlyArray<string>> => ui.webAddresses()).toContain(sourceUrl);
+    // Playwright does not attach to source views, so the text is read through Electron.
+    const shown: string = await orbit.application.evaluate(async ({ webContents }, url: string): Promise<string> => {
+      const view: WebContents | undefined = webContents
+        .getAllWebContents()
+        .find((contents: WebContents): boolean => contents.getURL() === url);
+      const text: unknown = await view?.executeJavaScript('document.body.innerText');
+      return typeof text === 'string' ? text : '';
+    }, sourceUrl);
+    expect(shown).toContain('<input id="field"');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

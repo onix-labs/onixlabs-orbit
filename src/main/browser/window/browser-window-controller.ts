@@ -23,12 +23,14 @@ import type { BookmarkFolderOption } from '../bookmarks/bookmark-folder-option';
 import { findBookmarkByUrl } from '../bookmarks/find-bookmark-by-url';
 import { flattenBookmarkFolders } from '../bookmarks/flatten-bookmark-folders';
 import { hostOf } from '../host-of';
+import { isWebUrl } from '../is-web-url';
 import { AppCommand } from '../menus/app-command';
 import { BrowserMenuCommand } from '../menus/browser-menu-command';
 import { buildBrowserMenu } from '../menus/build-browser-menu';
 import { buildPageMenu } from '../menus/build-page-menu';
 import { buildTabMenu } from '../menus/build-tab-menu';
 import { PageMenuCommand } from '../menus/page-menu-command';
+import { spellingSuggestionIndex } from '../menus/spelling-suggestion-index';
 import { TabMenuCommand } from '../menus/tab-menu-command';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import type { PageView } from '../page-view';
@@ -128,7 +130,11 @@ export class BrowserWindowController {
       anchor,
       PopupPlacement.Pointer,
       'Page',
-      buildPageMenu(request, this.dependencies.isPackaged, this.dependencies.platform),
+      buildPageMenu(request, {
+        isPackaged: this.dependencies.isPackaged,
+        isPrivate: this.dependencies.isPrivate,
+        platform: this.dependencies.platform,
+      }),
     );
     this.runPageMenu(tabId, request, choice);
   }
@@ -365,6 +371,11 @@ export class BrowserWindowController {
       case AppCommand.ShowTab:
         tabs.activateAt(position);
         return;
+      case AppCommand.ViewSource:
+        if (active !== undefined && tabs.tab(active)?.internalPage === undefined) {
+          this.viewSource(tabs.tab(active)?.url ?? '');
+        }
+        return;
       case AppCommand.BookmarkPage:
         if (active !== undefined) {
           await this.editBookmark(active, this.pageTopRight());
@@ -556,29 +567,97 @@ export class BrowserWindowController {
   }
 
   private runPageMenu(tabId: TabId, request: PageContextMenuRequest, choice: string | undefined): void {
+    if (choice === undefined) {
+      return;
+    }
+    const view: PageView | undefined = this.dependencies.tabs.view(tabId);
+    const suggestion: number | undefined = spellingSuggestionIndex(choice);
+    if (suggestion !== undefined) {
+      const word: string | undefined = request.dictionarySuggestions[suggestion];
+      if (word !== undefined) {
+        view?.replaceMisspelling(word);
+      }
+      return;
+    }
+    if (!this.runLinkOrImageCommand(request, choice, view)) {
+      this.runEditOrPageCommand(tabId, request, choice, view);
+    }
+  }
+
+  // What the page menu does with the link or image under the pointer; answers whether it was one.
+  private runLinkOrImageCommand(
+    request: PageContextMenuRequest,
+    choice: string | undefined,
+    view: PageView | undefined,
+  ): boolean {
     const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
-    const view: PageView | undefined = tabs.view(tabId);
     switch (choice) {
       case PageMenuCommand.OpenLinkInNewTab:
         tabs.openUrl(request.linkUrl, true);
-        return;
+        return true;
       case PageMenuCommand.OpenLinkInNewWindow:
         this.dependencies.commands.openUrlInNewWindow(request.linkUrl, this.dependencies.isPrivate);
-        return;
+        return true;
+      case PageMenuCommand.OpenLinkInPrivateWindow:
+        this.dependencies.commands.openUrlInNewWindow(request.linkUrl, true);
+        return true;
+      case PageMenuCommand.SaveLink:
+        // Through the page's own session, so a link behind a sign-in saves too.
+        view?.download(request.linkUrl);
+        return true;
       case PageMenuCommand.CopyLink:
         this.dependencies.clipboard.writeText(request.linkUrl);
-        return;
+        return true;
+      case PageMenuCommand.OpenImageInNewTab:
+        tabs.openUrl(request.imageUrl, true);
+        return true;
       case PageMenuCommand.SaveImage:
         view?.download(request.imageUrl);
-        return;
+        return true;
+      case PageMenuCommand.CopyImage:
+        view?.copyImageAt(request.x, request.y);
+        return true;
       case PageMenuCommand.CopyImageAddress:
         this.dependencies.clipboard.writeText(request.imageUrl);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private runEditOrPageCommand(
+    tabId: TabId,
+    request: PageContextMenuRequest,
+    choice: string | undefined,
+    view: PageView | undefined,
+  ): void {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    switch (choice) {
+      case PageMenuCommand.AddToDictionary:
+        if (request.misspelledWord !== '') {
+          view?.addToDictionary(request.misspelledWord);
+        }
+        return;
+      case PageMenuCommand.Undo:
+        view?.undo();
+        return;
+      case PageMenuCommand.Redo:
+        view?.redo();
+        return;
+      case PageMenuCommand.Cut:
+        view?.cut();
         return;
       case PageMenuCommand.Copy:
         view?.copy();
         return;
       case PageMenuCommand.Paste:
         view?.paste();
+        return;
+      case PageMenuCommand.PasteAndMatchStyle:
+        view?.pasteAndMatchStyle();
+        return;
+      case PageMenuCommand.SelectAll:
+        view?.selectAll();
         return;
       case PageMenuCommand.SearchSelection:
         tabs.openUrl(
@@ -595,6 +674,9 @@ export class BrowserWindowController {
       case PageMenuCommand.Reload:
         tabs.run(tabId, TabCommand.Reload);
         return;
+      case PageMenuCommand.ViewSource:
+        this.viewSource(request.pageUrl);
+        return;
       case PageMenuCommand.Inspect:
         if (!this.dependencies.isPackaged) {
           tabs.run(tabId, TabCommand.Inspect);
@@ -602,6 +684,13 @@ export class BrowserWindowController {
         return;
       default:
         return;
+    }
+  }
+
+  // The source opens in a tab of its own, beside the page, as in other browsers.
+  private viewSource(pageUrl: string): void {
+    if (isWebUrl(pageUrl)) {
+      this.dependencies.tabs.openUrl(`view-source:${pageUrl}`, false);
     }
   }
 

@@ -118,6 +118,8 @@ export function buildAppMenu(
         separator,
         { label: 'Show Side Panel', command: AppCommand.ToggleSidePanel, accelerator: 'CmdOrCtrl+S' },
         { role: 'togglefullscreen' },
+        separator,
+        { label: 'View Page Source', command: AppCommand.ViewSource, accelerator: 'Alt+CmdOrCtrl+U' },
         ...(isPackaged
           ? []
           : [

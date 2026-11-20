@@ -26,6 +26,7 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        <p><button id="sign-in" onclick="window.open('/sign-in', 'signin', 'popup,width=480,height=560')">Sign in</button></p>`,
     ),
   ],
+  ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   ['/sign-in', page('Sign in to Test', '<h1>Sign in</h1><form><input name="user"><button>Go</button></form>')],
 ]);
 

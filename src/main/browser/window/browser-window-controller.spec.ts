@@ -230,6 +230,26 @@ class NoPhrases extends SearchSuggestionSource {
   }
 }
 
+const plainRequest: PageContextMenuRequest = {
+  x: 5,
+  y: 5,
+  pageUrl: 'https://home.example/',
+  linkUrl: '',
+  imageUrl: '',
+  selectionText: '',
+  isEditable: false,
+  misspelledWord: '',
+  dictionarySuggestions: [],
+  canUndo: false,
+  canRedo: false,
+  canCut: false,
+  canCopy: false,
+  canPaste: false,
+  canSelectAll: false,
+  canGoBack: false,
+  canGoForward: false,
+};
+
 describe('BrowserWindowController', (): void => {
   let views: FakePageViewFactory;
   let popups: ScriptedPopups;
@@ -341,18 +361,7 @@ describe('BrowserWindowController', (): void => {
   });
 
   it('copies a link and opens one in a background tab from the page menu', async (): Promise<void> => {
-    const request: PageContextMenuRequest = {
-      x: 5,
-      y: 5,
-      linkUrl: 'https://linked.example/',
-      imageUrl: '',
-      selectionText: '',
-      isEditable: false,
-      canCopy: false,
-      canPaste: false,
-      canGoBack: false,
-      canGoForward: false,
-    };
+    const request: PageContextMenuRequest = { ...plainRequest, linkUrl: 'https://linked.example/' };
     popups.menuAnswer = 'copy-link';
     await controller.showPageMenu(active(), request);
     expect(clipboard.text).toBe('https://linked.example/');
@@ -360,6 +369,67 @@ describe('BrowserWindowController', (): void => {
     await controller.showPageMenu(active(), request);
     expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toContain('https://linked.example/');
     expect(tabs.state.tabs[0]?.url).toBe('https://home.example/');
+  });
+
+  it('opens a link in a private window, and saves it through the page', async (): Promise<void> => {
+    const request: PageContextMenuRequest = { ...plainRequest, linkUrl: 'https://linked.example/' };
+    popups.menuAnswer = 'open-link-in-private-window';
+    await controller.showPageMenu(active(), request);
+    popups.menuAnswer = 'save-link';
+    await controller.showPageMenu(active(), request);
+    expect(commands.windows).toEqual(['private https://linked.example/']);
+    expect(views.at(0).commands).toContain('download:https://linked.example/');
+  });
+
+  it('opens and copies an image from the page menu', async (): Promise<void> => {
+    const request: PageContextMenuRequest = { ...plainRequest, imageUrl: 'https://home.example/cat.png' };
+    popups.menuAnswer = 'copy-image';
+    await controller.showPageMenu(active(), request);
+    expect(views.at(0).commands).toContain('copy-image:5,5');
+    popups.menuAnswer = 'open-image-in-new-tab';
+    await controller.showPageMenu(active(), request);
+    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toContain('https://home.example/cat.png');
+  });
+
+  it('puts the chosen spelling in the field, or adds the word to the dictionary', async (): Promise<void> => {
+    const request: PageContextMenuRequest = {
+      ...plainRequest,
+      isEditable: true,
+      misspelledWord: 'teh',
+      dictionarySuggestions: ['the', 'tea'],
+    };
+    popups.menuAnswer = 'replace-misspelling:1';
+    await controller.showPageMenu(active(), request);
+    popups.menuAnswer = 'replace-misspelling:7';
+    await controller.showPageMenu(active(), request);
+    popups.menuAnswer = 'add-to-dictionary';
+    await controller.showPageMenu(active(), request);
+    expect(views.at(0).commands).toEqual(['replace:tea', 'add-word:teh']);
+  });
+
+  it('runs the editing commands in a field', async (): Promise<void> => {
+    for (const command of ['undo', 'redo', 'cut', 'copy', 'paste', 'paste-and-match-style', 'select-all']) {
+      popups.menuAnswer = command;
+      await controller.showPageMenu(active(), { ...plainRequest, isEditable: true });
+    }
+    expect(views.at(0).commands).toEqual([
+      'undo',
+      'redo',
+      'cut',
+      'copy',
+      'paste',
+      'paste-and-match-style',
+      'select-all',
+    ]);
+  });
+
+  it('opens the page’s source in a tab beside it, from the menu and the shortcut', async (): Promise<void> => {
+    popups.menuAnswer = 'view-source';
+    await controller.showPageMenu(active(), plainRequest);
+    expect(tabs.activeTab?.url).toBe('view-source:https://home.example/');
+    tabs.activateAt(1);
+    await controller.runAppCommand(AppCommand.ViewSource, 0);
+    expect(tabs.state.tabs.filter((tab: TabState): boolean => tab.url.startsWith('view-source:'))).toHaveLength(2);
   });
 
   it('asks for a permission and reads the answer', async (): Promise<void> => {

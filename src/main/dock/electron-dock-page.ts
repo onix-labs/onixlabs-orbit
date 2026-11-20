@@ -96,6 +96,38 @@ export class ElectronDockPage extends DockPage {
     this.view.paste();
   }
 
+  public undo(): void {
+    this.view.undo();
+  }
+
+  public redo(): void {
+    this.view.redo();
+  }
+
+  public cut(): void {
+    this.view.cut();
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.view.pasteAndMatchStyle();
+  }
+
+  public selectAll(): void {
+    this.view.selectAll();
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.view.copyImageAt(x, y);
+  }
+
+  public replaceMisspelling(word: string): void {
+    this.view.replaceMisspelling(word);
+  }
+
+  public addToDictionary(word: string): void {
+    this.view.addToDictionary(word);
+  }
+
   public download(url: string): void {
     this.view.download(url);
   }

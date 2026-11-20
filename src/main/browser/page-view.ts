@@ -42,6 +42,25 @@ export abstract class PageView {
 
   public abstract paste(): void;
 
+  public abstract undo(): void;
+
+  public abstract redo(): void;
+
+  public abstract cut(): void;
+
+  public abstract pasteAndMatchStyle(): void;
+
+  public abstract selectAll(): void;
+
+  /** Copies the image at a point of the page (in CSS pixels), through the page's own session. */
+  public abstract copyImageAt(x: number, y: number): void;
+
+  /** Puts a spelling suggestion in place of the misspelt word the menu was opened on. */
+  public abstract replaceMisspelling(word: string): void;
+
+  /** Adds a word to the spell checker's dictionary, so it is never marked again. */
+  public abstract addToDictionary(word: string): void;
+
   /** Downloads an address the page shows, such as an image, as if the user saved it. */
   public abstract download(url: string): void;
 

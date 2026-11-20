@@ -28,5 +28,6 @@ export enum AppCommand {
   NextTab = 'next-tab',
   PreviousTab = 'previous-tab',
   ShowTab = 'show-tab',
+  ViewSource = 'view-source',
   InspectPage = 'inspect-page',
 }

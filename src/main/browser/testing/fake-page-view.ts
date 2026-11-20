@@ -83,6 +83,38 @@ export class FakePageView extends PageView {
     this.commands.push('paste');
   }
 
+  public undo(): void {
+    this.commands.push('undo');
+  }
+
+  public redo(): void {
+    this.commands.push('redo');
+  }
+
+  public cut(): void {
+    this.commands.push('cut');
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.commands.push('paste-and-match-style');
+  }
+
+  public selectAll(): void {
+    this.commands.push('select-all');
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.commands.push(`copy-image:${String(x)},${String(y)}`);
+  }
+
+  public replaceMisspelling(word: string): void {
+    this.commands.push(`replace:${word}`);
+  }
+
+  public addToDictionary(word: string): void {
+    this.commands.push(`add-word:${word}`);
+  }
+
   public download(url: string): void {
     this.commands.push(`download:${url}`);
   }

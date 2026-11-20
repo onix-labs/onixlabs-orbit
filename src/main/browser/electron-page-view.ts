@@ -3,6 +3,7 @@ import { type BrowserWindow, type ContextMenuParams, type Session, type WebConte
 import type { AppLogger } from '../logging/app-logger';
 import { chooseWindowOpening } from './choose-window-opening';
 import type { UserAgentSource } from './identity/user-agent-source';
+import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import { PageView } from './page-view';
 import type { PageViewObserver } from './page-view-observer';
@@ -83,7 +84,7 @@ export class ElectronPageView extends PageView {
   }
 
   public load(url: string): void {
-    if (!isWebUrl(url)) {
+    if (!isTabUrl(url)) {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }
@@ -179,6 +180,38 @@ export class ElectronPageView extends PageView {
     this.contents.paste();
   }
 
+  public undo(): void {
+    this.contents.undo();
+  }
+
+  public redo(): void {
+    this.contents.redo();
+  }
+
+  public cut(): void {
+    this.contents.cut();
+  }
+
+  public pasteAndMatchStyle(): void {
+    this.contents.pasteAndMatchStyle();
+  }
+
+  public selectAll(): void {
+    this.contents.selectAll();
+  }
+
+  public copyImageAt(x: number, y: number): void {
+    this.contents.copyImageAt(x, y);
+  }
+
+  public replaceMisspelling(word: string): void {
+    this.contents.replaceMisspelling(word);
+  }
+
+  public addToDictionary(word: string): void {
+    this.contents.session.addWordToSpellCheckerDictionary(word);
+  }
+
   public download(url: string): void {
     if (isWebUrl(url)) {
       this.contents.downloadURL(url);
@@ -247,18 +280,26 @@ export class ElectronPageView extends PageView {
       this.observer?.contextMenuRequested({
         x: params.x,
         y: params.y,
+        pageUrl: params.pageURL,
         linkUrl: params.linkURL,
         imageUrl: params.mediaType === 'image' ? params.srcURL : '',
         selectionText: params.selectionText,
         isEditable: params.isEditable,
+        misspelledWord: params.misspelledWord,
+        dictionarySuggestions: params.dictionarySuggestions,
+        canUndo: params.editFlags.canUndo,
+        canRedo: params.editFlags.canRedo,
+        canCut: params.editFlags.canCut,
         canCopy: params.editFlags.canCopy,
         canPaste: params.editFlags.canPaste,
+        canSelectAll: params.editFlags.canSelectAll,
         canGoBack: this.contents.navigationHistory.canGoBack(),
         canGoForward: this.contents.navigationHistory.canGoForward(),
       });
     });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
-      if (!isWebUrl(event.url)) {
+      // A source view's links go to other source views.
+      if (!isTabUrl(event.url)) {
         this.logger.warn('browser', `Stopped a page navigating to ${event.url}.`);
         event.preventDefault();
       }

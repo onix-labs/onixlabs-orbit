@@ -14,6 +14,7 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import type { ClosedTab } from './closed-tab';
 import type { FoundInPage } from './found-in-page';
 import { hostOf } from './host-of';
+import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import type { LoadFailure } from './load-failure';
 import { nextZoomFactor } from './next-zoom-factor';
@@ -141,12 +142,12 @@ export class TabManager extends PageReports {
 
   /**
    * Opens an address in a new tab, as links, bookmarks and agents do.
-   * @param url The address; only web addresses open.
+   * @param url The address; only web addresses (and a web page's source) open.
    * @param inBackground Whether to leave the current tab showing.
    * @returns Returns the new tab's id, or `undefined` when the address was refused.
    */
   public openUrl(url: string, inBackground: boolean): TabId | undefined {
-    if (!isWebUrl(url)) {
+    if (!isTabUrl(url)) {
       return undefined;
     }
     const id: TabId = this.open(url, { activate: !inBackground });

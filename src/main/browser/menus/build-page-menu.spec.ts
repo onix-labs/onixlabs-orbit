@@ -3,67 +3,140 @@ import { describe, expect, it } from 'vitest';
 
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import { buildPageMenu } from './build-page-menu';
+import type { PageMenuContext } from './page-menu-context';
+import { spellingSuggestionIndex } from './spelling-suggestion-index';
 
 const plain: PageContextMenuRequest = {
   x: 10,
   y: 10,
+  pageUrl: 'https://page.example/',
   linkUrl: '',
   imageUrl: '',
   selectionText: '',
   isEditable: false,
+  misspelledWord: '',
+  dictionarySuggestions: [],
+  canUndo: false,
+  canRedo: false,
+  canCut: false,
   canCopy: false,
   canPaste: false,
+  canSelectAll: false,
   canGoBack: true,
   canGoForward: false,
 };
+const released: PageMenuContext = { isPackaged: true, isPrivate: false, platform: 'darwin' };
 
 function ids(entries: ReadonlyArray<MenuEntry>): ReadonlyArray<string> {
   return entries.map((entry: MenuEntry): string => entry.id);
 }
 
 describe('buildPageMenu', (): void => {
-  it('offers back, forward and reload on a plain page', (): void => {
-    const menu: ReadonlyArray<MenuEntry> = buildPageMenu(plain, true, 'darwin');
-    expect(ids(menu)).toEqual(['back', 'forward', 'reload']);
+  it('offers back, forward, reload and the source on a plain page', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildPageMenu(plain, released);
+    expect(ids(menu)).toEqual(['back', 'forward', 'reload', 'view-source']);
     expect(menu[1]?.disabled).toBe(true);
     expect(menu[0]?.shortcut).toBe('⌘[');
+    expect(menu[3]?.shortcut).toBe('⌥⌘U');
   });
 
-  it('offers what can be done with a link', (): void => {
-    expect(ids(buildPageMenu({ ...plain, linkUrl: 'https://a.example/' }, true, 'darwin')).slice(0, 3)).toEqual([
+  it('offers no source for a page that is not a website', (): void => {
+    expect(ids(buildPageMenu({ ...plain, pageUrl: 'view-source:https://page.example/' }, released))).not.toContain(
+      'view-source',
+    );
+  });
+
+  it('offers what can be done with a link, in a private window too', (): void => {
+    const request: PageContextMenuRequest = { ...plain, linkUrl: 'https://a.example/' };
+    expect(ids(buildPageMenu(request, released)).slice(0, 6)).toEqual([
       'open-link-in-new-tab',
       'open-link-in-new-window',
+      'open-link-in-private-window',
+      'separator-0',
+      'save-link',
       'copy-link',
     ]);
+    expect(ids(buildPageMenu(request, { ...released, isPrivate: true }))).not.toContain('open-link-in-private-window');
   });
 
-  it('offers to save an image', (): void => {
-    expect(ids(buildPageMenu({ ...plain, imageUrl: 'https://a.example/cat.png' }, true, 'darwin'))).toContain(
+  it('only opens links to websites', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildPageMenu({ ...plain, linkUrl: 'mailto:a@example.com' }, released);
+    expect(menu.find((entry: MenuEntry): boolean => entry.id === 'open-link-in-new-tab')?.disabled).toBe(true);
+    expect(menu.find((entry: MenuEntry): boolean => entry.id === 'copy-link')?.disabled).toBeUndefined();
+  });
+
+  it('offers to open, save and copy an image', (): void => {
+    expect(ids(buildPageMenu({ ...plain, imageUrl: 'https://a.example/cat.png' }, released)).slice(0, 4)).toEqual([
+      'open-image-in-new-tab',
       'save-image',
-    );
+      'copy-image',
+      'copy-image-address',
+    ]);
   });
 
   it('offers to copy and search for selected text', (): void => {
     const menu: ReadonlyArray<MenuEntry> = buildPageMenu(
       { ...plain, selectionText: 'a very long piece of selected text' },
-      true,
-      'darwin',
+      released,
     );
     expect(ids(menu).slice(0, 2)).toEqual(['copy', 'search-selection']);
     expect(menu[1]?.label).toBe('Search the Web for “a very long piece of sel…”');
   });
 
-  it('offers paste in a field', (): void => {
+  it('offers the editing commands in a field, as its flags allow', (): void => {
     const menu: ReadonlyArray<MenuEntry> = buildPageMenu(
-      { ...plain, isEditable: true, canPaste: true },
-      true,
-      'darwin',
+      { ...plain, isEditable: true, canPaste: true, canUndo: true, canSelectAll: true },
+      released,
     );
-    expect(ids(menu)).toContain('paste');
+    expect(ids(menu).slice(0, 9)).toEqual([
+      'undo',
+      'redo',
+      'separator-0',
+      'cut',
+      'copy',
+      'paste',
+      'paste-and-match-style',
+      'separator-1',
+      'select-all',
+    ]);
+    const disabled: ReadonlyArray<string> = menu
+      .filter((entry: MenuEntry): boolean => entry.disabled === true)
+      .map((entry: MenuEntry): string => entry.id);
+    expect(disabled).toEqual(['redo', 'cut', 'copy', 'forward']);
+  });
+
+  it('offers the spell checker’s suggestions for a misspelt word, then adding it', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildPageMenu(
+      {
+        ...plain,
+        isEditable: true,
+        misspelledWord: 'teh',
+        dictionarySuggestions: ['the', 'tea', 'ten', 'tech', 'then', 'there'],
+      },
+      released,
+    );
+    expect(menu.slice(0, 5).map((entry: MenuEntry): string => entry.label)).toEqual([
+      'the',
+      'tea',
+      'ten',
+      'tech',
+      'then',
+    ]);
+    expect(spellingSuggestionIndex(menu[1]?.id ?? '')).toBe(1);
+    expect(menu[5]?.id).toBe('add-to-dictionary');
+  });
+
+  it('says when there is nothing to suggest', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildPageMenu(
+      { ...plain, isEditable: true, misspelledWord: 'qwzx' },
+      released,
+    );
+    expect(menu[0]).toMatchObject({ label: 'No Spelling Suggestions', disabled: true });
+    expect(spellingSuggestionIndex(menu[0]?.id ?? '')).toBeUndefined();
   });
 
   it('offers Inspect only when Orbit is not packaged', (): void => {
-    expect(ids(buildPageMenu(plain, true, 'darwin'))).not.toContain('inspect');
-    expect(ids(buildPageMenu(plain, false, 'darwin')).at(-1)).toBe('inspect');
+    expect(ids(buildPageMenu(plain, released))).not.toContain('inspect');
+    expect(ids(buildPageMenu(plain, { ...released, isPackaged: false })).at(-1)).toBe('inspect');
   });
 });
