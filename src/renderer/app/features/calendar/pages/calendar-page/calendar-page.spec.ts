@@ -4,7 +4,7 @@ import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { CheckedPreviewOrbitBridge } from '../../../../../../testing/checked-preview-orbit-bridge';
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { wallMinute } from '../../layout/wall-minute';
@@ -17,7 +17,7 @@ describe('CalendarPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     TestBed.configureTestingModule({
-      providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }, CalendarViewStore],
+      providers: [{ provide: OrbitBridge, useValue: new CheckedPreviewOrbitBridge() }, CalendarViewStore],
     });
     store = TestBed.inject(CalendarViewStore);
     fixture = TestBed.createComponent(CalendarPage);

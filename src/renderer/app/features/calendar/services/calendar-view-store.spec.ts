@@ -6,11 +6,11 @@ import { InvitationResponse } from '@shared/calendar/models/invitation-response'
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { describe, expect, it } from 'vitest';
 
-import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
+import { CheckedPreviewOrbitBridge } from '../../../../../testing/checked-preview-orbit-bridge';
 import { CalendarViewStore } from './calendar-view-store';
 
 async function started(): Promise<CalendarViewStore> {
-  const store: CalendarViewStore = new CalendarViewStore(new PreviewOrbitBridge());
+  const store: CalendarViewStore = new CalendarViewStore(new CheckedPreviewOrbitBridge());
   await store.start();
   return store;
 }

@@ -8,7 +8,6 @@ import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id'
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
-import { calendarSettingsSchema } from '@shared/calendar/models/calendar-settings-schema';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
@@ -32,17 +31,14 @@ import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
 import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
-import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
 import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
-import { respondRequestSchema } from '@shared/calendar/requests/respond-request-schema';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
-import { saveEventRequestSchema } from '@shared/calendar/requests/save-event-request-schema';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -139,9 +135,7 @@ export class PreviewCalendar implements CalendarApi {
     return Promise.resolve(this.find(request.eventId));
   }
 
-  public async saveEvent(unchecked: SaveEventRequest): Promise<CalendarEvent> {
-    // Checked as the real bridge checks it, so the preview refuses what the app would refuse.
-    const request: SaveEventRequest = saveEventRequestSchema.parse(unchecked);
+  public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent> {
     const { draft } = request;
     const existing: CalendarEvent | undefined = request.eventId === undefined ? undefined : this.find(request.eventId);
     if (existing === undefined) {
@@ -171,8 +165,7 @@ export class PreviewCalendar implements CalendarApi {
     });
   }
 
-  public async deleteEvent(unchecked: DeleteEventRequest): Promise<void> {
-    const request: DeleteEventRequest = deleteEventRequestSchema.parse(unchecked);
+  public async deleteEvent(request: DeleteEventRequest): Promise<void> {
     const event: CalendarEvent = this.find(request.eventId);
     const occurrenceStart: string | undefined = request.occurrenceStart;
     if (request.scope === EditScope.Occurrence && event.recurrence !== undefined && occurrenceStart !== undefined) {
@@ -190,8 +183,7 @@ export class PreviewCalendar implements CalendarApi {
     await Promise.resolve();
   }
 
-  public async respond(unchecked: RespondRequest): Promise<RespondResult> {
-    const request: RespondRequest = respondRequestSchema.parse(unchecked);
+  public async respond(request: RespondRequest): Promise<RespondResult> {
     const status: ResponseStatus = responseStatusOfInvitation(request.response);
     const event: CalendarEvent = this.find(request.eventId);
     const answered: CalendarEvent = await this.replace({
@@ -312,7 +304,7 @@ export class PreviewCalendar implements CalendarApi {
   }
 
   public async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {
-    this.settings = calendarSettingsSchema.parse(settings);
+    this.settings = settings;
     this.changed('settings');
     return Promise.resolve(settings);
   }

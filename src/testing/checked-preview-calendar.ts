@@ -1,0 +1,35 @@
+import { calendarSettingsSchema } from '@shared/calendar/models/calendar-settings-schema';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import { respondRequestSchema } from '@shared/calendar/requests/respond-request-schema';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import { saveEventRequestSchema } from '@shared/calendar/requests/save-event-request-schema';
+
+import { PreviewCalendar } from '../renderer/app/core/platform/preview-calendar';
+
+/**
+ * A {@link PreviewCalendar} that checks every change with the real contracts' schemas, so a test
+ * fails where the app's preload would refuse the request. Kept out of the app, whose bundle should
+ * not carry zod for the preview.
+ */
+export class CheckedPreviewCalendar extends PreviewCalendar {
+  public override async saveEvent(request: SaveEventRequest): Promise<CalendarEvent> {
+    return super.saveEvent(saveEventRequestSchema.parse(request));
+  }
+
+  public override async deleteEvent(request: DeleteEventRequest): Promise<void> {
+    await super.deleteEvent(deleteEventRequestSchema.parse(request));
+  }
+
+  public override async respond(request: RespondRequest): Promise<RespondResult> {
+    return super.respond(respondRequestSchema.parse(request));
+  }
+
+  public override async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {
+    return super.updateSettings(calendarSettingsSchema.parse(settings));
+  }
+}
