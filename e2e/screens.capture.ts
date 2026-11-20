@@ -82,6 +82,19 @@ for (const scheme of ['light', 'dark']) {
       await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
       await shot('notes-open');
 
+      await go(orbit.window, 'settings?section=accounts');
+      await orbit.window.getByTestId('add-icloud').click();
+      await expect(orbit.window.getByTestId('icloud-dialog')).toBeVisible();
+      await orbit.window.waitForTimeout(500);
+      await shot('settings-accounts-icloud-dialog');
+      await orbit.window.getByTestId('icloud-dialog').getByLabel('Apple Account email').fill('ada@icloud.com');
+      await orbit.window.getByTestId('icloud-dialog').getByLabel('App-specific password').fill('my password');
+      await orbit.window.getByTestId('icloud-connect').click();
+      await orbit.window.waitForTimeout(300);
+      await shot('settings-accounts-icloud-dialog-error');
+      await orbit.window.keyboard.press('Escape');
+      await expect(orbit.window.getByTestId('icloud-dialog')).toBeHidden();
+
       await orbit.window.getByTestId('dock-add').click();
       const dialog: Locator = orbit.window.getByRole('dialog', { name: 'Add an app' });
       await orbit.window.waitForTimeout(500);

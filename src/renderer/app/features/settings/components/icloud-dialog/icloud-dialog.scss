@@ -4,6 +4,12 @@
   display: block;
 }
 
+.icloud {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
 .icloud__text,
 .icloud__checking {
   margin: 0;

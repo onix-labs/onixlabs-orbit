@@ -1,49 +1,51 @@
 <form [formGroup]="form" (ngSubmit)="submit()" data-testid="icloud-dialog">
   <pebble-dialog [heading]="heading">
-    <p class="icloud__text">
-      iCloud doesn’t let other apps sign in with your Apple Account password. Instead, Apple gives each app its own
-      <strong>app-specific password</strong>, which you can revoke at any time without changing your own. Orbit uses it
-      for your iCloud calendars only.
-    </p>
-    <ol class="icloud__steps">
-      <li>
-        Open
-        <button type="button" class="icloud__link" data-testid="open-apple-account" (click)="openAppleAccount()">
-          appleid.apple.com
-        </button>
-        and sign in.
-      </li>
-      <li>Choose <strong>Sign-In and Security</strong> › <strong>App-Specific Passwords</strong>.</li>
-      <li>Choose <strong>Generate an app-specific password</strong> (+), and name it <strong>Orbit</strong>.</li>
-      <li>Copy the password (it looks like <code>abcd-efgh-ijkl-mnop</code>) into the field below.</li>
-    </ol>
-    @if (failure(); as message) {
-      <pebble-notice data-testid="icloud-failure" [intent]="danger">{{ message }}</pebble-notice>
-    }
-    <pebble-text-field
-      label="Apple Account email"
-      placeholder="you@icloud.com"
-      autocomplete="username"
-      data-testid="icloud-email"
-      formControlName="email"
-      [type]="emailType"
-      [error]="emailError()"
-    />
-    <pebble-text-field
-      label="App-specific password"
-      placeholder="abcd-efgh-ijkl-mnop"
-      autocomplete="off"
-      data-testid="icloud-password"
-      formControlName="password"
-      hint="Locked in this computer’s keychain, and sent only to iCloud."
-      [type]="passwordType"
-      [error]="passwordError()"
-    />
-    @if (checking()) {
-      <p class="icloud__checking">
-        <pebble-spinner label="Checking with iCloud" /><span aria-hidden="true">Checking with iCloud…</span>
+    <div class="icloud">
+      <p class="icloud__text">
+        iCloud doesn’t let other apps sign in with your Apple Account password. Instead, Apple gives each app its own
+        <strong>app-specific password</strong>, which you can revoke at any time without changing your own. Orbit uses
+        it for your iCloud calendars only.
       </p>
-    }
+      <ol class="icloud__steps">
+        <li>
+          Open
+          <button type="button" class="icloud__link" data-testid="open-apple-account" (click)="openAppleAccount()">
+            appleid.apple.com
+          </button>
+          and sign in.
+        </li>
+        <li>Choose <strong>Sign-In and Security</strong> › <strong>App-Specific Passwords</strong>.</li>
+        <li>Choose <strong>Generate an app-specific password</strong> (+), and name it <strong>Orbit</strong>.</li>
+        <li>Copy the password (it looks like <code>abcd-efgh-ijkl-mnop</code>) into the field below.</li>
+      </ol>
+      @if (failure(); as message) {
+        <pebble-notice data-testid="icloud-failure" [intent]="danger">{{ message }}</pebble-notice>
+      }
+      <pebble-text-field
+        label="Apple Account email"
+        placeholder="you@icloud.com"
+        autocomplete="username"
+        data-testid="icloud-email"
+        formControlName="email"
+        [type]="emailType"
+        [error]="emailError()"
+      />
+      <pebble-text-field
+        label="App-specific password"
+        placeholder="abcd-efgh-ijkl-mnop"
+        autocomplete="off"
+        data-testid="icloud-password"
+        formControlName="password"
+        hint="Locked in this computer’s keychain, and sent only to iCloud."
+        [type]="passwordType"
+        [error]="passwordError()"
+      />
+      @if (checking()) {
+        <p class="icloud__checking">
+          <pebble-spinner label="Checking with iCloud" /><span aria-hidden="true">Checking with iCloud…</span>
+        </p>
+      }
+    </div>
     <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
     <button
       type="submit"
