@@ -3,6 +3,7 @@ import type { RendererApi } from '@shared/ipc/renderer-api';
 import { createAppApi } from './create-app-api';
 import { createBrowserApi } from './create-browser-api';
 import { createSettingsApi } from './create-settings-api';
+import { createDownloadsApi } from './create-downloads-api';
 import type { IpcRendererPort } from './ipc-renderer-port';
 
 /**
@@ -16,5 +17,6 @@ export function createRendererApi(port: IpcRendererPort): RendererApi {
     app: createAppApi(port),
     browser: createBrowserApi(port),
     settings: createSettingsApi(port),
+    downloads: createDownloadsApi(port),
   };
 }
