@@ -14,7 +14,7 @@ export function buildContentSecurityPolicy(extraConnectSources: ReadonlyArray<st
     "font-src 'self'",
     `connect-src ${["'self'", ...extraConnectSources].join(' ')}`,
     "object-src 'none'",
-    "base-uri 'none'",
+    "base-uri 'self'",
     "frame-src 'none'",
     "form-action 'none'",
   ].join('; ');
