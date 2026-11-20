@@ -24,6 +24,8 @@ export class FakeCalendarProvider extends CalendarProvider {
   public readonly responses: Array<RemoteResponse> = [];
   /** The next save fails with this error. */
   public failNextSave: Error | undefined = undefined;
+  /** The next fetch answers this (an incremental result, say) instead of every event. */
+  public nextFetch: RemoteFetchResult | undefined = undefined;
   private nextId: number = 1;
 
   public async listCalendars(_account: Account): Promise<ReadonlyArray<RemoteCalendar>> {
@@ -31,7 +33,9 @@ export class FakeCalendarProvider extends CalendarProvider {
   }
 
   public async fetchEvents(_account: Account, _calendar: CalendarRecord): Promise<RemoteFetchResult> {
-    return Promise.resolve({ isUnchanged: false, events: this.events });
+    const next: RemoteFetchResult | undefined = this.nextFetch;
+    this.nextFetch = undefined;
+    return Promise.resolve(next ?? { isUnchanged: false, events: this.events });
   }
 
   public async save(_account: Account, _calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {

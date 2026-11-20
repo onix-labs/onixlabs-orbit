@@ -6,5 +6,8 @@ export const googleScopes: ReadonlyArray<string> = [
   'email',
   'profile',
   'https://mail.google.com/',
-  'https://www.googleapis.com/auth/calendar',
+  // The narrowest scopes Google Calendar offers for what Orbit does: list the calendars, and read
+  // and change their events. Orbit never edits the calendar list or a calendar's own settings.
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
 ];

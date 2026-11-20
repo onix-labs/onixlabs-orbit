@@ -11,7 +11,7 @@ in your macOS keychain (through Electron's `safeStorage`), and Orbit has no serv
 | Service | What it gives Orbit | What you set up |
 |---|---|---|
 | Microsoft (Outlook.com, Microsoft 365) | Mail, calendars, Microsoft To Do | An app registration in Microsoft Entra (free, about five minutes) |
-| Google (Gmail) | Mail | An OAuth client in Google Cloud (free, about ten minutes) |
+| Google (Gmail, Google Calendar) | Mail, calendars | An OAuth client in Google Cloud (free, about ten minutes) |
 | iCloud | Calendars | An app-specific password (about two minutes) |
 | Claude, ChatGPT, Gemini, Grok, DeepSeek | The assistant and agents | An API key from the service |
 | Ollama | The assistant and agents, on this computer | Nothing, or one click to install it |
@@ -76,7 +76,7 @@ a new consent), Orbit shows **Sign in again** for the account rather than failin
 
 ---
 
-## Google: Gmail
+## Google: Gmail and Google Calendar
 
 Google signs in a desktop app with an OAuth client of type **Desktop app**. The browser hands back
 to `http://127.0.0.1` on a free port, with PKCE. Google gives desktop clients a "secret" that isn't
@@ -86,14 +86,16 @@ really secret, and Orbit keeps it in your keychain anyway.
 
 1. Go to the [Google Cloud console](https://console.cloud.google.com) and create a project (for
    example, `Orbit`).
-2. Under **APIs & Services › Library**, enable the **Gmail API**.
+2. Under **APIs & Services › Library**, enable the **Gmail API** and the **Google Calendar API**.
 3. Set up the consent screen (**Google Auth Platform**, or **APIs & Services › OAuth consent
    screen**):
    - **App name:** `Orbit`, with your own address as the support and developer contact.
    - **Audience / User type:** **External**.
    - **Test users:** add the Google address or addresses you'll connect.
-   - **Data access / Scopes:** optionally add `https://mail.google.com/`, `openid`, `email` and
-     `profile`. Orbit asks for them at sign-in either way.
+   - **Data access / Scopes:** optionally add `https://mail.google.com/`,
+     `https://www.googleapis.com/auth/calendar.calendarlist.readonly`,
+     `https://www.googleapis.com/auth/calendar.events`, `openid`, `email` and `profile`. Orbit asks
+     for them at sign-in either way.
 4. Under **Clients** (or **Credentials › Create credentials › OAuth client ID**), choose the
    application type **Desktop app**, name it `Orbit` and create it.
 5. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`) and the **Client secret**.
@@ -110,7 +112,8 @@ people.
 ### Connect an account
 
 Go to **Settings › Accounts**, choose **Add Gmail**, sign in in your browser, allow
-access, and return to Orbit. Orbit asks for consent every time (`prompt=consent` with
+access, and return to Orbit. The same sign-in covers mail and calendars: the Google account's
+calendars appear in Orbit's calendar a few seconds later. Orbit asks for consent every time (`prompt=consent` with
 `access_type=offline`), because that is the only way Google reliably issues a refresh token.
 
 ### What Orbit asks Google for
@@ -119,7 +122,22 @@ access, and return to Orbit. Orbit asks for consent every time (`prompt=consent`
 |---|---|
 | `openid`, `email`, `profile` | To learn which account signed in |
 | `https://mail.google.com/` | Gmail's full-access scope. Orbit reads, labels, archives, trashes, deletes and sends mail and saves drafts. Permanent deletion needs this scope rather than `gmail.modify` |
-| `https://www.googleapis.com/auth/calendar` | Requested ahead of Google Calendar support. **Orbit doesn't read Google calendars yet** |
+| `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | To list your calendars (their names, colours and whether you can change them). `calendarList.list` accepts this narrower scope; Orbit never changes the list or a calendar's own settings |
+| `https://www.googleapis.com/auth/calendar.events` | To show your events, add and change them, delete them, and answer invitations (by setting your own guest response) |
+
+Earlier versions of Orbit asked for the broader `https://www.googleapis.com/auth/calendar`. An
+account connected then keeps working, and signs in with the narrower scopes the next time it
+signs in.
+
+**How Orbit syncs Google calendars.** Once a day it fetches every calendar's events from two
+months back to a year ahead, with repeating events expanded by Google (`singleEvents=true`).
+Between those, about every ten minutes, it asks only for what changed since Google's sync token;
+if Google no longer accepts the token (`410 Gone`), it fetches the window again. Changes are sent
+with the event's ETag (`If-Match`), so a copy changed elsewhere in the meantime is never
+overwritten; Orbit keeps Google's copy instead. Guests are told about changes
+(`sendUpdates=all`). Throttling (429, 503, or Google's 403 `rateLimitExceeded`) is waited out.
+Meet and other conference links show as the event's Join link; Orbit doesn't create new Meet
+conferences, so a link you add goes into the event's description.
 
 Google classes `https://mail.google.com/` as a restricted scope. That is why the app stays
 unverified (above) unless you publish it to other people, which would need Google's security
@@ -217,6 +235,7 @@ Ollama runs open models locally, so nothing leaves your computer and you don't n
 | "…refused Orbit's app registration (invalid_client)" | The redirect is registered as **Web**. Move it to **Mobile and desktop applications**, or set **Allow public client flows** to **Yes** |
 | "Microsoft does not know that client id" | Copy the **Application (client) ID** again, not the Object ID or Directory ID |
 | "iCloud refused that email and app-specific password" | Check the email is your Apple Account's, and make a new app-specific password. Your Apple Account password itself won't work |
+| "The Google Calendar API is off for your Google Cloud project" | In the Google Cloud console, **APIs & Services › Library**, enable the **Google Calendar API**. The next sync picks your calendars up |
 | A Google account asks to sign in again every week | Publish the consent screen to **In production** (see above) |
 | "Could not reach …" / "… took too long to answer" | Check the internet connection. Orbit tries again on its next sync |
 | "The service answered 401 …" for an AI connection | Create a new key and paste it into the connection |

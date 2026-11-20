@@ -373,7 +373,11 @@ export class CalendarSync {
       originalStart: entry.payload.originalStart,
     });
     await this.applyResult(
-      record.event.isSeriesInstance || calendar.source === CalendarSourceKind.Microsoft ? [record] : series,
+      record.event.isSeriesInstance ||
+        calendar.source === CalendarSourceKind.Microsoft ||
+        calendar.source === CalendarSourceKind.Google
+        ? [record]
+        : series,
       result,
     );
   }
@@ -400,7 +404,9 @@ export class CalendarSync {
   private async pull(account: Account, provider: CalendarProvider, calendar: CalendarRecord): Promise<void> {
     const window: SyncWindow = this.window();
     const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
-    if (!result.isUnchanged) {
+    if (result.isIncremental === true) {
+      await this.applyChanges(calendar, result.events, result.removedRemoteIds ?? []);
+    } else if (!result.isUnchanged) {
       await this.reconcileEvents(calendar, result.events, window, false);
     }
     await this.deps.calendars.save({
@@ -498,6 +504,46 @@ export class CalendarSync {
       })
       .map((record: EventRecord): CalendarEventId => record.event.id);
     await this.deps.events.saveAll(saved, removed);
+    for (const invitation of invitations) {
+      await this.announce(invitation);
+    }
+  }
+
+  /** Applies only what changed on the server, leaving everything else in the cache as it is. */
+  private async applyChanges(
+    calendar: CalendarRecord,
+    changed: ReadonlyArray<RemoteEvent>,
+    removedRemoteIds: ReadonlyArray<string>,
+  ): Promise<void> {
+    const existing: ReadonlyArray<EventRecord> = await this.deps.events.inCalendar(calendar.id);
+    const byRemoteId: Map<string, EventRecord> = new Map<string, EventRecord>(
+      existing.flatMap((record: EventRecord): ReadonlyArray<[string, EventRecord]> =>
+        record.remoteId === undefined ? [] : [[record.remoteId, record]],
+      ),
+    );
+    const now: number = this.deps.clock.now();
+    const saved: Array<EventRecord> = [];
+    const invitations: Array<CalendarEvent> = [];
+    for (const item of changed) {
+      const match: EventRecord | undefined = byRemoteId.get(item.remoteId);
+      if (match?.syncState === SyncState.Pending) {
+        continue;
+      }
+      const record: EventRecord = toEventRecord(item, calendar, match?.event.id ?? this.deps.ids.eventId(), now);
+      saved.push(record);
+      if (record.event.isInvitation && record.event.myResponse === ResponseStatus.NeedsAction) {
+        invitations.push(record.event);
+      }
+    }
+    const removed: ReadonlyArray<CalendarEventId> = removedRemoteIds.flatMap(
+      (remoteId: string): ReadonlyArray<CalendarEventId> => {
+        const record: EventRecord | undefined = byRemoteId.get(remoteId);
+        return record === undefined || record.syncState === SyncState.Pending ? [] : [record.event.id];
+      },
+    );
+    if (saved.length > 0 || removed.length > 0) {
+      await this.deps.events.saveAll(saved, removed);
+    }
     for (const invitation of invitations) {
       await this.announce(invitation);
     }

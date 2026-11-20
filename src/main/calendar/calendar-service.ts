@@ -52,7 +52,11 @@ import { SyncState } from './storage/sync-state';
 const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 
 function isRemote(calendar: CalendarRecord): boolean {
-  return calendar.source === CalendarSourceKind.Microsoft || calendar.source === CalendarSourceKind.ICloud;
+  return (
+    calendar.source === CalendarSourceKind.Microsoft ||
+    calendar.source === CalendarSourceKind.Google ||
+    calendar.source === CalendarSourceKind.ICloud
+  );
 }
 
 function sameStart(left: string | undefined, right: string | undefined): boolean {

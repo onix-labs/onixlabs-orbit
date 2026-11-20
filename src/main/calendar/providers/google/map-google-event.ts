@@ -1,0 +1,96 @@
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
+import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { isTimeZone } from '@shared/calendar/time/is-time-zone';
+
+import type { RemoteEvent } from '../remote-event';
+import type { GoogleAttendeeDto } from './google-attendee-dto';
+import type { GoogleCalendarContext } from './google-calendar-context';
+import type { GoogleEntryPointDto } from './google-entry-point-dto';
+import type { GoogleEventDto } from './google-event-dto';
+import type { GoogleReminderDto } from './google-reminder-dto';
+import { googleResponse } from './google-response';
+import { googleTimeOf } from './google-time-of';
+
+function attendeeOf(dto: GoogleAttendeeDto): CalendarAttendee {
+  return {
+    email: (dto.email ?? '').toLowerCase(),
+    name: dto.displayName ?? '',
+    response: googleResponse(dto.responseStatus),
+    isOptional: dto.optional === true,
+  };
+}
+
+function reminderOf(reminders: ReadonlyArray<GoogleReminderDto>): number | undefined {
+  const popups: ReadonlyArray<number> = reminders
+    .filter((reminder: GoogleReminderDto): boolean => reminder.method !== 'email')
+    .map((reminder: GoogleReminderDto): number => reminder.minutes);
+  // Orbit keeps one reminder per event: the earliest one.
+  return popups.length === 0 ? undefined : Math.max(...popups);
+}
+
+/**
+ * Turns a Google event, fetched with repeating events expanded (`singleEvents=true`), into
+ * Orbit's terms: each occurrence is its own event with the series' id beside it, as with Graph.
+ * @param dto The event, as Google sent it.
+ * @param calendar The zone and default reminders of its calendar.
+ * @param fallbackTimeZone The zone to use when neither the event nor its calendar names one.
+ * @returns Returns the event.
+ */
+export function mapGoogleEvent(
+  dto: GoogleEventDto,
+  calendar: GoogleCalendarContext,
+  fallbackTimeZone: string,
+): RemoteEvent {
+  const attendees: ReadonlyArray<GoogleAttendeeDto> = dto.attendees ?? [];
+  const self: GoogleAttendeeDto | undefined = attendees.find(
+    (attendee: GoogleAttendeeDto): boolean => attendee.self === true,
+  );
+  const isOrganizer: boolean = dto.organizer?.self === true || self?.organizer === true;
+  // Someone else's event on a calendar shared with the user is not an invitation; one with the
+  // user among its guests is.
+  const isInvitation: boolean = !isOrganizer && self !== undefined;
+  const notes: string = (dto.description ?? '').trim();
+  const location: string = dto.location ?? '';
+  const video: string | undefined =
+    (dto.conferenceData?.entryPoints ?? []).find(
+      (entry: GoogleEntryPointDto): boolean => entry.entryPointType === 'video' && typeof entry.uri === 'string',
+    )?.uri ?? undefined;
+  const zone: string | undefined =
+    [dto.start?.timeZone, calendar.timeZone].find(
+      (candidate: string | null | undefined): boolean => typeof candidate === 'string' && isTimeZone(candidate),
+    ) ?? undefined;
+  const organizerEmail: string = dto.organizer?.email ?? '';
+  const data: IcsEventData = {
+    uid: dto.iCalUID ?? dto.id,
+    title: dto.summary ?? '',
+    location,
+    notes,
+    onlineMeetingUrl: dto.hangoutLink ?? video ?? findMeetingLink(`${location}\n${notes}`) ?? '',
+    isAllDay: typeof dto.start?.date === 'string',
+    start: googleTimeOf(dto.start),
+    end: googleTimeOf(dto.end),
+    timeZone: zone ?? fallbackTimeZone,
+    exceptionDates: [],
+    attendees: attendees.filter((attendee: GoogleAttendeeDto): boolean => attendee.resource !== true).map(attendeeOf),
+    organizer:
+      organizerEmail === ''
+        ? undefined
+        : { email: organizerEmail.toLowerCase(), name: dto.organizer?.displayName ?? '' },
+    reminderMinutes: reminderOf(
+      dto.reminders?.useDefault === false ? (dto.reminders.overrides ?? []) : calendar.defaultReminders,
+    ),
+    sequence: dto.sequence ?? 0,
+    isCancelled: dto.status === 'cancelled',
+    myResponse: isInvitation ? googleResponse(self?.responseStatus) : ResponseStatus.None,
+    isInvitation,
+  };
+  return {
+    remoteId: dto.id,
+    etag: dto.etag ?? undefined,
+    seriesRemoteId: dto.recurringEventId ?? undefined,
+    data,
+    isSeriesInstance: typeof dto.recurringEventId === 'string',
+  };
+}

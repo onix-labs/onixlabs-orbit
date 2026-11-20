@@ -258,4 +258,26 @@ describe('CalendarSync', (): void => {
     await sync.syncNow();
     expect(await bed.calendars.get(left.id)).toBeUndefined();
   });
+
+  it('applies an incremental fetch without dropping what it did not mention', async (): Promise<void> => {
+    provider.events = [remoteEventOf('a'), remoteEventOf('b'), remoteEventOf('c')];
+    await sync.syncNow();
+    const calendar: CalendarSummary = await outlookCalendar();
+    provider.nextFetch = {
+      isUnchanged: false,
+      isIncremental: true,
+      events: [remoteEventOf('b', { title: 'Moved planning' }), remoteEventOf('d', { title: 'New' })],
+      removedRemoteIds: ['c', 'never-seen'],
+      syncToken: 'token-2',
+    };
+    await sync.syncNow();
+    const titles: ReadonlyArray<string> = (await bed.events.inCalendar(calendar.id))
+      .map(
+        (record: Awaited<ReturnType<typeof bed.events.inCalendar>>[number]): string =>
+          `${record.remoteId ?? ''}:${record.event.title}`,
+      )
+      .sort();
+    expect(titles).toEqual(['a:Planning', 'b:Moved planning', 'd:New']);
+    expect((await bed.calendars.get(calendar.id))?.syncToken).toBe('token-2');
+  });
 });

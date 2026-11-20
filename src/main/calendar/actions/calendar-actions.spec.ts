@@ -81,7 +81,7 @@ describe('CalendarActions', (): void => {
       end: '2026-11-24T14:00:00Z',
       attendees: [{ email: 'sam@contoso.com' }],
     };
-    await expect(action('calendar.book-meeting').invoke(input)).rejects.toThrow('Microsoft or iCloud');
+    await expect(action('calendar.book-meeting').invoke(input)).rejects.toThrow('Microsoft, Google or iCloud');
     const outlook: CalendarRecord = {
       id: bed.ids.calendarId(),
       source: CalendarSourceKind.Microsoft,

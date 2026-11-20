@@ -21,7 +21,9 @@ export const bookMeetingInputSchema: ZodType<BookMeetingInput> = z.strictObject(
     .max(2048)
     .optional(),
   reminderMinutes: z.int().min(0).max(40_320).optional(),
-  calendarId: calendarIdSchema.optional().describe('A Microsoft or iCloud calendar, which sends the invitations.'),
+  calendarId: calendarIdSchema
+    .optional()
+    .describe('A Microsoft, Google or iCloud calendar, which sends the invitations.'),
   repeat: simpleRepeatSchema.optional(),
   attendees: z
     .array(

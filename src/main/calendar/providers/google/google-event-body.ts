@@ -1,0 +1,60 @@
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+
+import type { GoogleAttendeeDto } from './google-attendee-dto';
+
+function timeOf(value: string, event: CalendarEvent): Record<string, string> {
+  return event.isAllDay ? { date: value.slice(0, 10) } : { dateTime: value, timeZone: event.timeZone };
+}
+
+/**
+ * Writes an event as the JSON body Google's `events.insert` and `events.patch` take. Guests Google
+ * already has (and room resources, which Orbit doesn't show) are kept as Google sent them, so their
+ * answers and comments survive; Orbit changes only who is invited and who is optional.
+ * @param event The event.
+ * @param includeRecurrence Whether to send the repeat rule (only for a whole series).
+ * @param current The guests Google has now, for an event that exists.
+ * @returns Returns the body.
+ */
+export function googleEventBody(
+  event: CalendarEvent,
+  includeRecurrence: boolean,
+  current: ReadonlyArray<GoogleAttendeeDto> = [],
+): Record<string, unknown> {
+  const notes: string =
+    event.onlineMeetingUrl !== '' && !event.notes.includes(event.onlineMeetingUrl)
+      ? `${event.notes}${event.notes === '' ? '' : '\n\n'}Join: ${event.onlineMeetingUrl}`
+      : event.notes;
+  const byEmail: ReadonlyMap<string, GoogleAttendeeDto> = new Map<string, GoogleAttendeeDto>(
+    current.map((attendee: GoogleAttendeeDto): [string, GoogleAttendeeDto] => [
+      (attendee.email ?? '').toLowerCase(),
+      attendee,
+    ]),
+  );
+  const attendees: ReadonlyArray<GoogleAttendeeDto> = [
+    ...event.attendees.map((attendee: CalendarAttendee): GoogleAttendeeDto => ({
+      ...(byEmail.get(attendee.email.toLowerCase()) ?? {}),
+      email: attendee.email,
+      ...(attendee.name === '' ? {} : { displayName: attendee.name }),
+      optional: attendee.isOptional,
+    })),
+    ...current.filter((attendee: GoogleAttendeeDto): boolean => attendee.resource === true),
+  ];
+  const body: Record<string, unknown> = {
+    summary: event.title,
+    description: notes,
+    location: event.location,
+    start: timeOf(event.start, event),
+    end: timeOf(event.end, event),
+    attendees,
+    reminders: {
+      useDefault: false,
+      overrides: event.reminderMinutes === undefined ? [] : [{ method: 'popup', minutes: event.reminderMinutes }],
+    },
+  };
+  if (includeRecurrence && event.recurrence !== undefined) {
+    body['recurrence'] = [`RRULE:${formatRecurrenceRule(event.recurrence)}`];
+  }
+  return body;
+}

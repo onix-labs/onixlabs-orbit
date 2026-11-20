@@ -21,6 +21,7 @@ import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
 import { CalDavCalendarProvider } from './providers/caldav/caldav-calendar-provider';
 import type { CalendarProvider } from './providers/calendar-provider';
+import { GoogleCalendarProvider } from './providers/google/google-calendar-provider';
 import { GraphCalendarProvider } from './providers/graph/graph-calendar-provider';
 import { SubscriptionFeed } from './providers/subscription/subscription-feed';
 import { ElectronReminderNotifier } from './reminders/electron-reminder-notifier';
@@ -37,7 +38,7 @@ import { TimerTaskScheduler } from './support/timer-task-scheduler';
 import { CalendarSync } from './sync/calendar-sync';
 
 /**
- * The calendar part: Orbit's own calendars, Microsoft and iCloud calendars through mail's
+ * The calendar part: Orbit's own calendars, Microsoft, Google and iCloud calendars through mail's
  * accounts, subscriptions, reminders, and the calendar's messages and actions.
  */
 export class CalendarModule extends FeatureModule {
@@ -85,6 +86,10 @@ export class CalendarModule extends FeatureModule {
     const providers: Map<AccountProvider, CalendarProvider> = new Map<AccountProvider, CalendarProvider>();
     if (directory !== undefined) {
       providers.set(AccountProvider.Microsoft, new GraphCalendarProvider(http, directory, zone));
+      providers.set(
+        AccountProvider.Google,
+        new GoogleCalendarProvider(http, directory, zone, sleep, (): number => Date.now()),
+      );
       providers.set(
         AccountProvider.ICloud,
         new CalDavCalendarProvider(

@@ -91,7 +91,7 @@ export class CalendarActions {
       part: OrbitPartName.Calendar,
       title: 'Book a meeting',
       description:
-        "Creates a meeting on one of the user's Microsoft or iCloud calendars and invites the attendees, whose servers send them invitations. Always confirm the time and attendees with the user first. Answers with the new event's id.",
+        "Creates a meeting on one of the user's Microsoft, Google or iCloud calendars and invites the attendees, whose servers send them invitations. Always confirm the time and attendees with the user first. Answers with the new event's id.",
       effect: ActionEffect.Book,
       input: bookMeetingInputSchema,
       run: async (input: BookMeetingInput): Promise<SavedEventOutput> => saved(await this.bookMeeting(input)),
@@ -239,9 +239,13 @@ export class CalendarActions {
       calendarId = fallback;
     }
     const calendar: CalendarRecord = await this.service.calendarRecord(calendarId);
-    if (calendar.source !== CalendarSourceKind.Microsoft && calendar.source !== CalendarSourceKind.ICloud) {
+    if (
+      calendar.source !== CalendarSourceKind.Microsoft &&
+      calendar.source !== CalendarSourceKind.Google &&
+      calendar.source !== CalendarSourceKind.ICloud
+    ) {
       throw new CalendarActionError(
-        "Meetings with attendees go on a Microsoft or iCloud calendar, whose server sends the invitations. Orbit's own calendars cannot invite anyone.",
+        "Meetings with attendees go on a Microsoft, Google or iCloud calendar, whose server sends the invitations. Orbit's own calendars cannot invite anyone.",
       );
     }
     return this.addEvent({ ...input, calendarId }, input.attendees);

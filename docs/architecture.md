@@ -225,8 +225,10 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
 `src/main/calendar/` (300+) keeps every calendar's events in SQLite, so it works offline. Instants
 are stored in UTC beside the event's IANA zone, and days are worked out on the wall clock with
 `Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion. Providers: Microsoft Graph,
-iCloud CalDAV (an app-specific password, sent only to iCloud's hosts) and read-only webcal
-subscriptions. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
+Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
+sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
+only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
+only what changed (`isIncremental`), which the sync applies without dropping anything else. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
 server's ETag. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
 posted; reminders are desktop notifications with snooze. `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
