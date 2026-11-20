@@ -1,10 +1,12 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
   forwardRef,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
   type Signal,
@@ -34,13 +36,19 @@ import { ValueControl } from '../../core/value-control';
 export class TextArea extends ValueControl<string> {
   public readonly value: ModelSignal<string> = model<string>('');
   public readonly label: InputSignal<string> = input.required<string>();
-  public readonly hideLabel: InputSignal<boolean> = input<boolean>(false);
+  public readonly hideLabel: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly placeholder: InputSignal<string> = input<string>('');
   public readonly hint: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly error: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly rows: InputSignal<number> = input<number>(3);
-  public readonly autoGrow: InputSignal<boolean> = input<boolean>(false);
-  public readonly required: InputSignal<boolean> = input<boolean>(false);
+  public readonly autoGrow: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
+  public readonly required: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
 
   protected readonly emptyValue: string = '';
   protected readonly inputId: string = nextId('pebble-text-area');

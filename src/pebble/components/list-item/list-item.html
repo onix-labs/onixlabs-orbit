@@ -1,0 +1,23 @@
+@if (interactive()) {
+  <button
+    #button
+    class="item item--interactive"
+    type="button"
+    [disabled]="disabled()"
+    [tabIndex]="tabIndex()"
+    [attr.aria-current]="selected() ? 'true' : null"
+    (click)="activate()"
+  >
+    <ng-container [ngTemplateOutlet]="row" />
+  </button>
+} @else {
+  <div class="item">
+    <ng-container [ngTemplateOutlet]="row" />
+  </div>
+}
+
+<ng-template #row>
+  <span class="item__leading"><ng-content select="[pebbleListLeading]" /></span>
+  <span class="item__content"><ng-content /></span>
+  <span class="item__trailing"><ng-content select="[pebbleListTrailing]" /></span>
+</ng-template>

@@ -1,10 +1,12 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
   forwardRef,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
   type Signal,
@@ -32,11 +34,15 @@ export class Select extends ValueControl<string> {
   public readonly value: ModelSignal<string> = model<string>('');
   public readonly options: InputSignal<ReadonlyArray<SelectOption>> = input.required<ReadonlyArray<SelectOption>>();
   public readonly label: InputSignal<string> = input.required<string>();
-  public readonly hideLabel: InputSignal<boolean> = input<boolean>(false);
+  public readonly hideLabel: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly placeholder: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly hint: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly error: InputSignal<string | undefined> = input<string | undefined>(undefined);
-  public readonly required: InputSignal<boolean> = input<boolean>(false);
+  public readonly required: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
 
   protected readonly emptyValue: string = '';
   protected readonly selectId: string = nextId('pebble-select');

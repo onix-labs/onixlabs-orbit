@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, type InputSignal, type Signal } from '@angular/core';
+import {
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  type InputSignal,
+  type InputSignalWithTransform,
+  type Signal,
+} from '@angular/core';
 
 /**
  * A label, hint and error around a control Pebble doesn't draw itself (a custom picker, a native
@@ -22,7 +31,9 @@ export class FormField {
   public readonly for: InputSignal<string> = input.required<string>();
   public readonly hint: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly error: InputSignal<string | undefined> = input<string | undefined>(undefined);
-  public readonly required: InputSignal<boolean> = input<boolean>(false);
+  public readonly required: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
 
   public readonly hintId: Signal<string> = computed<string>((): string => `${this.for()}-hint`);
   public readonly errorId: Signal<string> = computed<string>((): string => `${this.for()}-error`);

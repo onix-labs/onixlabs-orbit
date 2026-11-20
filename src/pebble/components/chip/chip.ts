@@ -1,9 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
   output,
@@ -33,12 +35,18 @@ import { Icon } from '../icon/icon';
 export class Chip {
   public readonly intent: InputSignal<Intent> = input<Intent>(Intent.Neutral);
   public readonly icon: InputSignal<string | undefined> = input<string | undefined>(undefined);
-  public readonly removable: InputSignal<boolean> = input<boolean>(false);
+  public readonly removable: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   /** The remove button's accessible name, such as `"Remove Work"`. */
   public readonly removeLabel: InputSignal<string> = input<string>('Remove');
-  public readonly selectable: InputSignal<boolean> = input<boolean>(false);
+  public readonly selectable: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly selected: ModelSignal<boolean> = model<boolean>(false);
-  public readonly disabled: InputSignal<boolean> = input<boolean>(false);
+  public readonly disabled: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly removed: OutputEmitterRef<void> = output();
 
   protected toggle(): void {

@@ -1,10 +1,12 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
   forwardRef,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
   type Signal,
@@ -28,12 +30,16 @@ import { ValueControl } from '../../core/value-control';
 export class Range extends ValueControl<number> {
   public readonly value: ModelSignal<number> = model<number>(0);
   public readonly label: InputSignal<string> = input.required<string>();
-  public readonly hideLabel: InputSignal<boolean> = input<boolean>(false);
+  public readonly hideLabel: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly min: InputSignal<number> = input<number>(0);
   public readonly max: InputSignal<number> = input<number>(100);
   public readonly step: InputSignal<number> = input<number>(1);
   /** Shows the current value beside the label. */
-  public readonly showValue: InputSignal<boolean> = input<boolean>(false);
+  public readonly showValue: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   /** How the value reads, for screen readers and `showValue` (`'75%'`, `'1.5×'`). */
   public readonly valueText: InputSignal<string | undefined> = input<string | undefined>(undefined);
 

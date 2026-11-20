@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, type InputSignal } from '@angular/core';
+import {
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  type InputSignal,
+  type InputSignalWithTransform,
+} from '@angular/core';
 
 import { Intent } from '../../core/intent';
 
@@ -18,5 +25,7 @@ import { Intent } from '../../core/intent';
 export class Badge {
   public readonly intent: InputSignal<Intent> = input<Intent>(Intent.Neutral);
   /** Fully rounded ends, as for counts. */
-  public readonly pill: InputSignal<boolean> = input<boolean>(false);
+  public readonly pill: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
 }

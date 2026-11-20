@@ -1,0 +1,15 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  @include pebble.surface(lg);
+
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:host([data-flush]) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

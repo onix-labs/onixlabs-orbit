@@ -1,9 +1,10 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   forwardRef,
   input,
-  type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
 } from '@angular/core';
@@ -27,7 +28,9 @@ import { Icon } from '../icon/icon';
 export class Checkbox extends ValueControl<boolean> {
   public readonly value: ModelSignal<boolean> = model<boolean>(false);
   /** Shows a dash for "some of these", as a parent of a partly checked group does. */
-  public readonly indeterminate: InputSignal<boolean> = input<boolean>(false);
+  public readonly indeterminate: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
 
   protected readonly emptyValue: boolean = false;
 

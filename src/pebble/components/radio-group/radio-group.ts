@@ -1,9 +1,11 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   forwardRef,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   model,
   type ModelSignal,
 } from '@angular/core';
@@ -23,7 +25,9 @@ import type { RadioOption } from './radio-option';
   templateUrl: './radio-group.html',
   styleUrl: './radio-group.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef((): typeof RadioGroup => RadioGroup), multi: true }],
+  providers: [
+    { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef((): typeof RadioGroup => RadioGroup), multi: true },
+  ],
   host: {
     '[attr.data-orientation]': 'orientation()',
   },
@@ -32,7 +36,9 @@ export class RadioGroup extends ValueControl<string> {
   public readonly value: ModelSignal<string> = model<string>('');
   public readonly options: InputSignal<ReadonlyArray<RadioOption>> = input.required<ReadonlyArray<RadioOption>>();
   public readonly label: InputSignal<string> = input.required<string>();
-  public readonly hideLabel: InputSignal<boolean> = input<boolean>(false);
+  public readonly hideLabel: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly orientation: InputSignal<Orientation> = input<Orientation>(Orientation.Vertical);
 
   protected readonly emptyValue: string = '';

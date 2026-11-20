@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, type InputSignal, type Signal } from '@angular/core';
+import {
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  type InputSignal,
+  type InputSignalWithTransform,
+  type Signal,
+} from '@angular/core';
 
 /**
  * A Tabler icon, by name: `<pebble-icon name="mail" />`. Decorative unless it has a label, in which
@@ -17,7 +26,9 @@ import { ChangeDetectionStrategy, Component, computed, input, type InputSignal, 
 })
 export class Icon {
   public readonly name: InputSignal<string> = input.required<string>();
-  public readonly filled: InputSignal<boolean> = input<boolean>(false);
+  public readonly filled: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly label: InputSignal<string | undefined> = input<string | undefined>(undefined);
 
   protected readonly glyphClass: Signal<string> = computed<string>(

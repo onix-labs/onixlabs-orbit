@@ -9,7 +9,12 @@
   <div class="notice__actions"><ng-content select="[pebbleNoticeActions]" /></div>
 </div>
 @if (dismissible()) {
-  <button class="notice__dismiss" type="button" pebble-close-button
+  <button
+    class="notice__dismiss"
+    type="button"
+    pebble-close-button
     [attr.aria-label]="dismissLabel()"
-    [attr.title]="dismissLabel()" (click)="dismiss()"></button>
+    [attr.title]="dismissLabel()"
+    (click)="dismiss()"
+  ></button>
 }

@@ -1,9 +1,11 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
   input,
   type InputSignal,
+  type InputSignalWithTransform,
   output,
   type OutputEmitterRef,
   type Signal,
@@ -41,7 +43,9 @@ export class Notice {
   public readonly heading: InputSignal<string | undefined> = input<string | undefined>(undefined);
   /** A Tabler icon in place of the intent's own; `''` for none. */
   public readonly icon: InputSignal<string | undefined> = input<string | undefined>(undefined);
-  public readonly dismissible: InputSignal<boolean> = input<boolean>(false);
+  public readonly dismissible: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly dismissLabel: InputSignal<string> = input<string>('Dismiss');
   public readonly dismissed: OutputEmitterRef<void> = output();
 
