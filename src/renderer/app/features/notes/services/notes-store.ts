@@ -80,6 +80,7 @@ export class NotesStore {
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private listRequest: number = 0;
+  private resumeId: NoteId | undefined = undefined;
 
   public constructor(
     private readonly bridge: OrbitBridge,
@@ -108,9 +109,10 @@ export class NotesStore {
     });
     await this.refresh();
     this.loaded.set(true);
-    const first: NoteSummary | undefined = this.listed()[0];
-    if (first !== undefined && this.openNote() === undefined) {
-      await this.open(first.id);
+    const resume: NoteId | undefined = this.resumeId ?? this.listed()[0]?.id;
+    this.resumeId = undefined;
+    if (resume !== undefined && this.openNote() === undefined) {
+      await this.open(resume);
     }
   }
 
@@ -119,7 +121,11 @@ export class NotesStore {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     clearTimeout(this.searchTimer);
+    const open: NoteId | undefined = this.openNote()?.id;
     await this.leave();
+    this.close();
+    // Coming back to notes opens the same note again.
+    this.resumeId = open;
   }
 
   public async refresh(): Promise<void> {
@@ -397,7 +403,6 @@ export class NotesStore {
     }
     await this.openDraft()?.flush(false);
     const restored: Note = await this.bridge.notes.restoreRevision({ noteId: note.id, revisionId });
-    this.openDraft()?.dispose();
     this.show(restored);
     this.toasts.show('Restored the earlier version.', Intent.Success);
     await this.refresh();
@@ -423,6 +428,7 @@ export class NotesStore {
   }
 
   private show(note: Note): void {
+    this.openDraft()?.dispose();
     const draft: NoteDraft = new NoteDraft(
       note,
       async (request: UpdateNoteRequest): Promise<Note> => this.bridge.notes.updateNote(request),
@@ -435,14 +441,13 @@ export class NotesStore {
     void this.loadBacklinks(note.id);
   }
 
-  /** Saves the open note as a checkpoint before another is opened, and lets it go. */
+  /** Saves the open note as a checkpoint before another is opened (which lets the draft go). */
   private async leave(): Promise<void> {
     const draft: NoteDraft | undefined = this.openDraft();
     if (draft === undefined) {
       return;
     }
     await draft.flush(true);
-    draft.dispose();
   }
 
   private close(): void {

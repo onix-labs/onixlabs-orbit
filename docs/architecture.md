@@ -65,6 +65,37 @@ the window reports (`PageArea` → `browser:set-page-bounds`).
 - Because pages draw over everything, menus and prompts that must appear above a page will need their
   own small windows (Neo's `PopupHost`, feature 2.3).
 
+## Notes
+
+Orbit keeps its own copy of every note in its database (migrations 500–599), and everything can be
+exported as plain files. `NotesModule` builds the part; `NotesService` is the one way in for windows
+and agents, and runs every change one at a time so an autosave and an agent's edit never interleave.
+
+- **Search** uses SQLite FTS5 (`notes_fts`), which the SQLite in Node 24, and so Electron 45, is built
+  with. What is typed is quoted word by word (`buildFtsQuery`), and a plain `LIKE` match takes over
+  if the index ever fails.
+- **Links:** `[[Title]]` targets are kept per note by `titleKey`, so backlinks are one lookup. A link
+  to a note that does not exist yet creates it when opened.
+- **Revisions:** the text from before each stretch of typing (10 minutes) and before every explicit
+  save or agent edit, the newest 50 per note.
+- **Trash:** 30 days, then `TrashPurger` deletes it (at start and every 6 hours). Images no note or
+  revision refers to go with it.
+- **Images** are files under `userData/notes/attachments`, named by the SHA-256 of their bytes and
+  their extension, so the id is also the only path there is and can be checked by its pattern
+  before anything is read. Notes refer to them as `attachment:<id>`. The editor gets them through
+  `notes:read-attachment` as `data:` addresses, rather than a new `app://` path: the content security
+  policy already allows `data:` images, so neither the policy nor the shared app protocol changes,
+  and no window can name a file at all.
+- **Rendering:** `NoteMarkdown` (shared, over `marked`) renders for the preview and for HTML export;
+  the window runs DOMPurify over it before showing it, and an exported page escapes HTML and carries
+  a policy that lets nothing run.
+- **Import** (`NoteImporter`): a folder of `.md`, `.markdown`, `.txt` and `.html` files with front
+  matter, folders as notebooks, images kept; or a Notion "Markdown & CSV" export (the .zip, read by
+  `ZipArchive` without a library, or its folder). Every path is resolved inside the folder chosen.
+- **Export** (`NoteExporter`): a notebook or everything as folders of Markdown with front matter
+  and an `attachments` folder; one note as Markdown or a standalone HTML page.
+- Electron's dialogs and the file system sit behind `NotesDialogs` and `NoteFiles`.
+
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit
