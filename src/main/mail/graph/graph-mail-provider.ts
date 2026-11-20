@@ -1,0 +1,330 @@
+import type { Account } from '@shared/accounts/account';
+import { ComposeMode } from '@shared/mail/compose-mode';
+import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
+import { isMailMessageId } from '@shared/mail/is-mail-message-id';
+import type { MailAddress } from '@shared/mail/mail-address';
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+
+import { renderMailMarkdown } from '../compose/render-mail-markdown';
+import { MailNotFoundError } from '../errors/mail-not-found-error';
+import { MailUnsupportedError } from '../errors/mail-unsupported-error';
+import type { AttachmentContent } from '../providers/attachment-content';
+import type { FetchedMessage } from '../providers/fetched-message';
+import type { FolderSyncPage } from '../providers/folder-sync-page';
+import { MailProvider } from '../providers/mail-provider';
+import type { GraphAttachmentContentDto } from './dto/graph-attachment-content-dto';
+import { graphAttachmentContentSchema } from './dto/graph-attachment-content-schema';
+import type { GraphFolderDto } from './dto/graph-folder-dto';
+import type { GraphFolderPageDto } from './dto/graph-folder-page-dto';
+import { graphFolderPageSchema } from './dto/graph-folder-page-schema';
+import type { GraphIdDto } from './dto/graph-id-dto';
+import { graphIdSchema } from './dto/graph-id-schema';
+import type { GraphMessageDto } from './dto/graph-message-dto';
+import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
+import { graphMessagePageSchema } from './dto/graph-message-page-schema';
+import { graphMessageSchema } from './dto/graph-message-schema';
+import type { GraphClient } from './graph-client';
+import { GraphMessageMapper } from './graph-message-mapper';
+
+const messageSelect: string =
+  'id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments,parentFolderId';
+const folderSelect: string = 'id,displayName,unreadItemCount,totalItemCount,childFolderCount';
+
+/** Graph's well-known folder names, and what each is for. */
+const wellKnownFolders: ReadonlyArray<readonly [string, MailFolderRole]> = [
+  ['inbox', MailFolderRole.Inbox],
+  ['drafts', MailFolderRole.Drafts],
+  ['sentitems', MailFolderRole.Sent],
+  ['archive', MailFolderRole.Archive],
+  ['junkemail', MailFolderRole.Junk],
+  ['deleteditems', MailFolderRole.Trash],
+];
+
+const roleOrder: ReadonlyArray<MailFolderRole> = [
+  MailFolderRole.Inbox,
+  MailFolderRole.Drafts,
+  MailFolderRole.Sent,
+  MailFolderRole.Archive,
+  MailFolderRole.Junk,
+  MailFolderRole.Trash,
+  MailFolderRole.Other,
+];
+
+/** How far back the first sync of a folder reaches: the cache holds recent mail, not all of it. */
+const firstSyncDays: number = 30;
+
+/** At most this many folders have their subfolders listed. */
+const maximumParents: number = 20;
+
+function recipients(addresses: ReadonlyArray<MailAddress>): ReadonlyArray<unknown> {
+  return addresses.map((address: MailAddress): unknown => ({
+    emailAddress: { name: address.name === '' ? address.address : address.name, address: address.address },
+  }));
+}
+
+/**
+ * {@link MailProvider} over Microsoft Graph, for Outlook.com and Microsoft 365. Folders sync with
+ * delta queries, so after the first sync only changes are fetched.
+ */
+export class GraphMailProvider extends MailProvider {
+  private readonly mapper: GraphMessageMapper = new GraphMessageMapper();
+  private roles: ReadonlyMap<string, MailFolderRole> | undefined = undefined;
+
+  public constructor(
+    private readonly graph: GraphClient,
+    private readonly account: Account,
+    private readonly now: () => number,
+  ) {
+    super();
+  }
+
+  public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
+    const roles: ReadonlyMap<string, MailFolderRole> = await this.folderRoles();
+    const top: GraphFolderPageDto = await this.graph.get(
+      `/me/mailFolders?$top=100&$select=${folderSelect}`,
+      graphFolderPageSchema,
+    );
+    const folders: Array<MailFolder> = [];
+    let parents: number = 0;
+    for (const folder of top.value) {
+      folders.push(...this.toFolder(folder, roles, undefined));
+      if ((folder.childFolderCount ?? 0) > 0 && parents++ < maximumParents) {
+        const children: GraphFolderPageDto = await this.graph.get(
+          `/me/mailFolders/${encodeURIComponent(folder.id)}/childFolders?$top=100&$select=${folderSelect}`,
+          graphFolderPageSchema,
+        );
+        for (const child of children.value) {
+          folders.push(...this.toFolder(child, roles, folder.displayName ?? undefined));
+        }
+      }
+    }
+    return folders
+      .map((folder: MailFolder, index: number): readonly [MailFolder, number] => [folder, index])
+      .sort(
+        ([a, ai]: readonly [MailFolder, number], [b, bi]: readonly [MailFolder, number]): number =>
+          roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || ai - bi,
+      )
+      .map(([folder]: readonly [MailFolder, number]): MailFolder => folder);
+  }
+
+  public async syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage> {
+    const since: string = new Date(this.now() - firstSyncDays * 86_400_000).toISOString();
+    const url: string =
+      cursor ??
+      `/me/mailFolders/${encodeURIComponent(folder.id)}/messages/delta?$select=${messageSelect}&$filter=${encodeURIComponent(
+        `receivedDateTime ge ${since}`,
+      )}`;
+    const page: GraphMessagePageDto = await this.graph.get(url, graphMessagePageSchema, {
+      prefer: 'odata.maxpagesize=50',
+    });
+    const changed: Array<MailMessageSummary> = [];
+    const removed: Array<MailMessageId> = [];
+    for (const item of page.value) {
+      if (item['@removed'] !== undefined) {
+        if (isMailMessageId(item.id)) {
+          removed.push(item.id);
+        }
+        continue;
+      }
+      const summary: MailMessageSummary | undefined =
+        this.mapper.toSummary(this.account.id, item, folder.id) ?? (await this.fetchSummary(item.id, folder.id));
+      if (summary?.folderId === folder.id) {
+        changed.push(summary);
+      }
+    }
+    const next: string | undefined = page['@odata.nextLink'];
+    return {
+      changed,
+      removed,
+      replacesAll: false,
+      cursor: next ?? page['@odata.deltaLink'],
+      hasMore: next !== undefined,
+    };
+  }
+
+  public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {
+    const dto: GraphMessageDto = await this.graph.get(
+      `/me/messages/${encodeURIComponent(summary.id)}?$select=${messageSelect},body,ccRecipients,replyTo&$expand=attachments($select=id,name,contentType,size,isInline)`,
+      graphMessageSchema,
+      { prefer: 'outlook.body-content-type="html"' },
+    );
+    return this.mapper.toFetched(summary, dto);
+  }
+
+  public async getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent> {
+    const dto: GraphAttachmentContentDto = await this.graph.get(
+      `/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      graphAttachmentContentSchema,
+    );
+    if (dto.contentBytes === undefined || dto.contentBytes === null) {
+      throw new MailUnsupportedError('This attachment is not a file (it may be another email), so it cannot be saved.');
+    }
+    return {
+      name: dto.name ?? 'attachment',
+      contentType: dto.contentType ?? 'application/octet-stream',
+      bytes: Buffer.from(dto.contentBytes, 'base64'),
+    };
+  }
+
+  public async send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void> {
+    const html: string = renderMailMarkdown(mail.body);
+    if (mail.mode === ComposeMode.New || original === undefined) {
+      await this.graph.postWithoutAnswer('/me/sendMail', {
+        message: this.draftBody(mail, html),
+        saveToSentItems: true,
+      });
+      return;
+    }
+    await this.graph.postWithoutAnswer(
+      `/me/messages/${encodeURIComponent(original.id)}/${this.replyAction(mail.mode)}`,
+      {
+        message: this.recipientsOf(mail),
+        comment: html,
+      },
+    );
+  }
+
+  public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {
+    const html: string = renderMailMarkdown(mail.body);
+    const created: GraphIdDto =
+      mail.mode === ComposeMode.New || original === undefined
+        ? await this.graph.post('/me/messages', this.draftBody(mail, html), graphIdSchema)
+        : await this.graph.post(
+            `/me/messages/${encodeURIComponent(original.id)}/${this.draftAction(mail.mode)}`,
+            { message: this.recipientsOf(mail), comment: html },
+            graphIdSchema,
+          );
+    return this.messageId(created.id);
+  }
+
+  public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
+    const moved: GraphIdDto = await this.graph.post(
+      `/me/messages/${encodeURIComponent(message.id)}/move`,
+      { destinationId: destination },
+      graphIdSchema,
+    );
+    return this.messageId(moved.id);
+  }
+
+  public async archive(message: MailMessageSummary): Promise<MailMessageId> {
+    const moved: GraphIdDto = await this.graph.post(
+      `/me/messages/${encodeURIComponent(message.id)}/move`,
+      { destinationId: 'archive' },
+      graphIdSchema,
+    );
+    return this.messageId(moved.id);
+  }
+
+  public async setRead(message: MailMessageSummary, isRead: boolean): Promise<void> {
+    await this.graph.patch(`/me/messages/${encodeURIComponent(message.id)}`, { isRead });
+  }
+
+  public async setFlagged(message: MailMessageSummary, isFlagged: boolean): Promise<void> {
+    await this.graph.patch(`/me/messages/${encodeURIComponent(message.id)}`, {
+      flag: { flagStatus: isFlagged ? 'flagged' : 'notFlagged' },
+    });
+  }
+
+  public async deletePermanently(message: MailMessageSummary): Promise<void> {
+    await this.graph.delete(`/me/messages/${encodeURIComponent(message.id)}`);
+  }
+
+  private async folderRoles(): Promise<ReadonlyMap<string, MailFolderRole>> {
+    if (this.roles !== undefined) {
+      return this.roles;
+    }
+    const roles: Map<string, MailFolderRole> = new Map<string, MailFolderRole>();
+    for (const [name, role] of wellKnownFolders) {
+      try {
+        const folder: GraphIdDto = await this.graph.get(`/me/mailFolders/${name}?$select=id`, graphIdSchema);
+        roles.set(folder.id, role);
+      } catch (error: unknown) {
+        // Not every mailbox has every well-known folder (an account may have no Archive).
+        if (!(error instanceof MailNotFoundError)) {
+          throw error;
+        }
+      }
+    }
+    this.roles = roles;
+    return roles;
+  }
+
+  private toFolder(
+    dto: GraphFolderDto,
+    roles: ReadonlyMap<string, MailFolderRole>,
+    parentName: string | undefined,
+  ): ReadonlyArray<MailFolder> {
+    if (!isMailFolderId(dto.id)) {
+      return [];
+    }
+    const name: string = dto.displayName ?? 'Folder';
+    return [
+      {
+        accountId: this.account.id,
+        id: dto.id,
+        name: parentName === undefined ? name : `${parentName} / ${name}`,
+        role: roles.get(dto.id) ?? MailFolderRole.Other,
+        unreadCount: Math.max(0, dto.unreadItemCount ?? 0),
+        totalCount: Math.max(0, dto.totalItemCount ?? 0),
+      },
+    ];
+  }
+
+  private async fetchSummary(id: string, folder: MailFolderId): Promise<MailMessageSummary | undefined> {
+    try {
+      const dto: GraphMessageDto = await this.graph.get(
+        `/me/messages/${encodeURIComponent(id)}?$select=${messageSelect}`,
+        graphMessageSchema,
+      );
+      return this.mapper.toSummary(this.account.id, dto, folder);
+    } catch (error: unknown) {
+      if (error instanceof MailNotFoundError) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private draftBody(mail: OutgoingMail, html: string): unknown {
+    return {
+      subject: mail.subject,
+      body: { contentType: 'HTML', content: html },
+      toRecipients: recipients(mail.to),
+      ccRecipients: recipients(mail.cc),
+      bccRecipients: recipients(mail.bcc),
+    };
+  }
+
+  private recipientsOf(mail: OutgoingMail): unknown {
+    return {
+      toRecipients: recipients(mail.to),
+      ccRecipients: recipients(mail.cc),
+      bccRecipients: recipients(mail.bcc),
+    };
+  }
+
+  private replyAction(mode: ComposeMode): string {
+    return mode === ComposeMode.ReplyAll ? 'replyAll' : mode === ComposeMode.Forward ? 'forward' : 'reply';
+  }
+
+  private draftAction(mode: ComposeMode): string {
+    return mode === ComposeMode.ReplyAll
+      ? 'createReplyAll'
+      : mode === ComposeMode.Forward
+        ? 'createForward'
+        : 'createReply';
+  }
+
+  private messageId(id: string): MailMessageId {
+    if (!isMailMessageId(id)) {
+      throw new MailNotFoundError('Microsoft Graph returned a message id Orbit cannot use.');
+    }
+    return id;
+  }
+}

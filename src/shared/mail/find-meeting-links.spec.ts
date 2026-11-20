@@ -19,6 +19,11 @@ describe('findMeetingLinks', (): void => {
     ]);
   });
 
+  it('keeps the full link when its text repeats it without the passcode', (): void => {
+    const html: string = '<a href="https://contoso.zoom.us/j/938?pwd=abc">https://contoso.zoom.us/j/938</a>';
+    expect(findMeetingLinks(html)).toEqual(['https://contoso.zoom.us/j/938?pwd=abc']);
+  });
+
   it('lists a link once and ignores ordinary links', (): void => {
     const text: string =
       'https://meet.google.com/abc-defg-hij and again https://meet.google.com/abc-defg-hij, https://example.com';

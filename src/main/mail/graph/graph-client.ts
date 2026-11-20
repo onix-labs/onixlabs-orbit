@@ -1,0 +1,95 @@
+import type { AccountId } from '@shared/accounts/account-id';
+import type { ZodType } from 'zod';
+
+import type { AccessTokenSource } from '../../accounts/access-token-source';
+import type { HttpClient } from '../../net/http-client';
+import { HttpMethod } from '../../net/http-method';
+import type { HttpResponse } from '../../net/http-response';
+import { parseJsonBody } from '../../net/parse-json-body';
+import { UnexpectedResponseError } from '../../net/unexpected-response-error';
+import { MailNotFoundError } from '../errors/mail-not-found-error';
+import { MailThrottledError } from '../errors/mail-throttled-error';
+import { readRetryAfter } from '../errors/read-retry-after';
+import { graphMailScopes } from './graph-scopes';
+
+const graphOrigin: string = 'https://graph.microsoft.com';
+const graphBase: string = `${graphOrigin}/v1.0`;
+
+/**
+ * Calls Microsoft Graph for one account. Paging links Graph returns are followed only when they
+ * point back at Graph, so the account's token is never sent anywhere else.
+ */
+export class GraphClient {
+  public constructor(
+    private readonly http: HttpClient,
+    private readonly tokens: AccessTokenSource,
+    private readonly accountId: AccountId,
+  ) {}
+
+  public async get<TBody>(
+    pathOrUrl: string,
+    schema: ZodType<TBody>,
+    headers: Readonly<Record<string, string>> = {},
+  ): Promise<TBody> {
+    const response: HttpResponse = await this.request(HttpMethod.Get, pathOrUrl, undefined, headers);
+    return parseJsonBody(response, schema, 'Microsoft Graph response');
+  }
+
+  public async post<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
+    const response: HttpResponse = await this.request(HttpMethod.Post, path, body, {});
+    return parseJsonBody(response, schema, 'Microsoft Graph response');
+  }
+
+  public async postWithoutAnswer(path: string, body: unknown): Promise<void> {
+    await this.request(HttpMethod.Post, path, body, {});
+  }
+
+  public async patch(path: string, body: unknown): Promise<void> {
+    await this.request(HttpMethod.Patch, path, body, {});
+  }
+
+  public async delete(path: string): Promise<void> {
+    await this.request(HttpMethod.Delete, path, undefined, {});
+  }
+
+  private async request(
+    method: HttpMethod,
+    pathOrUrl: string,
+    body: unknown,
+    headers: Readonly<Record<string, string>>,
+  ): Promise<HttpResponse> {
+    const url: string = this.resolve(pathOrUrl);
+    const token: string = await this.tokens.getAccessToken(this.accountId, graphMailScopes);
+    const response: HttpResponse = await this.http.send({
+      method,
+      url,
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (response.status === 429 || response.status === 503) {
+      throw new MailThrottledError(readRetryAfter(response));
+    }
+    if (response.status === 404) {
+      throw new MailNotFoundError('Microsoft Graph could not find it.');
+    }
+    if (response.status >= 400) {
+      throw new UnexpectedResponseError(`Microsoft Graph answered ${String(response.status)}.`, response.status);
+    }
+    return response;
+  }
+
+  private resolve(pathOrUrl: string): string {
+    if (!pathOrUrl.startsWith('https://')) {
+      return `${graphBase}${pathOrUrl}`;
+    }
+    if (new URL(pathOrUrl).origin !== graphOrigin) {
+      throw new UnexpectedResponseError('Microsoft Graph sent a link to somewhere else.', 0);
+    }
+    return pathOrUrl;
+  }
+}

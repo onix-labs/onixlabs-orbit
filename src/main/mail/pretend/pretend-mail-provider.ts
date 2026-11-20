@@ -1,0 +1,123 @@
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { PretendFile } from '@shared/mail/pretend/pretend-file';
+import type { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+
+import { MailNotFoundError } from '../errors/mail-not-found-error';
+import type { AttachmentContent } from '../providers/attachment-content';
+import type { FetchedMessage } from '../providers/fetched-message';
+import type { FolderSyncPage } from '../providers/folder-sync-page';
+import { MailProvider } from '../providers/mail-provider';
+
+/**
+ * {@link MailProvider} over the pretend mailbox. Each sync of the inbox after the first delivers one
+ * waiting message, so new mail arrives without a real account. Nothing ever leaves the computer.
+ */
+export class PretendMailProvider extends MailProvider {
+  private inboxSyncs: number = 0;
+
+  public constructor(
+    private readonly mailbox: PretendMailbox,
+    private readonly now: () => number,
+  ) {
+    super();
+  }
+
+  public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
+    return Promise.resolve(this.mailbox.folders());
+  }
+
+  public async syncFolder(folder: MailFolder, _cursor: string | undefined): Promise<FolderSyncPage> {
+    if (folder.role === MailFolderRole.Inbox && this.inboxSyncs++ > 0) {
+      this.mailbox.deliverNext(new Date(this.now()));
+    }
+    return Promise.resolve({
+      changed: this.mailbox.messages(folder.id),
+      removed: [],
+      replacesAll: true,
+      cursor: 'pretend',
+      hasMore: false,
+    });
+  }
+
+  public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {
+    const message: MailMessage = this.find(summary.id);
+    return Promise.resolve({
+      summary,
+      cc: message.cc,
+      replyTo: message.replyTo,
+      body: message.body,
+      attachments: message.attachments,
+    });
+  }
+
+  public async getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent> {
+    const file: PretendFile | undefined = this.mailbox.attachment(messageId, attachmentId);
+    if (file === undefined) {
+      throw new MailNotFoundError('There is no such attachment.');
+    }
+    return Promise.resolve({
+      name: file.name,
+      contentType: file.contentType,
+      bytes: new TextEncoder().encode(file.content),
+    });
+  }
+
+  public async send(mail: OutgoingMail, _original: MailMessageSummary | undefined): Promise<void> {
+    this.mailbox.send(mail, new Date(this.now()));
+    await Promise.resolve();
+  }
+
+  public async saveDraft(mail: OutgoingMail, _original: MailMessageSummary | undefined): Promise<MailMessageId> {
+    return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now())));
+  }
+
+  public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
+    if (!this.mailbox.move(message.id, destination)) {
+      throw new MailNotFoundError('There is no such message or folder.');
+    }
+    return Promise.resolve(message.id);
+  }
+
+  public async archive(message: MailMessageSummary): Promise<MailMessageId> {
+    const archive: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Archive);
+    if (archive === undefined) {
+      throw new MailNotFoundError('There is no archive folder.');
+    }
+    return this.move(message, archive);
+  }
+
+  public async setRead(message: MailMessageSummary, isRead: boolean): Promise<void> {
+    this.mailbox.setRead(message.id, isRead);
+    await Promise.resolve();
+  }
+
+  public async setFlagged(message: MailMessageSummary, isFlagged: boolean): Promise<void> {
+    this.mailbox.setFlagged(message.id, isFlagged);
+    await Promise.resolve();
+  }
+
+  public async deletePermanently(message: MailMessageSummary): Promise<void> {
+    const trash: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Trash);
+    // The pretend mailbox deletes for good only from Deleted, so move it there first.
+    if (trash !== undefined && message.folderId !== trash) {
+      this.mailbox.move(message.id, trash);
+    }
+    this.mailbox.delete(message.id);
+    await Promise.resolve();
+  }
+
+  private find(id: MailMessageId): MailMessage {
+    const message: MailMessage | undefined = this.mailbox.message(id);
+    if (message === undefined) {
+      throw new MailNotFoundError('There is no such message.');
+    }
+    return message;
+  }
+}

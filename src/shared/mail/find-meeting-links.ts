@@ -24,5 +24,8 @@ export function findMeetingLinks(content: string): ReadonlyArray<string> {
       }
     }
   }
-  return found;
+  // A link's visible text often repeats its address without the query (the passcode); keep the full one.
+  return found.filter(
+    (link: string): boolean => !found.some((other: string): boolean => other !== link && other.startsWith(link)),
+  );
 }

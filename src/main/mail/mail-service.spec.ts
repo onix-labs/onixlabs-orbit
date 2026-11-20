@@ -1,0 +1,167 @@
+import { pretendAccount } from '@shared/accounts/pretend-account';
+import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { MailTestRig } from '../testing/mail-test-rig';
+
+describe('MailService', (): void => {
+  let rig: MailTestRig;
+
+  beforeEach(async (): Promise<void> => {
+    rig = await MailTestRig.create();
+  });
+
+  async function folder(role: MailFolderRole): Promise<MailFolder> {
+    const found: MailFolder | undefined = (await rig.service.listFolders()).find(
+      (candidate: MailFolder): boolean => candidate.role === role,
+    );
+    if (found === undefined) {
+      throw new Error(`No ${role} folder.`);
+    }
+    return found;
+  }
+
+  async function inboxMessage(subject: string): Promise<MailMessageSummary> {
+    const found: MailMessageSummary | undefined = (await rig.service.listMessages({ limit: 100 })).find(
+      (message: MailMessageSummary): boolean => message.subject.includes(subject),
+    );
+    if (found === undefined) {
+      throw new Error(`No message about ${subject}.`);
+    }
+    return found;
+  }
+
+  it('syncs the pretend account on first use and lists the unified inbox, newest first', async (): Promise<void> => {
+    const messages: ReadonlyArray<MailMessageSummary> = await rig.service.listMessages({ limit: 100 });
+    expect(messages.length).toBeGreaterThan(8);
+    const times: Array<string> = messages.map((message: MailMessageSummary): string => message.receivedAt);
+    expect(times).toEqual([...times].sort().reverse());
+    expect(await rig.service.unreadCount()).toBe((await folder(MailFolderRole.Inbox)).unreadCount);
+  });
+
+  it('opens a message, finding its meeting link and invitation, and keeps the body', async (): Promise<void> => {
+    const invite: MailMessageSummary = await inboxMessage('Design sync');
+    const message: MailMessage = await rig.service.getMessage({ accountId: invite.accountId, messageId: invite.id });
+    expect(message.meetingLinks).toEqual(['https://meet.google.com/xvd-qpmz-kte']);
+    expect(message.invitationUid).toBe('7kq2m9design-sync-2026-11-26@google.com');
+    expect(message.remoteImagesAllowed).toBe(false);
+    await expect(rig.cache.getDetail(invite.accountId, invite.id)).resolves.toBeDefined();
+  });
+
+  it('searches subjects, senders and opened bodies', async (): Promise<void> => {
+    const dinner: MailMessageSummary = await inboxMessage('Dinner');
+    await rig.service.getMessage({ accountId: dinner.accountId, messageId: dinner.id });
+    const found: ReadonlyArray<MailMessageSummary> = await rig.service.search({ query: 'lebanese mill', limit: 10 });
+    expect(found.map((message: MailMessageSummary): string => message.id)).toEqual([dinner.id]);
+    expect((await rig.service.search({ query: 'priya', limit: 10 })).length).toBeGreaterThan(0);
+  });
+
+  it('marks read, flags, archives and deletes, keeping counts right', async (): Promise<void> => {
+    const phishing: MailMessageSummary = await inboxMessage('limited');
+    const unreadBefore: number = await rig.service.unreadCount();
+    await rig.service.markRead({ accountId: phishing.accountId, messageId: phishing.id, isRead: true });
+    expect(await rig.service.unreadCount()).toBe(unreadBefore - 1);
+    await rig.service.flag({ accountId: phishing.accountId, messageId: phishing.id, isFlagged: true });
+    await rig.service.delete({ accountId: phishing.accountId, messageId: phishing.id });
+    const trash: MailFolder = await folder(MailFolderRole.Trash);
+    const inTrash: ReadonlyArray<MailMessageSummary> = await rig.service.listMessages({
+      folder: { accountId: trash.accountId, folderId: trash.id },
+      limit: 50,
+    });
+    expect(inTrash.find((message: MailMessageSummary): boolean => message.id === phishing.id)?.isFlagged).toBe(true);
+    await rig.service.delete({ accountId: phishing.accountId, messageId: phishing.id });
+    await expect(rig.cache.getSummary(phishing.accountId, phishing.id)).resolves.toBeUndefined();
+
+    const dinner: MailMessageSummary = await inboxMessage('Dinner');
+    await rig.service.archive({ accountId: dinner.accountId, messageId: dinner.id });
+    expect((await rig.cache.getSummary(dinner.accountId, dinner.id))?.folderId).toBe(
+      (await folder(MailFolderRole.Archive)).id,
+    );
+    expect(rig.changes.length).toBeGreaterThan(0);
+  });
+
+  it('sends a reply into Sent and saves a draft into Drafts', async (): Promise<void> => {
+    const dinner: MailMessageSummary = await inboxMessage('Dinner');
+    await rig.service.send({
+      accountId: pretendAccount.id,
+      mode: ComposeMode.Reply,
+      original: dinner.id,
+      to: [dinner.from],
+      cc: [],
+      bcc: [],
+      subject: 'Re: Dinner on Saturday?',
+      body: 'Sounds great!',
+    });
+    await rig.synchronizer.syncAll();
+    const sent: MailFolder = await folder(MailFolderRole.Sent);
+    const sentMessages: ReadonlyArray<MailMessageSummary> = await rig.service.listMessages({
+      folder: { accountId: sent.accountId, folderId: sent.id },
+      limit: 50,
+    });
+    expect(
+      sentMessages.some((message: MailMessageSummary): boolean => message.subject === 'Re: Dinner on Saturday?'),
+    ).toBe(true);
+
+    await rig.service.saveDraft({
+      accountId: pretendAccount.id,
+      mode: ComposeMode.New,
+      to: [],
+      cc: [],
+      bcc: [],
+      subject: 'Half-written',
+      body: 'Later',
+    });
+    const drafts: MailFolder = await folder(MailFolderRole.Drafts);
+    const draftMessages: ReadonlyArray<MailMessageSummary> = await rig.service.listMessages({
+      folder: { accountId: drafts.accountId, folderId: drafts.id },
+      limit: 50,
+    });
+    expect(draftMessages.some((message: MailMessageSummary): boolean => message.subject === 'Half-written')).toBe(true);
+  });
+
+  it('announces new mail once the inbox was synced, naming an invitation by its UID', async (): Promise<void> => {
+    await rig.synchronizer.syncAll();
+    expect(rig.events).toHaveLength(0);
+    await rig.synchronizer.syncAll();
+    expect(rig.events).toHaveLength(1);
+    expect(rig.events[0]).toMatchObject({
+      kind: 'mail.message-received',
+      details: { subject: 'Quick question about the budget', hasInvitation: false, meetingLinks: [] },
+    });
+    await rig.synchronizer.syncAll();
+    expect(rig.events[1]).toMatchObject({
+      details: { meetingLinks: ['https://contoso.zoom.us/j/93812004417?pwd=dGVzdA'] },
+    });
+    expect(rig.events[1]?.subjectKey).toBe(rig.events[1]?.details['messageId']);
+  });
+
+  it('saves an attachment through the saver and trusts a sender’s pictures', async (): Promise<void> => {
+    const invoice: MailMessageSummary = await inboxMessage('Invoice');
+    const message: MailMessage = await rig.service.getMessage({ accountId: invoice.accountId, messageId: invoice.id });
+    const pdf: MailAttachmentId | undefined = message.attachments[0]?.id;
+    if (pdf === undefined) {
+      throw new Error('No attachment.');
+    }
+    await expect(
+      rig.service.saveAttachment({ accountId: invoice.accountId, messageId: invoice.id, attachmentId: pdf }),
+    ).resolves.toEqual({ fileName: 'INV-2026-1042.pdf' });
+    await rig.service.allowSenderImages(invoice.from.address.toUpperCase());
+    await expect(
+      rig.service.getMessage({ accountId: invoice.accountId, messageId: invoice.id }),
+    ).resolves.toMatchObject({
+      remoteImagesAllowed: true,
+    });
+  });
+
+  it('forgets everything about an account when asked', async (): Promise<void> => {
+    await rig.service.listMessages({ limit: 10 });
+    await rig.cache.clearAccount(pretendAccount.id);
+    expect(await rig.cache.listFolders()).toHaveLength(0);
+    expect(await rig.cache.search('priya', undefined, 10)).toHaveLength(0);
+  });
+});
