@@ -1,0 +1,8 @@
+<form class="sample" [formGroup]="form" (ngSubmit)="save()">
+  <pebble-dialog heading="Add a calendar">
+    <p class="sample__text">Calendars you add appear beside your own.</p>
+    <pebble-text-field label="Calendar name" placeholder="Holidays" formControlName="name" />
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Add</button>
+  </pebble-dialog>
+</form>

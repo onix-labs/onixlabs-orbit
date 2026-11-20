@@ -1,12 +1,12 @@
-import { ComponentHarness, type TestElement, TestKey } from '@angular/cdk/testing';
+import { ContentContainerComponentHarness, type TestElement, TestKey } from '@angular/cdk/testing';
 
 import type { Locator } from '../../../testing/locator';
 
 /**
- * Drives an open Pebble dialog in tests. Dialogs are drawn in the overlay container, so load it from
+ * Drives an open Pebble dialog, and finds harnesses inside it, in tests. Dialogs are drawn in the overlay container, so load it from
  * the document root: `TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(DialogHarness)`.
  */
-export class DialogHarness extends ComponentHarness {
+export class DialogHarness extends ContentContainerComponentHarness {
   public static readonly hostSelector: string = '.cdk-dialog-container';
 
   private readonly heading: Locator<TestElement> = this.locatorFor('.dialog__heading');

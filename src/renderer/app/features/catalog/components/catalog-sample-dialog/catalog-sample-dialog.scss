@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+.sample {
+  display: block;
+  height: 100%;
+}
+
+.sample__text {
+  margin: 0 0 var(--pebble-space-4);
+  color: var(--pebble-text-muted);
+}

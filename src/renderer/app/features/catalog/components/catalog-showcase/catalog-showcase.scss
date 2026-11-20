@@ -1,0 +1,114 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-6);
+}
+
+.showcase__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.showcase__label {
+  @include pebble.label;
+}
+
+.showcase__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-3);
+}
+
+.showcase__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+}
+
+.showcase__grow {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.showcase__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
+.showcase__colour {
+  @include pebble.color-swatch;
+}
+
+.showcase__preview {
+  @include pebble.recessed(md);
+
+  margin: 0;
+  padding: var(--pebble-space-3);
+  overflow-x: auto;
+  color: var(--pebble-text-muted);
+  font-family: var(--pebble-font-mono);
+  font-size: var(--pebble-text-xs);
+}
+
+.showcase__skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+}
+
+.showcase__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--pebble-space-4);
+}
+
+.showcase__nav {
+  @include pebble.surface(lg);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  max-width: 16rem;
+  padding: var(--pebble-space-2);
+}
+
+.showcase__mail-from {
+  color: var(--pebble-heading);
+}
+
+.showcase__mail-from--unread {
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.showcase__mail-subject {
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.showcase__event {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.showcase__split {
+  height: 10rem;
+}
+
+.showcase__pane {
+  @include pebble.recessed(md);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
