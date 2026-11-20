@@ -18,17 +18,9 @@
   align-items: stretch;
   gap: var(--pebble-space-2);
   height: 100%;
-  // The strip starts after the sidebar toggle (at --orbit-title-start from the window's edge). The
-  // first tab keeps a small gap from the toggle, and stays clear of the tile's rounded top-left
-  // corner, so its flare meets the tile's straight edge.
-  padding: 0 var(--pebble-space-3) 0
-    max(
-      var(--pebble-space-2),
-      calc(
-        var(--orbit-side-strip-width, 5rem) + var(--pebble-radius-lg) +
-          var(--tab-flare) - var(--orbit-title-start, 7.625rem)
-      )
-    );
+  // The strip starts just after the sidebar toggle: the new-tab button, then the tabs. The tabs
+  // clear the browser tile's rounded corner on their own, being well past it.
+  padding: 0 var(--pebble-space-3) 0 var(--pebble-space-1);
   box-sizing: border-box;
 }
 
@@ -202,10 +194,20 @@
   }
 }
 
-.tabs__new {
-  flex: none;
-  align-self: center;
-  margin-left: var(--pebble-space-1);
+.strip__new {
+  @include pebble.icon-button(1.75rem);
+
+  --pebble-icon-size: 1rem;
+
+  // Centred on the macOS window buttons' line, as the sidebar toggle is.
+  align-self: flex-start;
+  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - 0.875rem);
+  -webkit-app-region: no-drag;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
 }
 
 @keyframes spin {

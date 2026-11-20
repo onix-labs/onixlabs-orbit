@@ -51,9 +51,14 @@
     background-color var(--pebble-transition),
     color var(--pebble-transition);
 
+  // Hovering an inactive button previews the active look: the panel's surface, a little translucent.
   &:hover {
-    background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
+    --pebble-edge-top: var(--pebble-edge-light);
+    --pebble-edge-bottom: var(--pebble-edge-dark);
+
+    background: color-mix(in srgb, var(--pebble-surface) 55%, transparent);
     color: var(--pebble-heading);
+    box-shadow: var(--pebble-edge-shadow);
   }
 
   &:focus-visible {
@@ -64,7 +69,14 @@
 
 .dock__app--active,
 .dock__button--active {
-  background: var(--pebble-button-surface);
-  color: var(--pebble-heading);
-  box-shadow: var(--pebble-shadow-sm);
+  // As the parts' active buttons: the panel's surface, unchanged on hover.
+  &,
+  &:hover {
+    --pebble-edge-top: var(--pebble-edge-light);
+    --pebble-edge-bottom: var(--pebble-edge-dark);
+
+    background: var(--pebble-surface);
+    color: var(--pebble-heading);
+    box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
+  }
 }

@@ -1,6 +1,7 @@
 :host {
-  // The size the site's icon is drawn at; the initials stand-in follows Pebble's avatar sizes.
-  --dock-icon-size: 2rem;
+  // The size the site's icon is drawn at: in the side strip, the same as the parts' icons beside it.
+  // The initials stand-in follows Pebble's avatar sizes.
+  --dock-icon-size: 1.5rem;
 
   position: relative;
   display: inline-flex;

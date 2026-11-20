@@ -1,4 +1,8 @@
 <div class="strip" [class.strip--private]="isPrivate()" data-testid="tab-strip-region">
+  <!-- Beside the sidebar toggle, before the tabs. -->
+  <button type="button" class="strip__new" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
+    <pebble-icon name="plus-square" duotone />
+  </button>
   @if (isPrivate()) {
     <pebble-badge class="strip__private" [intent]="info" data-testid="private-badge">
       <pebble-icon name="spy" /> Private
@@ -75,10 +79,5 @@
         }
       </li>
     }
-    <li class="tabs__new">
-      <button type="button" class="tab__button" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
-        <pebble-icon name="plus" />
-      </button>
-    </li>
   </ul>
 </div>
