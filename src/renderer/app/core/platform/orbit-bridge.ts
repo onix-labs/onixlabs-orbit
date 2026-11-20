@@ -1,6 +1,7 @@
 import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { DockApi } from '@shared/ipc/dock-api';
+import type { NotesApi } from '@shared/ipc/notes-api';
 import type { RendererApi } from '@shared/ipc/renderer-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
 import type { DownloadsApi } from '@shared/ipc/downloads-api';
@@ -15,4 +16,5 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly settings: SettingsApi;
   public abstract readonly downloads: DownloadsApi;
   public abstract readonly dock: DockApi;
+  public abstract readonly notes: NotesApi;
 }

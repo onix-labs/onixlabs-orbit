@@ -13,6 +13,7 @@ import { OrbitBridge } from './orbit-bridge';
 import { PreviewBrowser } from './preview-browser';
 import { PreviewDownloads } from './preview-downloads';
 import { PreviewDock } from './preview-dock';
+import { PreviewNotes } from './preview-notes';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -37,6 +38,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
 
   public readonly downloads: PreviewDownloads = new PreviewDownloads();
   public readonly dock: PreviewDock = new PreviewDock();
+  public readonly notes: PreviewNotes = new PreviewNotes();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),

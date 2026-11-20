@@ -1,0 +1,87 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  height: 100%;
+  padding: var(--pebble-space-3) var(--pebble-space-2);
+  box-sizing: border-box;
+}
+
+.sidebar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.sidebar__new {
+  flex: 1;
+}
+
+.sidebar__scroll {
+  flex: 1;
+}
+
+.sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar__heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--pebble-space-1);
+}
+
+.sidebar__heading {
+  @include pebble.label;
+
+  margin: var(--pebble-space-4) var(--pebble-space-2) var(--pebble-space-1);
+}
+
+.sidebar__heading-row .sidebar__heading {
+  margin-bottom: 0;
+}
+
+.sidebar__icon-button {
+  @include pebble.icon-button;
+}
+
+.sidebar__notebook {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  > [pebble-nav-item] {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.sidebar__more {
+  position: absolute;
+  right: var(--pebble-space-1);
+  opacity: 0;
+
+  .sidebar__notebook:hover &,
+  .sidebar__notebook:focus-within &,
+  &[aria-expanded='true'] {
+    opacity: 0.75;
+  }
+}
+
+.sidebar__empty {
+  margin: 0;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

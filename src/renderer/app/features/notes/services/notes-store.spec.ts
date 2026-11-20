@@ -1,0 +1,103 @@
+import { TestBed } from '@angular/core/testing';
+import type { Note } from '@shared/notes/note';
+import { NoteScope } from '@shared/notes/note-scope';
+import { NoteState } from '@shared/notes/note-state';
+import type { NoteSummary } from '@shared/notes/note-summary';
+import type { Notebook } from '@shared/notes/notebook';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
+import { AttachmentImages } from './attachment-images';
+import { NotesStore } from './notes-store';
+
+describe('NotesStore', (): void => {
+  let bridge: PreviewOrbitBridge;
+  let store: NotesStore;
+
+  beforeEach(async (): Promise<void> => {
+    bridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({
+      providers: [{ provide: OrbitBridge, useValue: bridge }, NotesStore, AttachmentImages],
+    });
+    store = TestBed.inject(NotesStore);
+    await store.start();
+  });
+
+  function titles(): ReadonlyArray<string> {
+    return store.notes().map((note: NoteSummary): string => note.title);
+  }
+
+  it('opens the first note once loaded', (): void => {
+    expect(store.current()?.title).toBe('Welcome to Notes');
+    expect(store.draft()?.body()).toContain('Welcome to Notes');
+  });
+
+  it('creates a note in the notebook being shown', async (): Promise<void> => {
+    const work: Notebook | undefined = store
+      .notebooks()
+      .find((notebook: Notebook): boolean => notebook.name === 'Work');
+    await store.chooseNotebook(work?.id ?? store.notebooks()[0]?.id ?? never());
+    await store.create();
+    expect(store.current()?.notebookId).toBe(work?.id);
+  });
+
+  it('opens a [[link]], creating the note when there is none yet', async (): Promise<void> => {
+    await store.openLink('project plan');
+    expect(store.current()?.title).toBe('Project plan');
+    await store.openLink('Holiday ideas');
+    expect(store.current()?.title).toBe('Holiday ideas');
+    expect(store.current()?.body).toBe('# Holiday ideas\n\n');
+  });
+
+  it('shows backlinks for the open note', async (): Promise<void> => {
+    await store.openLink('Project plan');
+    await Promise.resolve();
+    expect(
+      store
+        .backlinks()
+        .map((note: NoteSummary): string => note.title)
+        .sort(),
+    ).toEqual(['Standup, Monday', 'Welcome to Notes']);
+  });
+
+  it('takes a change made elsewhere into the open note when nothing is unsaved', async (): Promise<void> => {
+    const open: Note | undefined = store.current();
+    await bridge.notes.updateNote({ id: open?.id ?? never(), body: '# Welcome to Notes\n\nAn agent added this.' });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.draft()?.body()).toBe('# Welcome to Notes\n\nAn agent added this.');
+  });
+
+  it('moves a note to the trash and back', async (): Promise<void> => {
+    await store.setState(NoteState.Trashed);
+    expect(store.isReadOnly()).toBe(true);
+    await store.chooseScope(NoteScope.Trash);
+    expect(titles()).toEqual(['Welcome to Notes']);
+    await store.setState(NoteState.Active);
+    expect(store.isReadOnly()).toBe(false);
+  });
+
+  it('opens the same note again after leaving the screen and coming back', async (): Promise<void> => {
+    await store.openLink('Reading list');
+    await store.stop();
+    expect(store.current()).toBeUndefined();
+    await store.start();
+    expect(store.current()?.title).toBe('Reading list');
+    store.edit({ body: '# Reading list\n\nStill saves' });
+    await store.save();
+    await expect(bridge.notes.findNote({ title: 'Reading list' })).resolves.toMatchObject({
+      body: '# Reading list\n\nStill saves',
+    });
+  });
+
+  it('ticks a checklist item in the open note', (): void => {
+    store.toggleTask(1);
+    expect(store.draft()?.body()).toContain('- [x] Paste images straight in');
+  });
+
+  function never(): never {
+    throw new Error('Missing test data.');
+  }
+});

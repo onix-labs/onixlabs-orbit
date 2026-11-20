@@ -1,12 +1,13 @@
 import { BrowserModule } from '../browser/browser-module';
-import { DownloadsModule } from '../downloads/downloads-module';
 import { DockModule } from '../dock/dock-module';
+import { DownloadsModule } from '../downloads/downloads-module';
+import { NotesModule } from '../notes/notes-module';
 import type { FeatureModule } from './feature-module';
 
 /**
- * Every part's module, in start order. A part that uses another part's actions at start-up comes
- * after it.
+ * Every part's module, in start order. Mail provides the account directory, so it starts before
+ * calendar and to-dos; the AI engine starts last, once every part's actions are registered.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
-  return [new BrowserModule(), new DockModule(), new DownloadsModule()];
+  return [new BrowserModule(), new DockModule(), new DownloadsModule(), new NotesModule()];
 }

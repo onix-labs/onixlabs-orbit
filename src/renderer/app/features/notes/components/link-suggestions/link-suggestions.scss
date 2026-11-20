@@ -1,0 +1,39 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: contents;
+}
+
+.suggestions {
+  @include pebble.floating(md);
+
+  position: absolute;
+  z-index: var(--pebble-z-sticky);
+  min-width: 14rem;
+  max-width: 22rem;
+  margin: 0;
+  padding: var(--pebble-space-1);
+  list-style: none;
+}
+
+.suggestions__item {
+  overflow: hidden;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  font-size: var(--pebble-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover,
+  &--active {
+    background: color-mix(in srgb, var(--pebble-heading) 10%, transparent);
+    color: var(--pebble-heading);
+  }
+}
+
+.suggestions__brackets {
+  margin-right: var(--pebble-space-1);
+  color: var(--pebble-text-muted);
+  font-family: var(--pebble-font-mono);
+}

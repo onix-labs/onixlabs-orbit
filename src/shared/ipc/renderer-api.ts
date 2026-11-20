@@ -1,6 +1,7 @@
 import type { AppApi } from './app-api';
 import type { BrowserApi } from './browser-api';
 import type { DockApi } from './dock-api';
+import type { NotesApi } from './notes-api';
 import type { SettingsApi } from './settings-api';
 import type { DownloadsApi } from './downloads-api';
 
@@ -14,4 +15,5 @@ export interface RendererApi {
   readonly settings: SettingsApi;
   readonly downloads: DownloadsApi;
   readonly dock: DockApi;
+  readonly notes: NotesApi;
 }

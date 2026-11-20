@@ -1,0 +1,80 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  type InputSignal,
+  output,
+  type OutputEmitterRef,
+  type Signal,
+  ViewEncapsulation,
+} from '@angular/core';
+import type { SafeHtml } from '@angular/platform-browser';
+
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { AttachmentImages } from '../../services/attachment-images';
+import { NoteHtml } from '../../services/note-html';
+
+/**
+ * A note rendered from its Markdown. Ticking a checklist box asks for the source line to change,
+ * `[[links]]` ask to open their note, and web links open in the user's browser, never in Orbit's
+ * window. Not encapsulated: the rendered HTML carries no Angular attributes, so its styles are
+ * scoped by the `.markdown-preview` class instead.
+ */
+@Component({
+  selector: 'app-markdown-preview',
+  templateUrl: './markdown-preview.html',
+  styleUrl: './markdown-preview.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  host: {
+    class: 'markdown-preview',
+    '(click)': 'onClick($event)',
+  },
+})
+export class MarkdownPreview {
+  public readonly body: InputSignal<string> = input.required<string>();
+  public readonly taskToggled: OutputEmitterRef<number> = output<number>();
+  public readonly linkOpened: OutputEmitterRef<string> = output<string>();
+
+  protected readonly html: Signal<SafeHtml>;
+
+  public constructor(
+    private readonly bridge: OrbitBridge,
+    images: AttachmentImages,
+    renderer: NoteHtml,
+  ) {
+    this.html = computed<SafeHtml>((): SafeHtml => renderer.render(this.body(), images.urls()));
+    effect((): void => {
+      void images.loadFor(this.body());
+    });
+  }
+
+  protected onClick(event: MouseEvent): void {
+    const target: EventTarget | null = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    const task: Element | null = target.closest('input[data-task-index]');
+    if (task instanceof HTMLInputElement) {
+      event.preventDefault();
+      this.taskToggled.emit(Number(task.dataset['taskIndex']));
+      return;
+    }
+    const wikiLink: Element | null = target.closest('a[data-note-link]');
+    if (wikiLink !== null) {
+      event.preventDefault();
+      this.linkOpened.emit(wikiLink.getAttribute('data-note-link') ?? '');
+      return;
+    }
+    const link: Element | null = target.closest('a[href]');
+    if (link !== null) {
+      event.preventDefault();
+      const href: string = link.getAttribute('href') ?? '';
+      if (/^(https?|mailto):/i.test(href)) {
+        void this.bridge.app.openExternal({ url: href });
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+<nav class="sidebar" aria-label="Notebooks and tags" data-testid="notes-sidebar">
+  <div class="sidebar__actions">
+    <button
+      type="button"
+      pebble-button
+      class="sidebar__new"
+      data-testid="new-note"
+      [variant]="variants.Primary"
+      [size]="sizes.Small"
+      (click)="create()"
+    >
+      <pebble-icon name="plus" />New note
+    </button>
+    <button
+      type="button"
+      class="sidebar__icon-button"
+      aria-label="Import and export"
+      pebbleTooltip="Import and export"
+      data-testid="notes-transfer"
+      [pebbleMenuTrigger]="transferMenu"
+    >
+      <pebble-icon name="dots" />
+    </button>
+    <ng-template #transferMenu>
+      <pebble-menu>
+        <button type="button" pebble-menu-item icon="file-import" (triggered)="importFolder()">
+          Import a folder of files…
+        </button>
+        <button type="button" pebble-menu-item icon="file-import" (triggered)="importNotion()">
+          Import from Notion…
+        </button>
+        <pebble-menu-divider />
+        <button type="button" pebble-menu-item icon="file-export" (triggered)="exportAll()">Export all notes…</button>
+      </pebble-menu>
+    </ng-template>
+  </div>
+
+  <pebble-scroll-area class="sidebar__scroll" label="Notebooks and tags">
+    <div class="sidebar__group">
+      <button
+        type="button"
+        pebble-nav-item
+        icon="notes"
+        data-testid="scope-all"
+        [active]="isScope(scopes.All)"
+        (click)="chooseScope(scopes.All)"
+      >
+        All notes
+      </button>
+      <button
+        type="button"
+        pebble-nav-item
+        icon="archive"
+        data-testid="scope-archived"
+        [active]="isScope(scopes.Archived)"
+        (click)="chooseScope(scopes.Archived)"
+      >
+        Archive
+      </button>
+      <button
+        type="button"
+        pebble-nav-item
+        icon="trash"
+        data-testid="scope-trash"
+        [active]="isScope(scopes.Trash)"
+        (click)="chooseScope(scopes.Trash)"
+      >
+        Trash
+      </button>
+    </div>
+
+    @if (pinned().length > 0) {
+      <h3 class="sidebar__heading">Pinned</h3>
+      <div class="sidebar__group">
+        @for (note of pinned(); track note.id) {
+          <button type="button" pebble-nav-item icon="pin" [active]="note.id === openId()" (click)="open(note.id)">
+            {{ note.title }}
+          </button>
+        }
+      </div>
+    }
+
+    <div class="sidebar__heading-row">
+      <h3 class="sidebar__heading">Notebooks</h3>
+      <button
+        type="button"
+        class="sidebar__icon-button"
+        aria-label="New notebook"
+        pebbleTooltip="New notebook"
+        data-testid="new-notebook"
+        (click)="newNotebook()"
+      >
+        <pebble-icon name="folder-plus" />
+      </button>
+    </div>
+    <div class="sidebar__group">
+      @for (node of tree(); track node.notebook.id) {
+        <div class="sidebar__notebook" [style.padding-left.rem]="node.depth * 0.875">
+          <button
+            type="button"
+            pebble-nav-item
+            [icon]="node.depth === 0 ? 'notebook' : 'folder'"
+            [count]="node.notebook.noteCount === 0 ? undefined : node.notebook.noteCount"
+            [active]="isNotebook(node.notebook.id)"
+            [attr.data-testid]="'notebook-' + node.notebook.name"
+            (click)="chooseNotebook(node.notebook)"
+          >
+            {{ node.notebook.name }}
+          </button>
+          <button
+            type="button"
+            class="sidebar__icon-button sidebar__more"
+            [attr.aria-label]="'More for ' + node.notebook.name"
+            [pebbleMenuTrigger]="notebookMenu"
+          >
+            <pebble-icon name="dots" />
+          </button>
+          <ng-template #notebookMenu>
+            <pebble-menu>
+              <button type="button" pebble-menu-item icon="folder-plus" (triggered)="newNotebook(node.notebook)">
+                New section…
+              </button>
+              <button type="button" pebble-menu-item icon="pencil" (triggered)="rename(node.notebook)">Rename…</button>
+              <button type="button" pebble-menu-item icon="file-export" (triggered)="exportNotebook(node.notebook)">
+                Export…
+              </button>
+              <pebble-menu-divider />
+              <button type="button" pebble-menu-item icon="trash" destructive (triggered)="remove(node.notebook)">
+                Delete…
+              </button>
+            </pebble-menu>
+          </ng-template>
+        </div>
+      } @empty {
+        <p class="sidebar__empty">No notebooks yet. Notebooks group notes; sections go inside them.</p>
+      }
+    </div>
+
+    <h3 class="sidebar__heading">Tags</h3>
+    <div class="sidebar__group">
+      @for (tag of tags(); track tag.name) {
+        <button
+          type="button"
+          pebble-nav-item
+          icon="tag"
+          [count]="tag.count"
+          [active]="isTag(tag.name)"
+          [attr.data-testid]="'tag-' + tag.name"
+          (click)="chooseTag(tag.name)"
+        >
+          {{ tag.name }}
+        </button>
+      } @empty {
+        <p class="sidebar__empty">Tags you add to notes appear here.</p>
+      }
+    </div>
+  </pebble-scroll-area>
+</nav>

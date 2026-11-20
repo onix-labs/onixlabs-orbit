@@ -1,0 +1,29 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: contents;
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: 13rem 1fr;
+  gap: var(--pebble-space-4);
+  min-height: 0;
+}
+
+.sheet__version {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pebble-space-3);
+  min-width: 0;
+}
+
+.sheet__preview {
+  @include pebble.recessed(md);
+
+  align-self: stretch;
+  max-height: 60vh;
+  padding: var(--pebble-space-3);
+  overflow: auto;
+}
