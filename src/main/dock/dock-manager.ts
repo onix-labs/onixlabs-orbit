@@ -1,0 +1,431 @@
+import type { PageBounds } from '@shared/browser/page-bounds';
+import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
+import { DockAppCommand } from '@shared/dock/dock-app-command';
+import type { DockAppId } from '@shared/dock/dock-app-id';
+import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockPageBadge } from '@shared/dock/dock-page-badge';
+import type { DockPageNotification } from '@shared/dock/dock-page-notification';
+import type { DockState } from '@shared/dock/dock-state';
+import { DockUserAgent } from '@shared/dock/dock-user-agent';
+import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
+import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
+
+import type { PageViewState } from '../browser/page-view-state';
+import type { CookieCopyResult } from './cookie-copy-result';
+import type { CookieStore } from './cookie-store';
+import { copyCookies } from './copy-cookies';
+import { DockAppNotFoundError } from './dock-app-not-found-error';
+import type { DockAppRecord } from './dock-app-record';
+import type { DockEntry } from './dock-entry';
+import type { DockPage } from './dock-page';
+import type { DockPageReports } from './dock-page-reports';
+import type { DockServices } from './dock-services';
+import type { DockSession } from './dock-session';
+import { parseTitleCount } from './parse-title-count';
+import { summariseUnread } from './summarise-unread';
+import type { UnreadSummary } from './unread-summary';
+
+/**
+ * The docked apps, shared by every window. Each app is one page in its own session that keeps
+ * running in the background from launch, so it can count unread items and notify before it is
+ * first shown. A window shows an app by reporting where its page goes; the page moves into that
+ * window, and leaves any window that showed it before.
+ */
+export class DockManager implements DockPageReports {
+  private entries: Array<DockEntry> = [];
+  /** Which app each window is showing, by window id. */
+  private readonly showing: Map<number, DockAppId> = new Map<number, DockAppId>();
+
+  public constructor(private readonly services: DockServices) {}
+
+  public get state(): DockState {
+    const apps: ReadonlyArray<DockAppState> = this.entries.map((entry: DockEntry): DockAppState => this.stateOf(entry));
+    const unmuted: ReadonlyArray<DockAppState> = apps.filter((app: DockAppState): boolean => !app.isMuted);
+    return {
+      apps,
+      totalUnread: unmuted.reduce((total: number, app: DockAppState): number => total + app.unreadCount, 0),
+    };
+  }
+
+  /** Starts every saved app. */
+  public async start(): Promise<void> {
+    const records: ReadonlyArray<DockAppRecord> = await this.services.store.list();
+    this.entries = records.map((record: DockAppRecord): DockEntry => this.launch(record));
+    for (const entry of this.entries) {
+      entry.page.load(entry.record.homeUrl);
+    }
+    this.changed();
+  }
+
+  /**
+   * Docks a site. When docking a tab, the app starts with a copy of the browser's cookies, so it is
+   * signed in as the tab was; after that the two sessions are independent.
+   * @param request The site.
+   * @returns Returns the new app.
+   */
+  public async add(request: AddDockAppRequest): Promise<DockAppState> {
+    const id: DockAppId = this.services.ids.take();
+    const record: DockAppRecord = {
+      id,
+      name: request.name.trim(),
+      homeUrl: request.homeUrl,
+      iconUrl: request.iconUrl,
+      hasChosenIcon: false,
+      partition: `persist:dock-${id}`,
+      isMuted: false,
+      userAgent: request.userAgent ?? DockUserAgent.Orbit,
+    };
+    await this.services.store.save(record, this.entries.length);
+    const entry: DockEntry = this.launch(record);
+    this.entries.push(entry);
+    const browser: CookieStore | undefined = this.services.browserCookies();
+    if (request.copyBrowserSignIn && browser !== undefined) {
+      await this.copySignIn(browser, entry);
+    }
+    entry.page.load(record.homeUrl);
+    if (record.iconUrl?.startsWith('https:') === true) {
+      void this.cacheIcon(entry, record.iconUrl);
+    }
+    this.changed();
+    return this.stateOf(entry);
+  }
+
+  public async update(request: UpdateDockAppRequest): Promise<DockState> {
+    const entry: DockEntry = this.find(request.appId);
+    const before: DockAppRecord = entry.record;
+    const useSiteIcon: boolean = request.useSiteIcon === true && request.chosenIconUrl === undefined;
+    const record: DockAppRecord = {
+      ...before,
+      name: request.name?.trim() ?? before.name,
+      homeUrl: request.homeUrl ?? before.homeUrl,
+      isMuted: request.isMuted ?? before.isMuted,
+      userAgent: request.userAgent ?? before.userAgent,
+      iconUrl: request.chosenIconUrl ?? (useSiteIcon ? undefined : before.iconUrl),
+      hasChosenIcon: request.chosenIconUrl !== undefined || (!useSiteIcon && before.hasChosenIcon),
+    };
+    await this.save(entry, record);
+    if (record.userAgent !== before.userAgent) {
+      entry.session.setUserAgent(record.userAgent);
+      entry.page.reload();
+    }
+    if (useSiteIcon && entry.pageState.faviconUrl !== undefined) {
+      void this.cacheIcon(entry, entry.pageState.faviconUrl);
+    }
+    return this.changed();
+  }
+
+  public async move(request: MoveDockAppRequest): Promise<DockState> {
+    const entry: DockEntry = this.find(request.appId);
+    const others: Array<DockEntry> = this.entries.filter((candidate: DockEntry): boolean => candidate !== entry);
+    others.splice(Math.min(request.toIndex, others.length), 0, entry);
+    this.entries = others;
+    await this.services.store.saveOrder(this.entries.map((candidate: DockEntry): DockAppId => candidate.record.id));
+    return this.changed();
+  }
+
+  /** Signs an app out: clears its cookies, storage and caches, then opens its home page again. */
+  public async signOut(appId: DockAppId): Promise<DockState> {
+    const entry: DockEntry = this.find(appId);
+    await entry.session.clear();
+    entry.titleCount = 0;
+    entry.badgeCount = 0;
+    entry.hasBadgeFlag = false;
+    entry.notificationCount = 0;
+    entry.page.load(entry.record.homeUrl);
+    return this.changed();
+  }
+
+  /** Removes an app, and everything its site stored on this computer. */
+  public async remove(appId: DockAppId): Promise<DockState> {
+    const entry: DockEntry = this.find(appId);
+    this.entries = this.entries.filter((candidate: DockEntry): boolean => candidate !== entry);
+    for (const [windowId, shown] of this.showing) {
+      if (shown === appId) {
+        this.showing.delete(windowId);
+      }
+    }
+    entry.page.close();
+    await this.services.store.remove(appId);
+    try {
+      await entry.session.clear();
+    } catch (error: unknown) {
+      this.services.logger.warn('dock', `Could not clear ${entry.record.name}'s storage: ${String(error)}`);
+    }
+    return this.changed();
+  }
+
+  public run(appId: DockAppId, command: DockAppCommand): DockState {
+    const entry: DockEntry = this.find(appId);
+    switch (command) {
+      case DockAppCommand.Back:
+        entry.page.goBack();
+        break;
+      case DockAppCommand.Forward:
+        entry.page.goForward();
+        break;
+      case DockAppCommand.Reload:
+        entry.page.reload();
+        break;
+      case DockAppCommand.Home:
+        entry.page.load(entry.record.homeUrl);
+        break;
+    }
+    return this.state;
+  }
+
+  /**
+   * Shows an app's page in a window at the bounds it reported, or hides it there. A window shows one
+   * app at a time, and an app's page is in one window at a time.
+   * @param windowId The window.
+   * @param appId The app.
+   * @param bounds Where its page goes; hidden bounds take it away.
+   * @returns Returns the dock.
+   */
+  public place(windowId: number, appId: DockAppId, bounds: PageBounds): DockState {
+    const entry: DockEntry = this.find(appId);
+    const previous: DockAppId | undefined = this.showing.get(windowId);
+    if (!bounds.isVisible || bounds.width <= 0 || bounds.height <= 0) {
+      if (previous === appId) {
+        entry.page.hide();
+        this.showing.delete(windowId);
+      }
+      return this.state;
+    }
+    if (previous !== undefined && previous !== appId) {
+      this.entries.find((candidate: DockEntry): boolean => candidate.record.id === previous)?.page.hide();
+    }
+    for (const [otherId, shown] of this.showing) {
+      if (shown === appId && otherId !== windowId) {
+        this.showing.delete(otherId);
+      }
+    }
+    if (entry.hostWindowId !== windowId) {
+      entry.page.moveTo(windowId);
+      entry.hostWindowId = windowId;
+    }
+    entry.page.show(bounds);
+    this.showing.set(windowId, appId);
+    // Looking at the app is reading its notifications.
+    entry.notificationCount = 0;
+    return this.changed();
+  }
+
+  /** A window is closing: its apps keep running, in no window, until another shows them. */
+  public windowClosing(windowId: number): void {
+    this.showing.delete(windowId);
+    for (const entry of this.entries) {
+      if (entry.hostWindowId === windowId) {
+        entry.page.moveTo(undefined);
+        entry.hostWindowId = undefined;
+      }
+    }
+  }
+
+  /** Whether a page is one of the dock's, so its preload's messages may be read. */
+  public isDockPage(contentsId: number): boolean {
+    return this.entryForPage(contentsId) !== undefined;
+  }
+
+  /**
+   * Shows a notification a docked app's page asked for, unless the app is muted. Clicking it brings
+   * the app forward and tells the page.
+   * @param contentsId The page.
+   * @param notification What it asked to show.
+   */
+  public notify(contentsId: number, notification: DockPageNotification): void {
+    const entry: DockEntry | undefined = this.entryForPage(contentsId);
+    if (entry === undefined || entry.record.isMuted) {
+      return;
+    }
+    if (!this.isShown(entry)) {
+      entry.notificationCount++;
+    }
+    const appId: DockAppId = entry.record.id;
+    this.services.notifier.show({
+      title: notification.title === '' ? entry.record.name : notification.title,
+      body: notification.body,
+      isSilent: notification.isSilent,
+      iconUrl: entry.record.iconUrl?.startsWith('data:') === true ? entry.record.iconUrl : undefined,
+      onClick: (): void => {
+        entry.page.clickNotification(notification.id);
+        void this.open(appId);
+      },
+    });
+    this.changed();
+  }
+
+  /**
+   * Records the badge a docked app's page set.
+   * @param contentsId The page.
+   * @param badge The badge.
+   */
+  public setBadge(contentsId: number, badge: DockPageBadge): void {
+    const entry: DockEntry | undefined = this.entryForPage(contentsId);
+    if (entry === undefined) {
+      return;
+    }
+    entry.badgeCount = badge.count ?? 0;
+    entry.hasBadgeFlag = badge.count === undefined;
+    if (badge.count === 0) {
+      entry.notificationCount = 0;
+    }
+    this.changed();
+  }
+
+  /**
+   * Brings an app forward in a window.
+   * @param appId The app.
+   */
+  public async open(appId: DockAppId): Promise<void> {
+    const entry: DockEntry = this.find(appId);
+    await this.services.windows.bringForward(appId, entry.hostWindowId);
+  }
+
+  public dispose(): void {
+    for (const entry of this.entries) {
+      entry.page.close();
+    }
+    this.entries = [];
+    this.showing.clear();
+  }
+
+  private launch(record: DockAppRecord): DockEntry {
+    const session: DockSession = this.services.runtime.createSession(record.partition, record.name, record.userAgent);
+    const page: DockPage = this.services.runtime.createPage(session);
+    const entry: DockEntry = {
+      record,
+      session,
+      page,
+      pageState: {
+        url: record.homeUrl,
+        title: record.name,
+        faviconUrl: undefined,
+        isLoading: true,
+        canGoBack: false,
+        canGoForward: false,
+      },
+      titleCount: 0,
+      badgeCount: 0,
+      hasBadgeFlag: false,
+      notificationCount: 0,
+      hostWindowId: undefined,
+      isFetchingIcon: false,
+    };
+    page.onChange((state: PageViewState): void => {
+      this.pageChanged(entry, state);
+    });
+    page.onOpenRequest((url: string): void => {
+      this.services.links.open(url).catch((error: unknown): void => {
+        this.services.logger.warn('dock', `Could not open a link from ${entry.record.name}: ${String(error)}`);
+      });
+    });
+    return entry;
+  }
+
+  private pageChanged(entry: DockEntry, state: PageViewState): void {
+    entry.pageState = state;
+    const titleCount: number = parseTitleCount(state.title);
+    if (titleCount === 0 && entry.titleCount > 0) {
+      // The site says everything is read, so the notifications it sent are read too.
+      entry.notificationCount = 0;
+    }
+    entry.titleCount = titleCount;
+    if (entry.record.iconUrl === undefined && state.faviconUrl !== undefined) {
+      void this.cacheIcon(entry, state.faviconUrl);
+    }
+    this.changed();
+  }
+
+  // Keeps the site's icon, so the dock shows it at once on the next launch and without the network.
+  private async cacheIcon(entry: DockEntry, url: string): Promise<void> {
+    if (entry.isFetchingIcon || !this.takesSiteIcon(entry)) {
+      return;
+    }
+    entry.isFetchingIcon = true;
+    try {
+      const iconUrl: string | undefined = await entry.session.fetchIcon(url);
+      // The user may have chosen an icon, or removed the app, while it downloaded.
+      if (iconUrl !== undefined && this.entries.includes(entry) && this.takesSiteIcon(entry)) {
+        await this.save(entry, { ...entry.record, iconUrl });
+        this.changed();
+      }
+    } catch (error: unknown) {
+      this.services.logger.debug('dock', `Could not fetch ${entry.record.name}'s icon: ${String(error)}`);
+    } finally {
+      entry.isFetchingIcon = false;
+    }
+  }
+
+  private takesSiteIcon(entry: DockEntry): boolean {
+    return !entry.record.hasChosenIcon;
+  }
+
+  private async copySignIn(browser: CookieStore, entry: DockEntry): Promise<void> {
+    try {
+      const result: CookieCopyResult = await copyCookies(browser, entry.session);
+      if (result.failed > 0) {
+        this.services.logger.warn(
+          'dock',
+          `Docking ${entry.record.name}: ${String(result.failed)} of ${String(result.copied + result.failed)} cookies could not be copied.`,
+        );
+      }
+    } catch (error: unknown) {
+      this.services.logger.error('dock', `Docking ${entry.record.name}: could not copy the browser's cookies.`, error);
+    }
+  }
+
+  private async save(entry: DockEntry, record: DockAppRecord): Promise<void> {
+    await this.services.store.save(record, this.entries.indexOf(entry));
+    entry.record = record;
+  }
+
+  private find(appId: DockAppId): DockEntry {
+    const entry: DockEntry | undefined = this.entries.find(
+      (candidate: DockEntry): boolean => candidate.record.id === appId,
+    );
+    if (entry === undefined) {
+      throw new DockAppNotFoundError(appId);
+    }
+    return entry;
+  }
+
+  private entryForPage(contentsId: number): DockEntry | undefined {
+    return this.entries.find((entry: DockEntry): boolean => entry.page.contentsId === contentsId);
+  }
+
+  private isShown(entry: DockEntry): boolean {
+    return [...this.showing.values()].includes(entry.record.id);
+  }
+
+  private stateOf(entry: DockEntry): DockAppState {
+    const unread: UnreadSummary = summariseUnread(entry);
+    const page: PageViewState = entry.pageState;
+    return {
+      id: entry.record.id,
+      name: entry.record.name,
+      homeUrl: entry.record.homeUrl,
+      iconUrl: entry.record.iconUrl,
+      hasChosenIcon: entry.record.hasChosenIcon,
+      isMuted: entry.record.isMuted,
+      userAgent: entry.record.userAgent,
+      unreadCount: unread.count,
+      hasUnread: unread.hasUnread,
+      url: page.url,
+      title: page.title,
+      isLoading: page.isLoading,
+      canGoBack: page.canGoBack,
+      canGoForward: page.canGoForward,
+    };
+  }
+
+  private changed(): DockState {
+    const state: DockState = this.state;
+    const unmuted: ReadonlyArray<DockAppState> = state.apps.filter((app: DockAppState): boolean => !app.isMuted);
+    this.services.badge.show(
+      state.totalUnread,
+      unmuted.some((app: DockAppState): boolean => app.hasUnread),
+    );
+    this.services.onChanged(state);
+    return state;
+  }
+}

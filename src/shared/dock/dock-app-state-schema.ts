@@ -1,0 +1,25 @@
+import { z, type ZodType } from 'zod';
+
+import { dockAppIdSchema } from './dock-app-id-schema';
+import type { DockAppState } from './dock-app-state';
+import { DockUserAgent } from './dock-user-agent';
+
+/**
+ * Checks a {@link DockAppState}.
+ */
+export const dockAppStateSchema: ZodType<DockAppState> = z.object({
+  id: dockAppIdSchema,
+  name: z.string(),
+  homeUrl: z.string(),
+  iconUrl: z.union([z.string(), z.undefined()]),
+  hasChosenIcon: z.boolean(),
+  isMuted: z.boolean(),
+  userAgent: z.enum(DockUserAgent),
+  unreadCount: z.number().int().min(0),
+  hasUnread: z.boolean(),
+  url: z.string(),
+  title: z.string(),
+  isLoading: z.boolean(),
+  canGoBack: z.boolean(),
+  canGoForward: z.boolean(),
+});

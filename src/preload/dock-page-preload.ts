@@ -1,0 +1,25 @@
+// Runs sandboxed in every docked app's page (a website), and in nothing else. It exposes nothing
+// to the page: it only replaces the site's notification and badge APIs in the page's own world,
+// and passes what they report to the main process, which checks every message again.
+import { IpcChannel } from '@shared/ipc/ipc-channel';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+
+import type { DockPageOutgoing } from './dock-page/dock-page-outgoing';
+import { readDockPageMessage } from './dock-page/read-dock-page-message';
+import { wrapPageApis } from './dock-page/wrap-page-apis';
+
+contextBridge.executeInMainWorld({ func: wrapPageApis });
+
+window.addEventListener('orbit-dock-page', (event: Event): void => {
+  const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
+  const message: DockPageOutgoing | undefined = readDockPageMessage(detail);
+  if (message !== undefined) {
+    ipcRenderer.send(message.channel, message.payload);
+  }
+});
+
+ipcRenderer.on(IpcChannel.DockPageNotificationClicked, (_event: IpcRendererEvent, id: unknown): void => {
+  if (typeof id === 'string') {
+    window.dispatchEvent(new CustomEvent<string>('orbit-dock-page-click', { detail: id }));
+  }
+});

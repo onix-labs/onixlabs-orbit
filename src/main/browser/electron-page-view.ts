@@ -21,10 +21,17 @@ export class ElectronPageView extends PageView {
   private faviconUrl: string | undefined = undefined;
   private isClosed: boolean = false;
 
+  /**
+   * @param window The window the page is drawn in.
+   * @param session The session the page runs in.
+   * @param logger Where refusals are logged.
+   * @param preload A preload for the page's own world, for docked apps only; browser tabs have none.
+   */
   public constructor(
-    private readonly window: BrowserWindow,
+    private window: BrowserWindow | undefined,
     session: Session,
     private readonly logger: AppLogger,
+    preload?: string,
   ) {
     super();
     this.view = new WebContentsView({
@@ -37,13 +44,36 @@ export class ElectronPageView extends PageView {
         webviewTag: false,
         safeDialogs: true,
         spellcheck: true,
+        ...(preload === undefined ? {} : { preload }),
       },
     });
     this.contents = this.view.webContents;
     this.view.setBorderRadius(cornerRadius);
     this.view.setVisible(false);
-    window.contentView.addChildView(this.view);
+    window?.contentView.addChildView(this.view);
     this.watch();
+  }
+
+  /** The page's `WebContents` id, so messages from its preload can be matched to it. */
+  public get contentsId(): number {
+    return this.contents.id;
+  }
+
+  /**
+   * Moves the page into another window, still running. Docked apps' pages outlive the windows that
+   * show them.
+   * @param window The window, or `undefined` to keep the page running in no window.
+   */
+  public moveTo(window: BrowserWindow | undefined): void {
+    if (window === this.window || this.isClosed) {
+      return;
+    }
+    this.view.setVisible(false);
+    if (this.window !== undefined && !this.window.isDestroyed()) {
+      this.window.contentView.removeChildView(this.view);
+    }
+    this.window = window;
+    window?.contentView.addChildView(this.view);
   }
 
   public load(url: string): void {
@@ -96,7 +126,7 @@ export class ElectronPageView extends PageView {
       return;
     }
     this.isClosed = true;
-    if (!this.window.isDestroyed()) {
+    if (this.window !== undefined && !this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);
     }
     if (!this.contents.isDestroyed()) {

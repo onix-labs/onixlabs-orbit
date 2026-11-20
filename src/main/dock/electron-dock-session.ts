@@ -1,0 +1,96 @@
+import type { DockUserAgent } from '@shared/dock/dock-user-agent';
+import { session as sessions, type Session, type WebContents, webContents } from 'electron';
+
+import type { ClientHintHeaders } from '../browser/client-hint-headers';
+import type { UserAgentParts } from '../browser/user-agent-parts';
+import type { AppLogger } from '../logging/app-logger';
+import { composeDockClientHints } from './compose-dock-client-hints';
+import { composeDockUserAgent } from './compose-dock-user-agent';
+import type { CookieJar } from './cookie-jar';
+import { DockSession } from './dock-session';
+import { toIconDataUrl } from './to-icon-data-url';
+import { withDockClientHints } from './with-dock-client-hints';
+
+// Permissions a docked app gets without asking. Notifications are not among them: the app's
+// preload replaces the site's notifications with Orbit's own. Everything else is refused until the
+// permission prompts of feature 3.5 exist.
+const grantedPermissions: ReadonlySet<string> = new Set<string>(['fullscreen', 'clipboard-sanitized-write']);
+
+/**
+ * {@link DockSession} over an Electron session in its own persistent partition.
+ */
+export class ElectronDockSession extends DockSession {
+  public readonly session: Session;
+  public readonly cookies: CookieJar;
+
+  private hints: ClientHintHeaders | undefined = undefined;
+  private userAgent: string = '';
+  private readonly pageIds: Set<number> = new Set<number>();
+
+  public constructor(
+    partition: string,
+    userAgent: DockUserAgent,
+    private readonly identity: UserAgentParts,
+    logger: AppLogger,
+  ) {
+    super();
+    this.session = sessions.fromPartition(partition);
+    this.cookies = this.session.cookies;
+    this.setUserAgent(userAgent);
+    this.session.webRequest.onBeforeSendHeaders(
+      (
+        details: Electron.OnBeforeSendHeadersListenerDetails,
+        callback: (response: Electron.BeforeSendResponse) => void,
+      ): void => {
+        callback({ requestHeaders: withDockClientHints(details.url, details.requestHeaders, this.hints) });
+      },
+    );
+    this.session.setPermissionRequestHandler(
+      (contents: WebContents, permission: string, callback: (granted: boolean) => void): void => {
+        const granted: boolean = grantedPermissions.has(permission);
+        if (!granted) {
+          logger.info('dock', `Refused ${permission} for ${contents.getURL()}.`);
+        }
+        callback(granted);
+      },
+    );
+    this.session.setPermissionCheckHandler((_contents: WebContents | null, permission: string): boolean =>
+      grantedPermissions.has(permission),
+    );
+  }
+
+  /** Remembers a page in this session, so a new identity reaches it as well as the session. */
+  public attach(contentsId: number): void {
+    this.pageIds.add(contentsId);
+  }
+
+  public setUserAgent(userAgent: DockUserAgent): void {
+    this.userAgent = composeDockUserAgent(userAgent, this.identity);
+    this.hints = composeDockClientHints(userAgent, this.identity);
+    this.session.setUserAgent(this.userAgent);
+    // A session's User-Agent only reaches pages created after it is set.
+    for (const id of this.pageIds) {
+      const contents: WebContents | undefined = webContents.fromId(id);
+      if (contents === undefined || contents.isDestroyed()) {
+        this.pageIds.delete(id);
+      } else {
+        contents.setUserAgent(this.userAgent);
+      }
+    }
+  }
+
+  public async clear(): Promise<void> {
+    await Promise.all([this.session.clearStorageData(), this.session.clearCache(), this.session.clearAuthCache()]);
+  }
+
+  public async fetchIcon(url: string): Promise<string | undefined> {
+    if (!url.startsWith('https:')) {
+      return undefined;
+    }
+    const response: Response = await this.session.fetch(url);
+    if (!response.ok) {
+      return undefined;
+    }
+    return toIconDataUrl(response.headers.get('content-type'), new Uint8Array(await response.arrayBuffer()));
+  }
+}
