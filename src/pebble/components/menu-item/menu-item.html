@@ -1,0 +1,7 @@
+@if (icon(); as glyph) {
+  <pebble-icon class="menu-item__icon" [name]="glyph" />
+}
+<span class="menu-item__label"><ng-content /></span>
+@if (shortcut(); as keys) {
+  <pebble-kbd class="menu-item__shortcut">{{ keys }}</pebble-kbd>
+}

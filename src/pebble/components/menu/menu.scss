@@ -1,0 +1,13 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  @include pebble.floating(lg);
+
+  display: flex;
+  flex-direction: column;
+  min-width: var(--pebble-menu-min-width, 12rem);
+  max-width: 22rem;
+  margin: var(--pebble-space-1) 0;
+  padding: var(--pebble-space-1);
+  outline: none;
+}

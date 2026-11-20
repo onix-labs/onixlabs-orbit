@@ -1,0 +1,60 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: none;
+}
+
+.sheet {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-dark);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--pebble-surface);
+  color: var(--pebble-text);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-lg);
+  animation: pebble-sheet-in-end var(--pebble-duration) var(--pebble-ease-out);
+}
+
+.sheet[data-side='end'] {
+  border-radius: var(--pebble-radius-xl) 0 0 var(--pebble-radius-xl);
+}
+
+.sheet[data-side='start'] {
+  border-radius: 0 var(--pebble-radius-xl) var(--pebble-radius-xl) 0;
+  animation-name: pebble-sheet-in-start;
+}
+
+.sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+  padding: var(--pebble-space-4) var(--pebble-space-5);
+  border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.sheet__heading {
+  @include pebble.heading(lg);
+}
+
+.sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--pebble-space-5);
+  font-size: var(--pebble-text-sm);
+}
+
+@keyframes pebble-sheet-in-end {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes pebble-sheet-in-start {
+  from {
+    transform: translateX(-100%);
+  }
+}
