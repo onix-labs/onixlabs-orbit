@@ -465,10 +465,20 @@ These are kept here and asked when the epic they belong to starts:
 
 ## 9. Progress
 
-_Status on 21 November 2026, after the eight parts were built side by side and integrated. Every
-item below is proven only by unit tests and type-checked end-to-end tests. **Nothing has been run in
-Electron yet**: the AI's sandbox cannot start it, so "done" means "built and tested in code, waiting
-for the user to see it run"._
+_Status on 21 November 2026, after the eight parts were built side by side and integrated, brought
+up to date after the everyday journeys were run end to end. Every item below is proven by unit
+tests; the everyday journeys of each part (listed under "End-to-end tests" below) are also proven by
+Playwright driving the built app in Electron, in a Linux container. Live accounts (Microsoft,
+Google, iCloud) and real AI services are still untried._
+
+**End-to-end tests.** `npm run test:e2e` builds Orbit and runs the whole Playwright suite in a Linux
+container on a virtual display (Docker must be running), so no window opens on screen; arguments
+after `--` go to Playwright (`npm run test:e2e -- e2e/mail-journeys.e2e.ts -g invitation`).
+`npm run test:e2e:local` runs the same suite on this computer, with real windows that take the
+focus. `npm run capture:screens` saves screenshots of every screen to `test-results/shots/`. The
+`*-journeys.e2e.ts` files walk each part's everyday journeys against local test web servers, the
+pretend mail account and the echo AI provider (which calls an action when told `call <action>
+<input>`), so the suite needs no network.
 
 ### Status by epic
 
@@ -480,7 +490,7 @@ for the user to see it run"._
 | 1.3 Checked messaging bridge | Done | zod contracts on both sides, sender checks |
 | 1.4 Storage | Done | SQLite on its own thread, per-part migrations, settings, encrypted secrets |
 | 1.5 Logging | Done | Secrets hidden in every line; rotating file when packaged |
-| 1.6 Tests and CI | Done, e2e not run | Vitest both sides; Playwright tests written and type-checked, never run |
+| 1.6 Tests and CI | Done | Vitest both sides; the Playwright suite runs in a Linux container (`npm run test:e2e`) |
 | 1.7 Packaging, signing, updates | Partial | Unsigned `.dmg` settings only; signing and updates wait for the Apple identity |
 | 1.8 Shared app services | Partial | Notifications per part and light/dark/system themes; user-editable shortcuts and a first-run setup not started |
 | **2 Pebble and the shell** | | |
@@ -534,8 +544,9 @@ for the user to see it run"._
 | **13 Torrents** | Not started | |
 | **Integration** (21 November) | Done | Start order checked, mail ↔ calendar/to-dos/notes, browser → notes/to-dos, wake and untrusted rules, Ask buttons, session unregistering, menu extension point, shell layout, one Settings page, e2e harness |
 
-**Known gaps to decide on:** the approval tray's panel is covered by a web page on the browser
-part. (⌘N now makes something new in the part showing, and the search engine can be chosen in
+**Known gaps to decide on:** none open from the journeys. (Web pages now step aside while the
+window's own popovers, dialogs, menus and the approval tray are open; ⌘N makes something new in the
+part showing; the search engine, and whether new tabs show the home page, can be chosen in
 Settings › Browser.)
 
 ### Morning checklist
@@ -574,5 +585,5 @@ Settings › Browser.)
    header) to summarise the inbox; ask it to send something and approve or refuse it in the title
    strip's approval tray. Check Rules, Activity and Usage.
 10. **Menus.** Go › Browser…Assistant (⌃1–⌃6), Downloads (⌥⌘L), Settings… (⌘,).
-11. **End-to-end tests.** `npm run test:e2e` builds and drives the real app (they have never been run,
-    so expect some to need fixing).
+11. **End-to-end tests.** `npm run test:e2e` builds and drives the real app in a Linux container
+    with no window on screen (Docker required); `npm run test:e2e:local` opens real windows.

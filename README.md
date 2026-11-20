@@ -26,7 +26,14 @@ If `npm install` reports that Electron failed to download, run `npx install-elec
 | `npm run check` | Format check, lint, build, and both unit test suites |
 | `npm test` | Unit tests for the screens and Pebble (Vitest through the Angular CLI) |
 | `npm run test:main` | Unit tests for the main process, preload and shared contracts (Vitest in Node) |
-| `npm run test:e2e` | Builds, then drives the real app with Playwright |
+| `npm run test:e2e` | Builds and drives the real app with Playwright in a Linux container, on a virtual display, so no window opens on screen. Needs Docker running. Arguments after `--` go to Playwright: `npm run test:e2e -- e2e/mail.e2e.ts -g invitation` |
+| `npm run test:e2e:local` | The same on this computer: Orbit's windows open on screen and take the focus |
+| `npm run capture:screens` | Screenshots of every screen, light and dark, into `test-results/shots/` (in the container) |
 | `npm run package` | Builds an unsigned `.dmg` into `release/` |
 
 The same commands are in the Run dropdown in Studio.
+
+The container keeps its own `node_modules` in a Docker volume (Electron is installed for Linux
+there), reinstalled only when `package-lock.json` changes; it runs with `CI=true` (one retry) and
+`ORBIT_FAKE_AI=1` (an echo AI provider, so the assistant needs no real service). Each test starts
+Orbit with its own throwaway data folder and, where it needs web pages, its own local web server.
