@@ -1,0 +1,26 @@
+<pebble-card>
+  <form class="settings" [formGroup]="form" data-testid="download-settings">
+    <h2 class="settings__heading">Download settings</h2>
+    <div class="settings__row">
+      <div class="settings__folder">
+        <span class="settings__label">Save files to</span>
+        <span class="settings__path" data-testid="download-folder">
+          <pebble-icon name="folder" />
+          {{ store.settings()?.folder ?? '' }}
+        </span>
+      </div>
+      <button type="button" pebble-button [size]="small" data-testid="choose-folder" (click)="chooseFolder()">
+        Change…
+      </button>
+    </div>
+    <pebble-switch formControlName="askWhereToSave" data-testid="ask-where-to-save">
+      Ask where to save each file
+    </pebble-switch>
+    <pebble-switch formControlName="openSafeFilesWhenDone" data-testid="open-safe-files">
+      Open safe files after downloading
+    </pebble-switch>
+    <p class="settings__hint">
+      Apps, scripts and disk images are never opened for you, and Orbit asks before keeping them.
+    </p>
+  </form>
+</pebble-card>

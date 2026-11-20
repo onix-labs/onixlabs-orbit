@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+}
+
+.row__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-primary-subtle);
+  color: var(--pebble-primary);
+  font-size: var(--pebble-text-lg);
+}
+
+.row__icon--warning {
+  background: var(--pebble-warning-subtle);
+  color: var(--pebble-warning-text);
+}
+
+.row__icon--failed {
+  background: var(--pebble-well);
+  color: var(--pebble-text-muted);
+}
+
+.row__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+}
+
+.row__name,
+.row__status {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__name {
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+}
+
+.row__status {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.row__progress {
+  margin-top: var(--pebble-space-1);
+}
+
+.row__actions {
+  display: flex;
+  flex: none;
+  gap: var(--pebble-space-1);
+}

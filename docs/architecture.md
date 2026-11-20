@@ -65,6 +65,23 @@ the window reports (`PageArea` → `browser:set-page-bounds`).
 - Because pages draw over everything, menus and prompts that must appear above a page will need their
   own small windows (Neo's `PopupHost`, feature 2.3).
 
+## Downloads
+
+`DownloadsModule` attaches a `DownloadManager` to every session in `WebSessions`. Electron sits
+behind `DownloadSession`, `DownloadHandle`, `DownloadFiles`, `FolderPicker`, `DownloadNotifier` and
+`WindowFocus`, so the manager is tested with fakes.
+
+- The history (`downloads`) and settings (`download_settings`) are the part's own tables
+  (migration 700). Progress is written every two seconds and on every change of state, with the URL
+  chain, `ETag`, `Last-Modified` and received bytes, so a download Orbit quit or crashed during comes
+  back interrupted and carries on through `session.createInterruptedDownload`. Private-window
+  downloads are kept in memory only.
+- Unique names are checked against a cached listing of the download folder (read asynchronously),
+  because Electron needs the save path synchronously in `will-download`.
+- Dangerous files (executables, scripts, disk images) are paused at once and the focused window asks
+  with a Pebble confirm; macOS quarantine is set by Chromium itself.
+- Progress events are throttled to four a second per download.
+
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit

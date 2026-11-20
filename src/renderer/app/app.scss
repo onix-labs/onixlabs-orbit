@@ -18,10 +18,16 @@
 
 .title-strip {
   grid-area: title;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   -webkit-app-region: drag;
+}
+
+.title-strip__downloads {
+  position: absolute;
+  right: var(--pebble-space-3);
 }
 
 .title-strip__name {

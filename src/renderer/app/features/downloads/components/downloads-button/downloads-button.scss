@@ -1,0 +1,113 @@
+:host {
+  display: inline-flex;
+  // The title strip drags the window; the button must still take clicks.
+  -webkit-app-region: no-drag;
+}
+
+.ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.ring__track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring__background,
+.ring__fill {
+  fill: none;
+  stroke-width: 2;
+}
+
+.ring__background {
+  stroke: var(--pebble-border);
+}
+
+.ring__fill {
+  stroke: var(--pebble-primary);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--pebble-transition);
+}
+
+.ring__fill--unknown {
+  stroke-dasharray: 16 47;
+  transform-origin: center;
+  animation: ring-spin 1.2s linear infinite;
+}
+
+.ring__icon {
+  font-size: var(--pebble-text-sm);
+}
+
+.ring--active .ring__icon {
+  color: var(--pebble-primary);
+  font-size: var(--pebble-text-xs);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  width: 24rem;
+  max-width: calc(100vw - 2rem);
+}
+
+.panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--pebble-space-1);
+}
+
+.panel__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-md);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.panel__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel__all {
+  align-self: center;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  color: var(--pebble-primary);
+  font-size: var(--pebble-text-sm);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring__fill--unknown {
+    animation: none;
+  }
+}
