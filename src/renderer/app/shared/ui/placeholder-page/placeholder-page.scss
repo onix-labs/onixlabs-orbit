@@ -1,0 +1,30 @@
+:host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.placeholder {
+  --pebble-icon-size: 2.5rem;
+
+  align-items: center;
+  max-width: 28rem;
+  text-align: center;
+}
+
+.placeholder__icon {
+  color: var(--pebble-text-muted);
+}
+
+.placeholder__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.placeholder__text {
+  margin: 0;
+  color: var(--pebble-text-muted);
+}

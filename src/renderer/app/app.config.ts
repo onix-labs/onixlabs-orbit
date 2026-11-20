@@ -1,0 +1,36 @@
+import {
+  type ApplicationConfig,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { provideRouter, withComponentInputBinding, withViewTransitions } from '@angular/router';
+
+import { appRoutes } from './app.routes';
+import { createOrbitBridge } from './core/platform/create-orbit-bridge';
+import { OrbitBridge } from './core/platform/orbit-bridge';
+import { SettingsState } from './core/settings/settings-state';
+
+/**
+ * The window's providers.
+ */
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideZonelessChangeDetection(),
+    provideRouter(appRoutes, withComponentInputBinding(), withViewTransitions()),
+    {
+      provide: OrbitBridge,
+      useFactory: (): OrbitBridge => {
+        const window: Window | null = inject(DOCUMENT).defaultView;
+        if (window === null) {
+          throw new Error('Orbit needs a window.');
+        }
+        return createOrbitBridge(window);
+      },
+    },
+    provideAppInitializer(async (): Promise<void> => inject(SettingsState).start()),
+  ],
+};

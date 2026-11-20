@@ -1,0 +1,38 @@
+<div class="shell">
+  <header class="title-strip" data-testid="title-strip">
+    <span class="title-strip__name">Orbit</span>
+  </header>
+
+  <nav class="side-strip" aria-label="Parts of Orbit" data-testid="side-strip">
+    <ul class="side-strip__list">
+      @for (part of parts; track part.path) {
+        <li>
+          <a
+            class="side-strip__link"
+            [routerLink]="['/', part.path]"
+            routerLinkActive="side-strip__link--active"
+            [attr.aria-label]="part.label"
+            [attr.title]="part.label"
+            [attr.data-testid]="'part-' + part.path"
+          >
+            <pebble-icon [name]="part.icon" />
+          </a>
+        </li>
+      }
+    </ul>
+    <a
+      class="side-strip__link"
+      [routerLink]="['/', settingsPath]"
+      routerLinkActive="side-strip__link--active"
+      aria-label="Settings"
+      title="Settings"
+      data-testid="part-settings"
+    >
+      <pebble-icon name="settings" />
+    </a>
+  </nav>
+
+  <main class="content">
+    <router-outlet />
+  </main>
+</div>

@@ -1,0 +1,113 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "packageManager": "npm",
+    "analytics": false
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "orbit": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss",
+          "inlineTemplate": false,
+          "inlineStyle": false,
+          "changeDetection": "OnPush",
+          "type": ""
+        },
+        "@schematics/angular:directive": {
+          "type": ""
+        },
+        "@schematics/angular:service": {
+          "type": ""
+        }
+      },
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/renderer",
+            "index": "src/renderer/index.html",
+            "browser": "src/renderer/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "stylePreprocessorOptions": {
+              "includePaths": ["src/pebble/styles"]
+            },
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "src/renderer/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "src/pebble/fonts",
+                "output": "fonts"
+              }
+            ],
+            "styles": ["node_modules/@tabler/icons-webfont/dist/tabler-icons.min.css", "src/renderer/styles.scss"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1MB",
+                  "maximumError": "2MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kB",
+                  "maximumError": "16kB"
+                }
+              ],
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              }
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "index": "src/renderer/index.dev.html"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": {
+            "port": 4400
+          },
+          "configurations": {
+            "production": {
+              "buildTarget": "orbit:build:production"
+            },
+            "development": {
+              "buildTarget": "orbit:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "tsconfig.spec.json",
+            "include": ["renderer/**/*.spec.ts", "pebble/**/*.spec.ts"]
+          }
+        }
+      }
+    }
+  }
+}

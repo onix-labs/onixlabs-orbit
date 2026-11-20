@@ -1,0 +1,12 @@
+import type { AppApi } from '@shared/ipc/app-api';
+import type { RendererApi } from '@shared/ipc/renderer-api';
+import type { SettingsApi } from '@shared/ipc/settings-api';
+
+/**
+ * The window's only way to the operating system. Components and stores depend on this abstraction;
+ * the app provides the preload's API, and tests and the browser preview provide an in-memory one.
+ */
+export abstract class OrbitBridge implements RendererApi {
+  public abstract readonly app: AppApi;
+  public abstract readonly settings: SettingsApi;
+}

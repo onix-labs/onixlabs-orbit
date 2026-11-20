@@ -1,0 +1,11 @@
+/**
+ * The top-level routes, one per part of Orbit.
+ */
+export enum AppPath {
+  Browser = 'browser',
+  Mail = 'mail',
+  Calendar = 'calendar',
+  Todos = 'todos',
+  Notes = 'notes',
+  Settings = 'settings',
+}

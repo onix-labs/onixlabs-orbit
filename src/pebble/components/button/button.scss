@@ -1,0 +1,48 @@
+@use 'pebble/mixins' as pebble;
+
+// The secondary, medium button is the base; variants and sizes only change what differs.
+:host {
+  @include pebble.button(secondary, md);
+
+  text-decoration: none;
+  -webkit-app-region: no-drag;
+}
+
+:host([data-size='sm']) {
+  min-height: 2rem;
+  padding: 0.3rem 0.85rem;
+}
+
+:host([data-size='lg']) {
+  min-height: 3rem;
+  padding: 0.7rem 1.4rem;
+  font-size: var(--pebble-text-lg);
+}
+
+:host([data-variant='primary']) {
+  --pebble-button-bg: var(--pebble-primary);
+  --pebble-button-text: var(--pebble-primary-contrast);
+  --pebble-edge-top: color-mix(in srgb, var(--pebble-primary), white 25%);
+  --pebble-edge-bottom: color-mix(in srgb, var(--pebble-primary), black 25%);
+}
+
+:host([data-variant='danger']) {
+  --pebble-button-bg: var(--pebble-danger);
+  --pebble-button-text: var(--pebble-danger-contrast);
+  --pebble-edge-top: color-mix(in srgb, var(--pebble-danger), white 25%);
+  --pebble-edge-bottom: color-mix(in srgb, var(--pebble-danger), black 25%);
+}
+
+:host([data-variant='ghost']) {
+  --pebble-button-bg: transparent;
+  --pebble-edge-top: transparent;
+  --pebble-edge-bottom: transparent;
+
+  box-shadow: none;
+}
+
+:host([data-variant='ghost']:hover:not(:disabled)) {
+  transform: none;
+  background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
+  box-shadow: none;
+}

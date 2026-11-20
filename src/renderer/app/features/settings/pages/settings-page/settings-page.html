@@ -1,0 +1,24 @@
+<div class="settings">
+  <h1 class="settings__heading">Settings</h1>
+
+  <pebble-card>
+    <h2 class="settings__section">Appearance</h2>
+    <div class="settings__row">
+      <span class="settings__label" id="color-scheme-label">Colour scheme</span>
+      <pebble-segmented-control
+        label="Colour scheme"
+        data-testid="color-scheme"
+        [options]="colorSchemeOptions"
+        [value]="colorScheme()"
+        (valueChange)="chooseColorScheme($event)"
+      />
+    </div>
+  </pebble-card>
+
+  <pebble-card>
+    <h2 class="settings__section">About</h2>
+    @if (appInfo.value(); as info) {
+      <p class="settings__about" data-testid="about">{{ info.name }} {{ info.version }}</p>
+    }
+  </pebble-card>
+</div>

@@ -1,0 +1,48 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: inline-flex;
+}
+
+.segmented {
+  @include pebble.recessed(md);
+
+  display: inline-flex;
+  gap: var(--pebble-space-1);
+  padding: var(--pebble-space-1);
+}
+
+.segmented__option {
+  --pebble-icon-size: 1rem;
+
+  position: relative;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-2) var(--pebble-space-4);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+  cursor: pointer;
+
+  &:has(.segmented__input:focus-visible) {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+.segmented__option--selected {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-button);
+
+  background: var(--pebble-button-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
+}
+
+.segmented__input {
+  @include pebble.visually-hidden-input;
+}

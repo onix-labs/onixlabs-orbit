@@ -13,6 +13,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "importHelpers": true,
+    "experimentalDecorators": true,
     "target": "ES2022",
     "module": "preserve",
     "paths": {

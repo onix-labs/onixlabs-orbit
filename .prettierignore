@@ -5,3 +5,4 @@ node_modules
 .angular
 package-lock.json
 src/pebble/fonts
+*.md

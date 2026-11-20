@@ -1,0 +1,52 @@
+import type { AppApi } from '@shared/ipc/app-api';
+import type { SettingsApi } from '@shared/ipc/settings-api';
+import type { SettingsChangedListener } from '@shared/ipc/settings-changed-listener';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AppInfo } from '@shared/models/app-info';
+import { defaultSettings } from '@shared/models/default-settings';
+import type { ExternalUrlRequest } from '@shared/models/external-url-request';
+import type { OrbitSettings } from '@shared/models/orbit-settings';
+import { PlatformName } from '@shared/models/platform-name';
+import type { SettingsUpdate } from '@shared/models/settings-update';
+
+import { OrbitBridge } from './orbit-bridge';
+
+/**
+ * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
+ * ordinary browser (`ng serve` without Electron), where there is no preload.
+ */
+export class PreviewOrbitBridge extends OrbitBridge {
+  public readonly openedLinks: Array<string> = [];
+
+  private current: OrbitSettings = defaultSettings;
+  private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
+
+  public readonly app: AppApi = {
+    getInfo: async (): Promise<AppInfo> =>
+      Promise.resolve({ name: 'Orbit', version: '0.0.0-preview', platform: PlatformName.Mac, isPackaged: false }),
+    openExternal: async (request: ExternalUrlRequest): Promise<boolean> => {
+      this.openedLinks.push(request.url);
+      return Promise.resolve(true);
+    },
+  };
+
+  public readonly settings: SettingsApi = {
+    get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),
+    update: async (update: SettingsUpdate): Promise<OrbitSettings> => {
+      this.current = {
+        colorScheme: update.colorScheme ?? this.current.colorScheme,
+        homePage: update.homePage ?? this.current.homePage,
+      };
+      for (const listener of this.listeners) {
+        listener(this.current);
+      }
+      return Promise.resolve(this.current);
+    },
+    onChanged: (listener: SettingsChangedListener): Unsubscribe => {
+      this.listeners.add(listener);
+      return (): void => {
+        this.listeners.delete(listener);
+      };
+    },
+  };
+}

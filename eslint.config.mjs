@@ -24,7 +24,7 @@ const typeRules = {
   '@typescript-eslint/no-floating-promises': 'error',
   '@typescript-eslint/no-misused-promises': 'error',
   '@typescript-eslint/promise-function-async': 'error',
-  '@typescript-eslint/no-extraneous-class': 'error',
+  '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
   '@typescript-eslint/no-restricted-types': [
     'error',
     {
@@ -65,6 +65,8 @@ export default tseslint.config(
       '*.mjs',
       '*.mts',
       'e2e/**',
+      'src/renderer/index.html',
+      'src/renderer/index.dev.html',
     ],
   },
   {

@@ -1,0 +1,13 @@
+// Global styles: Pebble's tokens, fonts and base rules, then the app's own page frame.
+@use 'pebble';
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  user-select: none;
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/spec",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vitest/globals"]
+  },
+  "include": ["src/renderer/**/*.ts", "src/pebble/**/*.ts", "src/shared/**/*.ts", "src/testing/**/*.ts"]
+}

@@ -1,0 +1,89 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  grid-template-rows: 2.75rem 1fr;
+  grid-template-areas:
+    'title title'
+    'side content';
+  height: 100%;
+  background: var(--pebble-bg);
+}
+
+.title-strip {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: drag;
+}
+
+.title-strip__name {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.side-strip {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--pebble-space-2) 0 var(--pebble-space-4);
+}
+
+.side-strip__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side-strip__link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  color: var(--pebble-text-muted);
+  transition:
+    background-color var(--pebble-transition),
+    color var(--pebble-transition);
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
+    color: var(--pebble-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+.side-strip__link--active {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-button);
+
+  background: var(--pebble-button-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
+}
+
+.content {
+  grid-area: content;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--pebble-space-3) var(--pebble-space-3) 0;
+}

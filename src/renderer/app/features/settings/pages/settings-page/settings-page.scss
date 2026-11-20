@@ -1,0 +1,45 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-5);
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-5) var(--pebble-space-4);
+}
+
+.settings__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-2xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.settings__section {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.settings__label {
+  color: var(--pebble-text);
+}
+
+.settings__about {
+  margin: 0;
+  color: var(--pebble-text-muted);
+}
