@@ -38,7 +38,9 @@
   // Recessed into the browser tile, the reverse of a raised surface: a dark edge along the top, a
   // light one along the bottom, and a fill a step darker than the tile.
   --pebble-edge-top: var(--pebble-edge-dark);
-  --pebble-edge-bottom: var(--pebble-edge-light);
+  // A tad brighter than a surface's own light edge, so the lower lip reads against the darker fill.
+  // (In the dark theme that edge is a faint white; mixing in a little more white lifts it.)
+  --pebble-edge-bottom: color-mix(in srgb, var(--pebble-edge-light), white 8%);
 
   width: 100%;
   padding-block: var(--pebble-space-2);
