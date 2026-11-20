@@ -1,28 +1,49 @@
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { ShellCommand } from '@shared/browser/shell-command';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
+import { beforeEach, describe, expect, it } from 'vitest';
 
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
 import { BrowserStore } from './browser-store';
 
 describe('BrowserStore', (): void => {
-  it('mirrors the window tabs once started', async (): Promise<void> => {
-    const store: BrowserStore = new BrowserStore(new PreviewOrbitBridge());
+  let bridge: PreviewOrbitBridge;
+  let store: BrowserStore;
+
+  beforeEach(async (): Promise<void> => {
+    bridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, BrowserStore] });
+    store = TestBed.inject(BrowserStore);
     await store.start();
+  });
+
+  it('mirrors the window’s tabs', (): void => {
     expect(store.tabs()).toHaveLength(1);
     expect(store.activeTab()?.url).toBe('https://duckduckgo.com/');
   });
 
   it('navigates the active tab', async (): Promise<void> => {
-    const store: BrowserStore = new BrowserStore(new PreviewOrbitBridge());
-    await store.start();
-    await store.navigate('onixlabs.io');
-    expect(store.activeTab()?.url).toBe('https://onixlabs.io/');
+    await store.navigate('orbit browser');
+    expect(store.activeTab()?.url).toBe('https://duckduckgo.com/?q=orbit%20browser');
   });
 
-  it('opens and shows a new tab', async (): Promise<void> => {
-    const store: BrowserStore = new BrowserStore(new PreviewOrbitBridge());
-    await store.start();
+  it('opens the new tab page', async (): Promise<void> => {
     await store.newTab();
-    expect(store.tabs()).toHaveLength(2);
-    expect(store.activeTabId()).toBe(store.tabs()[1]?.id);
+    expect(store.activeTab()?.url).toBe('orbit://new-tab');
+  });
+
+  it('passes on the application menu’s commands, even the same one twice', (): void => {
+    const seen: Array<ShellCommand | undefined> = [];
+    bridge.browser.sendShellCommand({ command: ShellCommand.Find });
+    seen.push(store.command()?.command);
+    bridge.browser.sendShellCommand({ command: ShellCommand.Find });
+    seen.push(store.command()?.command);
+    expect(seen).toEqual([ShellCommand.Find, ShellCommand.Find]);
+  });
+
+  it('passes on the suggestion chosen in the pop-up', (): void => {
+    bridge.browser.chooseSuggestion({ kind: SuggestionKind.Search, title: 'x', url: 'https://duckduckgo.com/?q=x' });
+    expect(store.chosenSuggestion()?.url).toBe('https://duckduckgo.com/?q=x');
   });
 });

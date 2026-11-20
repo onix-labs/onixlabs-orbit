@@ -1,0 +1,91 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-6) var(--pebble-space-5);
+}
+
+.page__header {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  margin-bottom: var(--pebble-space-4);
+}
+
+.page__heading {
+  @include pebble.heading(xl);
+
+  margin: 0;
+}
+
+.page__search {
+  flex: 1;
+}
+
+.page__day {
+  @include pebble.label;
+
+  margin: var(--pebble-space-4) 0 var(--pebble-space-2);
+}
+
+.page__list {
+  @include pebble.surface(lg);
+
+  margin: 0;
+  padding: var(--pebble-space-1);
+  list-style: none;
+}
+
+.visit {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  padding: 0 var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 5%, transparent);
+  }
+}
+
+.visit__time {
+  flex: none;
+  width: 3rem;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.visit__open {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--pebble-space-3);
+  min-width: 0;
+  padding: var(--pebble-space-2) 0;
+  border: none;
+  background: none;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.visit__title,
+.visit__url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visit__url {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

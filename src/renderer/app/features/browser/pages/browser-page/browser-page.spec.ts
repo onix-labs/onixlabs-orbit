@@ -1,11 +1,17 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { ShellCommand } from '@shared/browser/shell-command';
+import type { TabId } from '@shared/browser/tab-id';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
+import { BookmarksState } from '../../services/bookmarks-state';
 import { BrowserStore } from '../../services/browser-store';
+import { BrowsingHistory } from '../../services/browsing-history';
+import { SitePermissionsState } from '../../services/site-permissions-state';
 import { BrowserPage } from './browser-page';
 
 describe('BrowserPage', (): void => {
@@ -14,21 +20,65 @@ describe('BrowserPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, BrowserStore] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: OrbitBridge, useValue: bridge },
+        BrowserStore,
+        BookmarksState,
+        BrowsingHistory,
+        SitePermissionsState,
+      ],
+    });
     fixture = TestBed.createComponent(BrowserPage);
     await fixture.whenStable();
     await fixture.whenStable();
   });
 
-  it('shows the first tab and its address', (): void => {
-    expect(queryByTestId(fixture, 'tab-tab-1')).toBeDefined();
+  it('shows the address of the first tab', (): void => {
     expect(queryInputByTestId(fixture, 'address')?.value).toBe('https://duckduckgo.com/');
   });
 
-  it('opens a tab when the new tab button is pressed', async (): Promise<void> => {
-    queryByTestId(fixture, 'new-tab')?.click();
+  it('hands its tabs to the window’s title strip', (): void => {
+    expect(TestBed.inject(TitleStripSlot).portal()).toBeDefined();
+  });
+
+  it('draws the new tab page in the page’s place', async (): Promise<void> => {
+    await bridge.browser.newTab({});
     await fixture.whenStable();
-    await expect(bridge.browser.getState()).resolves.toMatchObject({ tabs: [{}, {}] });
+    expect(queryByTestId(fixture, 'new-tab-page')).toBeDefined();
+  });
+
+  it('draws Orbit’s history page for orbit://history', async (): Promise<void> => {
+    const tabId: TabId | undefined = (await bridge.browser.getState()).activeTabId;
+    if (tabId === undefined) {
+      throw new Error('No tab.');
+    }
+    await bridge.browser.navigate({ tabId, input: 'orbit://history' });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'history-page')).toBeDefined();
+  });
+
+  it('opens the find bar when the menu asks', async (): Promise<void> => {
+    bridge.browser.sendShellCommand({ command: ShellCommand.Find });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'find-bar')).toBeDefined();
+  });
+
+  it('opens and closes the side panel', async (): Promise<void> => {
+    queryByTestId(fixture, 'side-panel-toggle')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'side-panel')).toBeDefined();
+    queryByTestId(fixture, 'side-panel-toggle')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'side-panel')).toBeUndefined();
+  });
+
+  it('keeps the side panel as it is while the layout is locked', async (): Promise<void> => {
+    await bridge.browser.setWindowLock({ keepOnTop: false, pinInPlace: false, lockTabs: false, lockLayout: true });
+    await fixture.whenStable();
+    queryByTestId(fixture, 'side-panel-toggle')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'side-panel')).toBeUndefined();
   });
 
   it('hides the page when the browser goes away', (): void => {

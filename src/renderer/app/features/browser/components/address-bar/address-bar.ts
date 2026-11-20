@@ -1,12 +1,16 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
+  ElementRef,
   input,
   type InputSignal,
   output,
   type OutputEmitterRef,
+  type Signal,
   signal,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -14,14 +18,21 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
+import { ShellCommand } from '@shared/browser/shell-command';
+import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabState } from '@shared/browser/tab-state';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import type { Suggestion } from '@shared/popups/suggestion';
 
+import { anchorOf } from '../../services/anchor-of';
+import { BrowserStore } from '../../services/browser-store';
 import type { AddressFormControls } from './address-form-controls';
 
 /**
- * Back, forward, reload and the address of the active tab. Shows the page's address unless the
- * user is typing a new one.
+ * Back, forward, reload, the address of the active tab, the star and the browser's menu. Shows the
+ * page's address unless the user is typing; while they type, suggestions appear under it in a
+ * pop-up over the page, and the arrow keys move through them without leaving the field.
  */
 @Component({
   selector: 'app-address-bar',
@@ -32,40 +43,140 @@ import type { AddressFormControls } from './address-form-controls';
 })
 export class AddressBar {
   public readonly tab: InputSignal<TabState | undefined> = input<TabState | undefined>(undefined);
+  public readonly isBookmarked: InputSignal<boolean> = input<boolean>(false);
+  public readonly isSidePanelOpen: InputSignal<boolean> = input<boolean>(false);
   public readonly navigate: OutputEmitterRef<string> = output<string>();
   public readonly runCommand: OutputEmitterRef<TabCommand> = output<TabCommand>();
+  public readonly openMenu: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
+  public readonly editBookmark: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
+  public readonly toggleSidePanel: OutputEmitterRef<void> = output();
 
   protected readonly commands: typeof TabCommand = TabCommand;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly form: FormGroup<AddressFormControls>;
+  protected readonly isWebPage: Signal<boolean> = computed<boolean>((): boolean => {
+    const tab: TabState | undefined = this.tab();
+    return tab !== undefined && tab.internalPage === undefined && tab.error === undefined;
+  });
+  protected readonly siteIcon: Signal<string> = computed<string>((): string => {
+    const tab: TabState | undefined = this.tab();
+    if (tab?.internalPage !== undefined) {
+      return 'planet';
+    }
+    return tab?.url.startsWith('https://') === true ? 'lock' : 'lock-open-off';
+  });
   private readonly isEditing: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> =
+    viewChild<ElementRef<HTMLInputElement>>('field');
+  private suggestions: ReadonlyArray<Suggestion> = [];
+  private selectedIndex: number = -1;
+  private typed: string = '';
 
-  public constructor(formBuilder: NonNullableFormBuilder) {
+  public constructor(
+    formBuilder: NonNullableFormBuilder,
+    private readonly store: BrowserStore,
+  ) {
     this.form = formBuilder.group<AddressFormControls>({ address: formBuilder.control<string>('') });
     // The form control lives outside the signal graph, so the page's address is copied into it.
     effect((): void => {
-      const url: string = this.tab()?.url ?? '';
+      const tab: TabState | undefined = this.tab();
+      const url: string = tab?.internalPage === undefined ? (tab?.url ?? '') : '';
       if (!this.isEditing()) {
         this.form.controls.address.setValue(url);
+      }
+    });
+    effect((): void => {
+      const event: ShellCommandEvent | undefined = store.command();
+      if (event?.command === ShellCommand.FocusAddress) {
+        this.field()?.nativeElement.focus();
+        this.field()?.nativeElement.select();
+      }
+    });
+    effect((): void => {
+      const suggestion: Suggestion | undefined = store.chosenSuggestion();
+      if (suggestion !== undefined) {
+        this.go(suggestion.url);
       }
     });
   }
 
   protected startEditing(): void {
     this.isEditing.set(true);
+    this.field()?.nativeElement.select();
   }
 
   protected stopEditing(): void {
     this.isEditing.set(false);
-    this.form.controls.address.setValue(this.tab()?.url ?? '');
+    this.closeSuggestions();
+    const tab: TabState | undefined = this.tab();
+    this.form.controls.address.setValue(tab?.internalPage === undefined ? (tab?.url ?? '') : '');
+    this.field()?.nativeElement.blur();
+  }
+
+  protected onBlur(): void {
+    this.closeSuggestions();
+  }
+
+  protected async onInput(): Promise<void> {
+    this.isEditing.set(true);
+    this.typed = this.form.controls.address.value;
+    this.selectedIndex = -1;
+    await this.refresh();
+  }
+
+  protected async onArrow(event: Event, step: number): Promise<void> {
+    if (this.suggestions.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const last: number = this.suggestions.length - 1;
+    const next: number = this.selectedIndex + step;
+    this.selectedIndex = next < -1 ? last : next > last ? -1 : next;
+    this.form.controls.address.setValue(this.suggestions[this.selectedIndex]?.url ?? this.typed);
+    await this.refresh();
   }
 
   protected submit(): void {
-    const address: string = this.form.controls.address.value.trim();
+    const chosen: Suggestion | undefined = this.suggestions[this.selectedIndex];
+    this.go(chosen?.url ?? this.form.controls.address.value.trim());
+  }
+
+  protected menu(event: Event): void {
+    if (event.currentTarget instanceof Element) {
+      this.openMenu.emit(anchorOf(event.currentTarget));
+    }
+  }
+
+  protected star(event: Event): void {
+    if (event.currentTarget instanceof Element) {
+      this.editBookmark.emit(anchorOf(event.currentTarget));
+    }
+  }
+
+  private go(address: string): void {
+    this.closeSuggestions();
+    this.isEditing.set(false);
     if (address !== '') {
       this.navigate.emit(address);
     }
-    this.isEditing.set(false);
+    this.field()?.nativeElement.blur();
+  }
+
+  private async refresh(): Promise<void> {
+    const element: HTMLInputElement | undefined = this.field()?.nativeElement;
+    if (element === undefined) {
+      return;
+    }
+    this.suggestions = await this.store.suggest(this.typed, anchorOf(element), this.selectedIndex);
+  }
+
+  private closeSuggestions(): void {
+    if (this.suggestions.length > 0 || this.typed !== '') {
+      void this.store.hideSuggestions();
+    }
+    this.suggestions = [];
+    this.selectedIndex = -1;
+    this.typed = '';
   }
 }

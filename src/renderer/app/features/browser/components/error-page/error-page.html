@@ -1,0 +1,11 @@
+<section class="error" role="alert" data-testid="error-page">
+  <pebble-icon class="error__icon" [name]="text().icon" />
+  <h1 class="error__heading">{{ text().heading }}</h1>
+  <p class="error__advice">{{ text().advice }}</p>
+  <p class="error__detail">{{ error().url }} · {{ error().description }}</p>
+  @if (canRetry()) {
+    <button type="button" pebble-button [variant]="primary" data-testid="error-retry" (click)="retry.emit()">
+      Try again
+    </button>
+  }
+</section>

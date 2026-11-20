@@ -1,0 +1,107 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pebble-space-6);
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 12vh var(--pebble-space-5) var(--pebble-space-6);
+}
+
+.start__heading {
+  @include pebble.heading(xl);
+
+  margin: 0;
+}
+
+.start__search,
+.start__field {
+  position: relative;
+  width: 100%;
+}
+
+.start__label {
+  @include pebble.visually-hidden-input;
+}
+
+.start__icon {
+  position: absolute;
+  top: 50%;
+  left: var(--pebble-space-4);
+  color: var(--pebble-text-muted);
+  transform: translateY(-50%);
+}
+
+.start__input {
+  @include pebble.field;
+
+  width: 100%;
+  padding: var(--pebble-space-3) var(--pebble-space-4) var(--pebble-space-3) calc(var(--pebble-space-4) * 2 + 1rem);
+  font-size: var(--pebble-text-md);
+  user-select: text;
+}
+
+.start__shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--pebble-space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.start__shortcut {
+  @include pebble.surface(lg);
+
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pebble-space-1);
+  width: 100%;
+  padding: var(--pebble-space-3);
+  border: none;
+  color: var(--pebble-text);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-md);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+.start__badge {
+  color: var(--pebble-primary);
+}
+
+.start__name,
+.start__host {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start__name {
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+}
+
+.start__host {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

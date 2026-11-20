@@ -1,0 +1,88 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  min-height: 0;
+}
+
+.panel {
+  @include pebble.surface(lg);
+
+  box-sizing: border-box;
+  height: 100%;
+  padding: var(--pebble-space-2);
+  overflow-y: auto;
+}
+
+.panel__section + .panel__section {
+  margin-top: var(--pebble-space-3);
+}
+
+.panel__heading {
+  --pebble-icon-size: 0.9rem;
+
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  width: 100%;
+  padding: var(--pebble-space-1);
+  border: none;
+  background: none;
+  color: var(--pebble-label);
+  font-size: var(--pebble-text-xs);
+  font-weight: var(--pebble-weight-semibold);
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.panel__tabs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel__tab {
+  --pebble-icon-size: 0.9rem;
+
+  display: flex;
+  align-items: center;
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  color: var(--pebble-text);
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 6%, transparent);
+  }
+}
+
+.panel__tab--active {
+  background: color-mix(in srgb, var(--pebble-heading) 10%, transparent);
+  color: var(--pebble-heading);
+}
+
+.panel__tab-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.panel__title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel__close {
+  @include pebble.icon-button(1.5rem);
+}

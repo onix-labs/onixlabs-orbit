@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { TabStrip } from './tab-strip';
 
-function tab(id: string, title: string): TabState {
+function tab(id: string, title: string, overrides: Partial<TabState> = {}): TabState {
   if (!isTabId(id)) {
     throw new Error(`${id} is not a tab id.`);
   }
@@ -19,12 +19,23 @@ function tab(id: string, title: string): TabState {
     isLoading: false,
     canGoBack: false,
     canGoForward: false,
+    isPinned: false,
+    isAudible: false,
+    isMuted: false,
+    zoomFactor: 1,
+    internalPage: undefined,
+    error: undefined,
+    ...overrides,
   };
 }
 
 describe('TabStrip', (): void => {
   let fixture: ComponentFixture<TabStrip>;
-  const tabs: ReadonlyArray<TabState> = [tab('tab-1', 'first'), tab('tab-2', 'second')];
+  const tabs: ReadonlyArray<TabState> = [
+    tab('tab-1', 'first'),
+    tab('tab-2', 'second', { isAudible: true }),
+    tab('tab-3', 'third', { isPinned: true }),
+  ];
 
   beforeEach(async (): Promise<void> => {
     fixture = TestBed.createComponent(TabStrip);
@@ -50,16 +61,41 @@ describe('TabStrip', (): void => {
     expect(seen).toEqual(['tab-2']);
   });
 
-  it('emits closeTab with the tab id when its close button is clicked', (): void => {
+  it('names each close button after its tab, and has none on a pinned tab', (): void => {
+    expect(queryByTestId(fixture, 'close-tab-2')?.getAttribute('aria-label')).toBe('Close second');
+    expect(queryByTestId(fixture, 'close-tab-3')).toBeUndefined();
+  });
+
+  it('shows which tab plays sound, and mutes it', (): void => {
     const seen: Array<TabId> = [];
-    fixture.componentInstance.closeTab.subscribe((id: TabId): void => {
+    fixture.componentInstance.toggleMute.subscribe((state: TabState): void => {
+      seen.push(state.id);
+    });
+    expect(queryByTestId(fixture, 'mute-tab-1')).toBeUndefined();
+    queryByTestId(fixture, 'mute-tab-2')?.click();
+    expect(seen).toEqual(['tab-2']);
+  });
+
+  it('asks for a tab’s menu on a right-click', (): void => {
+    const seen: Array<TabId> = [];
+    fixture.componentInstance.menu.subscribe((id: TabId): void => {
       seen.push(id);
     });
-    queryByTestId(fixture, 'close-tab-1')?.click();
+    queryByTestId(fixture, 'tab-tab-1')?.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
     expect(seen).toEqual(['tab-1']);
   });
 
-  it('names each close button after its tab', (): void => {
-    expect(queryByTestId(fixture, 'close-tab-2')?.getAttribute('aria-label')).toBe('Close second');
+  it('hides the close buttons while the tabs are locked', async (): Promise<void> => {
+    fixture.componentRef.setInput('isLocked', true);
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'close-tab-1')).toBeUndefined();
+  });
+
+  it('marks a private window', async (): Promise<void> => {
+    fixture.componentRef.setInput('isPrivate', true);
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'private-badge')?.textContent).toContain('Private');
   });
 });

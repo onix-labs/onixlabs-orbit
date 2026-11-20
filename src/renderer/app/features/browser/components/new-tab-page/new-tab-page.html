@@ -1,0 +1,37 @@
+<section class="start" data-testid="new-tab-page">
+  <h1 class="start__heading">Where to?</h1>
+  <form class="start__search" [formGroup]="form" (ngSubmit)="search()">
+    <label class="start__field">
+      <span class="start__label">Search the web or enter an address</span>
+      <pebble-icon class="start__icon" name="search" />
+      <input
+        #field
+        class="start__input"
+        type="search"
+        formControlName="query"
+        autocomplete="off"
+        placeholder="Search the web or enter an address"
+        data-testid="new-tab-search"
+      />
+    </label>
+  </form>
+  @if (shortcuts().length > 0) {
+    <ul class="start__shortcuts" aria-label="Bookmarks">
+      @for (bookmark of shortcuts(); track bookmark.id) {
+        <li>
+          <button
+            type="button"
+            class="start__shortcut"
+            [attr.title]="bookmark.url"
+            [attr.data-testid]="'shortcut-' + bookmark.id"
+            (click)="navigate.emit(bookmark.url ?? '')"
+          >
+            <span class="start__badge"><pebble-icon name="bookmark" /></span>
+            <span class="start__name">{{ bookmark.title }}</span>
+            <span class="start__host">{{ hostOf(bookmark.url) }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>

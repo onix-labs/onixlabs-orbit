@@ -1,44 +1,141 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, type Signal } from '@angular/core';
+import { TemplatePortal } from '@angular/cdk/portal';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  type OnInit,
+  type Signal,
+  signal,
+  type TemplateRef,
+  viewChild,
+  ViewContainerRef,
+  type WritableSignal,
+} from '@angular/core';
+import type { BookmarkNode } from '@shared/browser/bookmark-node';
+import type { Bookmarks } from '@shared/browser/bookmarks';
+import type { FindResult } from '@shared/browser/find-result';
+import { InternalPage } from '@shared/browser/internal-page';
 import type { PageBounds } from '@shared/browser/page-bounds';
-import type { TabCommand } from '@shared/browser/tab-command';
+import { ShellCommand } from '@shared/browser/shell-command';
+import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
+import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
+import type { WindowLock } from '@shared/browser/window-lock';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
 
+import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { AddressBar } from '../../components/address-bar/address-bar';
+import { BookmarksBar } from '../../components/bookmarks-bar/bookmarks-bar';
+import type { BookmarkOpen } from '../../components/bookmarks-bar/bookmark-open';
+import { BookmarksPage } from '../../components/bookmarks-page/bookmarks-page';
+import { ErrorPage } from '../../components/error-page/error-page';
+import { FindBar } from '../../components/find-bar/find-bar';
+import type { FindQuery } from '../../components/find-bar/find-query';
+import { HistoryPage } from '../../components/history-page/history-page';
+import { NewTabPage } from '../../components/new-tab-page/new-tab-page';
 import { PageArea } from '../../components/page-area/page-area';
+import { PermissionsPage } from '../../components/permissions-page/permissions-page';
+import { SidePanel } from '../../components/side-panel/side-panel';
+import type { TabMove } from '../../components/tab-strip/tab-move';
 import { TabStrip } from '../../components/tab-strip/tab-strip';
+import { BookmarksState } from '../../services/bookmarks-state';
 import { BrowserStore } from '../../services/browser-store';
+import { containsBookmark } from '../../services/contains-bookmark';
 
 /**
- * The browser: the window's tabs, the address bar and the page.
+ * The browser: the window's tabs (in the title strip), the address bar, the bookmarks bar, the side
+ * panel, the find bar and the page. The page itself is drawn by the main process over the page
+ * area; Orbit's own pages (new tab, history, bookmarks, site permissions) and error pages are drawn
+ * here, in the page's place, while the main process keeps the web page hidden.
  */
 @Component({
   selector: 'app-browser-page',
-  imports: [AddressBar, PageArea, TabStrip],
+  imports: [
+    AddressBar,
+    BookmarksBar,
+    BookmarksPage,
+    ErrorPage,
+    FindBar,
+    HistoryPage,
+    NewTabPage,
+    PageArea,
+    PermissionsPage,
+    SidePanel,
+    TabStrip,
+  ],
   templateUrl: './browser-page.html',
   styleUrl: './browser-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrowserPage implements OnInit {
+  protected readonly pages: typeof InternalPage = InternalPage;
+  protected readonly commands: typeof TabCommand = TabCommand;
   protected readonly tabs: Signal<ReadonlyArray<TabState>>;
   protected readonly activeTabId: Signal<TabId | undefined>;
   protected readonly activeTab: Signal<TabState | undefined>;
+  protected readonly isPrivate: Signal<boolean>;
+  protected readonly lock: Signal<WindowLock>;
+  protected readonly findResult: Signal<FindResult | undefined>;
+  protected readonly bookmarks: Signal<Bookmarks>;
+  protected readonly barBookmarks: Signal<ReadonlyArray<BookmarkNode>>;
+  protected readonly isBookmarked: Signal<boolean>;
+  protected readonly isSidePanelOpen: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly titleTabs: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTabs');
+  private readonly findBar: Signal<FindBar | undefined> = viewChild(FindBar);
 
   public constructor(
     private readonly store: BrowserStore,
+    private readonly bookmarksState: BookmarksState,
+    titleStrip: TitleStripSlot,
+    viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
   ) {
     this.tabs = store.tabs;
     this.activeTabId = store.activeTabId;
     this.activeTab = store.activeTab;
-    // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
+    this.isPrivate = store.isPrivate;
+    this.lock = store.lock;
+    this.findResult = store.findResult;
+    this.bookmarks = bookmarksState.bookmarks;
+    this.barBookmarks = computed<ReadonlyArray<BookmarkNode>>(
+      (): ReadonlyArray<BookmarkNode> => bookmarksState.bookmarks().bar.children,
+    );
+    this.isBookmarked = computed<boolean>((): boolean => {
+      const tab: TabState | undefined = store.activeTab();
+      return tab !== undefined && containsBookmark(bookmarksState.bookmarks(), tab.url);
+    });
+    // The tabs live in the window's title strip while the browser shows, as in other browsers.
+    let portal: TemplatePortal | undefined = undefined;
+    afterNextRender((): void => {
+      const template: TemplateRef<unknown> | undefined = this.titleTabs();
+      if (template !== undefined) {
+        portal = new TemplatePortal(template, viewContainer);
+        titleStrip.claim(portal);
+      }
+    });
     destroyRef.onDestroy((): void => {
+      if (portal !== undefined) {
+        titleStrip.release(portal);
+      }
+      // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
       void store.placePage({ x: 0, y: 0, width: 0, height: 0, isVisible: false });
+    });
+    effect((): void => {
+      const event: ShellCommandEvent | undefined = store.command();
+      if (event !== undefined) {
+        this.onCommand(event.command);
+      }
     });
   }
 
   public ngOnInit(): void {
     void this.store.start();
+    void this.bookmarksState.start();
   }
 
   protected async activate(tabId: TabId): Promise<void> {
@@ -63,5 +160,74 @@ export class BrowserPage implements OnInit {
 
   protected async placePage(bounds: PageBounds): Promise<void> {
     await this.store.placePage(bounds);
+  }
+
+  protected async showTabMenu(tabId: TabId): Promise<void> {
+    await this.store.showTabMenu(tabId);
+  }
+
+  protected async toggleMute(tab: TabState): Promise<void> {
+    await this.store.runOn(tab.id, tab.isMuted ? TabCommand.Unmute : TabCommand.Mute);
+  }
+
+  protected async moveTab(move: TabMove): Promise<void> {
+    await this.store.moveTab(move.tabId, move.index);
+  }
+
+  protected async openMenu(anchor: PopupAnchor): Promise<void> {
+    await this.store.showBrowserMenu(anchor);
+  }
+
+  protected async editBookmark(anchor: PopupAnchor): Promise<void> {
+    await this.store.editBookmark(anchor);
+  }
+
+  protected async openBookmark(open: BookmarkOpen): Promise<void> {
+    if (open.inNewTab) {
+      await this.store.newTab(open.url);
+    } else {
+      await this.store.navigate(open.url);
+    }
+  }
+
+  protected async openBookmarksPage(): Promise<void> {
+    await this.store.navigate('orbit://bookmarks');
+  }
+
+  protected toggleSidePanel(): void {
+    if (!this.lock().lockLayout) {
+      this.isSidePanelOpen.set(!this.isSidePanelOpen());
+    }
+  }
+
+  protected async find(query: FindQuery): Promise<void> {
+    await this.store.find(query.text, query.forward, query.findNext);
+  }
+
+  protected async closeFind(): Promise<void> {
+    this.isFindOpen.set(false);
+    await this.store.stopFind();
+  }
+
+  private onCommand(command: ShellCommand): void {
+    switch (command) {
+      case ShellCommand.Find:
+        if (this.isFindOpen()) {
+          this.findBar()?.focus();
+        } else {
+          this.isFindOpen.set(true);
+        }
+        return;
+      case ShellCommand.FindNext:
+      case ShellCommand.FindPrevious:
+        this.isFindOpen.set(true);
+        this.findBar()?.step(command === ShellCommand.FindNext);
+        return;
+      case ShellCommand.ToggleSidePanel:
+        this.toggleSidePanel();
+        return;
+      case ShellCommand.FocusAddress:
+        return;
+    }
   }
 }

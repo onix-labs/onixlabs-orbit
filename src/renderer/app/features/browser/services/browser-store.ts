@@ -1,23 +1,48 @@
-import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
+import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { FindResult } from '@shared/browser/find-result';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import type { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
+import type { WindowLock } from '@shared/browser/window-lock';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import type { Suggestion } from '@shared/popups/suggestion';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 
-const emptyState: BrowserState = { tabs: [], activeTabId: undefined };
+const emptyState: BrowserState = {
+  tabs: [],
+  activeTabId: undefined,
+  isPrivate: false,
+  lock: unlockedWindow,
+  canReopenClosedTab: false,
+};
 
 /**
- * This window's tabs, as the main process reports them. The main process owns the tabs; this store
- * only mirrors them and forwards what the user asks for.
+ * This window's tabs, as the main process reports them, and what the application menu asks the
+ * window to do. The main process owns the tabs; this store mirrors them and forwards what the user
+ * asks for.
  */
 @Injectable()
-export class BrowserStore {
+export class BrowserStore implements OnDestroy {
   private readonly current: WritableSignal<BrowserState> = signal<BrowserState>(emptyState);
+  private readonly foundResult: WritableSignal<FindResult | undefined> = signal<FindResult | undefined>(undefined);
+  // Every command and chosen suggestion is news, even one equal to the last.
+  private readonly lastCommand: WritableSignal<ShellCommandEvent | undefined> = signal<ShellCommandEvent | undefined>(
+    undefined,
+    { equal: (): boolean => false },
+  );
+  private readonly lastSuggestion: WritableSignal<Suggestion | undefined> = signal<Suggestion | undefined>(undefined, {
+    equal: (): boolean => false,
+  });
+  private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
 
+  public readonly state: Signal<BrowserState> = this.current.asReadonly();
   public readonly tabs: Signal<ReadonlyArray<TabState>> = computed<ReadonlyArray<TabState>>(
     (): ReadonlyArray<TabState> => this.current().tabs,
   );
@@ -27,6 +52,11 @@ export class BrowserStore {
   public readonly activeTab: Signal<TabState | undefined> = computed<TabState | undefined>((): TabState | undefined =>
     this.current().tabs.find((tab: TabState): boolean => tab.id === this.activeTabId()),
   );
+  public readonly isPrivate: Signal<boolean> = computed<boolean>((): boolean => this.current().isPrivate);
+  public readonly lock: Signal<WindowLock> = computed<WindowLock>((): WindowLock => this.current().lock);
+  public readonly findResult: Signal<FindResult | undefined> = this.foundResult.asReadonly();
+  public readonly command: Signal<ShellCommandEvent | undefined> = this.lastCommand.asReadonly();
+  public readonly chosenSuggestion: Signal<Suggestion | undefined> = this.lastSuggestion.asReadonly();
 
   public constructor(private readonly bridge: OrbitBridge) {}
 
@@ -35,14 +65,31 @@ export class BrowserStore {
       return;
     }
     this.isStarted = true;
-    this.bridge.browser.onStateChanged((state: BrowserState): void => {
-      this.current.set(state);
-    });
+    this.subscriptions.push(
+      this.bridge.browser.onStateChanged((state: BrowserState): void => {
+        this.current.set(state);
+      }),
+      this.bridge.browser.onFindResult((result: FindResult): void => {
+        this.foundResult.set(result);
+      }),
+      this.bridge.browser.onShellCommand((event: ShellCommandEvent): void => {
+        this.lastCommand.set(event);
+      }),
+      this.bridge.browser.onSuggestionChosen((suggestion: Suggestion): void => {
+        this.lastSuggestion.set(suggestion);
+      }),
+    );
     this.current.set(await this.bridge.browser.getState());
   }
 
-  public async newTab(): Promise<void> {
-    this.current.set(await this.bridge.browser.newTab({}));
+  public ngOnDestroy(): void {
+    for (const unsubscribe of this.subscriptions) {
+      unsubscribe();
+    }
+  }
+
+  public async newTab(input?: string): Promise<void> {
+    this.current.set(await this.bridge.browser.newTab(input === undefined ? {} : { input }));
   }
 
   public async close(tabId: TabId): Promise<void> {
@@ -53,6 +100,7 @@ export class BrowserStore {
     this.current.set(await this.bridge.browser.activateTab({ tabId }));
   }
 
+  /** Goes somewhere in the active tab. */
   public async navigate(input: string): Promise<void> {
     const tabId: TabId | undefined = this.activeTabId();
     if (tabId !== undefined && input.trim() !== '') {
@@ -63,11 +111,74 @@ export class BrowserStore {
   public async run(command: TabCommand): Promise<void> {
     const tabId: TabId | undefined = this.activeTabId();
     if (tabId !== undefined) {
-      this.current.set(await this.bridge.browser.runCommand({ tabId, command }));
+      await this.runOn(tabId, command);
     }
+  }
+
+  public async runOn(tabId: TabId, command: TabCommand): Promise<void> {
+    this.current.set(await this.bridge.browser.runCommand({ tabId, command }));
+  }
+
+  public async moveTab(tabId: TabId, index: number): Promise<void> {
+    this.current.set(await this.bridge.browser.moveTab({ tabId, index }));
+  }
+
+  public async reopenClosedTab(): Promise<void> {
+    this.current.set(await this.bridge.browser.reopenClosedTab());
   }
 
   public async placePage(bounds: PageBounds): Promise<void> {
     await this.bridge.browser.setPageBounds(bounds);
+  }
+
+  public async showTabMenu(tabId: TabId): Promise<void> {
+    await this.bridge.browser.showTabMenu({ tabId });
+  }
+
+  public async showBrowserMenu(anchor: PopupAnchor): Promise<void> {
+    await this.bridge.browser.showBrowserMenu({ anchor });
+  }
+
+  public async editBookmark(anchor: PopupAnchor): Promise<void> {
+    const tabId: TabId | undefined = this.activeTabId();
+    if (tabId !== undefined) {
+      await this.bridge.browser.editTabBookmark({ tabId, anchor });
+    }
+  }
+
+  public async setLock(lock: WindowLock): Promise<void> {
+    this.current.set(await this.bridge.browser.setWindowLock(lock));
+  }
+
+  public async find(text: string, forward: boolean, findNext: boolean): Promise<void> {
+    const tabId: TabId | undefined = this.activeTabId();
+    if (tabId === undefined) {
+      return;
+    }
+    if (text === '') {
+      await this.stopFind();
+      return;
+    }
+    await this.bridge.browser.find({ tabId, text, forward, findNext });
+  }
+
+  public async stopFind(): Promise<void> {
+    const tabId: TabId | undefined = this.activeTabId();
+    this.foundResult.set(undefined);
+    if (tabId !== undefined) {
+      await this.bridge.browser.stopFind({ tabId });
+    }
+  }
+
+  public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {
+    return this.bridge.browser.suggest({ input, anchor, selectedIndex });
+  }
+
+  public async hideSuggestions(): Promise<void> {
+    await this.bridge.browser.hideSuggestions();
+  }
+
+  public async openWindow(isPrivate: boolean): Promise<void> {
+    await this.bridge.browser.openWindow({ isPrivate });
   }
 }

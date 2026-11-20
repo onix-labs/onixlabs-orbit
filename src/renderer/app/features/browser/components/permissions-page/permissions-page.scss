@@ -1,0 +1,54 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-6) var(--pebble-space-5);
+}
+
+.page__heading {
+  @include pebble.heading(xl);
+
+  margin: 0 0 var(--pebble-space-2);
+}
+
+.page__intro {
+  margin: 0 0 var(--pebble-space-4);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.page__list {
+  @include pebble.surface(lg);
+
+  margin: 0;
+  padding: var(--pebble-space-1);
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 9rem auto;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+}
+
+.row__site {
+  overflow: hidden;
+  font-weight: var(--pebble-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row__what {
+  color: var(--pebble-text-muted);
+}
