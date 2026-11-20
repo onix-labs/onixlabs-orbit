@@ -3,3 +3,8 @@ dist/
 coverage/
 *.log
 .env
+out-tsc/
+.angular/
+test-results/
+playwright-report/
+.DS_Store

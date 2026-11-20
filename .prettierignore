@@ -1,0 +1,7 @@
+dist
+out-tsc
+coverage
+node_modules
+.angular
+package-lock.json
+src/pebble/fonts
