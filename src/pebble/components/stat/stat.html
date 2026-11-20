@@ -1,0 +1,7 @@
+<dl class="stat">
+  <dt class="stat__label">{{ label() }}</dt>
+  <dd class="stat__value">{{ value() }}</dd>
+  @if (caption(); as text) {
+    <dd class="stat__caption">{{ text }}</dd>
+  }
+</dl>

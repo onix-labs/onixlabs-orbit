@@ -1,0 +1,8 @@
+@if (icon(); as glyph) {
+  <span class="empty__icon"><pebble-icon [name]="glyph" /></span>
+}
+<p class="empty__heading">{{ heading() }}</p>
+@if (text(); as line) {
+  <p class="empty__text">{{ line }}</p>
+}
+<div class="empty__actions"><ng-content /></div>

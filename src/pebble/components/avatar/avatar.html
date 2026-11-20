@@ -1,0 +1,8 @@
+<span class="avatar__disc">
+  @if (showImage()) {
+    <img class="avatar__image" alt="" [src]="src()" (error)="onImageError()" />
+  } @else {
+    <span class="avatar__initials" aria-hidden="true">{{ initials() }}</span>
+  }
+</span>
+<span class="avatar__adornment"><ng-content /></span>

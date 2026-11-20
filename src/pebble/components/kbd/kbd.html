@@ -1,0 +1,7 @@
+<kbd class="kbd">
+  @for (key of keys(); track $index) {
+    <kbd class="kbd__key">{{ key }}</kbd>
+  } @empty {
+    <kbd class="kbd__key"><ng-content /></kbd>
+  }
+</kbd>

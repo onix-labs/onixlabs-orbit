@@ -1,0 +1,76 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  --pebble-chip-color: var(--pebble-text);
+  --pebble-chip-bg: var(--pebble-surface-alt);
+  --pebble-chip-border: var(--pebble-border-strong);
+  --pebble-close-button-size: 1.25rem;
+  --pebble-icon-size: 0.95rem;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  min-height: 1.75rem;
+  padding: 0 var(--pebble-space-1);
+  box-sizing: border-box;
+  border: var(--pebble-border-width) solid var(--pebble-chip-border);
+  border-radius: var(--pebble-radius-pill);
+  corner-shape: round;
+  background: var(--pebble-chip-bg);
+  color: var(--pebble-chip-color);
+  font-size: var(--pebble-text-sm);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+@each $intent in (primary, success, danger, info) {
+  :host([data-intent='#{$intent}']) {
+    --pebble-chip-color: var(--pebble-#{$intent});
+    --pebble-chip-bg: var(--pebble-#{$intent}-subtle);
+    --pebble-chip-border: color-mix(in srgb, var(--pebble-#{$intent}) 45%, transparent);
+  }
+}
+
+:host([data-intent='warning']) {
+  --pebble-chip-color: var(--pebble-warning-text);
+  --pebble-chip-bg: var(--pebble-warning-subtle);
+  --pebble-chip-border: color-mix(in srgb, var(--pebble-warning) 60%, transparent);
+}
+
+:host([data-selected]) {
+  --pebble-chip-color: var(--pebble-primary-contrast);
+  --pebble-chip-bg: var(--pebble-primary);
+  --pebble-chip-border: var(--pebble-primary);
+}
+
+.chip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding: 0 var(--pebble-space-2);
+}
+
+.chip__label--toggle {
+  margin: 0;
+  border: none;
+  border-radius: var(--pebble-radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.chip__remove {
+  margin-left: calc(-1 * var(--pebble-space-1));
+  border-radius: var(--pebble-radius-pill);
+}
