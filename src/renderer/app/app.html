@@ -5,7 +5,10 @@
     } @else {
       <span class="title-strip__name">Orbit</span>
     }
-    <app-downloads-button class="title-strip__downloads" />
+    <div class="title-strip__end">
+      <app-approval-tray />
+      <app-downloads-button />
+    </div>
   </header>
 
   <nav class="side-strip" aria-label="Parts of Orbit" data-testid="side-strip">
@@ -48,4 +51,3 @@
   </main>
 </div>
 <pebble-toast-host />
-<app-approval-tray />

@@ -1,10 +1,7 @@
 @use 'pebble/mixins' as pebble;
 
+// In the title strip's flow, beside the downloads button; only the panel floats.
 .tray__button {
-  position: fixed;
-  top: var(--pebble-space-2);
-  right: var(--pebble-space-4);
-  z-index: var(--pebble-z-toast);
   display: inline-flex;
   align-items: center;
   gap: var(--pebble-space-2);
@@ -29,8 +26,11 @@
 .tray__panel {
   @include pebble.surface(lg);
   position: fixed;
+  // Just under the title strip, lined up with its end.
   top: calc(var(--pebble-space-7) + var(--pebble-space-2));
-  right: var(--pebble-space-4);
+  right: var(--pebble-space-3);
+  // It opens from the title strip, which drags the window; the panel must take clicks.
+  -webkit-app-region: no-drag;
   z-index: var(--pebble-z-toast);
   display: flex;
   flex-direction: column;

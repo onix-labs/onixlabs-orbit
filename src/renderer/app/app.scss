@@ -24,13 +24,19 @@
   -webkit-app-region: drag;
 }
 
-// In the flow, after the browser's tabs (which fill the strip), so they never run under it.
-.title-strip__downloads {
+// In the flow, after the browser's tabs (which fill the strip), so they never run under it: the
+// approval tray's button (only while something waits) and the downloads button. The right margin
+// matches the content's, so the strip's end lines up with the page's.
+.title-strip__end {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--pebble-space-2);
   margin: 0 var(--pebble-space-3) 0 auto;
 }
 
-// Centred in the whole strip, whatever sits beside it.
+// Centred in the whole strip, whatever sits beside it. The macOS window buttons sit at the strip's
+// left (the browser's tabs leave them 5rem); nothing else is placed there.
 .title-strip__name {
   position: absolute;
   left: 50%;
