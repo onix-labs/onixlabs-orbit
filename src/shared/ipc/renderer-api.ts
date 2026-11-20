@@ -1,3 +1,4 @@
+import type { AiApi } from './ai-api';
 import type { AppApi } from './app-api';
 import type { BrowserApi } from './browser-api';
 import type { DockApi } from './dock-api';
@@ -18,4 +19,5 @@ export interface RendererApi {
   readonly dock: DockApi;
   readonly notes: NotesApi;
   readonly todos: TodosApi;
+  readonly ai: AiApi;
 }

@@ -1,0 +1,14 @@
+:host {
+  display: block;
+}
+
+.connection-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.connection-form__actions {
+  display: flex;
+  gap: var(--pebble-space-2);
+}

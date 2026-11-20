@@ -1,0 +1,149 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  type InputSignal,
+  type Signal,
+  untracked,
+} from '@angular/core';
+import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Button } from '@pebble/components/button/button';
+import { ButtonSize } from '@pebble/components/button/button-size';
+import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Notice } from '@pebble/components/notice/notice';
+import type { SelectOption } from '@pebble/components/select/select-option';
+import { Select } from '@pebble/components/select/select';
+import { TextArea } from '@pebble/components/text-area/text-area';
+import { Intent } from '@pebble/core/intent';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AgentSummary } from '@shared/ai/agent-summary';
+import type { ApprovalDecision } from '@shared/ai/approval-decision';
+import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { ConversationId } from '@shared/ai/conversation-id';
+
+import { AppPath } from '../../../../app-path';
+import { AiPath } from '../../ai-path';
+import { AiNav } from '../../components/ai-nav/ai-nav';
+import { ApprovalCard } from '../../components/approval-card/approval-card';
+import { ConversationList } from '../../components/conversation-list/conversation-list';
+import { ToolCallCard } from '../../components/tool-call-card/tool-call-card';
+import { AssistantState } from '../../services/assistant-state';
+import { ChatStore } from '../../services/chat-store';
+import { toPartName } from '../../services/to-part-name';
+import { TranscriptItemKind } from '../../services/transcript-item-kind';
+import type { ComposerFormControls } from './composer-form-controls';
+
+/**
+ * The assistant: pick a part's agent, see its conversations (including the ones it started when
+ * woken), and chat with it, with tool calls and approvals in line.
+ */
+@Component({
+  selector: 'app-assistant-page',
+  imports: [
+    AiNav,
+    ApprovalCard,
+    Button,
+    ConversationList,
+    Notice,
+    ReactiveFormsModule,
+    RouterLink,
+    Select,
+    TextArea,
+    ToolCallCard,
+  ],
+  providers: [ChatStore],
+  templateUrl: './assistant-page.html',
+  styleUrl: './assistant-page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class AssistantPage {
+  /** The agent to open, from the `agent` query parameter (see `AssistantLauncher`). */
+  public readonly agent: InputSignal<string | undefined> = input<string | undefined>(undefined);
+
+  protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
+  protected readonly small: ButtonSize = ButtonSize.Small;
+  protected readonly warning: Intent = Intent.Warning;
+  protected readonly danger: Intent = Intent.Danger;
+  protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
+  protected readonly form: FormGroup<ComposerFormControls>;
+  protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
+  protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
+  private isStarted: boolean = false;
+
+  public constructor(
+    protected readonly store: ChatStore,
+    private readonly state: AssistantState,
+    formBuilder: NonNullableFormBuilder,
+  ) {
+    this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
+    this.agentOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> =>
+      store.agents().map((agent: AgentSummary): SelectOption => ({ value: agent.part, label: agent.name })),
+    );
+    this.approvals = computed<ReadonlyArray<ApprovalRequest>>((): ReadonlyArray<ApprovalRequest> => {
+      const id: ConversationId | undefined = store.conversationId();
+      return state
+        .approvals()
+        .filter((approval: ApprovalRequest): boolean => id !== undefined && approval.conversationId === id);
+    });
+    void state.start();
+    effect((): void => {
+      const part: OrbitPartName = toPartName(this.agent(), OrbitPartName.Browser);
+      untracked((): void => {
+        void this.show(part);
+      });
+    });
+  }
+
+  protected async chooseAgent(value: string): Promise<void> {
+    await this.store.selectAgent(toPartName(value, this.store.agentPart()));
+  }
+
+  protected async open(id: ConversationId): Promise<void> {
+    await this.store.open(id);
+  }
+
+  protected async remove(): Promise<void> {
+    const id: ConversationId | undefined = this.store.conversationId();
+    if (id !== undefined) {
+      await this.store.remove(id);
+    }
+  }
+
+  protected async send(): Promise<void> {
+    const text: string = this.form.controls.text.value;
+    if (text.trim() === '' || !this.store.canChat() || this.store.running()) {
+      return;
+    }
+    this.form.controls.text.setValue('');
+    await this.store.send(text);
+  }
+
+  protected async sendOnEnter(event: Event): Promise<void> {
+    if (event instanceof KeyboardEvent && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      await this.send();
+    }
+  }
+
+  protected async stop(): Promise<void> {
+    await this.store.stop();
+  }
+
+  protected async answer(approval: ApprovalRequest, decision: ApprovalDecision): Promise<void> {
+    await this.state.answer(approval.id, decision);
+  }
+
+  private async show(part: OrbitPartName): Promise<void> {
+    if (this.isStarted) {
+      await this.store.selectAgent(part);
+      return;
+    }
+    this.isStarted = true;
+    await this.store.start(part);
+  }
+}

@@ -1,0 +1,164 @@
+import type { AddConnectionRequest } from '@shared/ai/add-connection-request';
+import type { AiConnection } from '@shared/ai/ai-connection';
+import type { AiConnectionId } from '@shared/ai/ai-connection-id';
+import type { AiPresetInfo } from '@shared/ai/ai-preset-info';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
+import { findAiPreset } from '@shared/ai/find-ai-preset';
+import type { UpdateConnectionRequest } from '@shared/ai/update-connection-request';
+import { redactSecrets } from '@shared/redaction/redact-secrets';
+
+import type { SecretStore } from '../../secrets/secret-store';
+import { AiSetupError } from '../ai-setup-error';
+import type { IdSource } from '../ids/id-source';
+import type { ModelProvider } from '../providers/model-provider';
+import type { ModelProviderFactory } from '../providers/model-provider-factory';
+import type { Clock } from '../time/clock';
+import { connectionKeyName } from './connection-key-name';
+import type { ConnectionStore } from './connection-store';
+import type { StoredConnection } from './stored-connection';
+
+const testTimeoutMs: number = 15000;
+
+/**
+ * Adds, edits, tests and removes connections. The key goes to the secret store and stays in the
+ * main process: windows only ever learn whether a connection has one.
+ */
+export class ConnectionService {
+  public constructor(
+    private readonly store: ConnectionStore,
+    private readonly secrets: SecretStore,
+    private readonly factory: ModelProviderFactory,
+    private readonly ids: IdSource,
+    private readonly clock: Clock,
+  ) {}
+
+  public async list(): Promise<ReadonlyArray<AiConnection>> {
+    const stored: ReadonlyArray<StoredConnection> = await this.store.list();
+    return Promise.all(
+      stored.map(async (connection: StoredConnection): Promise<AiConnection> => this.toPublic(connection)),
+    );
+  }
+
+  public async stored(id: AiConnectionId): Promise<StoredConnection | undefined> {
+    return this.store.get(id);
+  }
+
+  public async add(request: AddConnectionRequest): Promise<AiConnection> {
+    const preset: AiPresetInfo = findAiPreset(request.preset);
+    const connection: StoredConnection = {
+      id: this.ids.connection(),
+      preset: preset.preset,
+      kind: preset.kind,
+      label: request.label,
+      baseUrl: request.baseUrl,
+      models: this.withDefault(request.models, request.defaultModel),
+      defaultModel: request.defaultModel,
+    };
+    if (request.apiKey !== undefined) {
+      await this.secrets.save(connectionKeyName(connection.id), request.apiKey);
+    }
+    await this.store.save(connection, this.clock.now().toISOString());
+    return this.toPublic(connection);
+  }
+
+  public async update(request: UpdateConnectionRequest): Promise<AiConnection> {
+    const current: StoredConnection = await this.require(request.id);
+    const connection: StoredConnection = {
+      ...current,
+      label: request.label,
+      baseUrl: request.baseUrl,
+      models: this.withDefault(request.models, request.defaultModel),
+      defaultModel: request.defaultModel,
+    };
+    if (request.apiKey !== undefined) {
+      await this.secrets.save(connectionKeyName(connection.id), request.apiKey);
+    }
+    await this.store.save(connection, this.clock.now().toISOString());
+    return this.toPublic(connection);
+  }
+
+  public async remove(id: AiConnectionId): Promise<ReadonlyArray<AiConnection>> {
+    await this.secrets.delete(connectionKeyName(id));
+    await this.store.remove(id);
+    return this.list();
+  }
+
+  /**
+   * Asks the service for its models, which proves the address and key work, and keeps the list.
+   * @param id The connection.
+   * @returns Returns what happened, in words the settings page can show.
+   */
+  public async test(id: AiConnectionId): Promise<ConnectionTestResult> {
+    const connection: StoredConnection = await this.require(id);
+    try {
+      const provider: ModelProvider = await this.provider(connection);
+      const models: ReadonlyArray<string> = [...(await provider.listModels(AbortSignal.timeout(testTimeoutMs)))].sort();
+      if (models.length > 0) {
+        const defaultModel: string = models.includes(connection.defaultModel)
+          ? connection.defaultModel
+          : (models[0] ?? '');
+        await this.store.save({ ...connection, models, defaultModel }, this.clock.now().toISOString());
+      }
+      return {
+        ok: true,
+        message:
+          models.length === 0
+            ? `${connection.label} answered, but offers no models yet.`
+            : `${connection.label} works and offers ${String(models.length)} models.`,
+        models,
+      };
+    } catch (error: unknown) {
+      return { ok: false, message: this.describe(error), models: [] };
+    }
+  }
+
+  /**
+   * Builds the provider for a connection, with its key.
+   * @param connection The connection.
+   * @returns Returns the provider.
+   */
+  public async provider(connection: StoredConnection): Promise<ModelProvider> {
+    const key: string | undefined = await this.secrets.read(connectionKeyName(connection.id));
+    if (key === undefined && findAiPreset(connection.preset).needsKey) {
+      throw new AiSetupError(`Add a key to ${connection.label} in Assistant settings.`);
+    }
+    return this.factory.create(connection, key);
+  }
+
+  private async require(id: AiConnectionId): Promise<StoredConnection> {
+    const connection: StoredConnection | undefined = await this.store.get(id);
+    if (connection === undefined) {
+      throw new AiSetupError('That connection no longer exists.');
+    }
+    return connection;
+  }
+
+  private async toPublic(connection: StoredConnection): Promise<AiConnection> {
+    const key: string | undefined = await this.secrets.read(connectionKeyName(connection.id));
+    return {
+      id: connection.id,
+      preset: connection.preset,
+      kind: connection.kind,
+      label: connection.label,
+      baseUrl: connection.baseUrl,
+      models: connection.models,
+      defaultModel: connection.defaultModel,
+      needsKey: findAiPreset(connection.preset).needsKey,
+      hasKey: key !== undefined,
+    };
+  }
+
+  private withDefault(models: ReadonlyArray<string>, defaultModel: string): ReadonlyArray<string> {
+    return defaultModel === '' || models.includes(defaultModel) ? models : [defaultModel, ...models];
+  }
+
+  private describe(error: unknown): string {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return 'The service did not answer in time. Check the address and your connection.';
+    }
+    if (error instanceof TypeError) {
+      return 'Orbit could not reach the service. Check the address, and that it is running.';
+    }
+    return redactSecrets(error instanceof Error ? error.message : 'The test failed.');
+  }
+}

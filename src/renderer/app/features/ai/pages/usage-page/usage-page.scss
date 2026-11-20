@@ -1,0 +1,60 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-3) var(--pebble-space-4) var(--pebble-space-6);
+}
+
+.page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.page__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-2xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.page__note {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--pebble-space-3);
+}
+
+.usage {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+
+  th {
+    padding: var(--pebble-space-1) var(--pebble-space-2);
+    color: var(--pebble-label);
+    font-weight: var(--pebble-weight-semibold);
+    text-align: left;
+  }
+
+  td {
+    padding: var(--pebble-space-2);
+    border-top: var(--pebble-border-width) solid var(--pebble-border);
+  }
+}

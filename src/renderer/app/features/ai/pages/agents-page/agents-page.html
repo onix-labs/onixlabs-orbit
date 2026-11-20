@@ -1,0 +1,40 @@
+<div class="page">
+  <app-ai-nav />
+  <h1 class="page__heading">Agents</h1>
+  <p class="page__intro">
+    Each part has its own agent with one job. Any agent can use any part's actions, but it wakes only when something
+    happens in its own part, or when you ask it.
+  </p>
+  @for (agent of agents(); track agent.part) {
+    <pebble-card [attr.data-testid]="'agent-' + agent.part">
+      <div class="agent">
+        <header class="agent__header">
+          <h2 class="page__section">{{ agent.name }}</h2>
+          <pebble-switch
+            [value]="agent.enabled"
+            (valueChange)="toggle(agent, $event)"
+            [attr.data-testid]="'enable-' + agent.part"
+          >
+            {{ agent.enabled ? 'On' : 'Off' }}
+          </pebble-switch>
+        </header>
+        <p class="agent__job">{{ agent.job }}</p>
+        <div class="agent__choices">
+          <pebble-select
+            label="Connection"
+            [options]="connectionOptions()"
+            [value]="agent.connectionId ?? ''"
+            (valueChange)="chooseConnection(agent, $event)"
+          />
+          <pebble-select
+            label="Model"
+            [options]="modelOptions(agent)"
+            [value]="agent.model ?? ''"
+            [disabled]="agent.connectionId === undefined"
+            (valueChange)="chooseModel(agent, $event)"
+          />
+        </div>
+      </div>
+    </pebble-card>
+  }
+</div>

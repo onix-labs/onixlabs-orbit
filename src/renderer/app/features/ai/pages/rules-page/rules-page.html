@@ -1,0 +1,40 @@
+<div class="page">
+  <app-ai-nav />
+  <h1 class="page__heading">Rules</h1>
+  <p class="page__intro">
+    What agents may do without asking you. Reading runs on its own; changing anything asks unless you say otherwise.
+    Sending, deleting, booking, paying and sharing always ask. After an agent reads an email or a web page, it asks
+    before anything but reading, whatever these rules say, because such content can hide instructions meant to trick it.
+  </p>
+  @if (failure()) {
+    <pebble-notice [intent]="danger">{{ failure() }}</pebble-notice>
+  }
+  @for (group of groups(); track group.part) {
+    <pebble-card>
+      <h2 class="page__section">{{ group.label }}</h2>
+      <ul class="rules">
+        @for (entry of group.entries; track entry.name) {
+          <li class="rule" [attr.data-testid]="'rule-' + entry.name">
+            <div class="rule__text">
+              <span class="rule__title">{{ entry.title }}</span>
+              <code class="rule__name">{{ entry.name }}</code>
+              <span class="rule__description">{{ entry.description }}</span>
+            </div>
+            <pebble-badge [intent]="entry.isLocked ? warning : neutral">{{ effectLabel(entry) }}</pebble-badge>
+            <pebble-select
+              label="Rule"
+              hideLabel
+              [options]="options(entry)"
+              [value]="entry.policy"
+              [hint]="entry.isLocked ? 'Always asks' : undefined"
+              (valueChange)="choose(entry, $event)"
+            />
+            @if (!entry.isDefault) {
+              <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="reset(entry)">Reset</button>
+            }
+          </li>
+        }
+      </ul>
+    </pebble-card>
+  }
+</div>

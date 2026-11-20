@@ -1,0 +1,9 @@
+:host {
+  display: block;
+}
+
+.ai-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+}

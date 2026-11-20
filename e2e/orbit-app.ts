@@ -14,12 +14,16 @@ export class OrbitApp {
     public readonly dataFolder: string,
   ) {}
 
-  public static async launch(dataFolder?: string): Promise<OrbitApp> {
+  /**
+   * @param dataFolder The data folder to reuse, or none for a fresh one.
+   * @param env Extra environment, such as `ORBIT_FAKE_AI=1` for the echo AI provider.
+   */
+  public static async launch(dataFolder?: string, env: Readonly<Record<string, string>> = {}): Promise<OrbitApp> {
     const folder: string = dataFolder ?? (await mkdtemp(join(tmpdir(), 'orbit-e2e-')));
     const args: Array<string> = process.env['CI'] === undefined ? ['.'] : ['.', '--no-sandbox'];
     const application: ElectronApplication = await electron.launch({
       args,
-      env: { ...process.env, ORBIT_USER_DATA_DIR: folder },
+      env: { ...process.env, ...env, ORBIT_USER_DATA_DIR: folder },
     });
     const window: Page = await application.firstWindow();
     await window.waitForSelector('[data-testid="side-strip"]');

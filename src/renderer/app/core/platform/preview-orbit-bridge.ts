@@ -10,6 +10,7 @@ import { PlatformName } from '@shared/models/platform-name';
 import type { SettingsUpdate } from '@shared/models/settings-update';
 
 import { OrbitBridge } from './orbit-bridge';
+import { PreviewAi } from './preview-ai';
 import { PreviewBrowser } from './preview-browser';
 import { PreviewDownloads } from './preview-downloads';
 import { PreviewDock } from './preview-dock';
@@ -41,6 +42,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
   public readonly dock: PreviewDock = new PreviewDock();
   public readonly notes: PreviewNotes = new PreviewNotes();
   public readonly todos: PreviewTodos = new PreviewTodos();
+  public readonly ai: PreviewAi = new PreviewAi();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),

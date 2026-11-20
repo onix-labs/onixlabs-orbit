@@ -1,0 +1,113 @@
+import { AiPreset } from '@shared/ai/ai-preset';
+import type { AiConnection } from '@shared/ai/ai-connection';
+import type { SqliteRow } from '../../storage/sqlite-row';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { ModelProvider } from '../providers/model-provider';
+import { ModelProviderFactory } from '../providers/model-provider-factory';
+import type { ModelStreamEvent } from '../providers/model-stream-event';
+import { ProviderError } from '../providers/provider-error';
+import { AiTestBed } from '../testing/ai-test-bed';
+import { ConnectionService } from './connection-service';
+import { ConnectionStore } from './connection-store';
+import type { StoredConnection } from './stored-connection';
+
+class ListingProvider extends ModelProvider {
+  public constructor(private readonly models: ReadonlyArray<string> | Error) {
+    super();
+  }
+
+  public async *stream(): AsyncGenerator<ModelStreamEvent> {
+    yield* [];
+    await Promise.resolve();
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return this.models instanceof Error ? Promise.reject(this.models) : Promise.resolve(this.models);
+  }
+}
+
+class KeyRecordingFactory extends ModelProviderFactory {
+  public readonly keys: Array<string | undefined> = [];
+  public models: ReadonlyArray<string> | Error = ['claude-haiku-5-5', 'claude-opus-5-5'];
+
+  public create(_connection: StoredConnection, apiKey: string | undefined): ModelProvider {
+    this.keys.push(apiKey);
+    return new ListingProvider(this.models);
+  }
+}
+
+describe('ConnectionService', (): void => {
+  let bed: AiTestBed;
+  let factory: KeyRecordingFactory;
+  let service: ConnectionService;
+
+  beforeEach(async (): Promise<void> => {
+    bed = await AiTestBed.create();
+    factory = new KeyRecordingFactory();
+    service = new ConnectionService(new ConnectionStore(bed.database), bed.secrets, factory, bed.ids, bed.clock);
+  });
+
+  async function addClaude(): Promise<AiConnection> {
+    return service.add({
+      preset: AiPreset.Anthropic,
+      label: 'Claude',
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'sk-ant-api03-secret-key-value',
+      models: ['claude-opus-5-5'],
+      defaultModel: 'claude-opus-5-5',
+    });
+  }
+
+  it('keeps the key in secure storage only, and tells windows only that there is one', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    expect(added).toMatchObject({ label: 'Claude', hasKey: true, needsKey: true });
+    expect(JSON.stringify(added)).not.toContain('secret-key');
+    const rows: ReadonlyArray<SqliteRow> = await bed.database.query('SELECT * FROM ai_connections', []);
+    expect(JSON.stringify(rows)).not.toContain('secret-key');
+    const secrets: ReadonlyArray<SqliteRow> = await bed.database.query('SELECT value FROM secrets', []);
+    const stored: unknown = secrets[0]?.['value'];
+    expect(stored instanceof Uint8Array ? new TextDecoder().decode(stored) : '').not.toContain('secret-key');
+  });
+
+  it('keeps the key when an edit leaves it out', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    const updated: AiConnection = await service.update({
+      id: added.id,
+      label: 'Work Claude',
+      baseUrl: added.baseUrl,
+      apiKey: undefined,
+      models: added.models,
+      defaultModel: added.defaultModel,
+    });
+    expect(updated).toMatchObject({ label: 'Work Claude', hasKey: true });
+  });
+
+  it('tests a connection by discovering its models, and keeps them', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    await expect(service.test(added.id)).resolves.toEqual({
+      ok: true,
+      message: 'Claude works and offers 2 models.',
+      models: ['claude-haiku-5-5', 'claude-opus-5-5'],
+    });
+    expect(factory.keys).toEqual(['sk-ant-api03-secret-key-value']);
+    const [listed] = await service.list();
+    expect(listed?.models).toEqual(['claude-haiku-5-5', 'claude-opus-5-5']);
+  });
+
+  it('reports a failed test in words', async (): Promise<void> => {
+    factory.models = new ProviderError('The service answered 401: invalid x-api-key', 401);
+    const added: AiConnection = await addClaude();
+    await expect(service.test(added.id)).resolves.toEqual({
+      ok: false,
+      message: 'The service answered 401: invalid x-api-key',
+      models: [],
+    });
+  });
+
+  it('removes the key with the connection', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    await expect(service.remove(added.id)).resolves.toEqual([]);
+    await expect(bed.database.query('SELECT * FROM secrets', [])).resolves.toEqual([]);
+  });
+});

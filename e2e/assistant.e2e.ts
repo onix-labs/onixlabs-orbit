@@ -1,0 +1,70 @@
+import { expect, type Locator, test } from '@playwright/test';
+
+import { OrbitApp } from './orbit-app';
+
+// The echo provider answers by repeating the user, so the whole path (connection, agent switch,
+// IPC, the agent loop, streaming back to the window) runs without a real AI service.
+const fakeAi: Readonly<Record<string, string>> = { ORBIT_FAKE_AI: '1' };
+
+async function addOllamaConnection(orbit: OrbitApp): Promise<void> {
+  await orbit.window.getByTestId('part-assistant').click();
+  await orbit.window.getByTestId('ai-nav-connections').click();
+  await orbit.window.getByTestId('add-connection').click();
+  await orbit.window.getByTestId('preset').locator('select').selectOption('ollama');
+  await orbit.window.getByTestId('save-connection').click();
+  await expect(orbit.window.getByTestId('connection-Ollama (this computer)')).toBeVisible();
+}
+
+async function chatWith(orbit: OrbitApp, agent: string, text: string): Promise<void> {
+  await orbit.window.getByTestId('ai-nav-agents').click();
+  await orbit.window.getByTestId(`enable-${agent}`).locator('input').check();
+  await orbit.window.getByTestId('ai-nav-chat').click();
+  await orbit.window.getByTestId('agent-picker').locator('select').selectOption(agent);
+  await orbit.window.getByTestId('composer').locator('textarea').fill(text);
+  await orbit.window.getByTestId('send').click();
+}
+
+test('opens the assistant, with the agents switched off until set up', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-assistant').click();
+    await expect(orbit.window).toHaveURL(/\/assistant$/);
+    await expect(orbit.window.getByTestId('agent-off')).toBeVisible();
+    await expect(orbit.window.getByTestId('send')).toBeDisabled();
+    await orbit.window.getByTestId('ai-nav-rules').click();
+    await expect(orbit.window.getByRole('heading', { name: 'Rules' })).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('connects an AI, switches an agent on and chats with it', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(orbit, 'mail', 'Hello there');
+    const answer: Locator = orbit.window.getByTestId('message-assistant');
+    await expect(answer).toHaveText('You said: Hello there');
+    await expect(orbit.window.getByTestId('send')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('keeps conversations and connections across a restart', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  await addOllamaConnection(first);
+  await chatWith(first, 'notes', 'Remember this');
+  await expect(first.window.getByTestId('message-assistant')).toHaveText('You said: Remember this');
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder, fakeAi);
+  try {
+    await second.window.getByTestId('part-assistant').click();
+    await second.window.getByTestId('agent-picker').locator('select').selectOption('notes');
+    await second.window.getByText('Remember this').first().click();
+    await expect(second.window.getByTestId('message-assistant')).toHaveText('You said: Remember this');
+  } finally {
+    await second.dispose();
+  }
+});

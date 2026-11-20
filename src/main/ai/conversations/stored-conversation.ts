@@ -1,0 +1,16 @@
+import type { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { ConversationId } from '@shared/ai/conversation-id';
+import type { ConversationOrigin } from '@shared/ai/conversation-origin';
+
+/**
+ * A conversation's row. `hasUntrusted` stays true once content from outside Orbit entered it,
+ * because that content stays in what the model reads for the rest of the conversation.
+ */
+export interface StoredConversation {
+  readonly id: ConversationId;
+  readonly agent: OrbitPartName;
+  readonly title: string;
+  readonly origin: ConversationOrigin;
+  readonly hasUntrusted: boolean;
+  readonly updatedAt: string;
+}

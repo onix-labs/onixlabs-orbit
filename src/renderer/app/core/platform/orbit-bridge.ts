@@ -1,3 +1,4 @@
+import type { AiApi } from '@shared/ipc/ai-api';
 import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { DockApi } from '@shared/ipc/dock-api';
@@ -19,4 +20,5 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly dock: DockApi;
   public abstract readonly notes: NotesApi;
   public abstract readonly todos: TodosApi;
+  public abstract readonly ai: AiApi;
 }

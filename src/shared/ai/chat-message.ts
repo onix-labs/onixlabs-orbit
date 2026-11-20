@@ -1,0 +1,17 @@
+import type { ChatReplay } from './chat-replay';
+import type { ChatRole } from './chat-role';
+import type { ChatToolCall } from './chat-tool-call';
+import type { ChatToolResult } from './chat-tool-result';
+
+/**
+ * One message in a conversation. One shape for every role: user and assistant messages carry
+ * text, assistant messages may carry tool calls, tool messages carry their results.
+ */
+export interface ChatMessage {
+  readonly role: ChatRole;
+  readonly text: string;
+  readonly toolCalls: ReadonlyArray<ChatToolCall>;
+  readonly toolResults: ReadonlyArray<ChatToolResult>;
+  readonly replay: ChatReplay | undefined;
+  readonly at: string;
+}

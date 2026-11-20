@@ -1,0 +1,47 @@
+@let item = suggestion();
+<pebble-card [attr.data-testid]="'suggestion-' + item.id">
+  <article class="suggestion">
+    <header class="suggestion__header">
+      <h3 class="suggestion__title">{{ item.title }}</h3>
+      <pebble-badge>{{ agentLabel() }} agent</pebble-badge>
+      @if (!isOpen()) {
+        <pebble-badge data-testid="suggestion-status">{{ item.status }}</pebble-badge>
+      }
+    </header>
+    @if (item.body) {
+      <p class="suggestion__body">{{ item.body }}</p>
+    }
+    @if (item.actionName) {
+      <p class="suggestion__action">
+        Accepting asks you to approve <code>{{ item.actionName }}</code> with:
+      </p>
+      <pre class="suggestion__input">{{ item.actionInput }}</pre>
+    }
+    @if (isOpen()) {
+      <footer class="suggestion__actions">
+        <button
+          type="button"
+          pebble-button
+          [variant]="primary"
+          [size]="small"
+          data-testid="accept"
+          (click)="accepted.emit()"
+        >
+          Accept
+        </button>
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          data-testid="dismiss"
+          (click)="dismissed.emit()"
+        >
+          Dismiss
+        </button>
+      </footer>
+    } @else if (item.outcome) {
+      <p class="suggestion__outcome">{{ item.outcome }}</p>
+    }
+  </article>
+</pebble-card>

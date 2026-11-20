@@ -1,3 +1,4 @@
+import type { AiApi } from '@shared/ipc/ai-api';
 import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { DockApi } from '@shared/ipc/dock-api';
@@ -20,6 +21,7 @@ export class PreloadOrbitBridge extends OrbitBridge {
   public readonly dock: DockApi;
   public readonly notes: NotesApi;
   public readonly todos: TodosApi;
+  public readonly ai: AiApi;
 
   public constructor(api: RendererApi) {
     super();
@@ -30,5 +32,6 @@ export class PreloadOrbitBridge extends OrbitBridge {
     this.dock = api.dock;
     this.notes = api.notes;
     this.todos = api.todos;
+    this.ai = api.ai;
   }
 }

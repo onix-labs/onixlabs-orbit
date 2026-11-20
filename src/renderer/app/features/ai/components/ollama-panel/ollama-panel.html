@@ -1,0 +1,77 @@
+@if (status(); as current) {
+  <div class="ollama" data-testid="ollama-panel">
+    <p class="ollama__status" data-testid="ollama-status">
+      @if (current.running) {
+        Running{{ current.version ? ' (version ' + current.version + ')' : '' }} at {{ current.baseUrl }}.
+      } @else {
+        Not running.
+      }
+      {{ installedBy() }}.
+    </p>
+    <div class="ollama__actions">
+      <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="refresh()">Check again</button>
+      @if (!current.running && (current.canInstall || current.installation !== 'absent')) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="primary"
+          data-testid="install-ollama"
+          (click)="install()"
+        >
+          {{ current.canInstall ? 'Install and start Ollama' : 'Start Ollama' }}
+        </button>
+      }
+      @if (current.running && !hasConnection()) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="primary"
+          data-testid="use-ollama"
+          (click)="connect(current)"
+        >
+          Use Ollama as a connection
+        </button>
+      }
+    </div>
+    @if (!current.running && !current.canInstall && current.installation === 'absent') {
+      <pebble-notice [intent]="info"
+        >Orbit can't install Ollama on this computer. Install it from ollama.com.</pebble-notice
+      >
+    }
+    @if (current.canInstall) {
+      <p class="ollama__note">
+        Orbit installs a pinned release of Ollama and checks it against its published checksum before running it.
+      </p>
+    }
+    @if (progress(); as running) {
+      <pebble-progress-bar [label]="running.status || 'Working'" [value]="percent()" />
+    }
+    @if (failure()) {
+      <pebble-notice [intent]="danger">{{ failure() }}</pebble-notice>
+    }
+    @if (current.running) {
+      <form class="ollama__pull" (ngSubmit)="pull()">
+        <pebble-text-field
+          label="Download a model"
+          [formControl]="model"
+          hint="A name from ollama.com/library, such as llama3.2:3b."
+          data-testid="ollama-model"
+        />
+        <button type="submit" pebble-button [size]="small" data-testid="pull-model">Download</button>
+      </form>
+      <ul class="ollama__models">
+        @for (each of current.models; track each.name) {
+          <li class="ollama__model">
+            <code>{{ each.name }}</code>
+            <span class="ollama__size">{{ size(each) }}</span>
+            <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="remove(each)">Delete</button>
+          </li>
+        } @empty {
+          <li class="ollama__model">No models yet.</li>
+        }
+      </ul>
+    }
+  </div>
+}

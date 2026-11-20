@@ -1,0 +1,41 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.tool {
+  @include pebble.recessed(md);
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+}
+
+.tool__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  cursor: pointer;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.tool__name {
+  color: var(--pebble-text);
+  font-family: var(--pebble-font-mono);
+}
+
+.tool__heading {
+  margin: var(--pebble-space-2) 0 var(--pebble-space-1);
+  color: var(--pebble-label);
+  font-size: var(--pebble-text-xs);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.tool__data {
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--pebble-font-mono);
+  font-size: var(--pebble-text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

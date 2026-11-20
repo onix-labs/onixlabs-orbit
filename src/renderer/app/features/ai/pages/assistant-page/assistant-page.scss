@@ -1,0 +1,101 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  height: 100%;
+  padding: var(--pebble-space-3) var(--pebble-space-4);
+  box-sizing: border-box;
+}
+
+.assistant {
+  display: grid;
+  grid-template-columns: 16rem 1fr;
+  gap: var(--pebble-space-4);
+  flex: 1;
+  min-height: 0;
+}
+
+.assistant__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.assistant__chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  min-height: 0;
+}
+
+.assistant__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.assistant__name {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.assistant__job,
+.assistant__empty {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.assistant__transcript {
+  @include pebble.recessed(lg);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  min-height: 0;
+  padding: var(--pebble-space-3);
+  overflow-y: auto;
+}
+
+.bubble {
+  max-width: 44rem;
+  margin: 0;
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+  border-radius: var(--pebble-radius-lg);
+  corner-shape: var(--pebble-corner-shape);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble--user {
+  align-self: flex-end;
+  background: var(--pebble-primary);
+  color: var(--pebble-primary-contrast);
+}
+
+.bubble--assistant {
+  @include pebble.surface(lg);
+  align-self: flex-start;
+}
+
+.assistant__composer {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.assistant__input {
+  flex: 1;
+}

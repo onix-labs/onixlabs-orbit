@@ -1,0 +1,10 @@
+<a
+  pebble-button
+  [size]="small"
+  [routerLink]="commands"
+  [queryParams]="{ agent: part() }"
+  [attr.data-testid]="'ask-' + part()"
+>
+  <pebble-icon name="sparkles" />
+  Ask the {{ label() }} agent
+</a>

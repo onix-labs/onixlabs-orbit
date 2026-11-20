@@ -1,5 +1,6 @@
 import type { RendererApi } from '@shared/ipc/renderer-api';
 
+import { createAiApi } from './create-ai-api';
 import { createAppApi } from './create-app-api';
 import { createBrowserApi } from './create-browser-api';
 import { createDockApi } from './create-dock-api';
@@ -24,5 +25,6 @@ export function createRendererApi(port: IpcRendererPort): RendererApi {
     dock: createDockApi(port),
     notes: createNotesApi(port),
     todos: createTodosApi(port),
+    ai: createAiApi(port),
   };
 }

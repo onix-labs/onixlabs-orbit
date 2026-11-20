@@ -1,0 +1,43 @@
+@use 'pebble/mixins' as pebble;
+
+.tray__button {
+  position: fixed;
+  top: var(--pebble-space-2);
+  right: var(--pebble-space-4);
+  z-index: var(--pebble-z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-1) var(--pebble-space-3);
+  border: none;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-warning);
+  color: var(--pebble-warning-contrast);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  cursor: pointer;
+  // The title strip drags the window; the button must still take clicks.
+  -webkit-app-region: no-drag;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--pebble-focus-ring);
+  }
+}
+
+.tray__panel {
+  @include pebble.surface(lg);
+  position: fixed;
+  top: calc(var(--pebble-space-7) + var(--pebble-space-2));
+  right: var(--pebble-space-4);
+  z-index: var(--pebble-z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  width: min(28rem, calc(100vw - 2 * var(--pebble-space-4)));
+  max-height: calc(100vh - 5rem);
+  padding: var(--pebble-space-3);
+  overflow-y: auto;
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-lg);
+}

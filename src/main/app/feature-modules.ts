@@ -1,3 +1,4 @@
+import { AiModule } from '../ai/ai-module';
 import { BrowserModule } from '../browser/browser-module';
 import { DockModule } from '../dock/dock-module';
 import { DownloadsModule } from '../downloads/downloads-module';
@@ -10,5 +11,12 @@ import type { FeatureModule } from './feature-module';
  * calendar and to-dos; the AI engine starts last, once every part's actions are registered.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
-  return [new BrowserModule(), new DockModule(), new DownloadsModule(), new TodosModule(), new NotesModule()];
+  return [
+    new BrowserModule(),
+    new DockModule(),
+    new DownloadsModule(),
+    new TodosModule(),
+    new NotesModule(),
+    new AiModule(),
+  ];
 }
