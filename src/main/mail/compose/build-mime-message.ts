@@ -2,9 +2,50 @@ import type { MailAddress } from '@shared/mail/mail-address';
 
 import type { MimeMessageInput } from './mime-message-input';
 
-// Header text outside printable ASCII is sent as an RFC 2047 encoded word.
+/** Bytes of text per encoded word: 36 bytes are 48 base64 characters, 60 with `=?UTF-8?B?…?=`. */
+const bytesPerWord: number = 36;
+
+/** RFC 5322 section 2.1.1: lines SHOULD be no longer than 78 characters. */
+const lineLength: number = 78;
+
+// Header text outside printable ASCII is sent as RFC 2047 encoded words, each at most 75
+// characters (section 2) and never splitting a character (section 5), separated by spaces so the
+// header can be folded between them.
 function encodeWord(text: string): string {
-  return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
+  if (/^[\x20-\x7e]*$/.test(text)) {
+    return text;
+  }
+  const words: Array<string> = [];
+  let chunk: string = '';
+  for (const character of text) {
+    if (Buffer.byteLength(chunk + character, 'utf8') > bytesPerWord) {
+      words.push(chunk);
+      chunk = '';
+    }
+    chunk += character;
+  }
+  words.push(chunk);
+  return words.map((word: string): string => `=?UTF-8?B?${Buffer.from(word, 'utf8').toString('base64')}?=`).join(' ');
+}
+
+// Folds a header line at its spaces so lines stay within 78 characters where they can (RFC 5322
+// section 2.2.3). Folding only puts CRLF before a space that is already there, so unfolding gives
+// back the same value.
+function fold(line: string): string {
+  const lines: Array<string> = [];
+  const [name = '', first = '', ...rest] = line.split(' ');
+  // The header's name stays on the line with the start of its value.
+  let current: string = `${name} ${first}`;
+  for (const token of rest) {
+    if (current.length + 1 + token.length > lineLength) {
+      lines.push(current);
+      current = token;
+    } else {
+      current = `${current} ${token}`;
+    }
+  }
+  lines.push(current);
+  return lines.join('\r\n ');
 }
 
 function formatAddress(address: MailAddress): string {
@@ -58,7 +99,7 @@ export function buildMimeMessage(input: MimeMessageInput): string {
   }
   headers.push(`Content-Type: multipart/alternative; boundary="${input.boundary}"`);
   return [
-    ...headers,
+    ...headers.map(fold),
     '',
     `--${input.boundary}`,
     'Content-Type: text/plain; charset="UTF-8"',

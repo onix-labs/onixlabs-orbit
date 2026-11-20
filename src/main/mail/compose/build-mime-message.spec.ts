@@ -22,6 +22,31 @@ describe('buildMimeMessage', (): void => {
     expect(message).toContain('To: "Ada" <ada@example.com>');
   });
 
+  it('splits a long non-ASCII subject into encoded words and folds the header', (): void => {
+    const subject: string = 'Réunion trimestrielle — résultats, prévisions et décisions pour l’année prochaine';
+    const long: string = buildMimeMessage({
+      from: { name: '', address: 'zoe@example.com' },
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject,
+      text: 'Hello',
+      html: '<p>Hello</p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      boundary: 'orbit-boundary',
+    });
+    const header: string = /^Subject: [^\r\n]*(?:\r\n [^\r\n]*)*/m.exec(long)?.[0] ?? '';
+    const lines: ReadonlyArray<string> = header.split('\r\n');
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((line: string): boolean => line.length <= 78)).toBe(true);
+    const words: ReadonlyArray<string> = header.match(/=\?UTF-8\?B\?[^?]+\?=/g) ?? [];
+    expect(words.every((word: string): boolean => word.length <= 75)).toBe(true);
+    const decoded: string = words
+      .map((word: string): string => Buffer.from(word.slice(10, -2), 'base64').toString('utf8'))
+      .join('');
+    expect(decoded).toBe(subject);
+  });
+
   it('keeps the subject on one line, so it cannot add headers', (): void => {
     const headers: Array<string> = message.split('\r\n\r\n')[0]?.split('\r\n') ?? [];
     expect(headers.filter((line: string): boolean => line.startsWith('Bcc:'))).toEqual(['Bcc: hidden@example.com']);
