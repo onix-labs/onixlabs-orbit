@@ -144,6 +144,28 @@ describe('CalendarService', (): void => {
     expect(await bed.outbox.count()).toBe(0);
   });
 
+  it('never imports a guest list into an account calendar', async (): Promise<void> => {
+    const outlook: CalendarRecord = {
+      id: bed.ids.calendarId(),
+      source: CalendarSourceKind.Microsoft,
+      accountId: testAccounts[0]?.id,
+      remoteId: 'AAMk-calendar',
+      name: 'Calendar',
+      color: CalendarColor.Teal,
+      isVisible: true,
+      isReadOnly: false,
+      sortOrder: 1,
+    };
+    await bed.calendars.save(outlook);
+    await bed.service.importIcs(outlook.id, invitation);
+    const imported: ReadonlyArray<CalendarEvent> = (await bed.events.inCalendar(outlook.id)).map(
+      (record: Awaited<ReturnType<typeof bed.events.inCalendar>>[number]): CalendarEvent => record.event,
+    );
+    expect(imported).toMatchObject([{ title: 'Board meeting', attendees: [], isInvitation: false }]);
+    expect(imported[0]?.organizer).toBeUndefined();
+    expect(await bed.outbox.count()).toBe(1);
+  });
+
   it('refuses to change a read-only calendar', async (): Promise<void> => {
     const subscription: CalendarRecord = await bed.service.addSubscription(
       'https://example.com/holidays.ics',

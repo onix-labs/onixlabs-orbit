@@ -134,6 +134,20 @@ export class GraphCalendarProvider extends CalendarProvider {
       );
       return this.writeResult(response);
     }
+    if (write.event.isInvitation) {
+      // An attendee may only change their own reminder; everything else belongs to the organiser.
+      const response: HttpResponse = await this.send(
+        account,
+        'PATCH',
+        `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
+        {
+          isReminderOn: write.event.reminderMinutes !== undefined,
+          reminderMinutesBeforeStart: write.event.reminderMinutes ?? 0,
+        },
+        write.etag,
+      );
+      return this.writeResult(response);
+    }
     if (!targetsSeries) {
       const response: HttpResponse = await this.send(
         account,

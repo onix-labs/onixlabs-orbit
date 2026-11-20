@@ -206,14 +206,14 @@ export class CalendarService {
     }
     const existing: EventRecord = await this.record(request.eventId);
     if (existing.event.isInvitation) {
-      // Someone else's meeting: only the user's own reminder can change, and only in Orbit.
+      // Someone else's meeting: only the user's own reminder can change. The server keeps it as
+      // the user's (Graph per attendee, CalDAV in the user's copy), so it is sent like any change.
       const event: CalendarEvent = {
         ...existing.event,
         reminderMinutes: request.draft.reminderMinutes,
         updatedAt: this.now(),
       };
-      await this.deps.events.save({ ...existing, event });
-      this.deps.changed('event');
+      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, { scope: EditScope.Occurrence });
       return event;
     }
     if (existing.event.calendarId !== calendar.id) {
@@ -450,7 +450,12 @@ export class CalendarService {
         (record: EventRecord): boolean =>
           record.event.uid === data.uid && (record.event.recurrenceId ?? '') === (data.recurrenceId ?? ''),
       );
-      const event: CalendarEvent = this.eventFromIcs(data, calendar, match?.event.id ?? this.deps.ids.eventId());
+      const imported: CalendarEvent = this.eventFromIcs(data, calendar, match?.event.id ?? this.deps.ids.eventId());
+      // Writing attendees to an account calendar would have its server invite everyone in the file
+      // again, so an import there keeps the events and drops the guest list.
+      const event: CalendarEvent = isRemote(calendar)
+        ? { ...imported, attendees: [], organizer: undefined, isInvitation: false, myResponse: ResponseStatus.None }
+        : imported;
       records.push({
         ...(match ?? {}),
         event,

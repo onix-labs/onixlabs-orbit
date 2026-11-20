@@ -248,6 +248,23 @@ describe('GraphCalendarProvider', (): void => {
     expect(http.requests[0]).toMatchObject({ method: 'PATCH', headers: { 'If-Match': 'W/"1"' } });
   });
 
+  it("changes only the user's reminder on an invitation", async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse => json(200, graphEvent('AAMk-3')));
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+    );
+    await provider.save(account, calendar, {
+      event: eventOf({ isInvitation: true, reminderMinutes: 30 }),
+      series: [],
+      remoteId: 'AAMk-3',
+      etag: 'W/"3"',
+      scope: EditScope.Occurrence,
+    });
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({ isReminderOn: true, reminderMinutesBeforeStart: 30 });
+  });
+
   it('answers an invitation and tells the organiser', async (): Promise<void> => {
     const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse => ({
       status: 202,
