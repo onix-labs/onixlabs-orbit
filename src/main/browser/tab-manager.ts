@@ -1,36 +1,64 @@
 import type { BrowserState } from '@shared/browser/browser-state';
+import { classifyLoadError } from '@shared/browser/classify-load-error';
+import { InternalPage } from '@shared/browser/internal-page';
+import { internalPageUrl } from '@shared/browser/internal-page-url';
+import type { PageBounds } from '@shared/browser/page-bounds';
+import { parseInternalPage } from '@shared/browser/parse-internal-page';
 import { resolveAddress } from '@shared/browser/resolve-address';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
-import type { PageBounds } from '@shared/browser/page-bounds';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
+import type { WindowLock } from '@shared/browser/window-lock';
 
+import type { ClosedTab } from './closed-tab';
+import type { FoundInPage } from './found-in-page';
+import { hostOf } from './host-of';
+import { isWebUrl } from './is-web-url';
+import type { LoadFailure } from './load-failure';
+import { nextZoomFactor } from './next-zoom-factor';
+import type { OpenRequest } from './open-request';
+import type { PageContextMenuRequest } from './page-context-menu-request';
 import type { PageView } from './page-view';
-import type { PageViewFactory } from './page-view-factory';
+import type { OpenTabOptions } from './open-tab-options';
+import { PageReports } from './page-reports';
+import type { PageViewObserver } from './page-view-observer';
 import type { PageViewState } from './page-view-state';
+import type { SavedTab } from './saved-tab';
+import type { SavedTabs } from './saved-tabs';
 import type { TabEntry } from './tab-entry';
-import type { TabIdSource } from './tab-id-source';
-import type { TabsChangedListener } from './tabs-changed-listener';
+import type { TabManagerDependencies } from './tab-manager-dependencies';
+import { TabObserver } from './tab-observer';
 
 const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
+const closedTabsKept: number = 25;
+// A navigation replaced by another reports this; it is not a failure worth showing.
+const abortedCode: number = -3;
+
+const internalTitles: Readonly<Record<InternalPage, string>> = {
+  [InternalPage.NewTab]: 'New Tab',
+  [InternalPage.History]: 'History',
+  [InternalPage.Bookmarks]: 'Bookmarks',
+  [InternalPage.Permissions]: 'Site Permissions',
+};
 
 /**
- * One window's tabs. A window always has at least one tab: closing the last opens the home page.
- * Only the active tab's page is drawn, at the bounds the window last reported.
+ * One window's tabs. A window always has at least one tab: closing the last opens a new one. Pinned
+ * tabs come first. Only the active tab's page is drawn, at the bounds the window last reported, and
+ * only when it shows a website: Orbit's own pages and error pages are drawn by the window itself.
  */
-export class TabManager {
+export class TabManager extends PageReports {
   private readonly tabs: Map<TabId, TabEntry> = new Map<TabId, TabEntry>();
   private order: Array<TabId> = [];
   private activeId: TabId | undefined = undefined;
   private bounds: PageBounds = hiddenBounds;
+  private lock: WindowLock = unlockedWindow;
+  private readonly closed: Array<ClosedTab> = [];
+  private pendingRestore: SavedTabs | undefined = undefined;
 
-  public constructor(
-    private readonly views: PageViewFactory,
-    private readonly ids: TabIdSource,
-    private readonly homePage: () => string,
-    private readonly searchUrl: string,
-    private readonly onChanged: TabsChangedListener,
-  ) {}
+  public constructor(private readonly dependencies: TabManagerDependencies) {
+    super();
+  }
 
   public get state(): BrowserState {
     return {
@@ -39,41 +67,187 @@ export class TabManager {
         return entry === undefined ? [] : [entry.state];
       }),
       activeTabId: this.activeId,
+      isPrivate: this.dependencies.isPrivate,
+      lock: this.lock,
+      canReopenClosedTab: this.closed.length > 0,
     };
   }
 
-  public ensureTab(): BrowserState {
-    if (this.order.length === 0) {
-      this.open(this.homePage());
-    }
-    return this.state;
+  public get isVisible(): boolean {
+    return this.bounds.isVisible;
   }
 
+  /** The tab that is showing. */
+  public get activeTab(): TabState | undefined {
+    return this.activeId === undefined ? undefined : this.tabs.get(this.activeId)?.state;
+  }
+
+  public tab(id: TabId): TabState | undefined {
+    return this.tabs.get(id)?.state;
+  }
+
+  public view(id: TabId): PageView | undefined {
+    return this.tabs.get(id)?.view;
+  }
+
+  /** Finds the tab showing a page, by the page's web contents. */
+  public tabForContents(contentsId: number): TabId | undefined {
+    for (const [id, entry] of this.tabs) {
+      if (entry.view.contentsId === contentsId) {
+        return id;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Restores a window's tabs from the last session when it first asks for them. Only the tab that
+   * was showing loads at once; the others load when they are first shown.
+   * @param saved The tabs.
+   */
+  public restoreOnStart(saved: SavedTabs): void {
+    this.pendingRestore = saved;
+  }
+
+  public ensureTab(): BrowserState {
+    if (this.order.length > 0) {
+      return this.state;
+    }
+    const saved: SavedTabs | undefined = this.pendingRestore;
+    this.pendingRestore = undefined;
+    if (saved !== undefined && saved.tabs.length > 0) {
+      this.restore(saved);
+      return this.changed();
+    }
+    this.open(this.dependencies.homePage(), { activate: true });
+    return this.changed();
+  }
+
+  /**
+   * Opens a tab next to the active one and shows it.
+   * @param input What to open: an address, words to search for, or nothing for the new tab page.
+   * @returns Returns the window's tabs.
+   */
   public newTab(input: string | undefined): BrowserState {
-    this.open(input === undefined ? this.homePage() : resolveAddress(input, this.searchUrl));
-    return this.state;
+    if (input === undefined) {
+      this.openInternal(InternalPage.NewTab);
+    } else {
+      this.openInput(input, true);
+    }
+    return this.changed();
+  }
+
+  /**
+   * Opens an address in a new tab, as links, bookmarks and agents do.
+   * @param url The address; only web addresses open.
+   * @param inBackground Whether to leave the current tab showing.
+   * @returns Returns the new tab's id, or `undefined` when the address was refused.
+   */
+  public openUrl(url: string, inBackground: boolean): TabId | undefined {
+    if (!isWebUrl(url)) {
+      return undefined;
+    }
+    const id: TabId = this.open(url, { activate: !inBackground });
+    this.changed();
+    return id;
+  }
+
+  /**
+   * Shows one of Orbit's own pages: switches to the tab already showing it, or opens one.
+   * @param page The page.
+   * @returns Returns the window's tabs.
+   */
+  public showInternal(page: InternalPage): BrowserState {
+    const existing: TabId | undefined = this.order.find(
+      (id: TabId): boolean => this.tabs.get(id)?.state.internalPage === page,
+    );
+    if (existing !== undefined && page !== InternalPage.NewTab) {
+      this.show(existing);
+    } else {
+      this.openInternal(page);
+    }
+    return this.changed();
   }
 
   public close(id: TabId): BrowserState {
-    const entry: TabEntry | undefined = this.tabs.get(id);
-    if (entry === undefined) {
+    if (this.lock.lockTabs) {
       return this.state;
     }
-    const index: number = this.order.indexOf(id);
-    entry.view.close();
-    this.tabs.delete(id);
-    this.order = this.order.filter((candidate: TabId): boolean => candidate !== id);
-    if (this.activeId === id) {
-      this.activeId = undefined;
-      const neighbour: TabId | undefined = this.order[Math.min(index, this.order.length - 1)];
-      if (neighbour !== undefined) {
-        this.show(neighbour);
+    this.remove(id);
+    if (this.order.length === 0) {
+      this.openInternal(InternalPage.NewTab);
+    }
+    return this.changed();
+  }
+
+  /** Closes every tab but this one and the pinned ones. */
+  public closeOthers(id: TabId): BrowserState {
+    if (this.lock.lockTabs || !this.tabs.has(id)) {
+      return this.state;
+    }
+    for (const other of [...this.order]) {
+      if (other !== id && this.tabs.get(other)?.state.isPinned !== true) {
+        this.remove(other);
       }
     }
-    if (this.order.length === 0) {
-      this.open(this.homePage());
+    this.show(id);
+    return this.changed();
+  }
+
+  public reopenClosed(): BrowserState {
+    const last: ClosedTab | undefined = this.closed.pop();
+    if (last === undefined) {
       return this.state;
     }
+    const id: TabId = this.open(last.url, { activate: true, isPinned: last.isPinned, title: last.title });
+    this.moveTo(id, last.index);
+    return this.changed();
+  }
+
+  public duplicate(id: TabId): BrowserState {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry !== undefined) {
+      if (entry.state.internalPage === undefined) {
+        this.open(entry.pendingUrl ?? entry.state.url, { activate: true, title: entry.state.title });
+      } else {
+        this.openInternal(entry.state.internalPage);
+      }
+    }
+    return this.changed();
+  }
+
+  public setPinned(id: TabId, isPinned: boolean): BrowserState {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry !== undefined && entry.state.isPinned !== isPinned) {
+      entry.state = { ...entry.state, isPinned };
+      // Pinned tabs go to the end of the pinned group; unpinned ones to the start of the rest.
+      this.order = this.order.filter((candidate: TabId): boolean => candidate !== id);
+      this.order.splice(this.pinnedCount(), 0, id);
+    }
+    return this.changed();
+  }
+
+  public setMuted(id: TabId, isMuted: boolean): BrowserState {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry !== undefined) {
+      entry.view.setMuted(isMuted);
+      entry.state = { ...entry.state, isMuted };
+    }
+    return this.changed();
+  }
+
+  /**
+   * Moves a tab to another place in the strip. A tab stays in its group: pinned tabs among the
+   * pinned ones, the rest after them.
+   * @param id The tab.
+   * @param index Where it goes.
+   * @returns Returns the window's tabs.
+   */
+  public move(id: TabId, index: number): BrowserState {
+    if (this.lock.lockTabs || !this.tabs.has(id)) {
+      return this.state;
+    }
+    this.moveTo(id, index);
     return this.changed();
   }
 
@@ -84,37 +258,125 @@ export class TabManager {
     return this.changed();
   }
 
+  /**
+   * Shows a tab by its place, as Command-1 to Command-9 do: 9 is always the last tab.
+   * @param position From 1.
+   * @returns Returns the window's tabs.
+   */
+  public activateAt(position: number): BrowserState {
+    const id: TabId | undefined = position >= 9 ? this.order.at(-1) : this.order[position - 1];
+    return id === undefined ? this.state : this.activate(id);
+  }
+
+  /** Shows the next tab, or the previous one, wrapping round. */
+  public activateNeighbour(step: number): BrowserState {
+    if (this.activeId === undefined || this.order.length === 0) {
+      return this.state;
+    }
+    const index: number = this.order.indexOf(this.activeId);
+    const next: TabId | undefined = this.order[(index + step + this.order.length) % this.order.length];
+    return next === undefined ? this.state : this.activate(next);
+  }
+
   public navigate(id: TabId, input: string): BrowserState {
-    this.tabs.get(id)?.view.load(resolveAddress(input, this.searchUrl));
-    return this.state;
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry === undefined) {
+      return this.state;
+    }
+    const page: InternalPage | undefined = parseInternalPage(input);
+    if (page !== undefined) {
+      entry.state = this.internalState(entry.state.id, page, entry.state.isPinned);
+      this.placeActive();
+      return this.changed();
+    }
+    this.loadInto(entry, resolveAddress(input, this.dependencies.searchUrl));
+    return this.changed();
   }
 
   public run(id: TabId, command: TabCommand): BrowserState {
-    const view: PageView | undefined = this.tabs.get(id)?.view;
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry === undefined) {
+      return this.state;
+    }
     switch (command) {
       case TabCommand.Back:
-        view?.goBack();
+        entry.view.goBack();
         break;
       case TabCommand.Forward:
-        view?.goForward();
+        entry.view.goForward();
         break;
       case TabCommand.Reload:
-        view?.reload();
+      case TabCommand.ReloadIgnoringCache:
+        this.reload(entry, command === TabCommand.ReloadIgnoringCache);
         break;
       case TabCommand.Stop:
-        view?.stop();
+        entry.view.stop();
+        break;
+      case TabCommand.ZoomIn:
+      case TabCommand.ZoomOut:
+        this.zoom(entry, nextZoomFactor(entry.state.zoomFactor, command === TabCommand.ZoomIn));
+        break;
+      case TabCommand.ZoomReset:
+        this.zoom(entry, 1);
+        break;
+      case TabCommand.Duplicate:
+        return this.duplicate(id);
+      case TabCommand.Pin:
+      case TabCommand.Unpin:
+        return this.setPinned(id, command === TabCommand.Pin);
+      case TabCommand.Mute:
+      case TabCommand.Unmute:
+        return this.setMuted(id, command === TabCommand.Mute);
+      case TabCommand.CloseOthers:
+        return this.closeOthers(id);
+      case TabCommand.Print:
+        entry.view.print();
+        break;
+      case TabCommand.Inspect:
+        entry.view.inspect();
         break;
     }
-    return this.state;
+    return this.changed();
+  }
+
+  public find(id: TabId, text: string, forward: boolean, findNext: boolean): void {
+    this.tabs.get(id)?.view.find(text, forward, findNext);
+  }
+
+  public stopFinding(id: TabId): void {
+    this.tabs.get(id)?.view.stopFinding();
   }
 
   public setBounds(bounds: PageBounds): BrowserState {
     this.bounds = bounds;
-    const active: TabEntry | undefined = this.activeId === undefined ? undefined : this.tabs.get(this.activeId);
-    if (active !== undefined) {
-      this.place(active.view);
-    }
+    this.placeActive();
     return this.state;
+  }
+
+  public setLock(lock: WindowLock): BrowserState {
+    this.lock = lock;
+    return this.changed();
+  }
+
+  /** Gives the keyboard to the active page, as after choosing a suggestion. */
+  public focusActivePage(): void {
+    const entry: TabEntry | undefined = this.activeId === undefined ? undefined : this.tabs.get(this.activeId);
+    if (entry !== undefined && this.isDrawn(entry)) {
+      entry.view.focus();
+    }
+  }
+
+  /** The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. */
+  public snapshot(): SavedTabs {
+    const tabs: Array<SavedTab> = this.order.flatMap((id: TabId): Array<SavedTab> => {
+      const entry: TabEntry | undefined = this.tabs.get(id);
+      if (entry === undefined) {
+        return [];
+      }
+      const url: string = entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url;
+      return [{ url, title: entry.state.title, isPinned: entry.state.isPinned }];
+    });
+    return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, this.order.indexOf(this.activeId)) };
   }
 
   public dispose(): void {
@@ -126,26 +388,179 @@ export class TabManager {
     this.activeId = undefined;
   }
 
-  private open(url: string): void {
-    const id: TabId = this.ids.take();
-    const view: PageView = this.views.create();
+  private restore(saved: SavedTabs): void {
+    const ids: Array<TabId> = saved.tabs.map((tab: SavedTab): TabId =>
+      this.open(tab.url, { activate: false, isPinned: tab.isPinned, title: tab.title, lazy: true }),
+    );
+    // Pinned tabs come first even if a hand-edited session lists them later.
+    this.order = [
+      ...ids.filter((id: TabId): boolean => this.tabs.get(id)?.state.isPinned === true),
+      ...ids.filter((id: TabId): boolean => this.tabs.get(id)?.state.isPinned !== true),
+    ];
+    const active: TabId | undefined = ids[Math.min(Math.max(saved.activeIndex, 0), ids.length - 1)];
+    if (active !== undefined) {
+      this.show(active);
+    }
+  }
+
+  private openInput(input: string, activate: boolean): void {
+    const page: InternalPage | undefined = parseInternalPage(input);
+    if (page === undefined) {
+      this.open(resolveAddress(input, this.dependencies.searchUrl), { activate });
+    } else {
+      this.openInternal(page);
+    }
+  }
+
+  private openInternal(page: InternalPage): TabId {
+    const id: TabId = this.open(internalPageUrl(page), { activate: true, internalPage: page });
+    return id;
+  }
+
+  private open(url: string, options: OpenTabOptions): TabId {
+    const id: TabId = this.dependencies.ids.take();
+    const view: PageView = this.dependencies.views.create();
+    const restoredPage: InternalPage | undefined = options.internalPage ?? parseInternalPage(url);
+    const isPinned: boolean = options.isPinned === true;
     const entry: TabEntry = {
       view,
-      state: { id, url, title: url, faviconUrl: undefined, isLoading: true, canGoBack: false, canGoForward: false },
+      state:
+        restoredPage === undefined
+          ? this.webState(id, url, options.title ?? url, isPinned)
+          : this.internalState(id, restoredPage, isPinned),
+      pendingUrl: restoredPage === undefined && options.lazy === true ? url : undefined,
+      recordedUrl: undefined,
     };
     this.tabs.set(id, entry);
     const activeIndex: number = this.activeId === undefined ? -1 : this.order.indexOf(this.activeId);
-    this.order.splice(activeIndex === -1 ? this.order.length : activeIndex + 1, 0, id);
-    view.onChange((state: PageViewState): void => {
-      entry.state = { ...state, id };
-      this.changed();
-    });
-    view.onOpenRequest((requested: string): void => {
-      this.open(requested);
-    });
-    this.show(id);
-    view.load(url);
-    this.changed();
+    const after: number = activeIndex === -1 ? this.order.length : activeIndex + 1;
+    this.order.splice(isPinned ? Math.min(after, this.pinnedCount()) : Math.max(after, this.pinnedCount()), 0, id);
+    view.observe(this.observerFor(entry));
+    if (restoredPage === undefined && options.lazy !== true) {
+      this.loadInto(entry, url);
+    }
+    if (options.activate) {
+      this.show(id);
+    }
+    return id;
+  }
+
+  private webState(id: TabId, url: string, title: string, isPinned: boolean): TabState {
+    return {
+      id,
+      url,
+      title,
+      faviconUrl: undefined,
+      isLoading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isPinned,
+      isAudible: false,
+      isMuted: false,
+      zoomFactor: 1,
+      internalPage: undefined,
+      error: undefined,
+    };
+  }
+
+  private internalState(id: TabId, page: InternalPage, isPinned: boolean): TabState {
+    return {
+      ...this.webState(id, internalPageUrl(page), internalTitles[page], isPinned),
+      internalPage: page,
+    };
+  }
+
+  private loadInto(entry: TabEntry, url: string): void {
+    entry.pendingUrl = undefined;
+    entry.state = { ...entry.state, url, internalPage: undefined, error: undefined, isLoading: true };
+    this.applyZoom(entry, url);
+    entry.view.load(url);
+    this.placeActive();
+  }
+
+  private reload(entry: TabEntry, ignoreCache: boolean): void {
+    if (entry.state.internalPage !== undefined) {
+      return;
+    }
+    const failed: string | undefined = entry.state.error?.url;
+    if (failed !== undefined) {
+      this.loadInto(entry, failed);
+      return;
+    }
+    entry.view.reload(ignoreCache);
+  }
+
+  private zoom(entry: TabEntry, factor: number): void {
+    if (entry.state.internalPage !== undefined) {
+      return;
+    }
+    entry.view.setZoomFactor(factor);
+    entry.state = { ...entry.state, zoomFactor: factor };
+    const host: string | undefined = hostOf(entry.state.url);
+    if (host !== undefined) {
+      this.dependencies.zoom.set(host, factor);
+      // Every tab on the same site follows, as zoom is per site.
+      for (const other of this.tabs.values()) {
+        if (other !== entry && hostOf(other.state.url) === host && other.state.zoomFactor !== factor) {
+          other.view.setZoomFactor(factor);
+          other.state = { ...other.state, zoomFactor: factor };
+        }
+      }
+    }
+  }
+
+  private applyZoom(entry: TabEntry, url: string): void {
+    const host: string | undefined = hostOf(url);
+    const factor: number = (host === undefined ? undefined : this.dependencies.zoom.factorFor(host)) ?? 1;
+    if (factor !== entry.state.zoomFactor) {
+      entry.state = { ...entry.state, zoomFactor: factor };
+    }
+    entry.view.setZoomFactor(factor);
+  }
+
+  private remove(id: TabId): void {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry === undefined) {
+      return;
+    }
+    const index: number = this.order.indexOf(id);
+    if (entry.state.internalPage !== InternalPage.NewTab) {
+      this.closed.push({
+        url: entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url,
+        title: entry.state.title,
+        index,
+        isPinned: entry.state.isPinned,
+      });
+      if (this.closed.length > closedTabsKept) {
+        this.closed.shift();
+      }
+    }
+    entry.view.close();
+    this.tabs.delete(id);
+    this.order = this.order.filter((candidate: TabId): boolean => candidate !== id);
+    if (this.activeId === id) {
+      this.activeId = undefined;
+      const neighbour: TabId | undefined = this.order[Math.min(index, this.order.length - 1)];
+      if (neighbour !== undefined) {
+        this.show(neighbour);
+      }
+    }
+  }
+
+  private moveTo(id: TabId, index: number): void {
+    const isPinned: boolean = this.tabs.get(id)?.state.isPinned === true;
+    const rest: Array<TabId> = this.order.filter((candidate: TabId): boolean => candidate !== id);
+    const pinned: number = rest.filter(
+      (candidate: TabId): boolean => this.tabs.get(candidate)?.state.isPinned === true,
+    ).length;
+    const lowest: number = isPinned ? 0 : pinned;
+    const highest: number = isPinned ? pinned : rest.length;
+    rest.splice(Math.min(Math.max(index, lowest), highest), 0, id);
+    this.order = rest;
+  }
+
+  private pinnedCount(): number {
+    return this.order.filter((id: TabId): boolean => this.tabs.get(id)?.state.isPinned === true).length;
   }
 
   private show(id: TabId): void {
@@ -154,22 +569,110 @@ export class TabManager {
     }
     this.activeId = id;
     const entry: TabEntry | undefined = this.tabs.get(id);
-    if (entry !== undefined) {
-      this.place(entry.view);
+    if (entry?.pendingUrl !== undefined) {
+      this.loadInto(entry, entry.pendingUrl);
+    }
+    this.placeActive();
+  }
+
+  private placeActive(): void {
+    const entry: TabEntry | undefined = this.activeId === undefined ? undefined : this.tabs.get(this.activeId);
+    if (entry === undefined) {
+      return;
+    }
+    if (this.isDrawn(entry) && this.bounds.isVisible && this.bounds.width > 0 && this.bounds.height > 0) {
+      entry.view.show(this.bounds);
+    } else {
+      entry.view.hide();
     }
   }
 
-  private place(view: PageView): void {
-    if (this.bounds.isVisible && this.bounds.width > 0 && this.bounds.height > 0) {
-      view.show(this.bounds);
+  // Orbit's own pages and error pages are drawn by the window, so the web page stays hidden.
+  private isDrawn(entry: TabEntry): boolean {
+    return entry.state.internalPage === undefined && entry.state.error === undefined;
+  }
+
+  private observerFor(entry: TabEntry): PageViewObserver {
+    return new TabObserver(this, entry);
+  }
+
+  public pageChanged(entry: TabEntry, state: PageViewState): void {
+    if (entry.state.internalPage !== undefined) {
+      return;
+    }
+    const title: string = state.title;
+    entry.state = {
+      ...entry.state,
+      url: entry.state.error === undefined ? state.url : entry.state.url,
+      title: entry.state.error === undefined ? title : entry.state.title,
+      faviconUrl: state.faviconUrl,
+      isLoading: state.isLoading,
+      canGoBack: state.canGoBack,
+      canGoForward: state.canGoForward,
+      isAudible: state.isAudible,
+    };
+    this.record(entry, state);
+    this.changed();
+  }
+
+  public pageOpenRequested(request: OpenRequest): void {
+    this.openUrl(request.url, request.inBackground);
+  }
+
+  public pageLoadFailed(entry: TabEntry, failure: LoadFailure): void {
+    if (failure.code === abortedCode || entry.state.internalPage !== undefined) {
+      return;
+    }
+    entry.state = {
+      ...entry.state,
+      url: failure.url,
+      isLoading: false,
+      error: {
+        kind: classifyLoadError(failure.code),
+        code: failure.code,
+        description: failure.description,
+        url: failure.url,
+      },
+    };
+    this.placeActive();
+    this.changed();
+  }
+
+  public pageNavigationStarted(entry: TabEntry, url: string): void {
+    if (entry.state.error !== undefined) {
+      entry.state = { ...entry.state, error: undefined, url };
+      this.placeActive();
+      this.changed();
+    }
+    const host: string | undefined = hostOf(url);
+    if (host !== undefined && host !== hostOf(entry.state.url)) {
+      this.applyZoom(entry, url);
+    }
+  }
+
+  public pageFound(entry: TabEntry, result: FoundInPage): void {
+    this.dependencies.events.found({ tabId: entry.state.id, ...result });
+  }
+
+  public pageContextMenu(entry: TabEntry, request: PageContextMenuRequest): void {
+    this.dependencies.events.contextMenuRequested(entry.state.id, request);
+  }
+
+  private record(entry: TabEntry, state: PageViewState): void {
+    if (state.isLoading || !isWebUrl(state.url) || entry.state.error !== undefined) {
+      return;
+    }
+    if (entry.recordedUrl !== state.url) {
+      entry.recordedUrl = state.url;
+      this.dependencies.history.visited(state.url, state.title);
     } else {
-      view.hide();
+      this.dependencies.history.titled(state.url, state.title);
     }
   }
 
   private changed(): BrowserState {
     const state: BrowserState = this.state;
-    this.onChanged(state);
+    this.dependencies.events.changed(state);
     return state;
   }
 }

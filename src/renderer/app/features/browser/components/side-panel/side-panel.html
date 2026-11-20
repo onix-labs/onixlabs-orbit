@@ -1,0 +1,62 @@
+<aside class="panel" aria-label="Side panel" data-testid="side-panel">
+  <section class="panel__section">
+    <button
+      type="button"
+      class="panel__heading"
+      [attr.aria-expanded]="showsTabs()"
+      data-testid="side-panel-tabs-toggle"
+      (click)="showsTabs.set(!showsTabs())"
+    >
+      <pebble-icon [name]="showsTabs() ? 'chevron-down' : 'chevron-right'" />
+      Tabs
+    </button>
+    @if (showsTabs()) {
+      <ul class="panel__tabs">
+        @for (tab of tabs(); track tab.id) {
+          <li class="panel__tab" [class.panel__tab--active]="tab.id === activeTabId()">
+            <button
+              type="button"
+              class="panel__tab-select"
+              [attr.aria-current]="tab.id === activeTabId() ? 'page' : null"
+              [attr.title]="tab.url"
+              [attr.data-testid]="'side-tab-' + tab.id"
+              (click)="activate.emit(tab.id)"
+            >
+              @if (tab.isPinned) {
+                <pebble-icon name="pin" />
+              }
+              <span class="panel__title">{{ tab.title }}</span>
+              @if (tab.isAudible) {
+                <pebble-icon [name]="tab.isMuted ? 'volume-off' : 'volume'" />
+              }
+            </button>
+            @if (!isLocked() && !tab.isPinned) {
+              <button
+                type="button"
+                class="panel__close"
+                [attr.aria-label]="'Close ' + tab.title"
+                (click)="closeTab.emit(tab.id)"
+              >
+                <pebble-icon name="x" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+  <section class="panel__section">
+    <button
+      type="button"
+      class="panel__heading"
+      [attr.aria-expanded]="showsBookmarks()"
+      (click)="showsBookmarks.set(!showsBookmarks())"
+    >
+      <pebble-icon [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />
+      Bookmarks
+    </button>
+    @if (showsBookmarks()) {
+      <app-bookmark-tree [nodes]="[bookmarks().bar, bookmarks().other]" (open)="openBookmark.emit($event)" />
+    }
+  </section>
+</aside>

@@ -1,0 +1,89 @@
+import type { HistoryEntry } from '@shared/browser/history-entry';
+import type { HistoryQuery } from '@shared/browser/history-query';
+
+import type { Database } from '../../storage/database';
+import type { SqliteRow } from '../../storage/sqlite-row';
+import type { SqliteValue } from '../../storage/sqlite-value';
+import { likePattern } from '../storage/like-pattern';
+import { numberOf } from '../storage/number-of';
+import { textOf } from '../storage/text-of';
+import type { VisitedPage } from './visited-page';
+
+/**
+ * The browser history: one row per visit, in SQLite. Private windows never write here.
+ */
+export class HistoryStore {
+  public constructor(
+    private readonly database: Database,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  public async add(url: string, title: string): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: 'INSERT INTO history_visits (url, title, visited_at) VALUES (?, ?, ?)',
+        parameters: [url, title, this.now()],
+      },
+    ]);
+  }
+
+  /** Gives the latest visit to an address the title the page told after it was recorded. */
+  public async retitle(url: string, title: string): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: 'UPDATE history_visits SET title = ? WHERE id = (SELECT MAX(id) FROM history_visits WHERE url = ?)',
+        parameters: [title, url],
+      },
+    ]);
+  }
+
+  public async search(query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>> {
+    const text: string = query.text.trim();
+    const parameters: Array<SqliteValue> = [];
+    let where: string = 'visited_at < ?';
+    parameters.push(query.before ?? Number.MAX_SAFE_INTEGER);
+    if (text !== '') {
+      where += " AND (url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')";
+      parameters.push(likePattern(text), likePattern(text));
+    }
+    parameters.push(query.limit);
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT id, url, title, visited_at FROM history_visits WHERE ${where} ORDER BY visited_at DESC, id DESC LIMIT ?`,
+      parameters,
+    );
+    return rows.map((row: SqliteRow): HistoryEntry => ({
+      id: numberOf(row, 'id'),
+      url: textOf(row, 'url'),
+      title: textOf(row, 'title'),
+      visitedAt: numberOf(row, 'visited_at'),
+    }));
+  }
+
+  /**
+   * The pages visited most often whose address or title contains the words, for the address bar.
+   * @param text The words.
+   * @param limit How many.
+   * @returns Returns the pages, most visited first.
+   */
+  public async mostVisited(text: string, limit: number): Promise<ReadonlyArray<VisitedPage>> {
+    const pattern: string = likePattern(text);
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      "SELECT url, title, COUNT(*) AS visits, MAX(visited_at) AS last_visited_at FROM history_visits WHERE url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' GROUP BY url ORDER BY visits DESC, last_visited_at DESC LIMIT ?",
+      [pattern, pattern, limit],
+    );
+    return rows.map((row: SqliteRow): VisitedPage => ({
+      url: textOf(row, 'url'),
+      title: textOf(row, 'title'),
+      visits: numberOf(row, 'visits'),
+      lastVisitedAt: numberOf(row, 'last_visited_at'),
+    }));
+  }
+
+  public async remove(id: number): Promise<void> {
+    await this.database.transaction([{ sql: 'DELETE FROM history_visits WHERE id = ?', parameters: [id] }]);
+  }
+
+  public async clear(): Promise<void> {
+    await this.database.transaction([{ sql: 'DELETE FROM history_visits', parameters: [] }]);
+  }
+}

@@ -8,4 +8,5 @@ export interface PageViewState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  readonly isAudible: boolean;
 }

@@ -4,6 +4,7 @@ import { session as sessions, type Session, type WebContents, webContents } from
 import type { ClientHintHeaders } from '../browser/client-hint-headers';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { AppLogger } from '../logging/app-logger';
+import { AppUserAgent } from './app-user-agent';
 import { composeDockClientHints } from './compose-dock-client-hints';
 import { composeDockUserAgent } from './compose-dock-user-agent';
 import type { CookieJar } from './cookie-jar';
@@ -11,9 +12,10 @@ import { DockSession } from './dock-session';
 import { toIconDataUrl } from './to-icon-data-url';
 import { withDockClientHints } from './with-dock-client-hints';
 
-// Permissions a docked app gets without asking. Notifications are not among them: the app's
-// preload replaces the site's notifications with Orbit's own. Everything else is refused until the
-// permission prompts of feature 3.5 exist.
+// Permissions a docked app gets without asking while the browser has not taken over its
+// permissions (the browser asks the user for the rest, in the window showing the app).
+// Notifications are not among them: the app's preload replaces the site's notifications with
+// Orbit's own.
 const grantedPermissions: ReadonlySet<string> = new Set<string>(['fullscreen', 'clipboard-sanitized-write']);
 
 /**
@@ -23,8 +25,9 @@ export class ElectronDockSession extends DockSession {
   public readonly session: Session;
   public readonly cookies: CookieJar;
 
+  /** The identity the app's pages send, which follows the user's choice. */
+  public readonly userAgent: AppUserAgent = new AppUserAgent('');
   private hints: ClientHintHeaders | undefined = undefined;
-  private userAgent: string = '';
   private readonly pageIds: Set<number> = new Set<number>();
 
   public constructor(
@@ -65,16 +68,16 @@ export class ElectronDockSession extends DockSession {
   }
 
   public setUserAgent(userAgent: DockUserAgent): void {
-    this.userAgent = composeDockUserAgent(userAgent, this.identity);
+    this.userAgent.current = composeDockUserAgent(userAgent, this.identity);
     this.hints = composeDockClientHints(userAgent, this.identity);
-    this.session.setUserAgent(this.userAgent);
+    this.session.setUserAgent(this.userAgent.current);
     // A session's User-Agent only reaches pages created after it is set.
     for (const id of this.pageIds) {
       const contents: WebContents | undefined = webContents.fromId(id);
       if (contents === undefined || contents.isDestroyed()) {
         this.pageIds.delete(id);
       } else {
-        contents.setUserAgent(this.userAgent);
+        contents.setUserAgent(this.userAgent.current);
       }
     }
   }

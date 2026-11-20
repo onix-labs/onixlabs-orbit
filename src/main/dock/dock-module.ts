@@ -6,6 +6,7 @@ import { app, type BrowserWindow } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
@@ -37,6 +38,11 @@ export class DockModule extends FeatureModule {
 
   private dock: DockManager | undefined = undefined;
 
+  /** @param signInWindows The browser's sign-in windows, which docked apps' sign-in pop-ups use. */
+  public constructor(private readonly signInWindows: SignInWindowOpener) {
+    super();
+  }
+
   public async start(context: FeatureContext): Promise<void> {
     let browserCookies: CookieStore | undefined = undefined;
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
@@ -55,6 +61,7 @@ export class DockModule extends FeatureModule {
       runtime: new ElectronDockRuntime(
         identity,
         join(__dirname, 'dock-page-preload.js'),
+        this.signInWindows,
         context.webSessions,
         context.logger,
       ),

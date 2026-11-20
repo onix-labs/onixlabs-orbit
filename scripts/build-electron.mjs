@@ -21,7 +21,13 @@ await Promise.all([
   }),
   build({
     ...shared,
-    entryPoints: { preload: 'src/preload/preload.ts', 'dock-page-preload': 'src/preload/dock-page-preload.ts' },
+    entryPoints: {
+      'dock-page-preload': 'src/preload/dock-page-preload.ts',
+      preload: 'src/preload/preload.ts',
+      'popup-preload': 'src/preload/popup-preload.ts',
+      'page-preload': 'src/preload/page-preload.ts',
+      'passkey-guard-preload': 'src/preload/passkey-guard-preload.ts',
+    },
     outdir: 'dist/electron',
     tsconfig: 'src/preload/tsconfig.json',
   }),

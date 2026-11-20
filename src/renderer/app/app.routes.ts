@@ -47,5 +47,9 @@ export const appRoutes: Routes = [
     path: AppPath.Apps,
     loadChildren: async (): Promise<Routes> => (await import('./features/dock/dock.routes')).dockRoutes,
   },
+  {
+    path: AppPath.Popup,
+    loadChildren: async (): Promise<Routes> => (await import('./features/popup/popup.routes')).popupRoutes,
+  },
   { path: '**', redirectTo: AppPath.Browser },
 ];

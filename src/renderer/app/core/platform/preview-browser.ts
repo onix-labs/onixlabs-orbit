@@ -1,45 +1,109 @@
+import type { AnchorRequest } from '@shared/browser/anchor-request';
+import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
+import { BookmarkKind } from '@shared/browser/bookmark-kind';
+import type { BookmarkNode } from '@shared/browser/bookmark-node';
+import type { BookmarkRequest } from '@shared/browser/bookmark-request';
+import type { Bookmarks } from '@shared/browser/bookmarks';
+import type { BookmarksListener } from '@shared/browser/bookmarks-listener';
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { BrowserStateListener } from '@shared/browser/browser-state-listener';
+import type { FindRequest } from '@shared/browser/find-request';
+import type { FindResultListener } from '@shared/browser/find-result-listener';
+import type { HistoryEntry } from '@shared/browser/history-entry';
+import type { HistoryEntryRequest } from '@shared/browser/history-entry-request';
+import type { HistoryQuery } from '@shared/browser/history-query';
+import { InternalPage } from '@shared/browser/internal-page';
+import { internalPageUrl } from '@shared/browser/internal-page-url';
 import { isTabId } from '@shared/browser/is-tab-id';
+import type { MoveBookmarkRequest } from '@shared/browser/move-bookmark-request';
+import type { MoveTabRequest } from '@shared/browser/move-tab-request';
 import type { NavigateRequest } from '@shared/browser/navigate-request';
+import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-folder-request';
+import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
+import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import { parseInternalPage } from '@shared/browser/parse-internal-page';
 import { resolveAddress } from '@shared/browser/resolve-address';
+import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
+import type { ShellCommandListener } from '@shared/browser/shell-command-listener';
+import type { SignInWindowState } from '@shared/browser/sign-in-window-state';
+import type { SignInWindowStateListener } from '@shared/browser/sign-in-window-state-listener';
+import type { SitePermissionEntry } from '@shared/browser/site-permission-entry';
+import type { SitePermissionKey } from '@shared/browser/site-permission-key';
+import type { SuggestRequest } from '@shared/browser/suggest-request';
+import type { SuggestionListener } from '@shared/browser/suggestion-listener';
+import type { TabAnchorRequest } from '@shared/browser/tab-anchor-request';
+import { TabCommand } from '@shared/browser/tab-command';
 import type { TabCommandRequest } from '@shared/browser/tab-command-request';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabRequest } from '@shared/browser/tab-request';
 import type { TabState } from '@shared/browser/tab-state';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
+import type { UpdateBookmarkRequest } from '@shared/browser/update-bookmark-request';
+import type { WindowLock } from '@shared/browser/window-lock';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { Suggestion } from '@shared/popups/suggestion';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
+
+const home: string = 'https://duckduckgo.com/';
+const search: string = 'https://duckduckgo.com/?q=%s';
 
 /**
- * In-memory tabs for {@link PreviewOrbitBridge}: no pages are drawn, but the tab strip and address
- * bar behave as they do in the app.
+ * In-memory browser for {@link PreviewOrbitBridge}: no pages are drawn, but the tab strip, address
+ * bar, bookmarks and Orbit's own pages behave as they do in the app.
  */
 export class PreviewBrowser implements BrowserApi {
   public lastBounds: PageBounds | undefined = undefined;
+  public readonly history: Array<HistoryEntry> = [];
+  public readonly opened: Array<OpenWindowRequest> = [];
+  public readonly shownMenus: Array<string> = [];
 
   private tabs: Array<TabState> = [];
   private activeTabId: TabId | undefined = undefined;
+  private lock: WindowLock = unlockedWindow;
   private nextId: number = 1;
+  private nextBookmark: number = 1;
+  private bookmarks: Bookmarks = {
+    bar: { id: BookmarkFolderId.Bar, kind: BookmarkKind.Folder, title: 'Bookmarks Bar', url: undefined, children: [] },
+    other: {
+      id: BookmarkFolderId.Other,
+      kind: BookmarkKind.Folder,
+      title: 'Other Bookmarks',
+      url: undefined,
+      children: [],
+    },
+  };
+  private permissions: Array<SitePermissionEntry> = [];
   private readonly listeners: Set<BrowserStateListener> = new Set<BrowserStateListener>();
+  private readonly bookmarkListeners: Set<BookmarksListener> = new Set<BookmarksListener>();
+  private readonly shellListeners: Set<ShellCommandListener> = new Set<ShellCommandListener>();
+  private readonly suggestionListeners: Set<SuggestionListener> = new Set<SuggestionListener>();
 
   public async getState(): Promise<BrowserState> {
     if (this.tabs.length === 0) {
-      this.open('https://duckduckgo.com/');
+      this.open(home, undefined);
     }
     return Promise.resolve(this.state());
   }
 
   public async newTab(request: NewTabRequest): Promise<BrowserState> {
-    this.open(request.input === undefined ? 'https://duckduckgo.com/' : this.resolve(request.input));
+    if (request.input === undefined) {
+      this.open(internalPageUrl(InternalPage.NewTab), InternalPage.NewTab);
+    } else {
+      const page: InternalPage | undefined = parseInternalPage(request.input);
+      this.open(page === undefined ? resolveAddress(request.input, search) : internalPageUrl(page), page);
+    }
     return Promise.resolve(this.changed());
   }
 
   public async closeTab(request: TabRequest): Promise<BrowserState> {
-    this.tabs = this.tabs.filter((tab: TabState): boolean => tab.id !== request.tabId);
-    if (this.activeTabId === request.tabId) {
-      this.activeTabId = this.tabs.at(-1)?.id;
+    if (!this.lock.lockTabs) {
+      this.tabs = this.tabs.filter((tab: TabState): boolean => tab.id !== request.tabId);
+      if (this.activeTabId === request.tabId) {
+        this.activeTabId = this.tabs.at(-1)?.id;
+      }
     }
     return Promise.resolve(this.changed());
   }
@@ -50,15 +114,38 @@ export class PreviewBrowser implements BrowserApi {
   }
 
   public async navigate(request: NavigateRequest): Promise<BrowserState> {
-    const url: string = this.resolve(request.input);
-    this.tabs = this.tabs.map((tab: TabState): TabState =>
-      tab.id === request.tabId ? { ...tab, url, title: url } : tab,
-    );
+    const page: InternalPage | undefined = parseInternalPage(request.input);
+    const url: string = page === undefined ? resolveAddress(request.input, search) : internalPageUrl(page);
+    this.update(request.tabId, (tab: TabState): TabState => ({
+      ...tab,
+      url,
+      title: url,
+      internalPage: page,
+      error: undefined,
+    }));
     return Promise.resolve(this.changed());
   }
 
-  public async runCommand(_request: TabCommandRequest): Promise<BrowserState> {
-    return Promise.resolve(this.state());
+  public async runCommand(request: TabCommandRequest): Promise<BrowserState> {
+    switch (request.command) {
+      case TabCommand.Pin:
+      case TabCommand.Unpin:
+        this.update(request.tabId, (tab: TabState): TabState => ({
+          ...tab,
+          isPinned: request.command === TabCommand.Pin,
+        }));
+        break;
+      case TabCommand.Mute:
+      case TabCommand.Unmute:
+        this.update(request.tabId, (tab: TabState): TabState => ({
+          ...tab,
+          isMuted: request.command === TabCommand.Mute,
+        }));
+        break;
+      default:
+        break;
+    }
+    return Promise.resolve(this.changed());
   }
 
   public async setPageBounds(bounds: PageBounds): Promise<BrowserState> {
@@ -67,13 +154,239 @@ export class PreviewBrowser implements BrowserApi {
   }
 
   public onStateChanged(listener: BrowserStateListener): Unsubscribe {
-    this.listeners.add(listener);
-    return (): void => {
-      this.listeners.delete(listener);
-    };
+    return this.listen(this.listeners, listener);
   }
 
-  private open(url: string): void {
+  public async moveTab(request: MoveTabRequest): Promise<BrowserState> {
+    const moving: TabState | undefined = this.tabs.find((tab: TabState): boolean => tab.id === request.tabId);
+    if (moving !== undefined && !this.lock.lockTabs) {
+      const rest: Array<TabState> = this.tabs.filter((tab: TabState): boolean => tab.id !== request.tabId);
+      rest.splice(Math.min(request.index, rest.length), 0, moving);
+      this.tabs = rest;
+    }
+    return Promise.resolve(this.changed());
+  }
+
+  public async reopenClosedTab(): Promise<BrowserState> {
+    return Promise.resolve(this.state());
+  }
+
+  public async showTabMenu(request: TabRequest): Promise<void> {
+    this.shownMenus.push(`tab ${request.tabId}`);
+    await Promise.resolve();
+  }
+
+  public async showBrowserMenu(_request: AnchorRequest): Promise<void> {
+    this.shownMenus.push('browser');
+    await Promise.resolve();
+  }
+
+  public async find(_request: FindRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async stopFind(_request: TabRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public onFindResult(_listener: FindResultListener): Unsubscribe {
+    return (): void => undefined;
+  }
+
+  public onShellCommand(listener: ShellCommandListener): Unsubscribe {
+    return this.listen(this.shellListeners, listener);
+  }
+
+  /** Sends a command as the application menu would, for tests. */
+  public sendShellCommand(event: ShellCommandEvent): void {
+    for (const listener of this.shellListeners) {
+      listener(event);
+    }
+  }
+
+  public async suggest(request: SuggestRequest): Promise<ReadonlyArray<Suggestion>> {
+    const text: string = request.input.trim();
+    return Promise.resolve(
+      text === '' ? [] : [{ kind: SuggestionKind.Search, title: text, url: resolveAddress(text, search) }],
+    );
+  }
+
+  public async hideSuggestions(): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public onSuggestionChosen(listener: SuggestionListener): Unsubscribe {
+    return this.listen(this.suggestionListeners, listener);
+  }
+
+  /** Chooses a suggestion as a click in its pop-up would, for tests. */
+  public chooseSuggestion(suggestion: Suggestion): void {
+    for (const listener of this.suggestionListeners) {
+      listener(suggestion);
+    }
+  }
+
+  public async openWindow(request: OpenWindowRequest): Promise<void> {
+    this.opened.push(request);
+    await Promise.resolve();
+  }
+
+  public async setWindowLock(lock: WindowLock): Promise<BrowserState> {
+    this.lock = lock;
+    return Promise.resolve(this.changed());
+  }
+
+  public async searchHistory(query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>> {
+    const text: string = query.text.trim().toLowerCase();
+    return Promise.resolve(
+      this.history
+        .filter(
+          (entry: HistoryEntry): boolean => text === '' || `${entry.url} ${entry.title}`.toLowerCase().includes(text),
+        )
+        .filter((entry: HistoryEntry): boolean => query.before === undefined || entry.visitedAt < query.before)
+        .slice(0, query.limit),
+    );
+  }
+
+  public async removeHistoryEntry(request: HistoryEntryRequest): Promise<void> {
+    const index: number = this.history.findIndex((entry: HistoryEntry): boolean => entry.id === request.id);
+    if (index >= 0) {
+      this.history.splice(index, 1);
+    }
+    await Promise.resolve();
+  }
+
+  public async clearHistory(): Promise<void> {
+    this.history.length = 0;
+    await Promise.resolve();
+  }
+
+  public async getBookmarks(): Promise<Bookmarks> {
+    return Promise.resolve(this.bookmarks);
+  }
+
+  public async addBookmark(request: NewBookmarkRequest): Promise<Bookmarks> {
+    return this.insert(request.parentId ?? BookmarkFolderId.Bar, {
+      id: `b${String(this.nextBookmark++)}`,
+      kind: BookmarkKind.Bookmark,
+      title: request.title === '' ? request.url : request.title,
+      url: request.url,
+      children: [],
+    });
+  }
+
+  public async addBookmarkFolder(request: NewBookmarkFolderRequest): Promise<Bookmarks> {
+    return this.insert(request.parentId, {
+      id: `b${String(this.nextBookmark++)}`,
+      kind: BookmarkKind.Folder,
+      title: request.title,
+      url: undefined,
+      children: [],
+    });
+  }
+
+  public async updateBookmark(request: UpdateBookmarkRequest): Promise<Bookmarks> {
+    return this.changeBookmarks((node: BookmarkNode): BookmarkNode =>
+      node.id === request.id ? { ...node, title: request.title, url: request.url ?? node.url } : node,
+    );
+  }
+
+  public async moveBookmark(_request: MoveBookmarkRequest): Promise<Bookmarks> {
+    return Promise.resolve(this.bookmarks);
+  }
+
+  public async removeBookmark(request: BookmarkRequest): Promise<Bookmarks> {
+    const prune: (node: BookmarkNode) => BookmarkNode = (node: BookmarkNode): BookmarkNode => ({
+      ...node,
+      children: node.children.filter((child: BookmarkNode): boolean => child.id !== request.id).map(prune),
+    });
+    this.bookmarks = { bar: prune(this.bookmarks.bar), other: prune(this.bookmarks.other) };
+    return Promise.resolve(this.bookmarksChanged());
+  }
+
+  public async importBookmarks(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  public async exportBookmarks(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  public async editTabBookmark(request: TabAnchorRequest): Promise<void> {
+    const tab: TabState | undefined = this.tabs.find((candidate: TabState): boolean => candidate.id === request.tabId);
+    if (tab !== undefined) {
+      await this.addBookmark({ title: tab.title, url: tab.url });
+    }
+  }
+
+  public onBookmarksChanged(listener: BookmarksListener): Unsubscribe {
+    return this.listen(this.bookmarkListeners, listener);
+  }
+
+  public async listSitePermissions(): Promise<ReadonlyArray<SitePermissionEntry>> {
+    return Promise.resolve(this.permissions);
+  }
+
+  public async setSitePermission(entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>> {
+    this.permissions = [
+      ...this.permissions.filter(
+        (candidate: SitePermissionEntry): boolean =>
+          candidate.origin !== entry.origin || candidate.permission !== entry.permission,
+      ),
+      entry,
+    ];
+    return Promise.resolve(this.permissions);
+  }
+
+  public async removeSitePermission(key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>> {
+    this.permissions = this.permissions.filter(
+      (candidate: SitePermissionEntry): boolean =>
+        candidate.origin !== key.origin || candidate.permission !== key.permission,
+    );
+    return Promise.resolve(this.permissions);
+  }
+
+  public async clearBrowsingData(): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async getSignInWindowState(): Promise<SignInWindowState> {
+    return Promise.resolve({
+      url: 'https://accounts.example.com/signin',
+      origin: 'https://accounts.example.com',
+      isSecure: true,
+      title: 'Sign in',
+      isLoading: false,
+    });
+  }
+
+  public onSignInWindowStateChanged(_listener: SignInWindowStateListener): Unsubscribe {
+    return (): void => undefined;
+  }
+
+  private async insert(parentId: string, node: BookmarkNode): Promise<Bookmarks> {
+    return this.changeBookmarks((folder: BookmarkNode): BookmarkNode =>
+      folder.id === parentId ? { ...folder, children: [...folder.children, node] } : folder,
+    );
+  }
+
+  private async changeBookmarks(change: (node: BookmarkNode) => BookmarkNode): Promise<Bookmarks> {
+    const walk: (node: BookmarkNode) => BookmarkNode = (node: BookmarkNode): BookmarkNode => {
+      const changed: BookmarkNode = change(node);
+      return { ...changed, children: changed.children.map(walk) };
+    };
+    this.bookmarks = { bar: walk(this.bookmarks.bar), other: walk(this.bookmarks.other) };
+    return Promise.resolve(this.bookmarksChanged());
+  }
+
+  private bookmarksChanged(): Bookmarks {
+    for (const listener of this.bookmarkListeners) {
+      listener(this.bookmarks);
+    }
+    return this.bookmarks;
+  }
+
+  private open(url: string, internalPage: InternalPage | undefined): void {
     const id: string = `tab-${String(this.nextId++)}`;
     if (!isTabId(id)) {
       return;
@@ -86,16 +399,35 @@ export class PreviewBrowser implements BrowserApi {
       isLoading: false,
       canGoBack: false,
       canGoForward: false,
+      isPinned: false,
+      isAudible: false,
+      isMuted: false,
+      zoomFactor: 1,
+      internalPage,
+      error: undefined,
     });
     this.activeTabId = id;
   }
 
-  private resolve(input: string): string {
-    return resolveAddress(input, 'https://duckduckgo.com/?q=%s');
+  private update(tabId: TabId, change: (tab: TabState) => TabState): void {
+    this.tabs = this.tabs.map((tab: TabState): TabState => (tab.id === tabId ? change(tab) : tab));
+  }
+
+  private listen<TListener>(listeners: Set<TListener>, listener: TListener): Unsubscribe {
+    listeners.add(listener);
+    return (): void => {
+      listeners.delete(listener);
+    };
   }
 
   private state(): BrowserState {
-    return { tabs: [...this.tabs], activeTabId: this.activeTabId };
+    return {
+      tabs: [...this.tabs],
+      activeTabId: this.activeTabId,
+      isPrivate: false,
+      lock: this.lock,
+      canReopenClosedTab: false,
+    };
   }
 
   private changed(): BrowserState {

@@ -1,4 +1,4 @@
-import type { IpcChannel } from '@shared/ipc/ipc-channel';
+import type { PageChannel } from '@shared/ipc/page-channel';
 
 import type { PageMessageListener } from './page-message-listener';
 
@@ -7,5 +7,5 @@ import type { PageMessageListener } from './page-message-listener';
  * without Electron. Orbit's own windows use `IpcRegistry` instead, which only answers them.
  */
 export abstract class PageMessagePort {
-  public abstract on(channel: IpcChannel, listener: PageMessageListener): void;
+  public abstract on(channel: PageChannel, listener: PageMessageListener): void;
 }

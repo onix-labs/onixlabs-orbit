@@ -1,0 +1,51 @@
+<section class="page" data-testid="history-page">
+  <header class="page__header">
+    <h1 class="page__heading">History</h1>
+    <form class="page__search" [formGroup]="form">
+      <pebble-text-field
+        label="Search history"
+        hideLabel
+        icon="search"
+        placeholder="Search history"
+        formControlName="text"
+      />
+    </form>
+    <button type="button" pebble-button [variant]="danger" [size]="small" data-testid="clear-history" (click)="clear()">
+      Clear history
+    </button>
+  </header>
+  @for (day of days(); track day.label) {
+    <h2 class="page__day">{{ day.label }}</h2>
+    <ul class="page__list">
+      @for (entry of day.entries; track entry.id) {
+        <li class="visit" [attr.data-testid]="'visit-' + entry.id">
+          <span class="visit__time">{{ timeOf(entry) }}</span>
+          <button type="button" class="visit__open" [attr.title]="entry.url" (click)="navigate.emit(entry.url)">
+            <span class="visit__title">{{ entry.title || entry.url }}</span>
+            <span class="visit__url">{{ entry.url }}</span>
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Remove ' + (entry.title || entry.url) + ' from history'"
+            [attr.data-testid]="'remove-visit-' + entry.id"
+            (click)="remove(entry)"
+          >
+            <pebble-icon name="x" />
+          </button>
+        </li>
+      }
+    </ul>
+  } @empty {
+    <pebble-empty-state
+      icon="history"
+      heading="No history"
+      text="Pages you visit will appear here. Private windows keep none."
+    />
+  }
+  @if (hasMore()) {
+    <button type="button" pebble-button [variant]="ghost" (click)="more()">Show older</button>
+  }
+</section>

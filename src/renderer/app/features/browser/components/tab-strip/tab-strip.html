@@ -1,37 +1,84 @@
-<ul class="tabs" aria-label="Tabs" data-testid="tab-strip">
-  @for (tab of tabs(); track tab.id) {
-    @let isActive = tab.id === activeTabId();
-    <li class="tab" [class.tab--active]="isActive" [attr.data-testid]="'tab-' + tab.id">
-      <button
-        type="button"
-        class="tab__select"
-        [attr.aria-current]="isActive ? 'page' : null"
-        [attr.title]="tab.title"
-        (click)="activate.emit(tab.id)"
+<div class="strip" [class.strip--private]="isPrivate()" data-testid="tab-strip-region">
+  @if (isPrivate()) {
+    <pebble-badge class="strip__private" [intent]="info" data-testid="private-badge">
+      <pebble-icon name="spy" /> Private
+    </pebble-badge>
+  }
+  <ul
+    class="tabs"
+    aria-label="Tabs"
+    data-testid="tab-strip"
+    (drop)="onDrop($event)"
+    (dragover)="$event.preventDefault()"
+  >
+    @for (tab of tabs(); track tab.id; let index = $index) {
+      @let isActive = tab.id === activeTabId();
+      <li
+        class="tab"
+        [class.tab--active]="isActive"
+        [class.tab--pinned]="tab.isPinned"
+        [class.tab--drop-before]="dropIndex() === index"
+        [class.tab--drop-after]="dropIndex() === index + 1 && index === tabs().length - 1"
+        [attr.data-testid]="'tab-' + tab.id"
+        [attr.draggable]="!isLocked()"
+        (dragstart)="onDragStart($event, tab.id)"
+        (dragover)="onDragOver($event, index)"
+        (dragend)="onDragEnd()"
+        (contextmenu)="onMenu($event, tab.id)"
+        (auxclick)="onAuxClick($event, tab.id)"
       >
-        @if (tab.isLoading) {
-          <pebble-icon class="tab__icon tab__icon--loading" name="loader-2" />
-        } @else if (tab.faviconUrl) {
-          <img class="tab__favicon" [src]="tab.faviconUrl" alt="" width="16" height="16" />
-        } @else {
-          <pebble-icon class="tab__icon" name="world" />
+        <button
+          type="button"
+          class="tab__select"
+          [attr.aria-current]="isActive ? 'page' : null"
+          [attr.title]="tab.title"
+          [attr.aria-label]="tab.isPinned ? tab.title : null"
+          (click)="activate.emit(tab.id)"
+        >
+          @if (tab.isLoading) {
+            <pebble-icon class="tab__icon tab__icon--loading" name="loader-2" />
+          } @else if (tab.error) {
+            <pebble-icon class="tab__icon" name="alert-triangle" />
+          } @else if (tab.internalPage) {
+            <pebble-icon class="tab__icon" name="planet" />
+          } @else if (tab.faviconUrl) {
+            <img class="tab__favicon" [src]="tab.faviconUrl" alt="" width="16" height="16" />
+          } @else {
+            <pebble-icon class="tab__icon" name="world" />
+          }
+          @if (!tab.isPinned) {
+            <span class="tab__title">{{ tab.title }}</span>
+          }
+        </button>
+        @if (tab.isAudible || tab.isMuted) {
+          <button
+            type="button"
+            class="tab__button"
+            [attr.aria-label]="tab.isMuted ? 'Unmute ' + tab.title : 'Mute ' + tab.title"
+            [attr.aria-pressed]="tab.isMuted"
+            [attr.data-testid]="'mute-' + tab.id"
+            (click)="toggleMute.emit(tab)"
+          >
+            <pebble-icon [name]="tab.isMuted ? 'volume-off' : 'volume'" />
+          </button>
         }
-        <span class="tab__title">{{ tab.title }}</span>
-      </button>
-      <button
-        type="button"
-        class="tab__close"
-        [attr.aria-label]="'Close ' + tab.title"
-        [attr.data-testid]="'close-' + tab.id"
-        (click)="closeTab.emit(tab.id)"
-      >
-        <pebble-icon name="x" />
+        @if (!tab.isPinned && !isLocked()) {
+          <button
+            type="button"
+            class="tab__button"
+            [attr.aria-label]="'Close ' + tab.title"
+            [attr.data-testid]="'close-' + tab.id"
+            (click)="closeTab.emit(tab.id)"
+          >
+            <pebble-icon name="x" />
+          </button>
+        }
+      </li>
+    }
+    <li class="tabs__new">
+      <button type="button" class="tab__button" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
+        <pebble-icon name="plus" />
       </button>
     </li>
-  }
-  <li class="tabs__new">
-    <button type="button" class="tab__close" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
-      <pebble-icon name="plus" />
-    </button>
-  </li>
-</ul>
+  </ul>
+</div>

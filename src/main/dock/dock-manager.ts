@@ -18,6 +18,7 @@ import { DockAppNotFoundError } from './dock-app-not-found-error';
 import type { DockAppRecord } from './dock-app-record';
 import type { DockEntry } from './dock-entry';
 import type { DockPage } from './dock-page';
+import { DockPageObserver } from './dock-page-observer';
 import type { DockPageReports } from './dock-page-reports';
 import type { DockServices } from './dock-services';
 import type { DockSession } from './dock-session';
@@ -106,7 +107,7 @@ export class DockManager implements DockPageReports {
     await this.save(entry, record);
     if (record.userAgent !== before.userAgent) {
       entry.session.setUserAgent(record.userAgent);
-      entry.page.reload();
+      entry.page.reload(false);
     }
     if (useSiteIcon && entry.pageState.faviconUrl !== undefined) {
       void this.cacheIcon(entry, entry.pageState.faviconUrl);
@@ -164,7 +165,7 @@ export class DockManager implements DockPageReports {
         entry.page.goForward();
         break;
       case DockAppCommand.Reload:
-        entry.page.reload();
+        entry.page.reload(false);
         break;
       case DockAppCommand.Home:
         entry.page.load(entry.record.homeUrl);
@@ -303,6 +304,7 @@ export class DockManager implements DockPageReports {
         isLoading: true,
         canGoBack: false,
         canGoForward: false,
+        isAudible: false,
       },
       titleCount: 0,
       badgeCount: 0,
@@ -311,14 +313,19 @@ export class DockManager implements DockPageReports {
       hostWindowId: undefined,
       isFetchingIcon: false,
     };
-    page.onChange((state: PageViewState): void => {
-      this.pageChanged(entry, state);
-    });
-    page.onOpenRequest((url: string): void => {
-      this.services.links.open(url).catch((error: unknown): void => {
-        this.services.logger.warn('dock', `Could not open a link from ${entry.record.name}: ${String(error)}`);
-      });
-    });
+    page.observe(
+      new DockPageObserver(
+        (state: PageViewState): void => {
+          this.pageChanged(entry, state);
+        },
+        (url: string): void => {
+          this.services.links.open(url).catch((error: unknown): void => {
+            this.services.logger.warn('dock', `Could not open a link from ${entry.record.name}: ${String(error)}`);
+          });
+        },
+        this.services.logger,
+      ),
+    );
     return entry;
   }
 

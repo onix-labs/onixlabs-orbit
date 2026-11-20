@@ -1,7 +1,10 @@
 import { getSettingsContract } from '@shared/ipc/contracts/get-settings-contract';
 import { updateSettingsContract } from '@shared/ipc/contracts/update-settings-contract';
 import type { IpcChannel } from '@shared/ipc/ipc-channel';
+import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import { IpcErrorCode } from '@shared/ipc/ipc-error-code';
+import type { PageChannel } from '@shared/ipc/page-channel';
+import type { PageText } from '@shared/browser/page-text';
 import { ColorScheme } from '@shared/models/color-scheme';
 import { defaultSettings } from '@shared/models/default-settings';
 import type { OrbitSettings } from '@shared/models/orbit-settings';
@@ -14,13 +17,21 @@ import type { IpcInvocation } from './ipc-invocation';
 import type { IpcListener } from './ipc-listener';
 import { IpcMainPort } from './ipc-main-port';
 import { IpcRegistry } from './ipc-registry';
+import type { PageMessage } from './page-message';
+import type { PageMessageListener } from './page-message-listener';
 import { TrustedSenderPolicy } from './trusted-sender-policy';
 
 class MemoryIpcMainPort extends IpcMainPort {
   public readonly listeners: Map<IpcChannel, IpcListener> = new Map<IpcChannel, IpcListener>();
 
+  public readonly pageListeners: Map<PageChannel, PageMessageListener> = new Map<PageChannel, PageMessageListener>();
+
   public handle(channel: IpcChannel, listener: IpcListener): void {
     this.listeners.set(channel, listener);
+  }
+
+  public listen(channel: PageChannel, listener: PageMessageListener): void {
+    this.pageListeners.set(channel, listener);
   }
 
   public async invoke(channel: IpcChannel, invocation: IpcInvocation, payload: unknown): Promise<unknown> {
@@ -96,5 +107,21 @@ describe('IpcRegistry', (): void => {
     expect((): void => {
       registry.handle(getSettingsContract, async (): Promise<OrbitSettings> => Promise.resolve(defaultSettings));
     }).toThrow();
+  });
+
+  it('passes a web page only the messages that match their contract', (): void => {
+    const received: Array<PageText> = [];
+    registry.listenToPages(pageTextContract, (text: PageText): void => {
+      received.push(text);
+    });
+    const listener: PageMessageListener | undefined = port.pageListeners.get(pageTextContract.channel);
+    const message: PageMessage = {
+      senderId: 9,
+      frameUrl: 'https://a.example/',
+      isTopFrame: true,
+    };
+    listener?.(message, { token: 'short' });
+    listener?.(message, { token: 'token-0123456789abcdef', text: 'Hello', isTruncated: false });
+    expect(received).toEqual([{ token: 'token-0123456789abcdef', text: 'Hello', isTruncated: false }]);
   });
 });

@@ -501,3 +501,31 @@ passes its tests but hasn't been seen running. Morning checklist:
 **Next:** 2.3 over-the-page pop-ups (needed before any menu can show over a page), 3.3 sign-in
 pop-ups with an address bar, and the rest of 2.2. Paused here on purpose, so the foundation is seen
 running before more is built on it.
+
+### Browser build (20–21 November 2026, branch of its own)
+
+**Done and committed (nothing pushed), all proven by unit tests; not yet seen running:**
+
+- **2.3 Over-the-page pop-ups.** Neo's `PopupHost` with zod-checked contracts, its own preload, and a
+  `/popup` route drawing Pebble menus, dialogs, suggestions and notices.
+- **3.1 Tabs and windows.** Pin, mute (with an audible marker), duplicate, reopen closed, drag to
+  reorder, close others, ⌘T/W/⇧T/L/R/[ ]/1–9/F through the application menu, find in page with a count,
+  zoom per site (kept), the new tab page, page and tab context menus, new and private windows, and
+  Neo's window lock.
+- **3.2 Identity.** Per-site User-Agent overrides, by header, without Neo's reload trick.
+- **3.3 Sign-in pop-ups** as real windows with a read-only address strip.
+- **3.4 History and bookmarks** in SQLite, a history page, a bookmarks page, a bookmarks bar, the
+  side panel's tree, HTML import and export, and address bar suggestions over the page.
+- **3.5 Permissions** asked over the page, remembered per site, and a site permissions page.
+- **3.6 Session restore**, reading Orbit's and Neo's saved sessions; private windows never saved.
+- **3.7 (part)** New tab page, pin, mute, clear browsing data. Tab groups are not built.
+- **3.8 Error and certificate pages** drawn by Orbit.
+- **3.9 (guard only)** Neo's passkey guard with a notice over the page.
+- **2.5 (part)** The tabs moved into the title strip; a collapsible side panel in the browser.
+- **Actions** for agents: open, list, read, search, close, bookmark.
+
+**Check in the running app:** the menus and suggestions appear over the page in the right place and
+size; a Google and a Microsoft sign-in pop-up open with the address strip and finish; WhatsApp Web
+loads; a camera prompt appears over the page; Cmd+W, Cmd+Shift+T, Cmd+1–9 and Cmd+F work while a page
+has the keyboard; quit and reopen restores the windows.
+

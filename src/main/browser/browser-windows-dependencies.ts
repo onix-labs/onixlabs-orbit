@@ -1,0 +1,47 @@
+import type { Session } from 'electron';
+
+import type { EventPublisher } from '../ipc/event-publisher';
+import type { AppLogger } from '../logging/app-logger';
+import type { PopupHosts } from '../popups/popup-hosts';
+import type { WebSessions } from '../web/web-sessions';
+import type { AppWindows } from '../windows/app-windows';
+import type { BookmarkFiles } from './bookmarks/bookmark-files';
+import type { BookmarkStore } from './bookmarks/bookmark-store';
+import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
+import type { HistoryStore } from './history/history-store';
+import type { UserAgentPolicy } from './identity/user-agent-policy';
+import type { PermissionPrompter } from './permissions/permission-prompter';
+import type { BrowserSessionSetup } from './session/browser-session-setup';
+import type { SessionRecorder } from './session/session-recorder';
+import type { SignInWindowOpener } from './sign-in-window-opener';
+import type { SuggestionService } from './suggestions/suggestion-service';
+import type { TabIdSource } from './tab-id-source';
+import type { ZoomLevels } from './zoom-levels';
+
+/**
+ * What the browser's windows work with.
+ */
+export interface BrowserWindowsDependencies {
+  readonly windows: AppWindows;
+  readonly session: Session;
+  readonly sessionSetup: BrowserSessionSetup;
+  readonly webSessions: WebSessions;
+  readonly prompter: PermissionPrompter;
+  readonly popupHosts: PopupHosts;
+  readonly events: EventPublisher;
+  readonly ids: TabIdSource;
+  readonly userAgents: UserAgentPolicy;
+  readonly signInWindows: SignInWindowOpener;
+  readonly history: HistoryStore;
+  readonly bookmarks: BookmarkStore;
+  readonly bookmarkFiles: BookmarkFiles;
+  readonly suggestions: SuggestionService;
+  readonly zoom: ZoomLevels;
+  readonly recorder: SessionRecorder;
+  readonly cleaner: BrowsingDataCleaner;
+  readonly homePage: () => string;
+  readonly searchUrl: string;
+  readonly isPackaged: boolean;
+  readonly platform: string;
+  readonly logger: AppLogger;
+}

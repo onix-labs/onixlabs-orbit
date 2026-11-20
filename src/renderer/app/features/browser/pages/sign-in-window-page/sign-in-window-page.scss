@@ -1,0 +1,50 @@
+// Matches the strip height the main process lays the page in below (40px).
+:host {
+  display: block;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 var(--pebble-space-3);
+  border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+  background: var(--pebble-surface);
+  overflow: hidden;
+  -webkit-app-region: drag;
+  user-select: text;
+}
+
+.strip__lock {
+  --pebble-icon-size: 0.95rem;
+
+  flex: none;
+  color: var(--pebble-success);
+}
+
+.strip__lock--insecure {
+  color: var(--pebble-danger);
+}
+
+.strip__origin {
+  flex: none;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.strip__url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip__spinner {
+  flex: none;
+}

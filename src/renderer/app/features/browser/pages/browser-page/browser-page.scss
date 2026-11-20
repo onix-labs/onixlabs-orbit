@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
   height: 100%;
@@ -5,7 +7,36 @@
 
 .browser {
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto 1fr;
   gap: var(--pebble-space-2);
   height: 100%;
+}
+
+.browser__body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--pebble-space-2);
+  min-height: 0;
+}
+
+.browser__body--panel {
+  grid-template-columns: 16rem 1fr;
+}
+
+.browser__page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.browser__area {
+  height: 100%;
+}
+
+// Orbit's own pages and error pages are drawn where the web page would be.
+.browser__own {
+  @include pebble.surface(lg);
+
+  position: absolute;
+  inset: 0;
 }

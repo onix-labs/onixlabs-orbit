@@ -1,12 +1,20 @@
-import { BrowserWindow } from 'electron';
+import { dirname, join } from 'node:path';
+
+import { BrowserWindow, type WebPreferences } from 'electron';
 
 import type { AppWindowOptions } from './app-window-options';
+import type { ChildWindowOptions } from './child-window-options';
 
 /**
  * The only place Orbit creates a window, so the hardened settings are in exactly one place to audit.
  */
 export class WindowFactory {
-  public constructor(private readonly preloadPath: string) {}
+  // Every preload is bundled into the same folder, so the pop-up preload sits beside the main one.
+  private readonly popupPreloadPath: string;
+
+  public constructor(private readonly preloadPath: string) {
+    this.popupPreloadPath = join(dirname(preloadPath), 'popup-preload.js');
+  }
 
   public create(options: AppWindowOptions): BrowserWindow {
     return new BrowserWindow({
@@ -18,21 +26,76 @@ export class WindowFactory {
       backgroundColor: options.backgroundColor,
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
       trafficLightPosition: { x: 14, y: 14 },
-      webPreferences: {
-        preload: this.preloadPath,
-        contextIsolation: true,
-        sandbox: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        nodeIntegrationInSubFrames: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        webviewTag: false,
-        experimentalFeatures: false,
-        navigateOnDragDrop: false,
-        safeDialogs: true,
-        spellcheck: true,
-      },
+      webPreferences: this.hardened(this.preloadPath, true),
     });
+  }
+
+  /**
+   * A borderless, transparent window over another, for menus, dialogs, suggestions and notices that
+   * must appear above a web page. Its preload exposes only the pop-up API.
+   * @param parent The window it belongs to.
+   * @param isInteractive Whether it may take the keyboard; suggestions and notices never do.
+   * @returns Returns the hidden window.
+   */
+  public createPopup(parent: BrowserWindow, isInteractive: boolean): BrowserWindow {
+    return new BrowserWindow({
+      parent,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: isInteractive,
+      roundedCorners: false,
+      width: 1,
+      height: 1,
+      webPreferences: this.hardened(this.popupPreloadPath, false),
+    });
+  }
+
+  /**
+   * A small framed window that belongs to another, such as a sign-in pop-up a page opened. It shows
+   * one of Orbit's pages (the address strip); the web page is laid into it by the main process.
+   * @param parent The window that opened it.
+   * @param options Its size and colour.
+   * @returns Returns the hidden window.
+   */
+  public createChild(parent: BrowserWindow, options: ChildWindowOptions): BrowserWindow {
+    return new BrowserWindow({
+      parent,
+      x: options.x,
+      y: options.y,
+      width: options.width,
+      height: options.height,
+      minWidth: 320,
+      minHeight: 240,
+      show: false,
+      backgroundColor: options.backgroundColor,
+      webPreferences: this.hardened(this.preloadPath, true),
+    });
+  }
+
+  private hardened(preload: string, spellcheck: boolean): WebPreferences {
+    return {
+      preload,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      experimentalFeatures: false,
+      navigateOnDragDrop: false,
+      safeDialogs: true,
+      spellcheck,
+    };
   }
 }

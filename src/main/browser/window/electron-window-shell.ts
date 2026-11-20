@@ -1,0 +1,44 @@
+import type { BrowserWindow, Rectangle } from 'electron';
+
+import type { WindowPlacement } from '../session/window-placement';
+import { WindowShell } from './window-shell';
+
+/**
+ * {@link WindowShell} over an Orbit `BrowserWindow`.
+ */
+export class ElectronWindowShell extends WindowShell {
+  public readonly contentsId: number;
+
+  public constructor(private readonly window: BrowserWindow) {
+    super();
+    this.contentsId = window.webContents.id;
+  }
+
+  public setKeepOnTop(keepOnTop: boolean): void {
+    if (!this.window.isDestroyed()) {
+      this.window.setAlwaysOnTop(keepOnTop, 'floating');
+    }
+  }
+
+  public setPinnedInPlace(isPinned: boolean): void {
+    if (!this.window.isDestroyed()) {
+      this.window.setMovable(!isPinned);
+      this.window.setResizable(!isPinned);
+      this.window.setMaximizable(!isPinned);
+    }
+  }
+
+  public placement(): WindowPlacement | undefined {
+    if (this.window.isDestroyed()) {
+      return undefined;
+    }
+    const bounds: Rectangle = this.window.getNormalBounds();
+    return { ...bounds, isMaximized: this.window.isMaximized() };
+  }
+
+  public close(): void {
+    if (!this.window.isDestroyed()) {
+      this.window.close();
+    }
+  }
+}

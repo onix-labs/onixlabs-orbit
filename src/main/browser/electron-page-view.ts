@@ -1,35 +1,43 @@
-import { type BrowserWindow, type Session, type WebContents, WebContentsView } from 'electron';
+import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
+import { chooseWindowOpening } from './choose-window-opening';
+import type { UserAgentSource } from './identity/user-agent-source';
 import { isWebUrl } from './is-web-url';
-import type { OpenRequestListener } from './open-request-listener';
 import { PageView } from './page-view';
-import type { PageViewListener } from './page-view-listener';
+import type { PageViewObserver } from './page-view-observer';
+import type { SignInWindowOpener } from './sign-in-window-opener';
 import type { ViewBounds } from './view-bounds';
+import { WindowOpening } from './window-opening';
 
 const cornerRadius: number = 14;
 
 /**
- * {@link PageView} over a `WebContentsView` laid into the window. Pages run sandboxed in the
- * browser's own session, with no preload, so a page can never reach Orbit's bridge.
+ * {@link PageView} over a `WebContentsView` laid into the window. Pages run sandboxed in a browser
+ * session, with no Orbit preload, so a page can never reach Orbit's bridge.
  */
 export class ElectronPageView extends PageView {
+  public readonly contentsId: number;
   private readonly view: WebContentsView;
   private readonly contents: WebContents;
-  private changeListener: PageViewListener | undefined = undefined;
-  private openListener: OpenRequestListener | undefined = undefined;
+  private observer: PageViewObserver | undefined = undefined;
   private faviconUrl: string | undefined = undefined;
   private isClosed: boolean = false;
 
   /**
-   * @param window The window the page is drawn in.
+   * @param window The window the page is drawn in, or `undefined` for a docked app's page that runs
+   * in no window yet.
    * @param session The session the page runs in.
+   * @param userAgents The identity the page sends, by address.
+   * @param signInWindows Where the sign-in windows the page opens are drawn.
    * @param logger Where refusals are logged.
    * @param preload A preload for the page's own world, for docked apps only; browser tabs have none.
    */
   public constructor(
     private window: BrowserWindow | undefined,
     session: Session,
+    private readonly userAgents: UserAgentSource,
+    private readonly signInWindows: SignInWindowOpener,
     private readonly logger: AppLogger,
     preload?: string,
   ) {
@@ -48,15 +56,11 @@ export class ElectronPageView extends PageView {
       },
     });
     this.contents = this.view.webContents;
+    this.contentsId = this.contents.id;
     this.view.setBorderRadius(cornerRadius);
     this.view.setVisible(false);
     window?.contentView.addChildView(this.view);
     this.watch();
-  }
-
-  /** The page's `WebContents` id, so messages from its preload can be matched to it. */
-  public get contentsId(): number {
-    return this.contents.id;
   }
 
   /**
@@ -81,10 +85,9 @@ export class ElectronPageView extends PageView {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }
-    this.contents.loadURL(url).catch((error: unknown): void => {
-      // Aborted loads (a newer navigation replaced this one) are normal; others show in the page.
-      this.logger.debug('browser', `A load did not finish: ${error instanceof Error ? error.message : 'unknown'}`);
-    });
+    // Loading with the site's User-Agent gives the new page the right identity from its first
+    // request, without reloading anything.
+    void this.loadQuietly(url);
   }
 
   public goBack(): void {
@@ -99,8 +102,12 @@ export class ElectronPageView extends PageView {
     }
   }
 
-  public reload(): void {
-    this.contents.reload();
+  public reload(ignoreCache: boolean): void {
+    if (ignoreCache) {
+      this.contents.reloadIgnoringCache();
+    } else {
+      this.contents.reload();
+    }
   }
 
   public stop(): void {
@@ -121,6 +128,12 @@ export class ElectronPageView extends PageView {
     this.view.setVisible(false);
   }
 
+  public focus(): void {
+    if (!this.contents.isDestroyed()) {
+      this.contents.focus();
+    }
+  }
+
   public close(): void {
     if (this.isClosed) {
       return;
@@ -134,12 +147,58 @@ export class ElectronPageView extends PageView {
     }
   }
 
-  public onChange(listener: PageViewListener): void {
-    this.changeListener = listener;
+  public setMuted(isMuted: boolean): void {
+    this.contents.setAudioMuted(isMuted);
   }
 
-  public onOpenRequest(listener: OpenRequestListener): void {
-    this.openListener = listener;
+  public setZoomFactor(factor: number): void {
+    if (!this.contents.isDestroyed()) {
+      this.contents.setZoomFactor(factor);
+    }
+  }
+
+  public find(text: string, forward: boolean, findNext: boolean): void {
+    this.contents.findInPage(text, { forward, findNext });
+  }
+
+  public stopFinding(): void {
+    this.contents.stopFindInPage('clearSelection');
+  }
+
+  public print(): void {
+    this.contents.print();
+  }
+
+  public copy(): void {
+    this.contents.copy();
+  }
+
+  public paste(): void {
+    this.contents.paste();
+  }
+
+  public download(url: string): void {
+    if (isWebUrl(url)) {
+      this.contents.downloadURL(url);
+    }
+  }
+
+  public inspect(): void {
+    this.contents.openDevTools({ mode: 'detach' });
+  }
+
+  public observe(observer: PageViewObserver): void {
+    this.observer = observer;
+  }
+
+  private async loadQuietly(url: string): Promise<void> {
+    try {
+      await this.contents.loadURL(url, { userAgent: this.userAgents.userAgentFor(url) });
+    } catch (error: unknown) {
+      // Aborted loads (a newer navigation replaced this one) are normal; failures are reported by
+      // did-fail-load and shown as Orbit's error page.
+      this.logger.debug('browser', `A load did not finish: ${error instanceof Error ? error.message : 'unknown'}`);
+    }
   }
 
   private watch(): void {
@@ -147,8 +206,12 @@ export class ElectronPageView extends PageView {
       this.report();
     };
     this.contents.on('did-start-loading', report);
-    this.contents.on('did-stop-loading', report);
+    this.contents.on('did-stop-loading', (): void => {
+      this.followIdentity();
+      this.report();
+    });
     this.contents.on('page-title-updated', report);
+    this.contents.on('audio-state-changed', report);
     this.contents.on('did-navigate', (): void => {
       this.faviconUrl = undefined;
       this.report();
@@ -158,20 +221,86 @@ export class ElectronPageView extends PageView {
       this.faviconUrl = favicons.find((icon: string): boolean => icon.startsWith('https:'));
       this.report();
     });
+    this.contents.on(
+      'did-start-navigation',
+      (details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>): void => {
+        if (details.isMainFrame && !details.isSameDocument) {
+          this.observer?.navigationStarted(details.url);
+        }
+      },
+    );
+    this.contents.on(
+      'did-fail-load',
+      (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean): void => {
+        if (isMainFrame) {
+          this.observer?.loadFailed({ code, description, url });
+        }
+      },
+    );
+    this.contents.on('found-in-page', (_event: Electron.Event, result: Electron.Result): void => {
+      this.observer?.found({ activeMatch: result.activeMatchOrdinal, matches: result.matches });
+    });
+    this.contents.on('context-menu', (_event: Electron.Event, params: ContextMenuParams): void => {
+      this.observer?.contextMenuRequested({
+        x: params.x,
+        y: params.y,
+        linkUrl: params.linkURL,
+        imageUrl: params.mediaType === 'image' ? params.srcURL : '',
+        selectionText: params.selectionText,
+        isEditable: params.isEditable,
+        canCopy: params.editFlags.canCopy,
+        canPaste: params.editFlags.canPaste,
+        canGoBack: this.contents.navigationHistory.canGoBack(),
+        canGoForward: this.contents.navigationHistory.canGoForward(),
+      });
+    });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
       if (!isWebUrl(event.url)) {
         this.logger.warn('browser', `Stopped a page navigating to ${event.url}.`);
         event.preventDefault();
       }
     });
-    // Sign-in pop-ups need real windows with an address bar; that is feature 3.3. Until then, every
-    // new window a page asks for opens as a tab.
     this.contents.setWindowOpenHandler((details: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse => {
-      if (isWebUrl(details.url)) {
-        this.openListener?.(details.url);
+      switch (chooseWindowOpening(details.url, details.disposition)) {
+        case WindowOpening.SignInWindow:
+          return this.allowSignInWindow(details.url);
+        case WindowOpening.Tab:
+        case WindowOpening.BackgroundTab:
+          this.observer?.openRequested({
+            url: details.url,
+            inBackground: details.disposition === 'background-tab',
+          });
+          return { action: 'deny' };
+        case WindowOpening.Refuse:
+          this.logger.warn('browser', `Refused a new window for ${details.url}.`);
+          return { action: 'deny' };
       }
-      return { action: 'deny' };
     });
+  }
+
+  // A sign-in window opens over the window that shows the page. A docked app's page can run in no
+  // window (its windows have closed); there is nothing to open the sign-in window over then, and
+  // the user is not looking at the app, so the pop-up is refused.
+  private allowSignInWindow(url: string): Electron.WindowOpenHandlerResponse {
+    const parent: BrowserWindow | undefined = this.window;
+    if (parent === undefined || parent.isDestroyed()) {
+      this.logger.warn('browser', `Refused a sign-in window for ${url} from a page in no window.`);
+      return { action: 'deny' };
+    }
+    return {
+      action: 'allow',
+      createWindow: (options: Electron.BrowserWindowConstructorOptions): WebContents =>
+        this.signInWindows.open(parent, options),
+    };
+  }
+
+  // Switches the page's own User-Agent (what its scripts read) to the site it is now on, once it has
+  // stopped loading: changing it while a load is in progress would make Chromium reload the page.
+  private followIdentity(): void {
+    const userAgent: string = this.userAgents.userAgentFor(this.contents.getURL());
+    if (this.contents.getUserAgent() !== userAgent) {
+      this.contents.setUserAgent(userAgent);
+    }
   }
 
   private report(): void {
@@ -179,13 +308,14 @@ export class ElectronPageView extends PageView {
       return;
     }
     const url: string = this.contents.getURL();
-    this.changeListener?.({
+    this.observer?.changed({
       url,
       title: this.contents.getTitle() || url,
       faviconUrl: this.faviconUrl,
       isLoading: this.contents.isLoading(),
       canGoBack: this.contents.navigationHistory.canGoBack(),
       canGoForward: this.contents.navigationHistory.canGoForward(),
+      isAudible: this.contents.isCurrentlyAudible(),
     });
   }
 }

@@ -1,0 +1,39 @@
+import type { BrowserState } from '@shared/browser/browser-state';
+import type { FindResult } from '@shared/browser/find-result';
+import type { ShellCommand } from '@shared/browser/shell-command';
+import { browserStateChangedContract } from '@shared/ipc/contracts/browser-state-changed-contract';
+import { findResultContract } from '@shared/ipc/contracts/find-result-contract';
+import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
+import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
+import type { Suggestion } from '@shared/popups/suggestion';
+
+import type { EventPublisher } from '../../ipc/event-publisher';
+import { ShellEvents } from './shell-events';
+
+/**
+ * {@link ShellEvents} sent to one window's page through its checked event contracts.
+ */
+export class PublishedShellEvents extends ShellEvents {
+  public constructor(
+    private readonly events: EventPublisher,
+    private readonly contentsId: number,
+  ) {
+    super();
+  }
+
+  public stateChanged(state: BrowserState): void {
+    this.events.publishTo(browserStateChangedContract, this.contentsId, state);
+  }
+
+  public found(result: FindResult): void {
+    this.events.publishTo(findResultContract, this.contentsId, result);
+  }
+
+  public command(command: ShellCommand): void {
+    this.events.publishTo(shellCommandContract, this.contentsId, { command });
+  }
+
+  public suggestionChosen(suggestion: Suggestion): void {
+    this.events.publishTo(suggestionChosenContract, this.contentsId, suggestion);
+  }
+}

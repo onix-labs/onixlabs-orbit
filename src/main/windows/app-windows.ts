@@ -1,6 +1,8 @@
+import { PopupMode } from '@shared/popups/popup-mode';
 import { type BrowserWindow, nativeTheme } from 'electron';
 
 import type { AppWindowListener } from './app-window-listener';
+import type { ChildWindowOptions } from './child-window-options';
 import type { WindowFactory } from './window-factory';
 
 /**
@@ -36,11 +38,54 @@ export class AppWindows {
     for (const listener of this.listeners) {
       listener(window);
     }
+    await window.loadURL(this.urlFor(route, query));
+    return window;
+  }
+
+  /**
+   * Makes a pop-up window over another, on Orbit's `/popup` route. It stays hidden until the pop-up
+   * host has something to show in it.
+   * @param parent The window it belongs to.
+   * @param mode Whether it takes the keyboard.
+   * @returns Returns the window; its page loads in the background.
+   */
+  public openPopup(parent: BrowserWindow, mode: PopupMode): BrowserWindow {
+    const window: BrowserWindow = this.factory.createPopup(parent, mode === PopupMode.Interactive);
+    void this.loadQuietly(window, this.urlFor('popup', { mode }));
+    return window;
+  }
+
+  /**
+   * Opens a window that belongs to another, on one of Orbit's routes. Not announced to `onOpened`
+   * listeners: it is not a window of its own for the parts to fill.
+   * @param parent The window it belongs to.
+   * @param route The route inside the app.
+   * @param options Where it goes.
+   * @returns Returns the window; it shows once its page is ready.
+   */
+  public openChild(parent: BrowserWindow, route: string, options: ChildWindowOptions): BrowserWindow {
+    const window: BrowserWindow = this.factory.createChild(parent, options);
+    window.once('ready-to-show', (): void => {
+      window.show();
+    });
+    void this.loadQuietly(window, this.urlFor(route, {}));
+    return window;
+  }
+
+  private urlFor(route: string, query: Readonly<Record<string, string>>): string {
     const url: URL = new URL(route, this.pageUrl);
     for (const [key, value] of Object.entries(query)) {
       url.searchParams.set(key, value);
     }
-    await window.loadURL(url.toString());
-    return window;
+    return url.toString();
+  }
+
+  // A window closed while its page loads rejects the load; there is nothing left to show it in.
+  private async loadQuietly(window: BrowserWindow, url: string): Promise<void> {
+    try {
+      await window.loadURL(url);
+    } catch {
+      // The window went away first.
+    }
   }
 }

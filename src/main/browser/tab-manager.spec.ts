@@ -1,198 +1,364 @@
 import type { BrowserState } from '@shared/browser/browser-state';
+import { InternalPage } from '@shared/browser/internal-page';
+import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { OpenRequestListener } from './open-request-listener';
-import { PageView } from './page-view';
-import { PageViewFactory } from './page-view-factory';
-import type { PageViewListener } from './page-view-listener';
+import { MemoryZoomLevels } from './memory-zoom-levels';
+import type { PageBounds } from '@shared/browser/page-bounds';
 import { TabIdSource } from './tab-id-source';
 import { TabManager } from './tab-manager';
-import type { ViewBounds } from './view-bounds';
-
-class FakePageView extends PageView {
-  public readonly loaded: Array<string> = [];
-  public readonly commands: Array<string> = [];
-  public visibleAt: ViewBounds | undefined = undefined;
-  public isClosed: boolean = false;
-  public changeListener: PageViewListener | undefined = undefined;
-  public openListener: OpenRequestListener | undefined = undefined;
-
-  public load(url: string): void {
-    this.loaded.push(url);
-  }
-
-  public goBack(): void {
-    this.commands.push('back');
-  }
-
-  public goForward(): void {
-    this.commands.push('forward');
-  }
-
-  public reload(): void {
-    this.commands.push('reload');
-  }
-
-  public stop(): void {
-    this.commands.push('stop');
-  }
-
-  public show(bounds: ViewBounds): void {
-    this.visibleAt = bounds;
-  }
-
-  public hide(): void {
-    this.visibleAt = undefined;
-  }
-
-  public close(): void {
-    this.isClosed = true;
-  }
-
-  public onChange(listener: PageViewListener): void {
-    this.changeListener = listener;
-  }
-
-  public onOpenRequest(listener: OpenRequestListener): void {
-    this.openListener = listener;
-  }
-}
-
-class FakePageViewFactory extends PageViewFactory {
-  public readonly views: Array<FakePageView> = [];
-
-  public create(): FakePageView {
-    const view: FakePageView = new FakePageView();
-    this.views.push(view);
-    return view;
-  }
-}
+import { FakePageViewFactory } from './testing/fake-page-view-factory';
+import { RecordingHistory } from './testing/recording-history';
+import { RecordingTabEvents } from './testing/recording-tab-events';
 
 const home: string = 'https://home.example/';
-const bounds: ViewBounds = { x: 64, y: 100, width: 800, height: 600 };
+const bounds: PageBounds = { x: 64, y: 100, width: 800, height: 600, isVisible: true };
 
 describe('TabManager', (): void => {
   let views: FakePageViewFactory;
-  let changes: Array<BrowserState>;
+  let events: RecordingTabEvents;
+  let history: RecordingHistory;
+  let zoom: MemoryZoomLevels;
   let tabs: TabManager;
 
   beforeEach((): void => {
     views = new FakePageViewFactory();
-    changes = [];
-    tabs = new TabManager(
+    events = new RecordingTabEvents();
+    history = new RecordingHistory();
+    zoom = new MemoryZoomLevels();
+    tabs = new TabManager({
       views,
-      new TabIdSource(),
-      (): string => home,
-      'https://search.example/?q=%s',
-      (state: BrowserState): void => {
-        changes.push(state);
-      },
-    );
+      ids: new TabIdSource(),
+      homePage: (): string => home,
+      searchUrl: 'https://search.example/?q=%s',
+      events,
+      history,
+      zoom,
+      isPrivate: false,
+    });
   });
 
-  function tabIds(): ReadonlyArray<TabId> {
+  function ids(): ReadonlyArray<TabId> {
     return tabs.state.tabs.map((tab: TabState): TabId => tab.id);
   }
 
-  it('opens the home page when a window first asks for its tabs', (): void => {
-    const state: BrowserState = tabs.ensureTab();
-    expect(state.tabs).toHaveLength(1);
-    expect(views.views[0]?.loaded).toEqual([home]);
-    expect(state.activeTabId).toBe(state.tabs[0]?.id);
-  });
+  function urls(): ReadonlyArray<string> {
+    return tabs.state.tabs.map((tab: TabState): string => tab.url);
+  }
 
-  it('opens a new tab next to the active one and shows it', (): void => {
-    tabs.ensureTab();
-    tabs.newTab('example.com');
-    const [first] = tabIds();
-    if (first === undefined) {
-      throw new Error('No first tab.');
+  function id(index: number): TabId {
+    const found: TabId | undefined = ids()[index];
+    if (found === undefined) {
+      throw new Error(`No tab ${String(index)}.`);
     }
-    tabs.activate(first);
-    tabs.newTab('another.example');
-    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toEqual([
-      home,
-      'https://another.example/',
-      'https://example.com/',
-    ]);
-  });
+    return found;
+  }
 
-  it('draws only the active page, at the reported bounds', (): void => {
-    tabs.ensureTab();
-    tabs.setBounds({ ...bounds, isVisible: true });
-    tabs.newTab(undefined);
-    expect(views.views[0]?.visibleAt).toBeUndefined();
-    expect(views.views[1]?.visibleAt).toEqual({ ...bounds, isVisible: true });
-  });
-
-  it('hides the page when the browser is not showing', (): void => {
-    tabs.ensureTab();
-    tabs.setBounds({ ...bounds, isVisible: true });
-    tabs.setBounds({ ...bounds, isVisible: false });
-    expect(views.views[0]?.visibleAt).toBeUndefined();
-  });
-
-  it('shows the neighbour when the active tab closes', (): void => {
-    tabs.ensureTab();
-    tabs.newTab('b.example');
-    const [first, second] = tabIds();
-    if (first === undefined || second === undefined) {
-      throw new Error('Expected two tabs.');
-    }
-    const state: BrowserState = tabs.close(second);
-    expect(views.views[1]?.isClosed).toBe(true);
-    expect(state.activeTabId).toBe(first);
-  });
-
-  it('opens the home page when the last tab closes', (): void => {
-    const [only] = tabs.ensureTab().tabs;
-    if (only === undefined) {
-      throw new Error('Expected a tab.');
-    }
-    const state: BrowserState = tabs.close(only.id);
-    expect(state.tabs).toHaveLength(1);
-    expect(state.tabs[0]?.id).not.toBe(only.id);
-  });
-
-  it('searches for words typed in the address bar', (): void => {
-    const [tab] = tabs.ensureTab().tabs;
-    if (tab === undefined) {
-      throw new Error('Expected a tab.');
-    }
-    tabs.navigate(tab.id, 'orbit browser');
-    expect(views.views[0]?.loaded.at(-1)).toBe('https://search.example/?q=orbit%20browser');
-  });
-
-  it('passes navigation commands to the page', (): void => {
-    const [tab] = tabs.ensureTab().tabs;
-    if (tab === undefined) {
-      throw new Error('Expected a tab.');
-    }
-    tabs.run(tab.id, TabCommand.Back);
-    tabs.run(tab.id, TabCommand.Reload);
-    expect(views.views[0]?.commands).toEqual(['back', 'reload']);
-  });
-
-  it('reports what the page says about itself', (): void => {
-    tabs.ensureTab();
-    views.views[0]?.changeListener?.({
-      url: 'https://home.example/welcome',
-      title: 'Welcome',
-      faviconUrl: undefined,
-      isLoading: false,
-      canGoBack: true,
-      canGoForward: false,
+  describe('opening and closing', (): void => {
+    it('opens the home page when a window first asks for its tabs', (): void => {
+      const state: BrowserState = tabs.ensureTab();
+      expect(state.tabs).toHaveLength(1);
+      expect(views.at(0).loaded).toEqual([home]);
+      expect(state.activeTabId).toBe(state.tabs[0]?.id);
+      expect(state.isPrivate).toBe(false);
+      expect(state.lock).toEqual(unlockedWindow);
     });
-    expect(changes.at(-1)?.tabs[0]).toMatchObject({ title: 'Welcome', canGoBack: true });
+
+    it('opens the new tab page for a new tab without an address', (): void => {
+      tabs.ensureTab();
+      const state: BrowserState = tabs.newTab(undefined);
+      expect(state.tabs[1]).toMatchObject({
+        internalPage: InternalPage.NewTab,
+        url: 'orbit://new-tab',
+        title: 'New Tab',
+      });
+      expect(views.at(1).loaded).toEqual([]);
+    });
+
+    it('opens a new tab next to the active one and shows it', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('example.com');
+      tabs.activate(id(0));
+      tabs.newTab('another.example');
+      expect(urls()).toEqual([home, 'https://another.example/', 'https://example.com/']);
+    });
+
+    it('shows the neighbour when the active tab closes', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      const state: BrowserState = tabs.close(id(1));
+      expect(views.at(1).isClosed).toBe(true);
+      expect(state.activeTabId).toBe(id(0));
+    });
+
+    it('opens the new tab page when the last tab closes', (): void => {
+      tabs.ensureTab();
+      const state: BrowserState = tabs.close(id(0));
+      expect(state.tabs).toHaveLength(1);
+      expect(state.tabs[0]?.internalPage).toBe(InternalPage.NewTab);
+    });
+
+    it('reopens closed tabs, most recent first, where they were', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.close(id(1));
+      tabs.close(id(1));
+      expect(tabs.state.canReopenClosedTab).toBe(true);
+      tabs.reopenClosed();
+      expect(urls()).toEqual([home, 'https://c.example/']);
+      tabs.reopenClosed();
+      expect(urls()).toEqual([home, 'https://b.example/', 'https://c.example/']);
+      expect(tabs.state.canReopenClosedTab).toBe(false);
+    });
+
+    it('opens a link a page sends in a new tab', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.openRequested({ url: 'https://linked.example/', inBackground: false });
+      expect(tabs.state.tabs).toHaveLength(2);
+      expect(views.at(1).loaded).toEqual(['https://linked.example/']);
+      expect(tabs.state.activeTabId).toBe(id(1));
+    });
+
+    it('leaves the current tab showing for a link opened in the background', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.openRequested({ url: 'https://linked.example/', inBackground: true });
+      expect(tabs.state.activeTabId).toBe(id(0));
+    });
+
+    it('refuses to open anything but a web address', (): void => {
+      tabs.ensureTab();
+      expect(tabs.openUrl('file:///etc/passwd', false)).toBeUndefined();
+      expect(tabs.state.tabs).toHaveLength(1);
+    });
+
+    it('duplicates a tab', (): void => {
+      tabs.ensureTab();
+      tabs.duplicate(id(0));
+      expect(urls()).toEqual([home, home]);
+    });
+
+    it('closes the other tabs but keeps the pinned ones', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.setPinned(id(0), true);
+      tabs.closeOthers(id(2));
+      expect(urls()).toEqual([home, 'https://c.example/']);
+    });
   });
 
-  it('opens a link a page sends to a new tab', (): void => {
-    tabs.ensureTab();
-    views.views[0]?.openListener?.('https://linked.example/');
-    expect(tabs.state.tabs).toHaveLength(2);
-    expect(views.views[1]?.loaded).toEqual(['https://linked.example/']);
+  describe('order', (): void => {
+    it('keeps pinned tabs first', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.setPinned(id(2), true);
+      expect(urls()).toEqual(['https://c.example/', home, 'https://b.example/']);
+      expect(tabs.state.tabs[0]?.isPinned).toBe(true);
+    });
+
+    it('moves a tab, within its group', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.move(id(2), 0);
+      expect(urls()).toEqual(['https://c.example/', home, 'https://b.example/']);
+      tabs.setPinned(id(2), true);
+      tabs.move(id(0), 2);
+      expect(urls()[0]).toBe('https://b.example/');
+    });
+
+    it('shows tabs by their place, 9 being the last', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.newTab('c.example');
+      tabs.activateAt(1);
+      expect(tabs.state.activeTabId).toBe(id(0));
+      tabs.activateAt(9);
+      expect(tabs.state.activeTabId).toBe(id(2));
+      tabs.activateNeighbour(1);
+      expect(tabs.state.activeTabId).toBe(id(0));
+    });
+
+    it('neither closes nor moves tabs while they are locked', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      tabs.setLock({ ...unlockedWindow, lockTabs: true });
+      tabs.close(id(0));
+      tabs.move(id(1), 0);
+      expect(urls()).toEqual([home, 'https://b.example/']);
+    });
+  });
+
+  describe('pages', (): void => {
+    it('draws only the active page, at the reported bounds', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      tabs.newTab('b.example');
+      expect(views.at(0).visibleAt).toBeUndefined();
+      expect(views.at(1).visibleAt).toEqual(bounds);
+    });
+
+    it('hides the page when the browser is not showing', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      tabs.setBounds({ ...bounds, isVisible: false });
+      expect(views.at(0).visibleAt).toBeUndefined();
+    });
+
+    it('hides the page while Orbit draws one of its own pages', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      tabs.navigate(id(0), 'orbit://history');
+      expect(views.at(0).visibleAt).toBeUndefined();
+      expect(tabs.state.tabs[0]?.internalPage).toBe(InternalPage.History);
+      tabs.navigate(id(0), 'example.com');
+      expect(views.at(0).visibleAt).toEqual(bounds);
+      expect(tabs.state.tabs[0]?.internalPage).toBeUndefined();
+    });
+
+    it('switches to the tab already showing one of Orbit’s pages', (): void => {
+      tabs.ensureTab();
+      tabs.showInternal(InternalPage.Bookmarks);
+      tabs.activate(id(0));
+      tabs.showInternal(InternalPage.Bookmarks);
+      expect(tabs.state.tabs).toHaveLength(2);
+      expect(tabs.state.activeTabId).toBe(id(1));
+    });
+
+    it('searches for words typed in the address bar', (): void => {
+      tabs.ensureTab();
+      tabs.navigate(id(0), 'orbit browser');
+      expect(views.at(0).loaded.at(-1)).toBe('https://search.example/?q=orbit%20browser');
+    });
+
+    it('passes navigation commands to the page', (): void => {
+      tabs.ensureTab();
+      tabs.run(id(0), TabCommand.Back);
+      tabs.run(id(0), TabCommand.ReloadIgnoringCache);
+      expect(views.at(0).commands).toEqual(['back', 'reload-ignoring-cache']);
+    });
+
+    it('reports what the page says about itself', (): void => {
+      tabs.ensureTab();
+      views.at(0).report({ url: 'https://home.example/welcome', title: 'Welcome', canGoBack: true, isAudible: true });
+      expect(events.states.at(-1)?.tabs[0]).toMatchObject({ title: 'Welcome', canGoBack: true, isAudible: true });
+    });
+
+    it('mutes a tab', (): void => {
+      tabs.ensureTab();
+      tabs.run(id(0), TabCommand.Mute);
+      expect(views.at(0).isMuted).toBe(true);
+      expect(tabs.state.tabs[0]?.isMuted).toBe(true);
+    });
+
+    it('finds in the page and passes on the matches', (): void => {
+      tabs.ensureTab();
+      tabs.find(id(0), 'orbit', true, false);
+      views.at(0).observer?.found({ activeMatch: 1, matches: 3 });
+      expect(views.at(0).commands).toEqual(['find:orbit:forward:new']);
+      expect(events.findResults).toEqual([{ tabId: id(0), activeMatch: 1, matches: 3 }]);
+    });
+  });
+
+  describe('errors', (): void => {
+    it('shows why a page failed in its place, and tries again on reload', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      views
+        .at(0)
+        .observer?.loadFailed({ code: -105, description: 'ERR_NAME_NOT_RESOLVED', url: 'https://nowhere.example/' });
+      expect(tabs.state.tabs[0]?.error).toMatchObject({
+        kind: PageErrorKind.NotFound,
+        url: 'https://nowhere.example/',
+      });
+      expect(views.at(0).visibleAt).toBeUndefined();
+      tabs.run(id(0), TabCommand.Reload);
+      expect(views.at(0).loaded.at(-1)).toBe('https://nowhere.example/');
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
+      expect(views.at(0).visibleAt).toEqual(bounds);
+    });
+
+    it('ignores a load replaced by another', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.loadFailed({ code: -3, description: 'ERR_ABORTED', url: home });
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
+    });
+
+    it('clears the error when the page goes somewhere else', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.loadFailed({ code: -202, description: 'ERR_CERT_AUTHORITY_INVALID', url: home });
+      expect(tabs.state.tabs[0]?.error?.kind).toBe(PageErrorKind.Certificate);
+      views.at(0).observer?.navigationStarted('https://other.example/');
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
+    });
+  });
+
+  describe('history', (): void => {
+    it('records each visit once, and its title when it arrives', (): void => {
+      tabs.ensureTab();
+      views.at(0).report({ url: home, title: home, isLoading: true });
+      views.at(0).report({ url: home, title: home });
+      views.at(0).report({ url: home, title: 'Home' });
+      expect(history.visits).toEqual([`${home} ${home}`]);
+      expect(history.titles).toEqual([`${home} Home`]);
+    });
+  });
+
+  describe('zoom', (): void => {
+    it('remembers the zoom of a site and applies it to its other tabs', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('home.example/other');
+      tabs.run(id(1), TabCommand.ZoomIn);
+      expect(zoom.factorFor('home.example')).toBe(1.1);
+      expect(views.at(0).zoomFactor).toBe(1.1);
+      tabs.newTab('home.example/third');
+      expect(views.at(2).zoomFactor).toBe(1.1);
+      tabs.run(id(2), TabCommand.ZoomReset);
+      expect(zoom.factorFor('home.example')).toBeUndefined();
+    });
+  });
+
+  describe('sessions', (): void => {
+    it('restores the last session, loading only the tab that was showing', (): void => {
+      tabs.restoreOnStart({
+        tabs: [
+          { url: 'https://a.example/', title: 'A', isPinned: false },
+          { url: 'https://b.example/', title: 'B', isPinned: true },
+          { url: 'orbit://history', title: 'History', isPinned: false },
+        ],
+        activeIndex: 0,
+      });
+      const state: BrowserState = tabs.ensureTab();
+      expect(state.tabs.map((tab: TabState): string => tab.title)).toEqual(['B', 'A', 'History']);
+      expect(state.tabs[2]?.internalPage).toBe(InternalPage.History);
+      expect(views.at(0).loaded).toEqual(['https://a.example/']);
+      expect(views.at(1).loaded).toEqual([]);
+      tabs.activate(id(0));
+      expect(views.at(1).loaded).toEqual(['https://b.example/']);
+    });
+
+    it('keeps a snapshot of the tabs, including those not loaded yet', (): void => {
+      tabs.restoreOnStart({
+        tabs: [
+          { url: 'https://a.example/', title: 'A', isPinned: false },
+          { url: 'https://b.example/', title: 'B', isPinned: false },
+        ],
+        activeIndex: 1,
+      });
+      tabs.ensureTab();
+      expect(tabs.snapshot()).toEqual({
+        tabs: [
+          { url: 'https://a.example/', title: 'A', isPinned: false },
+          { url: 'https://b.example/', title: 'B', isPinned: false },
+        ],
+        activeIndex: 1,
+      });
+    });
   });
 });

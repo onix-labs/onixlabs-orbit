@@ -5,9 +5,6 @@ import { PageView } from '../browser/page-view';
  * whichever window shows it next.
  */
 export abstract class DockPage extends PageView {
-  /** The page's `WebContents` id, so messages from its preload can be matched to it. */
-  public abstract readonly contentsId: number;
-
   /**
    * Moves the page, hidden, into a window.
    * @param windowId The window's id (its own page's `WebContents` id), or `undefined` for none.

@@ -7,8 +7,7 @@ import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import type { Cookie, CookiesGetFilter, CookiesSetDetails } from 'electron';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { OpenRequestListener } from '../browser/open-request-listener';
-import type { PageViewListener } from '../browser/page-view-listener';
+import type { PageViewObserver } from '../browser/page-view-observer';
 import type { PageViewState } from '../browser/page-view-state';
 import type { ViewBounds } from '../browser/view-bounds';
 import { AppLogger } from '../logging/app-logger';
@@ -88,8 +87,7 @@ class FakeDockPage extends DockPage {
   public visibleAt: ViewBounds | undefined = undefined;
   public isClosed: boolean = false;
   public cookiesWhenLoaded: number = -1;
-  public changeListener: PageViewListener | undefined = undefined;
-  public openListener: OpenRequestListener | undefined = undefined;
+  public observer: PageViewObserver | undefined = undefined;
 
   public constructor(public readonly session: FakeDockSession) {
     super();
@@ -108,8 +106,8 @@ class FakeDockPage extends DockPage {
     this.commands.push('forward');
   }
 
-  public reload(): void {
-    this.commands.push('reload');
+  public reload(ignoreCache: boolean): void {
+    this.commands.push(ignoreCache ? 'reload-ignoring-cache' : 'reload');
   }
 
   public stop(): void {
@@ -124,16 +122,52 @@ class FakeDockPage extends DockPage {
     this.visibleAt = undefined;
   }
 
+  public focus(): void {
+    this.commands.push('focus');
+  }
+
   public close(): void {
     this.isClosed = true;
   }
 
-  public onChange(listener: PageViewListener): void {
-    this.changeListener = listener;
+  public setMuted(isMuted: boolean): void {
+    this.commands.push(isMuted ? 'mute' : 'unmute');
   }
 
-  public onOpenRequest(listener: OpenRequestListener): void {
-    this.openListener = listener;
+  public setZoomFactor(factor: number): void {
+    this.commands.push(`zoom:${String(factor)}`);
+  }
+
+  public find(text: string): void {
+    this.commands.push(`find:${text}`);
+  }
+
+  public stopFinding(): void {
+    this.commands.push('stop-finding');
+  }
+
+  public print(): void {
+    this.commands.push('print');
+  }
+
+  public copy(): void {
+    this.commands.push('copy');
+  }
+
+  public paste(): void {
+    this.commands.push('paste');
+  }
+
+  public download(url: string): void {
+    this.commands.push(`download:${url}`);
+  }
+
+  public inspect(): void {
+    this.commands.push('inspect');
+  }
+
+  public observe(observer: PageViewObserver): void {
+    this.observer = observer;
   }
 
   public moveTo(windowId: number | undefined): void {
@@ -146,13 +180,14 @@ class FakeDockPage extends DockPage {
   }
 
   public report(state: Partial<PageViewState>): void {
-    this.changeListener?.({
+    this.observer?.changed({
       url: 'https://web.whatsapp.com/',
       title: 'WhatsApp',
       faviconUrl: undefined,
       isLoading: false,
       canGoBack: false,
       canGoForward: false,
+      isAudible: false,
       ...state,
     });
   }
@@ -481,7 +516,7 @@ describe('DockManager', (): void => {
 
   it('opens the links an app opens in a new window elsewhere', async (): Promise<void> => {
     await addWhatsApp();
-    pageOf(0).openListener?.('https://example.com/shared');
+    pageOf(0).observer?.openRequested({ url: 'https://example.com/shared', inBackground: false });
     expect(links.opened).toEqual(['https://example.com/shared']);
   });
 });

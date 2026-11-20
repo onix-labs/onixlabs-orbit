@@ -1,6 +1,6 @@
 import type { DockPageBadge } from '@shared/dock/dock-page-badge';
 import type { DockPageNotification } from '@shared/dock/dock-page-notification';
-import { IpcChannel } from '@shared/ipc/ipc-channel';
+import { PageChannel } from '@shared/ipc/page-channel';
 import { describe, expect, it } from 'vitest';
 
 import { AppLogger } from '../logging/app-logger';
@@ -12,13 +12,13 @@ import type { PageMessageListener } from './page-message-listener';
 import { PageMessagePort } from './page-message-port';
 
 class FakePort extends PageMessagePort {
-  private readonly listeners: Map<IpcChannel, PageMessageListener> = new Map<IpcChannel, PageMessageListener>();
+  private readonly listeners: Map<PageChannel, PageMessageListener> = new Map<PageChannel, PageMessageListener>();
 
-  public on(channel: IpcChannel, listener: PageMessageListener): void {
+  public on(channel: PageChannel, listener: PageMessageListener): void {
     this.listeners.set(channel, listener);
   }
 
-  public send(channel: IpcChannel, message: PageMessage): void {
+  public send(channel: PageChannel, message: PageMessage): void {
     this.listeners.get(channel)?.(message);
   }
 }
@@ -51,27 +51,27 @@ const notification: DockPageNotification = { id: 'n-1', title: 'Ada', body: 'Lun
 describe('DockPageMessages', (): void => {
   it('passes on a notification from the top frame of a docked page', (): void => {
     const dock: RecordingDock = new RecordingDock();
-    listen(dock).send(IpcChannel.DockPageNotification, { senderId: 7, isTopFrame: true, payload: notification });
+    listen(dock).send(PageChannel.DockPageNotification, { senderId: 7, isTopFrame: true, payload: notification });
     expect(dock.notifications).toEqual([notification]);
   });
 
   it('passes on a badge', (): void => {
     const dock: RecordingDock = new RecordingDock();
-    listen(dock).send(IpcChannel.DockPageBadge, { senderId: 7, isTopFrame: true, payload: { count: 3 } });
+    listen(dock).send(PageChannel.DockPageBadge, { senderId: 7, isTopFrame: true, payload: { count: 3 } });
     expect(dock.badges).toEqual([{ count: 3 }]);
   });
 
   it('ignores other pages, embedded frames and messages that break the contract', (): void => {
     const dock: RecordingDock = new RecordingDock();
     const port: FakePort = listen(dock);
-    port.send(IpcChannel.DockPageNotification, { senderId: 8, isTopFrame: true, payload: notification });
-    port.send(IpcChannel.DockPageNotification, { senderId: 7, isTopFrame: false, payload: notification });
-    port.send(IpcChannel.DockPageNotification, {
+    port.send(PageChannel.DockPageNotification, { senderId: 8, isTopFrame: true, payload: notification });
+    port.send(PageChannel.DockPageNotification, { senderId: 7, isTopFrame: false, payload: notification });
+    port.send(PageChannel.DockPageNotification, {
       senderId: 7,
       isTopFrame: true,
       payload: { ...notification, title: 'x'.repeat(1000) },
     });
-    port.send(IpcChannel.DockPageBadge, { senderId: 7, isTopFrame: true, payload: { count: -1 } });
+    port.send(PageChannel.DockPageBadge, { senderId: 7, isTopFrame: true, payload: { count: -1 } });
     expect(dock.notifications).toEqual([]);
     expect(dock.badges).toEqual([]);
   });

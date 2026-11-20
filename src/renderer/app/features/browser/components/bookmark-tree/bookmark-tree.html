@@ -1,0 +1,27 @@
+<ul class="tree" role="group">
+  @for (node of nodes(); track node.id) {
+    @let isOpen = expanded().has(node.id);
+    <li>
+      <button
+        type="button"
+        class="tree__item"
+        [attr.aria-expanded]="node.kind === folder ? isOpen : null"
+        [attr.title]="node.url ?? node.title"
+        [attr.data-testid]="'tree-' + node.id"
+        (click)="choose(node)"
+      >
+        @if (node.kind === folder) {
+          <pebble-icon [name]="isOpen ? 'chevron-down' : 'chevron-right'" />
+          <pebble-icon name="folder" />
+        } @else {
+          <span class="tree__indent"></span>
+          <pebble-icon name="bookmark" />
+        }
+        <span class="tree__title">{{ node.title }}</span>
+      </button>
+      @if (node.kind === folder && isOpen) {
+        <app-bookmark-tree class="tree__children" [nodes]="node.children" (open)="forward($event)" />
+      }
+    </li>
+  }
+</ul>

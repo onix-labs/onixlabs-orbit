@@ -1,0 +1,16 @@
+@let page = state();
+<header class="strip" data-testid="sign-in-strip">
+  @if (page) {
+    <pebble-icon
+      class="strip__lock"
+      [class.strip__lock--insecure]="!page.isSecure"
+      [name]="page.isSecure ? 'lock' : 'lock-open-off'"
+      [label]="page.isSecure ? 'Secure connection' : 'Not secure'"
+    />
+    <span class="strip__origin" data-testid="sign-in-origin">{{ page.origin }}</span>
+    <span class="strip__url">{{ page.url }}</span>
+    @if (page.isLoading) {
+      <pebble-spinner class="strip__spinner" label="Loading" />
+    }
+  }
+</header>

@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+.tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree__children {
+  padding-left: var(--pebble-space-4);
+}
+
+.tree__item {
+  --pebble-icon-size: 0.9rem;
+
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  width: 100%;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border: none;
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: none;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -2px;
+  }
+}
+
+.tree__indent {
+  width: 0.9rem;
+  flex: none;
+}
+
+.tree__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

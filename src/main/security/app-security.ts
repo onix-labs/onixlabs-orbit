@@ -7,12 +7,15 @@ import type { AppLogger } from '../logging/app-logger';
  * Orbit's own pages. Web pages run in their own sessions with their own rules.
  */
 export class AppSecurity {
+  private appSession: Session | undefined = undefined;
+
   public constructor(
     private readonly trustedOrigins: ReadonlyArray<string>,
     private readonly logger: AppLogger,
   ) {}
 
   public install(session: Session): void {
+    this.appSession = session;
     session.setPermissionRequestHandler(
       (_contents: WebContents, permission: string, callback: (granted: boolean) => void): void => {
         this.logger.warn('security', `Refused the ${permission} permission for an app window.`);
@@ -29,7 +32,9 @@ export class AppSecurity {
     contents.on('will-attach-webview', (event: Electron.Event): void => {
       event.preventDefault();
     });
-    if (contents.getType() !== 'window') {
+    // Only Orbit's own pages are held to Orbit's origins. A web page Electron makes as a window
+    // (a sign-in pop-up a page opened) lives in a browser session, with the browser's own rules.
+    if (contents.getType() !== 'window' || contents.session !== this.appSession) {
       return;
     }
     contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {

@@ -1,6 +1,6 @@
 import type { DockPageBadge } from '@shared/dock/dock-page-badge';
 import type { DockPageNotification } from '@shared/dock/dock-page-notification';
-import { IpcChannel } from '@shared/ipc/ipc-channel';
+import { PageChannel } from '@shared/ipc/page-channel';
 
 import type { DockPageOutgoing } from './dock-page-outgoing';
 
@@ -32,14 +32,14 @@ export function readDockPageMessage(detail: unknown): DockPageOutgoing | undefin
       body: String(Reflect.get(message, 'body') ?? '').slice(0, 1024),
       isSilent: Reflect.get(message, 'isSilent') === true,
     };
-    return { channel: IpcChannel.DockPageNotification, payload };
+    return { channel: PageChannel.DockPageNotification, payload };
   }
   if (kind === 'badge') {
     const count: unknown = Reflect.get(message, 'count');
     const payload: DockPageBadge = {
       count: typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : undefined,
     };
-    return { channel: IpcChannel.DockPageBadge, payload };
+    return { channel: PageChannel.DockPageBadge, payload };
   }
   return undefined;
 }

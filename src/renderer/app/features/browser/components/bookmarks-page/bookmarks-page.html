@@ -1,0 +1,98 @@
+<section class="page" data-testid="bookmarks-page">
+  <header class="page__header">
+    <h1 class="page__heading">Bookmarks</h1>
+    <button type="button" pebble-button [size]="small" data-testid="import-bookmarks" (click)="importFile()">
+      <pebble-icon name="file-import" /> Import…
+    </button>
+    <button type="button" pebble-button [size]="small" data-testid="export-bookmarks" (click)="exportFile()">
+      <pebble-icon name="file-export" /> Export…
+    </button>
+  </header>
+  @if (status()) {
+    <p class="page__status" role="status">{{ status() }}</p>
+  }
+  <ul class="page__list">
+    @for (row of rows(); track row.node.id) {
+      <li
+        class="row"
+        [style.padding-left.rem]="row.depth * 1.25 + 0.5"
+        [attr.data-testid]="'bookmark-row-' + row.node.id"
+      >
+        <pebble-icon [name]="row.node.kind === folder ? 'folder' : 'bookmark'" />
+        @if (editing() === row.node.id) {
+          <form class="row__rename" [formGroup]="form" (ngSubmit)="save(row)">
+            <label class="row__label" [attr.for]="'rename-' + row.node.id">Name</label>
+            <input
+              class="row__input"
+              [id]="'rename-' + row.node.id"
+              formControlName="title"
+              data-testid="rename-field"
+              (keydown.escape)="editing.set(undefined)"
+            />
+            <button type="submit" pebble-button [size]="small" data-testid="rename-save">Save</button>
+          </form>
+        } @else if (row.node.kind === folder) {
+          <span class="row__title row__title--folder">{{ row.node.title }}</span>
+        } @else {
+          <button
+            type="button"
+            class="row__open"
+            [attr.title]="row.node.url"
+            (click)="navigate.emit(row.node.url ?? '')"
+          >
+            <span class="row__title">{{ row.node.title }}</span>
+            <span class="row__url">{{ row.node.url }}</span>
+          </button>
+        }
+        <span class="row__actions">
+          @if (row.node.kind === folder) {
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'New folder in ' + row.node.title"
+              (click)="addFolder(row)"
+            >
+              <pebble-icon name="folder-plus" />
+            </button>
+          }
+          @if (!isFixed(row)) {
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'Move ' + row.node.title + ' up'"
+              (click)="moveUp(row)"
+            >
+              <pebble-icon name="arrow-up" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'Rename ' + row.node.title"
+              [attr.data-testid]="'rename-' + row.node.id"
+              (click)="edit(row)"
+            >
+              <pebble-icon name="pencil" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'Remove ' + row.node.title"
+              [attr.data-testid]="'remove-' + row.node.id"
+              (click)="remove(row)"
+            >
+              <pebble-icon name="trash" />
+            </button>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+</section>

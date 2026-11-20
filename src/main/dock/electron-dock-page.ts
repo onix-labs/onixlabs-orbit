@@ -2,22 +2,30 @@ import { dockPageNotificationClickedContract } from '@shared/ipc/contracts/dock-
 import { BrowserWindow, type Session, type WebContents, webContents } from 'electron';
 
 import { ElectronPageView } from '../browser/electron-page-view';
-import type { OpenRequestListener } from '../browser/open-request-listener';
-import type { PageViewListener } from '../browser/page-view-listener';
+import type { UserAgentSource } from '../browser/identity/user-agent-source';
+import type { PageViewObserver } from '../browser/page-view-observer';
+import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { ViewBounds } from '../browser/view-bounds';
 import type { AppLogger } from '../logging/app-logger';
 import { DockPage } from './dock-page';
 
 /**
  * {@link DockPage} over the browser's {@link ElectronPageView}: sandboxed, in the app's own session,
- * with only the small dock-page preload (never Orbit's own), and able to move between windows.
+ * with only the small dock-page preload (never Orbit's own), and able to move between windows. Its
+ * sign-in pop-ups open in the browser's sign-in windows.
  */
 export class ElectronDockPage extends DockPage {
   private readonly view: ElectronPageView;
 
-  public constructor(session: Session, preloadPath: string, logger: AppLogger) {
+  public constructor(
+    session: Session,
+    userAgent: UserAgentSource,
+    signInWindows: SignInWindowOpener,
+    preloadPath: string,
+    logger: AppLogger,
+  ) {
     super();
-    this.view = new ElectronPageView(undefined, session, logger, preloadPath);
+    this.view = new ElectronPageView(undefined, session, userAgent, signInWindows, logger, preloadPath);
   }
 
   public get contentsId(): number {
@@ -36,8 +44,8 @@ export class ElectronDockPage extends DockPage {
     this.view.goForward();
   }
 
-  public reload(): void {
-    this.view.reload();
+  public reload(ignoreCache: boolean): void {
+    this.view.reload(ignoreCache);
   }
 
   public stop(): void {
@@ -52,16 +60,52 @@ export class ElectronDockPage extends DockPage {
     this.view.hide();
   }
 
+  public focus(): void {
+    this.view.focus();
+  }
+
   public close(): void {
     this.view.close();
   }
 
-  public onChange(listener: PageViewListener): void {
-    this.view.onChange(listener);
+  public setMuted(isMuted: boolean): void {
+    this.view.setMuted(isMuted);
   }
 
-  public onOpenRequest(listener: OpenRequestListener): void {
-    this.view.onOpenRequest(listener);
+  public setZoomFactor(factor: number): void {
+    this.view.setZoomFactor(factor);
+  }
+
+  public find(text: string, forward: boolean, findNext: boolean): void {
+    this.view.find(text, forward, findNext);
+  }
+
+  public stopFinding(): void {
+    this.view.stopFinding();
+  }
+
+  public print(): void {
+    this.view.print();
+  }
+
+  public copy(): void {
+    this.view.copy();
+  }
+
+  public paste(): void {
+    this.view.paste();
+  }
+
+  public download(url: string): void {
+    this.view.download(url);
+  }
+
+  public inspect(): void {
+    this.view.inspect();
+  }
+
+  public observe(observer: PageViewObserver): void {
+    this.view.observe(observer);
   }
 
   public moveTo(windowId: number | undefined): void {

@@ -11,13 +11,25 @@
 }
 
 .address__field {
+  position: relative;
   flex: 1;
   min-width: 0;
-  margin-left: var(--pebble-space-2);
+  margin: 0 var(--pebble-space-1) 0 var(--pebble-space-2);
 }
 
 .address__label {
   @include pebble.visually-hidden-input;
+}
+
+.address__site {
+  --pebble-icon-size: 0.9rem;
+
+  position: absolute;
+  top: 50%;
+  left: var(--pebble-space-3);
+  color: var(--pebble-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .address__input {
@@ -25,6 +37,7 @@
 
   width: 100%;
   padding-block: var(--pebble-space-2);
+  padding-left: calc(var(--pebble-space-3) * 2 + 0.9rem);
   font-size: var(--pebble-text-sm);
   user-select: text;
 }

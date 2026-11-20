@@ -1,5 +1,4 @@
-import type { OpenRequestListener } from './open-request-listener';
-import type { PageViewListener } from './page-view-listener';
+import type { PageViewObserver } from './page-view-observer';
 import type { ViewBounds } from './view-bounds';
 
 /**
@@ -7,14 +6,17 @@ import type { ViewBounds } from './view-bounds';
  * logic can be tested without Electron.
  */
 export abstract class PageView {
-  /** Starts loading an address. Failures show up in the page's state, not as a rejection. */
+  /** The id of the page's web contents, which its messages and permission requests carry. */
+  public abstract readonly contentsId: number;
+
+  /** Starts loading an address. Failures are reported to the observer, not as a rejection. */
   public abstract load(url: string): void;
 
   public abstract goBack(): void;
 
   public abstract goForward(): void;
 
-  public abstract reload(): void;
+  public abstract reload(ignoreCache: boolean): void;
 
   public abstract stop(): void;
 
@@ -22,9 +24,29 @@ export abstract class PageView {
 
   public abstract hide(): void;
 
+  public abstract focus(): void;
+
   public abstract close(): void;
 
-  public abstract onChange(listener: PageViewListener): void;
+  public abstract setMuted(isMuted: boolean): void;
 
-  public abstract onOpenRequest(listener: OpenRequestListener): void;
+  public abstract setZoomFactor(factor: number): void;
+
+  public abstract find(text: string, forward: boolean, findNext: boolean): void;
+
+  public abstract stopFinding(): void;
+
+  public abstract print(): void;
+
+  public abstract copy(): void;
+
+  public abstract paste(): void;
+
+  /** Downloads an address the page shows, such as an image, as if the user saved it. */
+  public abstract download(url: string): void;
+
+  /** Opens the developer tools for the page. Only offered when Orbit is not packaged. */
+  public abstract inspect(): void;
+
+  public abstract observe(observer: PageViewObserver): void;
 }

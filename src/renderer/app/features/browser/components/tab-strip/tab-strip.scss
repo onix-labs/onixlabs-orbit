@@ -1,12 +1,39 @@
+@use 'pebble/mixins' as pebble;
+
+// In the title strip: the window is dragged by the empty space, so only the tabs opt out.
 :host {
   display: block;
+  flex: 1;
   min-width: 0;
+  height: 100%;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  height: 100%;
+  // Room for the macOS window buttons.
+  padding: 0 var(--pebble-space-3) 0 5rem;
+  box-sizing: border-box;
+}
+
+.strip--private {
+  box-shadow: inset 0 -2px 0 var(--pebble-info);
+}
+
+.strip__private {
+  --pebble-icon-size: 0.9rem;
+
+  flex: none;
 }
 
 .tabs {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--pebble-space-1);
+  min-width: 0;
   margin: 0;
   padding: 0;
   overflow-x: auto;
@@ -24,10 +51,24 @@
   border-radius: var(--pebble-radius-md);
   corner-shape: var(--pebble-corner-shape);
   color: var(--pebble-text-muted);
+  -webkit-app-region: no-drag;
 
   &:hover {
     background: color-mix(in srgb, var(--pebble-heading) 6%, transparent);
   }
+}
+
+.tab--pinned {
+  flex: none;
+  min-width: 0;
+}
+
+.tab--drop-before {
+  box-shadow: inset 2px 0 0 var(--pebble-focus);
+}
+
+.tab--drop-after {
+  box-shadow: inset -2px 0 0 var(--pebble-focus);
 }
 
 .tab--active {
@@ -49,7 +90,7 @@
   align-items: center;
   gap: var(--pebble-space-2);
   min-width: 0;
-  padding: var(--pebble-space-2) var(--pebble-space-1) var(--pebble-space-2) var(--pebble-space-3);
+  padding: var(--pebble-space-1) var(--pebble-space-1) var(--pebble-space-1) var(--pebble-space-3);
   border: none;
   background: none;
   color: inherit;
@@ -62,6 +103,10 @@
     outline: 2px solid var(--pebble-focus);
     outline-offset: -2px;
   }
+}
+
+.tab--pinned .tab__select {
+  padding: var(--pebble-space-1) var(--pebble-space-2);
 }
 
 .tab__favicon {
@@ -83,31 +128,20 @@
   white-space: nowrap;
 }
 
-.tab__close {
-  --pebble-icon-size: 0.9rem;
+.tab__button {
+  @include pebble.icon-button(1.5rem);
 
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
   margin-right: var(--pebble-space-1);
-  border: none;
-  border-radius: var(--pebble-radius-sm);
-  corner-shape: var(--pebble-corner-shape);
-  background: none;
-  color: inherit;
-  cursor: pointer;
-
-  &:hover {
-    background: color-mix(in srgb, var(--pebble-heading) 10%, transparent);
-  }
+  -webkit-app-region: no-drag;
 
   &:focus-visible {
     outline: 2px solid var(--pebble-focus);
     outline-offset: 1px;
   }
+}
+
+.tabs__new {
+  flex: none;
 }
 
 @keyframes spin {

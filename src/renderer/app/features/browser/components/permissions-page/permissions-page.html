@@ -1,0 +1,38 @@
+<section class="page" data-testid="permissions-page">
+  <h1 class="page__heading">Site permissions</h1>
+  <p class="page__intro">What sites asked for and what you answered. Forget an answer and the site asks again.</p>
+  @if (entries().length > 0) {
+    <ul class="page__list">
+      @for (entry of entries(); track entry.origin + entry.permission) {
+        <li class="row" [attr.data-testid]="'permission-' + entry.origin + '-' + entry.permission">
+          <span class="row__site">{{ entry.origin }}</span>
+          <span class="row__what">{{ describe(entry.permission) }}</span>
+          <pebble-select
+            class="row__decision"
+            label="Answer"
+            hideLabel
+            [options]="decisions"
+            [value]="entry.decision"
+            (valueChange)="change(entry, $event)"
+          />
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Forget ' + entry.origin + ' ' + describe(entry.permission)"
+            (click)="forget(entry)"
+          >
+            <pebble-icon name="trash" />
+          </button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <pebble-empty-state
+      icon="shield-lock"
+      heading="No answers yet"
+      text="When a site asks for your camera, location or notifications, your answer is kept here."
+    />
+  }
+</section>

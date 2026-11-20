@@ -1,5 +1,6 @@
 import type { DockUserAgent } from '@shared/dock/dock-user-agent';
 
+import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { AppLogger } from '../logging/app-logger';
 import { WebSessionKind } from '../web/web-session-kind';
@@ -12,12 +13,13 @@ import { ElectronDockSession } from './electron-dock-session';
 
 /**
  * {@link DockRuntime} over Electron. Every app's session is registered with the web sessions, so
- * downloads and permissions reach it.
+ * downloads and the browser's permission prompts reach it.
  */
 export class ElectronDockRuntime extends DockRuntime {
   public constructor(
     private readonly identity: UserAgentParts,
     private readonly preloadPath: string,
+    private readonly signInWindows: SignInWindowOpener,
     private readonly webSessions: WebSessions,
     private readonly logger: AppLogger,
   ) {
@@ -34,7 +36,13 @@ export class ElectronDockRuntime extends DockRuntime {
     if (!(session instanceof ElectronDockSession)) {
       throw new Error('A docked page needs an Electron session.');
     }
-    const page: ElectronDockPage = new ElectronDockPage(session.session, this.preloadPath, this.logger);
+    const page: ElectronDockPage = new ElectronDockPage(
+      session.session,
+      session.userAgent,
+      this.signInWindows,
+      this.preloadPath,
+      this.logger,
+    );
     session.attach(page.contentsId);
     return page;
   }

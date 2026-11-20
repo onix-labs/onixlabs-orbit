@@ -1,7 +1,7 @@
 // Runs sandboxed in every docked app's page (a website), and in nothing else. It exposes nothing
 // to the page: it only replaces the site's notification and badge APIs in the page's own world,
 // and passes what they report to the main process, which checks every message again.
-import { IpcChannel } from '@shared/ipc/ipc-channel';
+import { PageChannel } from '@shared/ipc/page-channel';
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 
 import type { DockPageOutgoing } from './dock-page/dock-page-outgoing';
@@ -18,7 +18,7 @@ window.addEventListener('orbit-dock-page', (event: Event): void => {
   }
 });
 
-ipcRenderer.on(IpcChannel.DockPageNotificationClicked, (_event: IpcRendererEvent, id: unknown): void => {
+ipcRenderer.on(PageChannel.DockPageNotificationClicked, (_event: IpcRendererEvent, id: unknown): void => {
   if (typeof id === 'string') {
     window.dispatchEvent(new CustomEvent<string>('orbit-dock-page-click', { detail: id }));
   }

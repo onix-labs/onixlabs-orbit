@@ -1,0 +1,44 @@
+import type { Migration } from '../../storage/migration';
+
+/**
+ * The browser's migrations, in versions 100 to 149 (the app dock has 150 to 199). A released
+ * migration is never edited.
+ */
+export const browserMigrations: ReadonlyArray<Migration> = [
+  {
+    version: 100,
+    description: 'Browser history',
+    statements: [
+      'CREATE TABLE history_visits (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, title TEXT NOT NULL, visited_at INTEGER NOT NULL)',
+      'CREATE INDEX history_visits_visited_at ON history_visits (visited_at)',
+      'CREATE INDEX history_visits_url ON history_visits (url)',
+    ],
+  },
+  {
+    version: 101,
+    description: 'Bookmarks, with the bookmarks bar and the other bookmarks',
+    statements: [
+      'CREATE TABLE bookmarks (id TEXT PRIMARY KEY, parent_id TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, url TEXT, position INTEGER NOT NULL, created_at INTEGER NOT NULL)',
+      'CREATE INDEX bookmarks_parent ON bookmarks (parent_id, position)',
+      "INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES ('bar', NULL, 'folder', 'Bookmarks Bar', NULL, 0, 0)",
+      "INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES ('other', NULL, 'folder', 'Other Bookmarks', NULL, 1, 0)",
+    ],
+  },
+  {
+    version: 102,
+    description: 'Answers to sites’ permission requests',
+    statements: [
+      'CREATE TABLE site_permissions (origin TEXT NOT NULL, permission TEXT NOT NULL, decision TEXT NOT NULL, PRIMARY KEY (origin, permission))',
+    ],
+  },
+  {
+    version: 103,
+    description: 'Zoom per site',
+    statements: ['CREATE TABLE site_zoom (host TEXT PRIMARY KEY, factor REAL NOT NULL)'],
+  },
+  {
+    version: 104,
+    description: 'The browser windows and tabs to restore after a restart',
+    statements: ['CREATE TABLE browser_session (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
+  },
+];

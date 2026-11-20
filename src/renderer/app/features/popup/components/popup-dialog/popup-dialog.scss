@@ -1,0 +1,24 @@
+:host {
+  display: block;
+  width: 24rem;
+}
+
+.popup-dialog__message {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+  line-height: 1.5;
+  user-select: text;
+}
+
+.popup-dialog__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.popup-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pebble-space-2);
+}

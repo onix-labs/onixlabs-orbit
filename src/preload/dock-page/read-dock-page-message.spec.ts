@@ -1,4 +1,4 @@
-import { IpcChannel } from '@shared/ipc/ipc-channel';
+import { PageChannel } from '@shared/ipc/page-channel';
 import { describe, expect, it } from 'vitest';
 
 import type { DockPageOutgoing } from './dock-page-outgoing';
@@ -10,7 +10,7 @@ describe('readDockPageMessage', (): void => {
       JSON.stringify({ kind: 'notification', id: 'n-1', title: 'Ada', body: 'Lunch?', isSilent: false }),
     );
     expect(message).toEqual({
-      channel: IpcChannel.DockPageNotification,
+      channel: PageChannel.DockPageNotification,
       payload: { id: 'n-1', title: 'Ada', body: 'Lunch?', isSilent: false },
     });
   });

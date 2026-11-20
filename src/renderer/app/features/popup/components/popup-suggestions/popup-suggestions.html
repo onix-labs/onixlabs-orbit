@@ -1,0 +1,22 @@
+@let list = content();
+<ul class="suggestions" role="listbox" aria-label="Suggestions" [style.width.px]="list.width">
+  @for (suggestion of list.suggestions; track $index) {
+    <li
+      class="suggestions__row"
+      role="option"
+      [class.suggestions__row--selected]="$index === list.selectedIndex"
+      [attr.aria-selected]="$index === list.selectedIndex"
+      [attr.data-testid]="'suggestion-' + $index"
+      (mousedown)="$event.preventDefault()"
+      (click)="choose($index)"
+      (keydown.enter)="choose($index)"
+      tabindex="-1"
+    >
+      <pebble-icon class="suggestions__icon" [name]="iconFor(suggestion)" />
+      <span class="suggestions__title">{{ suggestion.title }}</span>
+      @if (suggestion.url !== suggestion.title) {
+        <span class="suggestions__url">{{ suggestion.url }}</span>
+      }
+    </li>
+  }
+</ul>
