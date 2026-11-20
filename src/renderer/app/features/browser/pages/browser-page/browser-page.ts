@@ -10,6 +10,7 @@ import {
   type Signal,
   signal,
   type TemplateRef,
+  untracked,
   viewChild,
   ViewContainerRef,
   type WritableSignal,
@@ -128,7 +129,11 @@ export class BrowserPage implements OnInit {
     effect((): void => {
       const event: ShellCommandEvent | undefined = store.command();
       if (event !== undefined) {
-        this.onCommand(event.command);
+        // Untracked, or the state a command reads (whether the find bar is open) would re-run the
+        // last command whenever it changes: closing the find bar would open it again.
+        untracked((): void => {
+          this.onCommand(event.command);
+        });
       }
     });
   }

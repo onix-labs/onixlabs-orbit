@@ -66,6 +66,14 @@ describe('BrowserPage', (): void => {
     expect(queryByTestId(fixture, 'find-bar')).toBeDefined();
   });
 
+  it('closes the find bar the menu opened, and keeps it closed', async (): Promise<void> => {
+    bridge.browser.sendShellCommand({ command: ShellCommand.Find });
+    await fixture.whenStable();
+    queryByTestId(fixture, 'find-close')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'find-bar')).toBeUndefined();
+  });
+
   it('opens and closes the side panel', async (): Promise<void> => {
     queryByTestId(fixture, 'side-panel-toggle')?.click();
     await fixture.whenStable();
