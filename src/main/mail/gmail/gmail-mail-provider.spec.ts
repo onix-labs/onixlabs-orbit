@@ -148,13 +148,11 @@ describe('GmailMailProvider', (): void => {
   });
 
   it('lists Spam with includeSpamTrash, which messages.list otherwise leaves out', async (): Promise<void> => {
-    http
-      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } })
-      .reply({
-        method: HttpMethod.Get,
-        url: /\/messages\?labelIds=SPAM&maxResults=50&includeSpamTrash=true$/,
-        body: {},
-      });
+    http.reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } }).reply({
+      method: HttpMethod.Get,
+      url: /\/messages\?labelIds=SPAM&maxResults=50&includeSpamTrash=true$/,
+      body: {},
+    });
     await provider.syncFolder({ ...inbox, id: asFolderId('SPAM'), role: MailFolderRole.Junk }, undefined);
     expect(http.sent).toHaveLength(2);
   });
