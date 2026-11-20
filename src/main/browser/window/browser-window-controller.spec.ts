@@ -1,0 +1,407 @@
+import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
+import { PermissionDecision } from '@shared/browser/permission-decision';
+import { ShellCommand } from '@shared/browser/shell-command';
+import { SitePermission } from '@shared/browser/site-permission';
+import type { TabId } from '@shared/browser/tab-id';
+import type { TabState } from '@shared/browser/tab-state';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
+import type { BrowserState } from '@shared/browser/browser-state';
+import type { FindResult } from '@shared/browser/find-result';
+import type { DialogRequest } from '@shared/popups/dialog-request';
+import type { DialogResult } from '@shared/popups/dialog-result';
+import type { MenuEntry } from '@shared/popups/menu-entry';
+import type { NoticeRequest } from '@shared/popups/notice-request';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import type { PopupPlacement } from '@shared/popups/popup-placement';
+import type { Suggestion } from '@shared/popups/suggestion';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { PopupHost } from '../../popups/popup-host';
+import { PopupParent } from '../../popups/popup-parent';
+import type { PopupSurface } from '../../popups/popup-surface';
+import { PopupSurfaceFactory } from '../../popups/popup-surface-factory';
+import type { ScreenPoint } from '../../popups/screen-point';
+import type { ScreenRectangle } from '../../popups/screen-rectangle';
+import { InProcessDatabase } from '../../storage/in-process-database';
+import { Migrator } from '../../storage/migrator';
+import { BookmarkStore } from '../bookmarks/bookmark-store';
+import { HistoryStore } from '../history/history-store';
+import { AppCommand } from '../menus/app-command';
+import { MemoryZoomLevels } from '../memory-zoom-levels';
+import type { PageContextMenuRequest } from '../page-context-menu-request';
+import type { WindowPlacement } from '../session/window-placement';
+import { browserMigrations } from '../storage/browser-migrations';
+import { SearchSuggestionSource } from '../suggestions/search-suggestion-source';
+import { SuggestionService } from '../suggestions/suggestion-service';
+import { TabIdSource } from '../tab-id-source';
+import { TabManager } from '../tab-manager';
+import { FakePageViewFactory } from '../testing/fake-page-view-factory';
+import { RecordingHistory } from '../testing/recording-history';
+import { RecordingTabEvents } from '../testing/recording-tab-events';
+import { BrowserCommands } from './browser-commands';
+import { BrowserWindowController } from './browser-window-controller';
+import type { BrowsingDataChoice } from './browsing-data-choice';
+import { ClipboardWriter } from './clipboard-writer';
+import { ShellEvents } from './shell-events';
+import { WindowShell } from './window-shell';
+
+class NoSurfaces extends PopupSurfaceFactory {
+  public create(): PopupSurface {
+    throw new Error('The scripted host draws nothing.');
+  }
+}
+
+class StillParent extends PopupParent {
+  public contentBounds(): ScreenRectangle {
+    return { x: 0, y: 0, width: 1000, height: 800 };
+  }
+
+  public workAreaFor(): ScreenRectangle {
+    return { x: 0, y: 0, width: 1440, height: 900 };
+  }
+
+  public pointer(): ScreenPoint {
+    return { x: 0, y: 0 };
+  }
+
+  public focus(): void {
+    // Nothing to focus.
+  }
+
+  public onDisplaced(): void {
+    // Never moves.
+  }
+
+  public onBlur(): void {
+    // Never loses focus.
+  }
+}
+
+/** A pop-up host that answers from a script instead of drawing. */
+class ScriptedPopups extends PopupHost {
+  public readonly menus: Array<ReadonlyArray<MenuEntry>> = [];
+  public readonly dialogs: Array<DialogRequest> = [];
+  public readonly notices: Array<NoticeRequest> = [];
+  public menuAnswer: string | undefined = undefined;
+  public dialogAnswer: DialogResult | undefined = undefined;
+
+  public constructor() {
+    super(new NoSurfaces(), new StillParent());
+  }
+
+  public override async showMenu(
+    _anchor: PopupAnchor,
+    _placement: PopupPlacement,
+    _label: string,
+    entries: ReadonlyArray<MenuEntry>,
+  ): Promise<string | undefined> {
+    this.menus.push(entries);
+    return Promise.resolve(this.menuAnswer);
+  }
+
+  public override async showMenuAtPointer(
+    _label: string,
+    entries: ReadonlyArray<MenuEntry>,
+  ): Promise<string | undefined> {
+    this.menus.push(entries);
+    return Promise.resolve(this.menuAnswer);
+  }
+
+  public override async showDialog(
+    _anchor: PopupAnchor,
+    _placement: PopupPlacement,
+    request: DialogRequest,
+  ): Promise<DialogResult | undefined> {
+    this.dialogs.push(request);
+    return Promise.resolve(this.dialogAnswer);
+  }
+
+  public override async showNotice(
+    _anchor: PopupAnchor,
+    _placement: PopupPlacement,
+    request: NoticeRequest,
+  ): Promise<string | undefined> {
+    this.notices.push(request);
+    return Promise.resolve(undefined);
+  }
+
+  public override showSuggestions(): void {
+    // Not drawn in these tests.
+  }
+
+  public override hideSuggestions(): void {
+    // Not drawn in these tests.
+  }
+}
+
+class FakeShell extends WindowShell {
+  public readonly contentsId: number = 1;
+  public isOnTop: boolean = false;
+  public isPinned: boolean = false;
+  public isClosed: boolean = false;
+
+  public setKeepOnTop(keepOnTop: boolean): void {
+    this.isOnTop = keepOnTop;
+  }
+
+  public setPinnedInPlace(isPinned: boolean): void {
+    this.isPinned = isPinned;
+  }
+
+  public placement(): WindowPlacement | undefined {
+    return undefined;
+  }
+
+  public close(): void {
+    this.isClosed = true;
+  }
+}
+
+class RecordingShellEvents extends ShellEvents {
+  public readonly commands: Array<ShellCommand> = [];
+
+  public stateChanged(_state: BrowserState): void {
+    // Not needed here.
+  }
+
+  public found(_result: FindResult): void {
+    // Not needed here.
+  }
+
+  public command(command: ShellCommand): void {
+    this.commands.push(command);
+  }
+
+  public suggestionChosen(_suggestion: Suggestion): void {
+    // Not needed here.
+  }
+}
+
+class RecordingCommands extends BrowserCommands {
+  public readonly windows: Array<string> = [];
+  public cleared: BrowsingDataChoice | undefined = undefined;
+
+  public openWindow(isPrivate: boolean): void {
+    this.windows.push(isPrivate ? 'private' : 'ordinary');
+  }
+
+  public openUrlInNewWindow(url: string, isPrivate: boolean): void {
+    this.windows.push(`${isPrivate ? 'private' : 'ordinary'} ${url}`);
+  }
+
+  public async importBookmarks(): Promise<number> {
+    return Promise.resolve(0);
+  }
+
+  public async exportBookmarks(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  public async clearBrowsingData(choice: BrowsingDataChoice): Promise<void> {
+    this.cleared = choice;
+    await Promise.resolve();
+  }
+}
+
+class RecordingClipboard extends ClipboardWriter {
+  public text: string = '';
+
+  public writeText(text: string): void {
+    this.text = text;
+  }
+}
+
+class NoPhrases extends SearchSuggestionSource {
+  public async suggest(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve([]);
+  }
+}
+
+describe('BrowserWindowController', (): void => {
+  let views: FakePageViewFactory;
+  let popups: ScriptedPopups;
+  let shell: FakeShell;
+  let events: RecordingShellEvents;
+  let commands: RecordingCommands;
+  let clipboard: RecordingClipboard;
+  let bookmarks: BookmarkStore;
+  let tabs: TabManager;
+  let controller: BrowserWindowController;
+
+  beforeEach(async (): Promise<void> => {
+    const database: InProcessDatabase = new InProcessDatabase();
+    await new Migrator(database, browserMigrations).migrate();
+    bookmarks = new BookmarkStore(database);
+    await bookmarks.load();
+    views = new FakePageViewFactory();
+    popups = new ScriptedPopups();
+    shell = new FakeShell();
+    events = new RecordingShellEvents();
+    commands = new RecordingCommands();
+    clipboard = new RecordingClipboard();
+    tabs = new TabManager({
+      views,
+      ids: new TabIdSource(),
+      homePage: (): string => 'https://home.example/',
+      searchUrl: 'https://search.example/?q=%s',
+      events: new RecordingTabEvents(),
+      history: new RecordingHistory(),
+      zoom: new MemoryZoomLevels(),
+      isPrivate: false,
+    });
+    controller = new BrowserWindowController({
+      shell,
+      tabs,
+      popups,
+      events,
+      bookmarks,
+      suggestions: new SuggestionService(
+        new HistoryStore(database),
+        bookmarks,
+        new NoPhrases(),
+        'https://search.example/?q=%s',
+      ),
+      clipboard,
+      commands,
+      searchUrl: 'https://search.example/?q=%s',
+      isPrivate: false,
+      isPackaged: true,
+      platform: 'darwin',
+    });
+    tabs.ensureTab();
+  });
+
+  function active(): TabId {
+    const id: TabId | undefined = tabs.state.activeTabId;
+    if (id === undefined) {
+      throw new Error('No active tab.');
+    }
+    return id;
+  }
+
+  it('applies the window lock to the window and its tabs', (): void => {
+    controller.setLock({ ...unlockedWindow, keepOnTop: true, pinInPlace: true, lockTabs: true });
+    expect(shell.isOnTop).toBe(true);
+    expect(shell.isPinned).toBe(true);
+    expect(tabs.state.lock.lockTabs).toBe(true);
+  });
+
+  it('carries out what is chosen in the tab menu', async (): Promise<void> => {
+    popups.menuAnswer = 'pin';
+    await controller.showTabMenu(active());
+    expect(tabs.state.tabs[0]?.isPinned).toBe(true);
+    popups.menuAnswer = 'duplicate';
+    await controller.showTabMenu(active());
+    expect(tabs.state.tabs).toHaveLength(2);
+  });
+
+  it('toggles the window lock from the browser menu', async (): Promise<void> => {
+    popups.menuAnswer = 'keep-on-top';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    expect(shell.isOnTop).toBe(true);
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    expect(shell.isOnTop).toBe(false);
+  });
+
+  it('opens a private window from the browser menu', async (): Promise<void> => {
+    popups.menuAnswer = 'new-private-window';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    expect(commands.windows).toEqual(['private']);
+  });
+
+  it('copies a link and opens one in a background tab from the page menu', async (): Promise<void> => {
+    const request: PageContextMenuRequest = {
+      x: 5,
+      y: 5,
+      linkUrl: 'https://linked.example/',
+      imageUrl: '',
+      selectionText: '',
+      isEditable: false,
+      canCopy: false,
+      canPaste: false,
+      canGoBack: false,
+      canGoForward: false,
+    };
+    popups.menuAnswer = 'copy-link';
+    await controller.showPageMenu(active(), request);
+    expect(clipboard.text).toBe('https://linked.example/');
+    popups.menuAnswer = 'open-link-in-new-tab';
+    await controller.showPageMenu(active(), request);
+    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toContain('https://linked.example/');
+    expect(tabs.state.tabs[0]?.url).toBe('https://home.example/');
+  });
+
+  it('asks for a permission and reads the answer', async (): Promise<void> => {
+    popups.dialogAnswer = { buttonId: PermissionDecision.Allow, values: {} };
+    await expect(
+      controller.askPermission('https://meet.example', [SitePermission.Camera, SitePermission.Microphone]),
+    ).resolves.toBe(PermissionDecision.Allow);
+    expect(popups.dialogs[0]).toMatchObject({
+      title: 'meet.example wants to',
+      message: 'Use your camera\nUse your microphone',
+    });
+    popups.dialogAnswer = undefined;
+    await expect(controller.askPermission('https://meet.example', [SitePermission.Camera])).resolves.toBeUndefined();
+  });
+
+  it('bookmarks the page, then files it in the folder chosen', async (): Promise<void> => {
+    tabs.navigate(active(), 'https://a.example/');
+    await bookmarks.addFolder({ parentId: BookmarkFolderId.Bar, title: 'Work' });
+    const folder: string | undefined = bookmarks.bookmarks.bar.children[0]?.id;
+    popups.dialogAnswer = { buttonId: 'done', values: { title: 'A page', folder: folder ?? '' } };
+    await controller.editBookmark(active(), { x: 0, y: 0, width: 10, height: 10 });
+    expect(bookmarks.bookmarks.bar.children[0]?.children[0]).toMatchObject({
+      title: 'A page',
+      url: 'https://a.example/',
+    });
+  });
+
+  it('removes the bookmark when asked', async (): Promise<void> => {
+    tabs.navigate(active(), 'https://a.example/');
+    popups.dialogAnswer = { buttonId: 'remove', values: {} };
+    await controller.editBookmark(active(), { x: 0, y: 0, width: 10, height: 10 });
+    expect(bookmarks.bookmarks.bar.children).toEqual([]);
+  });
+
+  it('clears the browsing data chosen', async (): Promise<void> => {
+    popups.dialogAnswer = {
+      buttonId: 'clear',
+      values: { history: 'true', siteData: 'false', cache: 'true', permissions: 'false', zoom: 'false' },
+    };
+    await controller.clearBrowsingData();
+    expect(commands.cleared).toEqual({ history: true, siteData: false, cache: true, permissions: false, zoom: false });
+  });
+
+  it('carries out keyboard shortcuts', async (): Promise<void> => {
+    await controller.runAppCommand(AppCommand.NewTab, 0);
+    expect(tabs.state.tabs).toHaveLength(2);
+    expect(events.commands).toEqual([ShellCommand.FocusAddress]);
+    await controller.runAppCommand(AppCommand.ShowTab, 1);
+    expect(tabs.state.activeTabId).toBe(tabs.state.tabs[0]?.id);
+    await controller.runAppCommand(AppCommand.Find, 0);
+    expect(events.commands.at(-1)).toBe(ShellCommand.Find);
+  });
+
+  it('closes the window for Command-W when the browser is not showing', async (): Promise<void> => {
+    await controller.runAppCommand(AppCommand.CloseTab, 0);
+    expect(shell.isClosed).toBe(true);
+  });
+
+  it('closes the tab for Command-W while the browser shows', async (): Promise<void> => {
+    controller.setBounds({ x: 0, y: 0, width: 800, height: 600, isVisible: true });
+    tabs.newTab('b.example');
+    await controller.runAppCommand(AppCommand.CloseTab, 0);
+    expect(tabs.state.tabs).toHaveLength(1);
+    expect(shell.isClosed).toBe(false);
+  });
+
+  it('never opens the developer tools in a packaged app', async (): Promise<void> => {
+    await controller.runAppCommand(AppCommand.InspectPage, 0);
+    expect(views.at(0).commands).not.toContain('inspect');
+  });
+
+  it('tells the user the zoom after zooming', async (): Promise<void> => {
+    await controller.runAppCommand(AppCommand.ZoomIn, 0);
+    expect(popups.notices[0]?.message).toBe('Zoom 110%');
+  });
+});

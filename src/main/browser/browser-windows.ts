@@ -225,6 +225,8 @@ export class BrowserWindows extends BrowserCommands {
       new ElectronPopupParent(window),
     );
     this.dependencies.popupHosts.add(popups);
+    // Made now rather than on first use, so the first menu opens without waiting for a page load.
+    popups.prepare();
     const tabEvents: ControllerTabEvents = new ControllerTabEvents(shellEvents, (state: BrowserState): void => {
       this.record(id, state);
     });

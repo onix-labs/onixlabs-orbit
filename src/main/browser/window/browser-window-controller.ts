@@ -46,6 +46,9 @@ const passkeyNoticeMs: number = 12_000;
 export class BrowserWindowController {
   private lock: WindowLock;
   private pageBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
+  // The arrow keys move through the same suggestions, so they are not fetched again for them.
+  private lastInput: string | undefined = undefined;
+  private lastSuggestions: ReadonlyArray<Suggestion> = [];
 
   public constructor(private readonly dependencies: BrowserWindowDependencies) {
     this.lock = dependencies.tabs.state.lock;
@@ -130,10 +133,12 @@ export class BrowserWindowController {
   }
 
   public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {
-    const suggestions: ReadonlyArray<Suggestion> = await this.dependencies.suggestions.suggest(
-      input,
-      this.dependencies.isPrivate,
-    );
+    const suggestions: ReadonlyArray<Suggestion> =
+      input === this.lastInput
+        ? this.lastSuggestions
+        : await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate);
+    this.lastInput = input;
+    this.lastSuggestions = suggestions;
     this.dependencies.popups.showSuggestions(anchor, suggestions, selectedIndex, (index: number): void => {
       const chosen: Suggestion | undefined = suggestions[index];
       if (chosen !== undefined) {
@@ -145,6 +150,7 @@ export class BrowserWindowController {
   }
 
   public hideSuggestions(): void {
+    this.lastInput = undefined;
     this.dependencies.popups.hideSuggestions();
   }
 

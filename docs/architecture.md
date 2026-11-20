@@ -56,14 +56,41 @@ Released migrations are never edited.
 
 ## The browser
 
-Web pages are never part of Orbit's own pages. Each tab is a `WebContentsView` in the shared
-`persist:browser` session, sandboxed with no preload, drawn by the main process over the page area
-the window reports (`PageArea` → `browser:set-page-bounds`).
+Web pages are never part of Orbit's own pages. Each tab is a `WebContentsView` in a browser session
+(`persist:browser`, or a private window's in-memory `orbit-private-<uuid>`), sandboxed, drawn by the
+main process over the page area the window reports (`PageArea` → `browser:set-page-bounds`).
 
-- `TabManager` (one per window) owns the tabs and is tested with fake pages (`PageView`).
-- `resolveAddress` turns address bar input into an `http`/`https` address or a search.
-- Because pages draw over everything, menus and prompts that must appear above a page will need their
-  own small windows (Neo's `PopupHost`, feature 2.3).
+- **One window** (`src/main/browser/window/BrowserWindowController`): its `TabManager` (tabs, tested
+  with fake `PageView`s), its `PopupHost`, its lock, and every menu and prompt it shows over its pages.
+  `BrowserWindows` makes one per Orbit window the first time the window asks for its tabs, restores the
+  last session into the windows opened at start-up, and keeps the session (`SessionRecorder`) up to date.
+- **Over-the-page pop-ups** (`src/main/popups/`, ported from Neo): two reusable borderless windows per
+  Orbit window, made by `WindowFactory.createPopup` with their own preload (`window.orbitPopup` only) on
+  the `/popup` route. Content is sent, the pop-up measures itself and reports its size, and only then is
+  it placed (`placePopup`) and shown. Menus (page, tab, browser), dialogs (permissions, bookmarks,
+  clearing data), address suggestions and notices all go through it.
+- **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and **error pages**
+  are drawn by the window in the page's place while the web page is hidden; nothing is written into a
+  web page and there is no `executeJavaScript`. Certificate errors can't be bypassed.
+- **Identity** (`identity/UserAgentPolicy`): Orbit's honest User-Agent and matching client hints, with
+  per-site overrides (WhatsApp gets plain Chromium). Requests get their page's identity by header
+  rewriting, so a form post is never re-sent as a plain load (Neo's reload trick). A page's own
+  `navigator.userAgent` follows once it stops loading; a link from an ordinary site straight into an
+  overridden one shows the old value to that first page's scripts until it is reloaded.
+- **Sign-in pop-ups**: a `window.open` with a size, or a blank window, opens as a real child window
+  (`sign-in/SignInWindows`) that keeps `window.opener`, under Orbit's read-only address strip
+  (`/browser/sign-in-window`: origin and padlock). Other new windows are tabs.
+- **Pages talking back**: web pages are never trusted senders. Two page preloads, registered on every
+  browser session, send one-way messages that `IpcRegistry.listenToPages` checks with zod:
+  `page-preload` answers `browser.read-page` (it reads `innerText` in the isolated world and replies
+  with the random token it was asked with; only that page's top frame is believed), and
+  `passkey-guard-preload` declines passkey prompts so sites offer other ways to sign in. Real passkeys
+  wait for code signing (3.9): `PasskeySupport.isAvailable` is the seam.
+- **Storage** (migrations 100–104): history visits, the bookmark tree, permission answers, zoom per
+  site and the session. `SitePermissionStore` keeps answers in memory too, as Chromium checks
+  synchronously; private windows keep theirs in memory only.
+- **Actions** for agents: `browser.open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`,
+  `add-bookmark`. Private windows are never listed, read or touched.
 
 ## House style
 
