@@ -37,18 +37,23 @@
   align-items: flex-end;
   min-width: 0;
   margin: 0;
-  padding: 0;
-  // Clip sideways only, so the active tab can still reach down over the tile's top edge, and let the
-  // flares draw just past the clip rather than reserving room for them, so the first tab sits close
-  // to the new-tab button.
+  // Room for the flares, which the sideways clipping would otherwise cut off; the list is pulled left
+  // by the same amount so the first tab still sits close to the new-tab button. (A clip margin would
+  // be neater, but Chromium only honours it when both directions clip.)
+  margin-left: calc(-1 * var(--tab-flare));
+  padding: 0 var(--tab-flare);
+  // Clip sideways only, so the active tab can still reach down over the tile's top edge.
   overflow-x: clip;
   overflow-y: visible;
-  overflow-clip-margin: var(--tab-flare);
+  // The pulled-left edge overlaps the new-tab button; only the tabs themselves take clicks.
+  pointer-events: none;
   list-style: none;
 }
 
 .tab {
   --pebble-icon-size: 1rem;
+
+  pointer-events: auto;
 
   position: relative;
   display: flex;
