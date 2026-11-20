@@ -1,0 +1,505 @@
+import type { Account } from '@shared/accounts/account';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
+
+import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
+import { CalendarAuthError } from '../http/calendar-auth-error';
+import { CalendarConflictError } from '../http/calendar-conflict-error';
+import { CalendarNetworkError } from '../http/calendar-network-error';
+import { toEventRecord } from '../mapping/to-event-record';
+import type { CalendarProvider } from '../providers/calendar-provider';
+import type { RemoteCalendar } from '../providers/remote-calendar';
+import type { RemoteEvent } from '../providers/remote-event';
+import type { RemoteFetchResult } from '../providers/remote-fetch-result';
+import type { RemoteWriteResult } from '../providers/remote-write-result';
+import type { SubscriptionFetchResult } from '../providers/subscription/subscription-fetch-result';
+import type { SyncWindow } from '../providers/sync-window';
+import type { CalendarRecord } from '../storage/calendar-record';
+import type { EventRecord } from '../storage/event-record';
+import type { OutboxEntry } from '../storage/outbox-entry';
+import { OutboxOperation } from '../storage/outbox-operation';
+import { SyncState } from '../storage/sync-state';
+import type { CancelTask } from '../support/cancel-task';
+import type { CalendarSyncDependencies } from './calendar-sync-dependencies';
+
+const day: number = 86_400_000;
+const minute: number = 60_000;
+/** How often account calendars are synced, before jitter. */
+const interval: number = 10 * minute;
+/** Subscriptions change rarely; their servers are asked at most hourly. */
+const subscriptionInterval: number = 60 * minute;
+const pushDelay: number = 1500;
+const maximumAttempts: number = 5;
+const colors: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
+
+function messageOf(error: unknown): string {
+  if (error instanceof AccountSignInRequiredError || error instanceof CalendarAuthError) {
+    return error instanceof CalendarAuthError ? error.message : 'Sign in again in Mail.';
+  }
+  if (error instanceof CalendarNetworkError) {
+    return 'Offline: showing the last copy Orbit has.';
+  }
+  return error instanceof Error ? error.message : 'The sync failed.';
+}
+
+/**
+ * Keeps account calendars and subscriptions in step with their servers, in the background: sends
+ * queued changes in order, then fetches each calendar's events for the window around today. Runs
+ * every ten minutes with jitter (so many Orbits do not call a server at the same moment), soon
+ * after a change, and when asked. Never runs twice at once, and nothing waits for it.
+ */
+export class CalendarSync {
+  private readonly deps: CalendarSyncDependencies;
+  private running: Promise<void> | undefined = undefined;
+  /** Counts requests to sync, so one made during a run causes another run. */
+  private requests: number = 0;
+  /** What happened to queued changes during this run, for the status line. */
+  private readonly runNotes: Array<string> = [];
+  private cancelTimer: CancelTask | undefined = undefined;
+  private cancelPush: CancelTask | undefined = undefined;
+  private lastSyncedAt: string | undefined = undefined;
+  private message: string | undefined = undefined;
+  private connectedAccounts: number = 0;
+  private isStopped: boolean = false;
+
+  public constructor(dependencies: CalendarSyncDependencies) {
+    this.deps = dependencies;
+  }
+
+  public get status(): CalendarSyncStatus {
+    return {
+      accountsAvailable: this.deps.accounts.isAvailable,
+      connectedAccounts: this.connectedAccounts,
+      isSyncing: this.running !== undefined,
+      lastSyncedAt: this.lastSyncedAt,
+      message: this.message,
+    };
+  }
+
+  /** Starts the background sync: the first run a little after start-up, then on its interval. */
+  public start(): void {
+    this.isStopped = false;
+    this.schedule(5000 + this.deps.random() * 15_000);
+  }
+
+  public stop(): void {
+    this.isStopped = true;
+    this.cancelTimer?.();
+    this.cancelPush?.();
+  }
+
+  /** Sends queued changes soon; several changes in a row are sent together. */
+  public requestSoon(): void {
+    this.cancelPush?.();
+    this.cancelPush = this.deps.scheduler.after(pushDelay, (): void => {
+      void this.syncNow();
+    });
+  }
+
+  /**
+   * Syncs now. If a sync is already running, one more runs after it, so a change made during a sync
+   * is never missed.
+   * @returns Returns when the sync (and any rerun) has finished.
+   */
+  public async syncNow(): Promise<void> {
+    this.requests++;
+    if (this.running !== undefined) {
+      return this.running;
+    }
+    this.running = this.runLoop();
+    try {
+      await this.running;
+    } finally {
+      this.running = undefined;
+    }
+  }
+
+  /**
+   * Fetches one subscription now, so a new subscription shows its events (or its error) at once.
+   * @param calendar The subscription.
+   */
+  public async syncSubscription(calendar: CalendarRecord): Promise<void> {
+    await this.pullSubscription(calendar, true);
+    this.deps.changed('sync');
+  }
+
+  /** The span of time kept in the cache: two months back and a year ahead. */
+  public window(): SyncWindow {
+    const now: number = this.deps.clock.now();
+    return { start: now - 60 * day, end: now + 365 * day };
+  }
+
+  private schedule(delay: number): void {
+    if (this.isStopped) {
+      return;
+    }
+    this.cancelTimer?.();
+    this.cancelTimer = this.deps.scheduler.after(delay, (): void => {
+      void this.syncNow().finally((): void => {
+        this.schedule(interval * (0.85 + this.deps.random() * 0.3));
+      });
+    });
+  }
+
+  private async runLoop(): Promise<void> {
+    let handled: number;
+    do {
+      handled = this.requests;
+      try {
+        await this.run();
+      } catch (error: unknown) {
+        this.deps.logger.error('calendar', 'The calendar sync failed.', error);
+      }
+    } while (this.requests !== handled && !this.isStopped);
+  }
+
+  private async run(): Promise<void> {
+    this.runNotes.length = 0;
+    const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    this.connectedAccounts = accounts.length;
+    const messages: Array<string> = [];
+    for (const account of accounts) {
+      const provider: CalendarProvider | undefined = this.deps.providers.get(account.provider);
+      if (provider === undefined) {
+        continue;
+      }
+      try {
+        await this.syncAccount(account, provider);
+      } catch (error: unknown) {
+        this.deps.logger.warn('calendar', `Could not sync the calendars of ${account.email}.`, error);
+        messages.push(`${account.email}: ${messageOf(error)}`);
+        await this.markAccountFailed(account, messageOf(error));
+      }
+    }
+    for (const calendar of await this.deps.calendars.list()) {
+      if (calendar.source === CalendarSourceKind.Subscribed) {
+        await this.pullSubscription(calendar, false);
+      }
+    }
+    this.lastSyncedAt = new Date(this.deps.clock.now()).toISOString();
+    const pending: number = await this.deps.outbox.count();
+    const waiting: string | undefined =
+      pending > 0 ? `${String(pending)} change${pending === 1 ? '' : 's'} waiting to be sent.` : undefined;
+    this.message = messages[0] ?? this.runNotes[0] ?? waiting;
+    this.deps.changed('sync');
+  }
+
+  private async syncAccount(account: Account, provider: CalendarProvider): Promise<void> {
+    const remote: ReadonlyArray<RemoteCalendar> = await provider.listCalendars(account);
+    const calendars: ReadonlyArray<CalendarRecord> = await this.reconcileCalendars(account, provider, remote);
+    for (const calendar of calendars) {
+      try {
+        await this.push(account, provider, calendar);
+        await this.pull(account, provider, calendar);
+        await this.deps.calendars.save({
+          ...((await this.deps.calendars.get(calendar.id)) ?? calendar),
+          lastSyncedAt: new Date(this.deps.clock.now()).toISOString(),
+          syncError: undefined,
+        });
+      } catch (error: unknown) {
+        if (error instanceof AccountSignInRequiredError || error instanceof CalendarAuthError) {
+          throw error;
+        }
+        this.deps.logger.warn('calendar', `Could not sync ${calendar.name}.`, error);
+        await this.deps.calendars.save({
+          ...((await this.deps.calendars.get(calendar.id)) ?? calendar),
+          syncError: messageOf(error),
+        });
+      }
+    }
+  }
+
+  private async reconcileCalendars(
+    account: Account,
+    provider: CalendarProvider,
+    remote: ReadonlyArray<RemoteCalendar>,
+  ): Promise<ReadonlyArray<CalendarRecord>> {
+    const all: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const existing: ReadonlyArray<CalendarRecord> = all.filter(
+      (calendar: CalendarRecord): boolean => calendar.accountId === account.id,
+    );
+    const kept: Array<CalendarRecord> = [];
+    let index: number = all.length;
+    for (const item of remote) {
+      const match: CalendarRecord | undefined = existing.find(
+        (calendar: CalendarRecord): boolean => calendar.remoteId === item.remoteId,
+      );
+      // The user's own name, colour and visibility win once a calendar is in Orbit.
+      const record: CalendarRecord =
+        match === undefined
+          ? {
+              id: this.deps.ids.calendarId(),
+              source: provider.source,
+              accountId: account.id,
+              remoteId: item.remoteId,
+              name: item.name,
+              color: item.color ?? colors[index % colors.length] ?? CalendarColor.Blue,
+              isVisible: true,
+              isReadOnly: item.isReadOnly,
+              sortOrder: index,
+            }
+          : { ...match, isReadOnly: item.isReadOnly };
+      index++;
+      await this.deps.calendars.save(record);
+      kept.push(record);
+    }
+    for (const calendar of existing) {
+      if (!remote.some((item: RemoteCalendar): boolean => item.remoteId === calendar.remoteId)) {
+        await this.deps.calendars.delete(calendar.id);
+      }
+    }
+    return kept;
+  }
+
+  private async push(account: Account, provider: CalendarProvider, calendar: CalendarRecord): Promise<void> {
+    for (const entry of await this.deps.outbox.forCalendar(calendar.id)) {
+      try {
+        await this.pushEntry(account, provider, calendar, entry);
+        await this.deps.outbox.remove(entry.id);
+      } catch (error: unknown) {
+        if (error instanceof CalendarConflictError) {
+          // The server's copy is newer: keep it. The pull that follows replaces Orbit's copy.
+          this.deps.logger.warn('calendar', `A change to ${calendar.name} conflicted with the server's copy.`, error);
+          this.runNotes.push('An event changed elsewhere while you edited it; the newer copy was kept.');
+          await this.deps.outbox.remove(entry.id);
+          await this.markSynced(entry.eventId);
+          continue;
+        }
+        if (
+          error instanceof CalendarNetworkError ||
+          error instanceof AccountSignInRequiredError ||
+          error instanceof CalendarAuthError
+        ) {
+          // Keep the order of changes: try again on the next sync.
+          await this.deps.outbox.recordFailure(entry.id, messageOf(error));
+          throw error;
+        }
+        await this.deps.outbox.recordFailure(entry.id, messageOf(error));
+        if (entry.attempts + 1 >= maximumAttempts) {
+          this.deps.logger.error('calendar', `Gave up sending a change to ${calendar.name}.`, error);
+          this.runNotes.push(`A change to ${calendar.name} could not be sent and was dropped.`);
+          await this.deps.outbox.remove(entry.id);
+          await this.markSynced(entry.eventId);
+        }
+      }
+    }
+  }
+
+  private async pushEntry(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    entry: OutboxEntry,
+  ): Promise<void> {
+    if (entry.operation === OutboxOperation.Delete) {
+      if (entry.payload.remoteId !== undefined || entry.payload.seriesRemoteId !== undefined) {
+        await provider.delete(account, calendar, {
+          remoteId: entry.payload.remoteId ?? entry.payload.seriesRemoteId ?? '',
+          etag: entry.payload.etag,
+          seriesRemoteId: entry.payload.seriesRemoteId,
+          scope: entry.payload.scope ?? EditScope.Series,
+        });
+      }
+      return;
+    }
+    const record: EventRecord | undefined = await this.deps.events.get(entry.eventId);
+    if (record === undefined) {
+      return;
+    }
+    const series: ReadonlyArray<EventRecord> = record.event.isSeriesInstance
+      ? [record]
+      : await this.deps.events.series(calendar.id, record.event.uid);
+    if (entry.operation === OutboxOperation.Respond) {
+      const response: InvitationResponse | undefined = entry.payload.response;
+      if (response === undefined) {
+        return;
+      }
+      const result: RemoteWriteResult | undefined = await provider.respond(account, calendar, {
+        record,
+        series,
+        response,
+        comment: entry.payload.comment,
+        ownEmails: await this.deps.accounts.ownEmails(),
+      });
+      await this.applyResult(series, result);
+      return;
+    }
+    const result: RemoteWriteResult = await provider.save(account, calendar, {
+      event: record.event,
+      series,
+      remoteId: record.remoteId,
+      etag: record.etag,
+      seriesRemoteId: record.seriesRemoteId,
+      rawIcs: record.rawIcs,
+      scope: entry.payload.scope ?? EditScope.Series,
+      originalStart: entry.payload.originalStart,
+    });
+    await this.applyResult(
+      record.event.isSeriesInstance || calendar.source === CalendarSourceKind.Microsoft ? [record] : series,
+      result,
+    );
+  }
+
+  private async applyResult(records: ReadonlyArray<EventRecord>, result: RemoteWriteResult | undefined): Promise<void> {
+    await this.deps.events.saveAll(
+      records.map((record: EventRecord): EventRecord => ({
+        ...record,
+        remoteId: result?.remoteId ?? record.remoteId,
+        etag: result === undefined ? record.etag : result.etag,
+        rawIcs: result?.rawIcs ?? record.rawIcs,
+        syncState: SyncState.Synced,
+      })),
+    );
+  }
+
+  private async markSynced(eventId: CalendarEventId): Promise<void> {
+    const record: EventRecord | undefined = await this.deps.events.get(eventId);
+    if (record !== undefined) {
+      await this.deps.events.save({ ...record, syncState: SyncState.Synced });
+    }
+  }
+
+  private async pull(account: Account, provider: CalendarProvider, calendar: CalendarRecord): Promise<void> {
+    const window: SyncWindow = this.window();
+    const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
+    if (!result.isUnchanged) {
+      await this.reconcileEvents(calendar, result.events, window, false);
+    }
+    await this.deps.calendars.save({
+      ...((await this.deps.calendars.get(calendar.id)) ?? calendar),
+      syncToken: result.syncToken,
+    });
+  }
+
+  private async pullSubscription(calendar: CalendarRecord, isForced: boolean): Promise<void> {
+    const last: number = calendar.lastSyncedAt === undefined ? 0 : Date.parse(calendar.lastSyncedAt);
+    if (!isForced && this.deps.clock.now() - last < subscriptionInterval) {
+      return;
+    }
+    try {
+      const result: SubscriptionFetchResult = await this.deps.subscriptions.fetch(
+        calendar.remoteId ?? '',
+        isForced ? undefined : calendar.syncToken,
+      );
+      if (!result.isUnchanged && result.calendar !== undefined) {
+        const events: ReadonlyArray<RemoteEvent> = result.calendar.events
+          .filter((data: IcsEventData): boolean => !data.isCancelled)
+          .map((data: IcsEventData): RemoteEvent => ({
+            remoteId: `${data.uid}\u0000${data.recurrenceId ?? ''}`,
+            data: { ...data, isInvitation: false, myResponse: ResponseStatus.None, attendees: [] },
+            isSeriesInstance: false,
+          }));
+        await this.reconcileEvents(calendar, events, this.window(), true);
+      }
+      await this.deps.calendars.save({
+        ...calendar,
+        syncToken: result.etag,
+        lastSyncedAt: new Date(this.deps.clock.now()).toISOString(),
+        syncError: undefined,
+      });
+    } catch (error: unknown) {
+      this.deps.logger.warn('calendar', `Could not fetch the subscription ${calendar.name}.`, error);
+      await this.deps.calendars.save({ ...calendar, syncError: messageOf(error) });
+      if (isForced) {
+        throw error;
+      }
+    }
+  }
+
+  private async reconcileEvents(
+    calendar: CalendarRecord,
+    remote: ReadonlyArray<RemoteEvent>,
+    window: SyncWindow,
+    isWholeCalendar: boolean,
+  ): Promise<void> {
+    const existing: ReadonlyArray<EventRecord> = await this.deps.events.inCalendar(calendar.id);
+    const keyOf: (remoteId: string | undefined, recurrenceId: string | undefined) => string = (
+      remoteId: string | undefined,
+      recurrenceId: string | undefined,
+    ): string => `${remoteId ?? ''}\u0001${recurrenceId ?? ''}`;
+    const byKey: Map<string, EventRecord> = new Map<string, EventRecord>(
+      existing.map((record: EventRecord): [string, EventRecord] => [
+        keyOf(record.remoteId, record.event.recurrenceId),
+        record,
+      ]),
+    );
+    const now: number = this.deps.clock.now();
+    const seen: Set<string> = new Set<string>();
+    const saved: Array<EventRecord> = [];
+    const invitations: Array<CalendarEvent> = [];
+    for (const item of remote) {
+      const key: string = keyOf(item.remoteId, item.data.recurrenceId);
+      seen.add(key);
+      const match: EventRecord | undefined = byKey.get(key);
+      if (match?.syncState === SyncState.Pending) {
+        // Orbit's change has not reached the server yet; it is sent before the next pull.
+        continue;
+      }
+      const record: EventRecord = toEventRecord(item, calendar, match?.event.id ?? this.deps.ids.eventId(), now);
+      saved.push(record);
+      if (record.event.isInvitation && record.event.myResponse === ResponseStatus.NeedsAction) {
+        invitations.push(record.event);
+      }
+    }
+    const removed: ReadonlyArray<CalendarEventId> = existing
+      .filter((record: EventRecord): boolean => {
+        if (record.syncState === SyncState.Pending || seen.has(keyOf(record.remoteId, record.event.recurrenceId))) {
+          return false;
+        }
+        if (isWholeCalendar) {
+          return true;
+        }
+        if (record.remoteId === undefined) {
+          return false;
+        }
+        // Only what the server was asked about can be known to be gone.
+        const start: number = Date.parse(record.event.start);
+        const end: number = Date.parse(record.event.end);
+        const isInWindow: boolean = Number.isNaN(start) || (start < window.end && end > window.start);
+        return isInWindow || record.event.recurrence !== undefined;
+      })
+      .map((record: EventRecord): CalendarEventId => record.event.id);
+    await this.deps.events.saveAll(saved, removed);
+    for (const invitation of invitations) {
+      await this.announce(invitation);
+    }
+  }
+
+  private async announce(invitation: CalendarEvent): Promise<void> {
+    if (!(await this.deps.notices.markInvitationSeen(invitation.uid))) {
+      return;
+    }
+    this.deps.post({
+      part: OrbitPartName.Calendar,
+      kind: 'calendar.invitation-received',
+      subjectKey: invitation.uid,
+      summary: `Invitation: ${invitation.title}${invitation.organizer === undefined ? '' : ` from ${invitation.organizer.name || invitation.organizer.email}`}`,
+      details: {
+        eventId: invitation.id,
+        calendarId: invitation.calendarId,
+        title: invitation.title,
+        start: invitation.start,
+        end: invitation.end,
+        organizer: invitation.organizer?.email ?? '',
+        location: invitation.location,
+      },
+      occurredAt: new Date(this.deps.clock.now()).toISOString(),
+    });
+  }
+
+  private async markAccountFailed(account: Account, message: string): Promise<void> {
+    for (const calendar of await this.deps.calendars.list()) {
+      if (calendar.accountId === account.id) {
+        await this.deps.calendars.save({ ...calendar, syncError: message });
+      }
+    }
+  }
+}

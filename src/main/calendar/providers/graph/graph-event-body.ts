@@ -1,0 +1,52 @@
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { formatIcsDateTime } from '@shared/calendar/ical/format-ics-date-time';
+import type { CivilDateTime } from '@shared/calendar/time/civil-date-time';
+import { parseInstant } from '@shared/calendar/time/parse-instant';
+import { windowsTimeZoneFor } from '@shared/calendar/time/windows-time-zone-for';
+import { zonedParts } from '@shared/calendar/time/zoned-parts';
+
+import { graphRecurrenceBody } from './graph-recurrence-body';
+
+function wallTime(text: string, timeZone: string, isAllDay: boolean): string {
+  if (isAllDay) {
+    return `${text}T00:00:00`;
+  }
+  const parts: CivilDateTime = zonedParts(parseInstant(text) ?? 0, timeZone);
+  const compact: string = formatIcsDateTime(parts, false);
+  return `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6, 8)}T${compact.slice(9, 11)}:${compact.slice(11, 13)}:${compact.slice(13, 15)}`;
+}
+
+/**
+ * Writes an event as the JSON body Graph takes to create or update one. Times go on the event's
+ * own wall clock with its zone, so Outlook shows them as planned.
+ * @param event The event.
+ * @param includeRecurrence Whether to send the repeat rule (only for a whole series).
+ * @returns Returns the body.
+ */
+export function graphEventBody(event: CalendarEvent, includeRecurrence: boolean): Record<string, unknown> {
+  const zone: string = event.isAllDay ? 'UTC' : windowsTimeZoneFor(event.timeZone);
+  const notes: string =
+    event.onlineMeetingUrl !== '' && !event.notes.includes(event.onlineMeetingUrl)
+      ? `${event.notes}${event.notes === '' ? '' : '\n\n'}Join: ${event.onlineMeetingUrl}`
+      : event.notes;
+  const body: Record<string, unknown> = {
+    subject: event.title,
+    body: { contentType: 'text', content: notes },
+    start: { dateTime: wallTime(event.start, event.timeZone, event.isAllDay), timeZone: zone },
+    end: { dateTime: wallTime(event.end, event.timeZone, event.isAllDay), timeZone: zone },
+    isAllDay: event.isAllDay,
+    location: { displayName: event.location },
+    attendees: event.attendees.map((attendee: CalendarAttendee): Record<string, unknown> => ({
+      emailAddress: { address: attendee.email, name: attendee.name },
+      type: attendee.isOptional ? 'optional' : 'required',
+    })),
+    isReminderOn: event.reminderMinutes !== undefined,
+    reminderMinutesBeforeStart: event.reminderMinutes ?? 0,
+  };
+  if (includeRecurrence) {
+    body['recurrence'] =
+      event.recurrence === undefined ? null : graphRecurrenceBody(event.recurrence, event.start, event.timeZone);
+  }
+  return body;
+}

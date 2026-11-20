@@ -1,0 +1,46 @@
+import type { CalendarEvent } from '../calendar/models/calendar-event';
+import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '../calendar/models/calendar-settings';
+import type { CalendarSummary } from '../calendar/models/calendar-summary';
+import type { CalendarSyncStatus } from '../calendar/models/calendar-sync-status';
+import type { CalendarChangeListener } from '../calendar/requests/calendar-change-listener';
+import type { CalendarRequest } from '../calendar/requests/calendar-request';
+import type { CreateCalendarRequest } from '../calendar/requests/create-calendar-request';
+import type { DeleteEventRequest } from '../calendar/requests/delete-event-request';
+import type { EventRequest } from '../calendar/requests/event-request';
+import type { ExportResult } from '../calendar/requests/export-result';
+import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
+import type { ImportResult } from '../calendar/requests/import-result';
+import type { OccurrenceRangeRequest } from '../calendar/requests/occurrence-range-request';
+import type { RespondRequest } from '../calendar/requests/respond-request';
+import type { RespondResult } from '../calendar/requests/respond-result';
+import type { SaveEventRequest } from '../calendar/requests/save-event-request';
+import type { SnoozeRequest } from '../calendar/requests/snooze-request';
+import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
+import type { UpdateCalendarRequest } from '../calendar/requests/update-calendar-request';
+import type { Unsubscribe } from './unsubscribe';
+
+/**
+ * The calendar: its calendars, their events, invitations, reminders and settings.
+ */
+export interface CalendarApi {
+  listCalendars(): Promise<ReadonlyArray<CalendarSummary>>;
+  listOccurrences(request: OccurrenceRangeRequest): Promise<ReadonlyArray<CalendarOccurrence>>;
+  listInvitations(): Promise<ReadonlyArray<CalendarOccurrence>>;
+  getEvent(request: EventRequest): Promise<CalendarEvent>;
+  saveEvent(request: SaveEventRequest): Promise<CalendarEvent>;
+  deleteEvent(request: DeleteEventRequest): Promise<void>;
+  respond(request: RespondRequest): Promise<RespondResult>;
+  createCalendar(request: CreateCalendarRequest): Promise<CalendarSummary>;
+  updateCalendar(request: UpdateCalendarRequest): Promise<CalendarSummary>;
+  deleteCalendar(request: CalendarRequest): Promise<void>;
+  subscribe(request: SubscribeRequest): Promise<CalendarSummary>;
+  importIcs(request: ImportIcsRequest): Promise<ImportResult>;
+  exportIcs(request: CalendarRequest): Promise<ExportResult>;
+  syncNow(): Promise<CalendarSyncStatus>;
+  getSyncStatus(): Promise<CalendarSyncStatus>;
+  getSettings(): Promise<CalendarSettings>;
+  updateSettings(settings: CalendarSettings): Promise<CalendarSettings>;
+  snoozeReminder(request: SnoozeRequest): Promise<void>;
+  onChanged(listener: CalendarChangeListener): Unsubscribe;
+}

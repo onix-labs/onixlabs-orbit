@@ -1,0 +1,199 @@
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import { calendarEventSchema } from '@shared/calendar/models/calendar-event-schema';
+import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
+import { parseInstant } from '@shared/calendar/time/parse-instant';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import type { ZodSafeParseResult } from 'zod';
+
+import type { Database } from '../../storage/database';
+import type { SqliteRow } from '../../storage/sqlite-row';
+import type { SqliteStatement } from '../../storage/sqlite-statement';
+import type { SqliteValue } from '../../storage/sqlite-value';
+import type { EventRecord } from './event-record';
+import { SyncState } from './sync-state';
+
+const day: number = 86_400_000;
+
+function bound(text: string, isEnd: boolean): number {
+  const instant: number | undefined = parseInstant(text);
+  if (instant !== undefined) {
+    return instant;
+  }
+  // A date has no instant until a viewer's zone places it; widen by a day each way so a range
+  // query never misses it, and let the expansion decide exactly.
+  const date: CivilDate | undefined = parseCivilDate(text);
+  const midnight: number = date === undefined ? 0 : Date.UTC(date.year, date.month - 1, date.day);
+  return isEnd ? midnight + day : midnight - day;
+}
+
+function optionalText(value: SqliteValue | undefined): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * The cached and local events. Each row keeps the whole event as checked JSON, with the columns a
+ * range query and a sync need beside it.
+ */
+export class EventStore {
+  public constructor(private readonly database: Database) {}
+
+  /**
+   * The events that may have an occurrence in a range: those that overlap it, every series that
+   * starts before it ends, and every changed occurrence of those series.
+   * @param calendarIds The calendars to look in.
+   * @param start The range's start, in milliseconds since the epoch.
+   * @param end The range's end.
+   * @returns Returns the events.
+   */
+  public async inRange(
+    calendarIds: ReadonlyArray<CalendarId>,
+    start: number,
+    end: number,
+  ): Promise<ReadonlyArray<CalendarEvent>> {
+    if (calendarIds.length === 0) {
+      return [];
+    }
+    const placeholders: string = calendarIds.map((): string => '?').join(', ');
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT data FROM calendar_events WHERE calendar_id IN (${placeholders})
+        AND ((start_ms < ? AND end_ms > ?) OR (is_recurring = 1 AND start_ms < ?) OR recurrence_id IS NOT NULL)`,
+      [...calendarIds, end + day, start - day, end + day],
+    );
+    return this.eventsOf(rows);
+  }
+
+  public async get(id: CalendarEventId): Promise<EventRecord | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT * FROM calendar_events WHERE id = ?', [
+      id,
+    ]);
+    const row: SqliteRow | undefined = rows[0];
+    return row === undefined ? undefined : this.recordOf(row);
+  }
+
+  public async findByUid(uid: string): Promise<ReadonlyArray<EventRecord>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT * FROM calendar_events WHERE uid = ?', [
+      uid,
+    ]);
+    return this.recordsOf(rows);
+  }
+
+  /** The series and its changed occurrences: every row with the event's UID in its calendar. */
+  public async series(calendarId: CalendarId, uid: string): Promise<ReadonlyArray<EventRecord>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT * FROM calendar_events WHERE calendar_id = ? AND uid = ? ORDER BY recurrence_id IS NOT NULL, recurrence_id',
+      [calendarId, uid],
+    );
+    return this.recordsOf(rows);
+  }
+
+  public async inCalendar(calendarId: CalendarId): Promise<ReadonlyArray<EventRecord>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT * FROM calendar_events WHERE calendar_id = ? ORDER BY start_ms',
+      [calendarId],
+    );
+    return this.recordsOf(rows);
+  }
+
+  public async save(record: EventRecord): Promise<void> {
+    await this.database.transaction([this.saveStatement(record)]);
+  }
+
+  public async saveAll(
+    records: ReadonlyArray<EventRecord>,
+    removed: ReadonlyArray<CalendarEventId> = [],
+  ): Promise<void> {
+    if (records.length === 0 && removed.length === 0) {
+      return;
+    }
+    await this.database.transaction([
+      ...removed.map((id: CalendarEventId): SqliteStatement => ({
+        sql: 'DELETE FROM calendar_events WHERE id = ?',
+        parameters: [id],
+      })),
+      ...records.map((record: EventRecord): SqliteStatement => this.saveStatement(record)),
+    ]);
+  }
+
+  public async delete(id: CalendarEventId): Promise<void> {
+    await this.database.transaction([{ sql: 'DELETE FROM calendar_events WHERE id = ?', parameters: [id] }]);
+  }
+
+  private saveStatement(record: EventRecord): SqliteStatement {
+    const { event } = record;
+    const isRecurring: boolean = event.recurrence !== undefined;
+    return {
+      sql: `INSERT INTO calendar_events
+        (id, calendar_id, uid, recurrence_id, remote_id, etag, series_remote_id, data, start_ms, end_ms, is_recurring,
+         raw_ics, sync_state, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO UPDATE SET
+          calendar_id = excluded.calendar_id, uid = excluded.uid, recurrence_id = excluded.recurrence_id,
+          remote_id = excluded.remote_id, etag = excluded.etag, series_remote_id = excluded.series_remote_id,
+          data = excluded.data, start_ms = excluded.start_ms, end_ms = excluded.end_ms,
+          is_recurring = excluded.is_recurring, raw_ics = excluded.raw_ics, sync_state = excluded.sync_state,
+          updated_at = excluded.updated_at`,
+      parameters: [
+        event.id,
+        event.calendarId,
+        event.uid,
+        event.recurrenceId ?? null,
+        record.remoteId ?? null,
+        record.etag ?? null,
+        record.seriesRemoteId ?? null,
+        JSON.stringify(event),
+        bound(event.start, false),
+        bound(event.end, true),
+        isRecurring ? 1 : 0,
+        record.rawIcs ?? null,
+        record.syncState,
+        event.updatedAt,
+      ],
+    };
+  }
+
+  private eventsOf(rows: ReadonlyArray<SqliteRow>): ReadonlyArray<CalendarEvent> {
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<CalendarEvent> => {
+      const event: CalendarEvent | undefined = this.eventOf(row['data']);
+      return event === undefined ? [] : [event];
+    });
+  }
+
+  private recordsOf(rows: ReadonlyArray<SqliteRow>): ReadonlyArray<EventRecord> {
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<EventRecord> => {
+      const record: EventRecord | undefined = this.recordOf(row);
+      return record === undefined ? [] : [record];
+    });
+  }
+
+  private recordOf(row: SqliteRow): EventRecord | undefined {
+    const event: CalendarEvent | undefined = this.eventOf(row['data']);
+    if (event === undefined) {
+      return undefined;
+    }
+    return {
+      event,
+      remoteId: optionalText(row['remote_id']),
+      etag: optionalText(row['etag']),
+      seriesRemoteId: optionalText(row['series_remote_id']),
+      rawIcs: optionalText(row['raw_ics']),
+      syncState: row['sync_state'] === SyncState.Pending ? SyncState.Pending : SyncState.Synced,
+    };
+  }
+
+  // Rows are checked on the way out, so a row written by an older Orbit that no longer passes is
+  // skipped rather than breaking every view.
+  private eventOf(data: SqliteValue | undefined): CalendarEvent | undefined {
+    if (typeof data !== 'string') {
+      return undefined;
+    }
+    try {
+      const parsed: unknown = JSON.parse(data);
+      const result: ZodSafeParseResult<CalendarEvent> = calendarEventSchema.safeParse(parsed);
+      return result.success ? result.data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+}

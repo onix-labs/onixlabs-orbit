@@ -1,5 +1,6 @@
 import type { AppApi } from './app-api';
 import type { BrowserApi } from './browser-api';
+import type { CalendarApi } from './calendar-api';
 import type { SettingsApi } from './settings-api';
 
 /**
@@ -10,4 +11,5 @@ export interface RendererApi {
   readonly app: AppApi;
   readonly browser: BrowserApi;
   readonly settings: SettingsApi;
+  readonly calendar: CalendarApi;
 }

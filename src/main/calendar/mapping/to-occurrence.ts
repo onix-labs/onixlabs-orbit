@@ -1,0 +1,33 @@
+import type { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-occurrence';
+
+/**
+ * Turns an expanded occurrence into what the views draw.
+ * @param occurrence The occurrence.
+ * @param color Its calendar's colour.
+ * @returns Returns the occurrence.
+ */
+export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColor): CalendarOccurrence {
+  const { event } = occurrence;
+  return {
+    eventId: event.id,
+    calendarId: event.calendarId,
+    uid: event.uid,
+    occurrenceStart: occurrence.occurrenceStart,
+    title: event.title,
+    location: event.location,
+    onlineMeetingUrl: event.onlineMeetingUrl,
+    isAllDay: event.isAllDay,
+    start: occurrence.start,
+    end: occurrence.end,
+    timeZone: event.timeZone,
+    isRecurring: event.recurrence !== undefined || event.recurrenceId !== undefined || event.isSeriesInstance,
+    isInvitation: event.isInvitation,
+    myResponse: event.myResponse,
+    hasAttendees: event.attendees.length > 0,
+    reminderMinutes: event.reminderMinutes,
+    color,
+    isReadOnly: event.isReadOnly,
+  };
+}

@@ -1,0 +1,275 @@
+import type { Account } from '@shared/accounts/account';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { formatInstant } from '@shared/calendar/time/format-instant';
+import { parseInstant } from '@shared/calendar/time/parse-instant';
+import type { ZodSafeParseResult } from 'zod';
+
+import type { AccessTokenSource } from '../../../accounts/access-token-source';
+import { CalendarAuthError } from '../../http/calendar-auth-error';
+import { CalendarConflictError } from '../../http/calendar-conflict-error';
+import { CalendarHttpError } from '../../http/calendar-http-error';
+import type { HttpClient } from '../../http/http-client';
+import type { HttpResponse } from '../../http/http-response';
+import type { CalendarRecord } from '../../storage/calendar-record';
+import { CalendarProvider } from '../calendar-provider';
+import type { RemoteCalendar } from '../remote-calendar';
+import type { RemoteDelete } from '../remote-delete';
+import type { RemoteEvent } from '../remote-event';
+import type { RemoteFetchResult } from '../remote-fetch-result';
+import type { RemoteResponse } from '../remote-response';
+import type { RemoteWrite } from '../remote-write';
+import type { RemoteWriteResult } from '../remote-write-result';
+import type { SyncWindow } from '../sync-window';
+import { colorOfGraphCalendar } from './color-of-graph-calendar';
+import type { GraphCalendarDto } from './graph-calendar-dto';
+import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
+import { graphEventBody } from './graph-event-body';
+import type { GraphEventDto } from './graph-event-dto';
+import { graphEventDtoSchema } from './graph-event-dto-schema';
+import type { GraphPageDto } from './graph-page-dto';
+import { graphPageDtoSchema } from './graph-page-dto-schema';
+import { mapGraphEvent } from './map-graph-event';
+
+const base: string = 'https://graph.microsoft.com/v1.0';
+const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
+const maximumPages: number = 50;
+const eventFields: string = [
+  'id',
+  'iCalUId',
+  'subject',
+  'body',
+  'bodyPreview',
+  'start',
+  'end',
+  'isAllDay',
+  'isCancelled',
+  'isOrganizer',
+  'location',
+  'attendees',
+  'organizer',
+  'responseStatus',
+  'onlineMeeting',
+  'onlineMeetingUrl',
+  'isReminderOn',
+  'reminderMinutesBeforeStart',
+  'type',
+  'seriesMasterId',
+  'originalStartTimeZone',
+].join(',');
+
+const responseActions: ReadonlyMap<InvitationResponse, string> = new Map<InvitationResponse, string>([
+  [InvitationResponse.Accept, 'accept'],
+  [InvitationResponse.Tentative, 'tentativelyAccept'],
+  [InvitationResponse.Decline, 'decline'],
+]);
+
+/**
+ * Microsoft calendars (Outlook.com and Microsoft 365) through Microsoft Graph, with the access
+ * token mail's sign-in provides. Graph expands repeating events itself (`calendarView`), so each
+ * occurrence arrives as its own event with the series' id beside it.
+ */
+export class GraphCalendarProvider extends CalendarProvider {
+  public readonly source: CalendarSourceKind = CalendarSourceKind.Microsoft;
+
+  public constructor(
+    private readonly http: HttpClient,
+    private readonly tokens: AccessTokenSource,
+    private readonly fallbackTimeZone: () => string,
+  ) {
+    super();
+  }
+
+  public async listCalendars(account: Account): Promise<ReadonlyArray<RemoteCalendar>> {
+    const items: ReadonlyArray<unknown> = await this.collect(
+      account,
+      `${base}/me/calendars?$select=id,name,color,hexColor,canEdit,isDefaultCalendar&$top=100`,
+    );
+    return items.flatMap((item: unknown): ReadonlyArray<RemoteCalendar> => {
+      const parsed: ZodSafeParseResult<GraphCalendarDto> = graphCalendarDtoSchema.safeParse(item);
+      if (!parsed.success) {
+        return [];
+      }
+      return [
+        {
+          remoteId: parsed.data.id,
+          name: parsed.data.name ?? 'Calendar',
+          color: colorOfGraphCalendar(parsed.data),
+          isReadOnly: parsed.data.canEdit === false,
+        },
+      ];
+    });
+  }
+
+  public async fetchEvents(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    const query: URLSearchParams = new URLSearchParams({
+      startDateTime: formatInstant(window.start),
+      endDateTime: formatInstant(window.end),
+      $top: '250',
+      $select: eventFields,
+    });
+    const items: ReadonlyArray<unknown> = await this.collect(
+      account,
+      `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/calendarView?${query.toString()}`,
+    );
+    const events: Array<RemoteEvent> = [];
+    for (const item of items) {
+      const parsed: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      if (parsed.success && parsed.data.isCancelled !== true) {
+        events.push(mapGraphEvent(parsed.data, this.fallbackTimeZone()));
+      }
+    }
+    return { isUnchanged: false, events };
+  }
+
+  public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {
+    const targetsSeries: boolean = write.scope === EditScope.Series && write.seriesRemoteId !== undefined;
+    if (write.remoteId === undefined) {
+      const response: HttpResponse = await this.send(
+        account,
+        'POST',
+        `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events`,
+        graphEventBody(write.event, true),
+      );
+      return this.writeResult(response);
+    }
+    if (!targetsSeries) {
+      const response: HttpResponse = await this.send(
+        account,
+        'PATCH',
+        `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
+        graphEventBody(write.event, !write.event.isSeriesInstance),
+        write.etag,
+      );
+      return this.writeResult(response);
+    }
+    // A change to the whole series moves the series by as much as this occurrence moved.
+    const seriesId: string = write.seriesRemoteId ?? '';
+    const master: GraphEventDto = await this.getEvent(account, seriesId);
+    const body: Record<string, unknown> = graphEventBody(write.event, true);
+    const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
+    const newStart: number | undefined = parseInstant(write.event.start);
+    const masterStart: number | undefined = parseInstant(mapGraphEvent(master, write.event.timeZone).data.start);
+    if (!write.event.isAllDay && originalStart !== undefined && newStart !== undefined && masterStart !== undefined) {
+      const start: number = masterStart + newStart - originalStart;
+      const end: number = start + (parseInstant(write.event.end) ?? newStart) - newStart;
+      const moved: Record<string, unknown> = graphEventBody(
+        { ...write.event, start: formatInstant(start), end: formatInstant(end) },
+        false,
+      );
+      body['start'] = moved['start'];
+      body['end'] = moved['end'];
+    } else {
+      delete body['start'];
+      delete body['end'];
+    }
+    const response: HttpResponse = await this.send(
+      account,
+      'PATCH',
+      `${base}/me/events/${encodeURIComponent(seriesId)}`,
+      body,
+    );
+    return this.writeResult(response);
+  }
+
+  public async delete(account: Account, _calendar: CalendarRecord, target: RemoteDelete): Promise<void> {
+    const id: string =
+      target.scope === EditScope.Series && target.seriesRemoteId !== undefined
+        ? target.seriesRemoteId
+        : target.remoteId;
+    await this.send(
+      account,
+      'DELETE',
+      `${base}/me/events/${encodeURIComponent(id)}`,
+      undefined,
+      target.scope === EditScope.Series ? undefined : target.etag,
+    );
+  }
+
+  public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
+    const action: string = responseActions.get(response.response) ?? 'accept';
+    const remoteId: string = response.record.remoteId ?? '';
+    await this.send(account, 'POST', `${base}/me/events/${encodeURIComponent(remoteId)}/${action}`, {
+      comment: response.comment ?? '',
+      sendResponse: true,
+    });
+    return undefined;
+  }
+
+  private async getEvent(account: Account, id: string): Promise<GraphEventDto> {
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/events/${encodeURIComponent(id)}?$select=${eventFields}`,
+    );
+    return graphEventDtoSchema.parse(this.json(response));
+  }
+
+  private writeResult(response: HttpResponse): RemoteWriteResult {
+    const event: GraphEventDto = graphEventDtoSchema.parse(this.json(response));
+    return { remoteId: event.id, etag: event['@odata.etag'] ?? undefined };
+  }
+
+  private async collect(account: Account, firstUrl: string): Promise<ReadonlyArray<unknown>> {
+    const items: Array<unknown> = [];
+    let url: string | undefined = firstUrl;
+    for (let page: number = 0; url !== undefined && page < maximumPages; page++) {
+      const response: HttpResponse = await this.send(account, 'GET', url);
+      const parsed: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+      items.push(...parsed.value);
+      const next: string | undefined = parsed['@odata.nextLink'] ?? undefined;
+      // Only follow links back to Graph itself: the token must never go anywhere else.
+      url = next?.startsWith(`${base}/`) === true ? next : undefined;
+    }
+    return items;
+  }
+
+  private json(response: HttpResponse): unknown {
+    try {
+      return JSON.parse(response.body);
+    } catch (error: unknown) {
+      throw new CalendarHttpError('Microsoft sent an answer Orbit could not read.', response.status, { cause: error });
+    }
+  }
+
+  private async send(
+    account: Account,
+    method: string,
+    url: string,
+    body?: Record<string, unknown>,
+    etag?: string,
+  ): Promise<HttpResponse> {
+    const token: string = await this.tokens.getAccessToken(account.id, scopes);
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"',
+    };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (etag !== undefined) {
+      headers['If-Match'] = etag;
+    }
+    const response: HttpResponse = await this.http.send({
+      method,
+      url,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (response.status === 412) {
+      throw new CalendarConflictError('The event changed in Outlook since Orbit last fetched it.');
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new CalendarAuthError('Microsoft refused the sign-in. Sign in again in Mail.');
+    }
+    if (response.status === 404 && method === 'DELETE') {
+      return response;
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new CalendarHttpError(`Microsoft answered ${String(response.status)}.`, response.status);
+    }
+    return response;
+  }
+}
