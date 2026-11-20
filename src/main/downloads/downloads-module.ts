@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import { app } from 'electron';
 
@@ -32,7 +30,8 @@ export class DownloadsModule extends FeatureModule {
   public async start(context: FeatureContext): Promise<void> {
     const settings: DownloadSettingsStore = new DownloadSettingsStore(
       context.database,
-      await this.defaultFolder(context.userDataPath),
+      // The system's Downloads folder; the end-to-end tests move it into their throwaway folder.
+      app.getPath('downloads'),
     );
     await settings.load();
     const manager: DownloadManager = new DownloadManager({
@@ -56,17 +55,5 @@ export class DownloadsModule extends FeatureModule {
 
   public override async stop(): Promise<void> {
     await this.manager?.stop();
-  }
-
-  // End-to-end tests run against a throwaway data folder (see `Application`); their downloads go
-  // inside it rather than into the user's own Downloads. Only honoured unpackaged.
-  private async defaultFolder(userDataPath: string): Promise<string> {
-    const testFolder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
-    if (app.isPackaged || testFolder === undefined || testFolder === '') {
-      return app.getPath('downloads');
-    }
-    const folder: string = join(userDataPath, 'Downloads');
-    await mkdir(folder, { recursive: true });
-    return folder;
   }
 }

@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ColorScheme } from '@shared/models/color-scheme';
@@ -8,6 +9,7 @@ import { PlatformName } from '@shared/models/platform-name';
 import { app, BrowserWindow, nativeTheme, session } from 'electron';
 
 import { ActionRegistry } from '../actions/action-registry';
+import { groupActionsByPart } from '../actions/group-actions-by-part';
 import { OrbitEvents } from '../events/orbit-events';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
@@ -122,6 +124,7 @@ export class Application {
       await module.start(context);
       this.logger.debug('app', `Started ${module.name}.`);
     }
+    this.logActions(context.actions);
 
     await windows.open();
     app.on('second-instance', (): void => {
@@ -146,6 +149,19 @@ export class Application {
     await this.windows?.open();
   }
 
+  // Agents are offered whatever is registered once every module has started, so a part whose
+  // actions went missing (a failed start, a forgotten line) shows up here rather than as a quiet
+  // gap in what the assistant can do.
+  private logActions(actions: ActionRegistry): void {
+    for (const [part, names] of groupActionsByPart(actions.list())) {
+      if (names.length === 0) {
+        this.logger.warn('actions', `The ${part} part registered no actions for agents.`);
+      } else {
+        this.logger.debug('actions', `${part}: ${names.join(', ')}`);
+      }
+    }
+  }
+
   private applyColorScheme(settings: OrbitSettings): void {
     nativeTheme.themeSource = settings.colorScheme === ColorScheme.System ? 'system' : settings.colorScheme;
   }
@@ -164,11 +180,16 @@ export class Application {
   }
 
   // End-to-end tests run each launch against a throwaway folder. Only honoured unpackaged, so a
-  // released app can never be pointed at another folder by its environment.
+  // released app can never be pointed at another folder by its environment. The Downloads folder
+  // moves inside it too, so neither downloads nor saved mail attachments reach the user's own.
   private useTestDataFolder(): void {
     const folder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
     if (!app.isPackaged && folder !== undefined && folder !== '') {
       app.setPath('userData', folder);
+      const downloads: string = join(folder, 'Downloads');
+      // Electron refuses a path that does not exist yet.
+      mkdirSync(downloads, { recursive: true });
+      app.setPath('downloads', downloads);
     }
   }
 
