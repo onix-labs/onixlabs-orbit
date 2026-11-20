@@ -119,6 +119,9 @@
   --pebble-field-border: #6a7178; // AA: Stride uses #bcbec1 (1.6:1); a control's edge needs 3:1
 
   --pebble-edge-light: #ffffff;
+  // The light edge as it looks on a surface, as a solid colour, for an edge that must look the same
+  // whatever lies under it (the browser's active tab and its flares).
+  --pebble-edge-light-on-surface: #ffffff;
   --pebble-edge-dark: #adb5bd;
   --pebble-edge-button: #adb5bd;
 
@@ -173,6 +176,7 @@
   --pebble-field-border: #858b92; // AA: Stride uses #494d52
 
   --pebble-edge-light: rgba(255, 255, 255, 0.08);
+  --pebble-edge-light-on-surface: color-mix(in srgb, #343a40, white 8%);
   // A raised panel's bottom edge: a step darker than the page (#212529), so
   // the panel still reads as standing off it. Stride and the website use
   // black, which is a hard line on the dark page rather than a soft fall-off.
