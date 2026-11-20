@@ -169,6 +169,7 @@ test('lists accounts in Settings and explains the app registration Microsoft nee
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await orbit.window.getByTestId('part-settings').click();
+    await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
     await orbit.window.getByTestId('add-microsoft').click();
     await expect(orbit.window.getByTestId('sign-in-failure')).toContainText('Sign-in setup');

@@ -1,0 +1,31 @@
+<pebble-card>
+  <h2 class="browser-settings__heading">Browser</h2>
+  <form class="browser-settings__home" [formGroup]="form" (ngSubmit)="saveHomePage()">
+    <pebble-text-field
+      class="browser-settings__field"
+      label="Home page"
+      formControlName="homePage"
+      data-testid="home-page"
+      [error]="
+        form.controls.homePage.touched && form.controls.homePage.invalid
+          ? 'Enter a web address starting with https://'
+          : undefined
+      "
+    />
+    <button type="submit" pebble-button [variant]="primary" [disabled]="form.pristine" data-testid="save-home-page">
+      Save
+    </button>
+  </form>
+  <p class="browser-settings__row">
+    <span>Search engine</span>
+    <span class="browser-settings__muted" data-testid="search-engine">DuckDuckGo (others are not offered yet)</span>
+  </p>
+  <div class="browser-settings__actions">
+    <button type="button" pebble-button data-testid="open-site-permissions" (click)="openSitePermissions()">
+      <pebble-icon name="shield-lock" /> Site permissions
+    </button>
+    <button type="button" pebble-button data-testid="clear-browsing-data" (click)="clearBrowsingData()">
+      <pebble-icon name="trash" /> Clear browsing data…
+    </button>
+  </div>
+</pebble-card>

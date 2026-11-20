@@ -43,3 +43,24 @@
   margin: 0;
   color: var(--pebble-text-muted);
 }
+
+.settings__muted {
+  color: var(--pebble-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.settings__text {
+  margin: var(--pebble-space-3) 0;
+  color: var(--pebble-text-muted);
+}
+
+.settings__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+}
+
+// Each tab's card sits a step below the tab list.
+pebble-tab {
+  padding-top: var(--pebble-space-4);
+}

@@ -1,22 +1,45 @@
-import { ChangeDetectionStrategy, Component, resource, type ResourceRef, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  resource,
+  type ResourceRef,
+  type Signal,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, type ParamMap, Router, RouterLink } from '@angular/router';
+import { Button } from '@pebble/components/button/button';
 import { Card } from '@pebble/components/card/card';
+import { Icon } from '@pebble/components/icon/icon';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
+import { Tab } from '@pebble/components/tab/tab';
+import { Tabs } from '@pebble/components/tabs/tabs';
+import type { DownloadSettings } from '@shared/downloads/download-settings';
 import type { AppInfo } from '@shared/models/app-info';
 import type { ColorScheme } from '@shared/models/color-scheme';
 import { isColorScheme } from '@shared/models/is-color-scheme';
 
+import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
+import { BrowserSettings } from '../../components/browser-settings/browser-settings';
+import type { AssistantLink } from './assistant-link';
+import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
+import { isSettingsSection } from './is-settings-section';
+import { SettingsSection } from './settings-section';
 
 /**
- * The app-wide settings.
+ * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, the assistant
+ * and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
+ * keep them on their own pages; this page links there rather than repeating them.
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [Card, SegmentedControl, AccountsSettings],
+  imports: [RouterLink, Button, Card, Icon, SegmentedControl, Tab, Tabs, AccountsSettings, BrowserSettings],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,13 +48,35 @@ export class SettingsPage {
   protected readonly colorSchemeOptions: ReadonlyArray<SegmentedOption> = colorSchemeOptions;
   protected readonly colorScheme: Signal<ColorScheme>;
   protected readonly appInfo: ResourceRef<AppInfo | undefined>;
+  protected readonly downloads: ResourceRef<DownloadSettings | undefined>;
+  protected readonly sections: typeof SettingsSection = SettingsSection;
+  protected readonly section: WritableSignal<string> = signal<string>(SettingsSection.Appearance);
+  protected readonly assistantLinks: ReadonlyArray<AssistantLink> = assistantLinks;
+  protected readonly assistantPath: AppPath = AppPath.Assistant;
+  protected readonly downloadsPath: AppPath = AppPath.Downloads;
 
   public constructor(
     private readonly settings: SettingsState,
+    private readonly router: Router,
+    route: ActivatedRoute,
     bridge: OrbitBridge,
   ) {
     this.colorScheme = settings.colorScheme;
     this.appInfo = resource<AppInfo, undefined>({ loader: async (): Promise<AppInfo> => bridge.app.getInfo() });
+    this.downloads = resource<DownloadSettings, undefined>({
+      loader: async (): Promise<DownloadSettings> => bridge.downloads.getSettings(),
+    });
+    route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params: ParamMap): void => {
+      const section: string | null = params.get('section');
+      if (section !== null && isSettingsSection(section)) {
+        this.section.set(section);
+      }
+    });
+  }
+
+  protected choose(section: string): void {
+    this.section.set(section);
+    void this.router.navigate([], { queryParams: { section }, replaceUrl: true });
   }
 
   protected async chooseColorScheme(value: string): Promise<void> {

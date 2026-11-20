@@ -1,0 +1,39 @@
+:host {
+  display: block;
+}
+
+.browser-settings__heading {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.browser-settings__home {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.browser-settings__field {
+  flex: 1;
+}
+
+.browser-settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+  margin: var(--pebble-space-4) 0;
+  color: var(--pebble-text);
+}
+
+.browser-settings__muted {
+  color: var(--pebble-text-muted);
+}
+
+.browser-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+}

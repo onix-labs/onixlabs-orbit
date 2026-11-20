@@ -1,26 +1,80 @@
 <div class="settings">
   <h1 class="settings__heading">Settings</h1>
 
-  <pebble-card>
-    <h2 class="settings__section">Appearance</h2>
-    <div class="settings__row">
-      <span class="settings__label" id="color-scheme-label">Colour scheme</span>
-      <pebble-segmented-control
-        label="Colour scheme"
-        data-testid="color-scheme"
-        [options]="colorSchemeOptions"
-        [value]="colorScheme()"
-        (valueChange)="chooseColorScheme($event)"
-      />
-    </div>
-  </pebble-card>
+  <pebble-tabs label="Settings" [selected]="section()" (selectedChange)="choose($event)">
+    <pebble-tab [value]="sections.Appearance" label="Appearance" icon="palette">
+      <pebble-card>
+        <h2 class="settings__section">Appearance</h2>
+        <div class="settings__row">
+          <span class="settings__label" id="color-scheme-label">Colour scheme</span>
+          <pebble-segmented-control
+            label="Colour scheme"
+            data-testid="color-scheme"
+            [options]="colorSchemeOptions"
+            [value]="colorScheme()"
+            (valueChange)="chooseColorScheme($event)"
+          />
+        </div>
+      </pebble-card>
+    </pebble-tab>
 
-  <app-accounts-settings />
+    <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">
+      <app-accounts-settings />
+    </pebble-tab>
 
-  <pebble-card>
-    <h2 class="settings__section">About</h2>
-    @if (appInfo.value(); as info) {
-      <p class="settings__about" data-testid="about">{{ info.name }} {{ info.version }}</p>
-    }
-  </pebble-card>
+    <pebble-tab [value]="sections.Browser" label="Browser" icon="world">
+      <app-browser-settings />
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
+      <pebble-card>
+        <h2 class="settings__section">Downloads</h2>
+        <p class="settings__row">
+          <span class="settings__label">Saved to</span>
+          <span class="settings__muted" data-testid="downloads-folder">{{ downloads.value()?.folder ?? '…' }}</span>
+        </p>
+        <p class="settings__text">
+          Choose the folder, whether Orbit asks where to save each file, and whether safe files open when done, on the
+          downloads page.
+        </p>
+        <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
+          <pebble-icon name="download" /> Open downloads
+        </a>
+      </pebble-card>
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Assistant" label="Assistant" icon="sparkles">
+      <pebble-card>
+        <h2 class="settings__section">Assistant</h2>
+        <p class="settings__text">
+          Connect Claude, ChatGPT, Gemini or Ollama on this computer, switch each part's agent on, and choose what
+          agents may do without asking. Sending, deleting, booking, paying and sharing always ask.
+        </p>
+        <div class="settings__links">
+          @for (link of assistantLinks; track link.path) {
+            <a
+              pebble-button
+              [routerLink]="['/', assistantPath, link.path]"
+              [attr.data-testid]="'assistant-' + link.path"
+            >
+              <pebble-icon [name]="link.icon" /> {{ link.label }}
+            </a>
+          }
+        </div>
+      </pebble-card>
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.About" label="About" icon="info-circle">
+      <pebble-card>
+        <h2 class="settings__section">About</h2>
+        @if (appInfo.value(); as info) {
+          <p class="settings__about" data-testid="about">{{ info.name }} {{ info.version }} · {{ info.platform }}</p>
+        }
+        <p class="settings__text">
+          A browser with an app dock, mail, calendar, to-dos and notes, linked by the AI you bring. Mail and calendars
+          stay in your accounts; to-dos and notes stay on this computer.
+        </p>
+      </pebble-card>
+    </pebble-tab>
+  </pebble-tabs>
 </div>

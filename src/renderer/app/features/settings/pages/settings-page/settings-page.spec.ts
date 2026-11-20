@@ -1,7 +1,9 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { ColorScheme } from '@shared/models/color-scheme';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
 
@@ -16,7 +18,7 @@ describe('SettingsPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }] });
     await TestBed.inject(SettingsState).start();
     fixture = TestBed.createComponent(SettingsPage);
     await fixture.whenStable();
@@ -32,5 +34,35 @@ describe('SettingsPage', (): void => {
   it('shows the app version', (): void => {
     const about: HTMLElement | undefined = queryByTestId(fixture, 'about');
     expect(about?.textContent).toContain('0.0.0-preview');
+  });
+
+  it('has a tab for each area, and opens one from the address', async (): Promise<void> => {
+    const tabs: ReadonlyArray<string> = [...hostElement(fixture).querySelectorAll<HTMLElement>('[role="tab"]')].map(
+      (tab: HTMLElement): string => tab.textContent.trim(),
+    );
+    expect(tabs).toEqual(['Appearance', 'Accounts', 'Browser', 'Downloads', 'Assistant', 'About']);
+    await TestBed.inject(Router).navigate([], { queryParams: { section: 'accounts' } });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'accounts-settings')?.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(
+      false,
+    );
+  });
+
+  it('saves a new home page from the Browser tab', async (): Promise<void> => {
+    const field: HTMLInputElement | null | undefined = queryByTestId(fixture, 'home-page')?.querySelector('input');
+    if (field === null || field === undefined) {
+      throw new Error('No home page field.');
+    }
+    field.value = 'https://example.com/start';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    queryByTestId(fixture, 'save-home-page')?.click();
+    await fixture.whenStable();
+    await expect(bridge.settings.get()).resolves.toMatchObject({ homePage: 'https://example.com/start' });
+  });
+
+  it('shows where downloads go and links to the assistant’s settings', (): void => {
+    expect(queryByTestId(fixture, 'downloads-folder')?.textContent).not.toBe('…');
+    expect(queryByTestId(fixture, 'assistant-connections')?.getAttribute('href')).toBe('/assistant/connections');
   });
 });

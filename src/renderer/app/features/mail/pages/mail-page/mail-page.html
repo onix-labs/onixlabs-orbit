@@ -6,7 +6,9 @@
       heading="No mail accounts"
       text="Connect Outlook.com, Microsoft 365 or Gmail in Settings, or add the pretend inbox to try mail in Orbit."
     >
-      <a pebble-button [variant]="primary" [routerLink]="['/', settingsPath]">Open Settings</a>
+      <a pebble-button [variant]="primary" [routerLink]="['/', settingsPath]" [queryParams]="{ section: 'accounts' }"
+        >Open Settings</a
+      >
     </pebble-empty-state>
   } @else {
     <pebble-split-pane
