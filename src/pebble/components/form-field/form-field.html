@@ -1,0 +1,12 @@
+<label class="form-field__label" [for]="for()">
+  {{ label() }}
+  @if (required()) {
+    <span class="form-field__required" aria-hidden="true">*</span>
+  }
+</label>
+<div class="form-field__control"><ng-content /></div>
+@if (error(); as message) {
+  <p class="form-field__error" [id]="errorId()">{{ message }}</p>
+} @else if (hint(); as message) {
+  <p class="form-field__hint" [id]="hintId()">{{ message }}</p>
+}

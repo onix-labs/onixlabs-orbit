@@ -1,0 +1,15 @@
+<label class="choice" [class.choice--disabled]="disabled()">
+  <input
+    class="choice__input"
+    type="checkbox"
+    [checked]="value()"
+    [indeterminate]="indeterminate()"
+    [disabled]="disabled()"
+    (change)="onChange($event)"
+    (blur)="onBlur()"
+  />
+  <span class="choice__box">
+    <pebble-icon class="choice__tick" [name]="indeterminate() ? 'minus' : 'check'" />
+  </span>
+  <span class="choice__label"><ng-content /></span>
+</label>

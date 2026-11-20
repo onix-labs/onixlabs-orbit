@@ -1,0 +1,25 @@
+<label class="field__label" [class.cdk-visually-hidden]="hideLabel()" [for]="selectId">{{ label() }}</label>
+<select
+  class="field__select"
+  [id]="selectId"
+  [disabled]="disabled()"
+  [required]="required()"
+  [attr.aria-invalid]="invalid() ? 'true' : null"
+  [attr.aria-describedby]="describedBy()"
+  (change)="onChange($event)"
+  (blur)="onBlur()"
+>
+  @if (placeholder(); as text) {
+    <option value="" [selected]="value() === ''">{{ text }}</option>
+  }
+  @for (option of options(); track option.value) {
+    <option [value]="option.value" [selected]="option.value === value()" [disabled]="option.disabled ?? false">
+      {{ option.label }}
+    </option>
+  }
+</select>
+@if (error(); as message) {
+  <p class="field__error" [id]="errorId">{{ message }}</p>
+} @else if (hint(); as message) {
+  <p class="field__hint" [id]="hintId">{{ message }}</p>
+}

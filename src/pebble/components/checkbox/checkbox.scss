@@ -1,0 +1,68 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: inline-flex;
+}
+
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+  cursor: pointer;
+}
+
+.choice__input {
+  @include pebble.visually-hidden-input;
+}
+
+.choice__box {
+  --pebble-icon-size: 0.9rem;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  box-sizing: border-box;
+  border: var(--pebble-border-width) solid var(--pebble-field-border);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-field);
+  color: var(--pebble-primary-contrast);
+  transition:
+    background-color var(--pebble-transition),
+    border-color var(--pebble-transition),
+    box-shadow var(--pebble-transition);
+}
+
+.choice__tick {
+  opacity: 0;
+  transition: opacity var(--pebble-transition);
+}
+
+.choice__input:checked + .choice__box,
+.choice__input:indeterminate + .choice__box {
+  border-color: var(--pebble-primary);
+  background: var(--pebble-primary);
+
+  .choice__tick {
+    opacity: 1;
+  }
+}
+
+.choice__input:focus-visible + .choice__box {
+  @include pebble.focus-ring;
+}
+
+.choice--disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.choice__label:empty {
+  display: none;
+}

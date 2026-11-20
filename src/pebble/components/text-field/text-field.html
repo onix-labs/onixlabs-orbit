@@ -1,0 +1,25 @@
+<label class="field__label" [class.cdk-visually-hidden]="hideLabel()" [for]="inputId">{{ label() }}</label>
+<div class="field__control" [class.field__control--icon]="icon() !== undefined">
+  @if (icon(); as glyph) {
+    <pebble-icon class="field__icon" [name]="glyph" />
+  }
+  <input
+    class="field__input"
+    [id]="inputId"
+    [type]="type()"
+    [value]="value()"
+    [placeholder]="placeholder()"
+    [disabled]="disabled()"
+    [required]="required()"
+    [attr.autocomplete]="autocomplete()"
+    [attr.aria-invalid]="invalid() ? 'true' : null"
+    [attr.aria-describedby]="describedBy()"
+    (input)="onInput($event)"
+    (blur)="onBlur()"
+  />
+</div>
+@if (error(); as message) {
+  <p class="field__error" [id]="errorId">{{ message }}</p>
+} @else if (hint(); as message) {
+  <p class="field__hint" [id]="hintId">{{ message }}</p>
+}

@@ -1,0 +1,30 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.form-field__label {
+  @include pebble.field-label;
+}
+
+.form-field__required {
+  margin-left: var(--pebble-space-1);
+  color: var(--pebble-danger);
+}
+
+.form-field__control {
+  display: flex;
+  flex-direction: column;
+}
+
+.form-field__hint {
+  @include pebble.field-hint;
+}
+
+.form-field__error {
+  @include pebble.field-error;
+}

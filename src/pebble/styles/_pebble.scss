@@ -8,6 +8,7 @@
 // data-color-scheme="light" or "dark" forces it, and "system" (or no
 // attribute yet, before settings load) follows the OS.
 
+@use '@angular/cdk' as cdk;
 @use 'pebble/tokens' as tokens;
 
 // Poppins, self-hosted (SIL Open Font License 1.1, src/pebble/fonts/poppins/OFL.txt).
@@ -150,4 +151,20 @@ html.pebble {
       animation-duration: 0ms !important;
     }
   }
+}
+
+// The CDK's overlay container and pane rules, which Pebble's menus, popovers, tooltips, dialogs and
+// side sheets are drawn in, and its visually hidden helper for live announcements.
+@include cdk.overlay();
+@include cdk.a11y-visually-hidden();
+
+// The dimmed, softly blurred backdrop behind Pebble's dialogs and side sheets. Overlay panes live
+// outside every component, so their frame is styled here rather than in a component.
+html.pebble .pebble-overlay-backdrop {
+  background: rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(0.25rem);
+}
+
+html.pebble .pebble-side-sheet-pane {
+  height: 100%;
 }
