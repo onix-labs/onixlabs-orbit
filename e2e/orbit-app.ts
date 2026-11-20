@@ -4,8 +4,15 @@ import { join } from 'node:path';
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 
+// Variables from the shell that would change how Orbit runs under test: VS Code's terminal sets
+// ELECTRON_RUN_AS_NODE (Electron would start as plain Node), and the echo AI is only for the tests
+// that ask for it.
+const droppedVariables: ReadonlyArray<string> = ['ELECTRON_RUN_AS_NODE', 'ORBIT_FAKE_AI', 'ORBIT_USER_DATA_DIR'];
+
 /**
- * A running Orbit, started against its own throwaway data folder.
+ * A running Orbit, started against its own throwaway data folder. Orbit (unpackaged) keeps
+ * everything there: its database, secrets, logs and its Downloads folder, so downloads and saved
+ * attachments never reach the user's own.
  */
 export class OrbitApp {
   private constructor(
@@ -16,14 +23,21 @@ export class OrbitApp {
 
   /**
    * @param dataFolder The data folder to reuse, or none for a fresh one.
-   * @param env Extra environment, such as `ORBIT_FAKE_AI=1` for the echo AI provider.
+   * @param env Extra environment, such as `ORBIT_FAKE_AI=1` for the echo AI provider. Only honoured
+   * by an unpackaged build, as `ORBIT_USER_DATA_DIR` is.
    */
   public static async launch(dataFolder?: string, env: Readonly<Record<string, string>> = {}): Promise<OrbitApp> {
     const folder: string = dataFolder ?? (await mkdtemp(join(tmpdir(), 'orbit-e2e-')));
     const args: Array<string> = process.env['CI'] === undefined ? ['.'] : ['.', '--no-sandbox'];
+    const inherited: Record<string, string> = {};
+    for (const [name, value] of Object.entries(process.env)) {
+      if (value !== undefined && !droppedVariables.includes(name)) {
+        inherited[name] = value;
+      }
+    }
     const application: ElectronApplication = await electron.launch({
       args,
-      env: { ...process.env, ...env, ORBIT_USER_DATA_DIR: folder },
+      env: { ...inherited, ...env, ORBIT_USER_DATA_DIR: folder },
     });
     const window: Page = await application.firstWindow();
     await window.waitForSelector('[data-testid="side-strip"]');

@@ -178,3 +178,32 @@ test('lists accounts in Settings and explains the app registration Microsoft nee
     await orbit.dispose();
   }
 });
+
+test('adds an invitation to the calendar and accepts it, sending the reply', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Design sync').click();
+    await expect(orbit.window.getByTestId('invitation')).toContainText('send your reply to the organiser');
+    await orbit.window.getByTestId('add-to-calendar').click();
+    await expect(orbit.window.getByText('Added Design sync to your calendar')).toBeVisible();
+    await orbit.window.getByTestId('accept-invitation').click();
+    await expect(orbit.window.getByText(/Accepted Design sync\. Your reply was sent to/)).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('makes a to-do and a note from a message', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Dinner on Saturday?').click();
+    await orbit.window.getByTestId('create-todo').click();
+    await expect(orbit.window.getByText('Added the to-do “Dinner on Saturday?”')).toBeVisible();
+    await orbit.window.getByTestId('save-to-notes').click();
+    await expect(orbit.window.getByText('Saved “Dinner on Saturday?” to notes')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
