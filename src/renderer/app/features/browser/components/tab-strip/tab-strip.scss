@@ -20,7 +20,8 @@
   height: 100%;
   // Clear of the macOS window buttons and of the tile's rounded top-left corner, so the first tab's
   // flare meets the tile's straight edge.
-  padding: 0 var(--pebble-space-3) 0 calc(4rem + var(--pebble-radius-lg) + var(--tab-flare));
+  padding: 0 var(--pebble-space-3) 0
+    calc(var(--orbit-side-strip-width, 5rem) + var(--pebble-radius-lg) + var(--tab-flare));
   box-sizing: border-box;
 }
 
@@ -88,40 +89,51 @@
 }
 
 // Taller than the others and one pixel past the strip, so it covers the tile's top edge where they
-// join and the two read as one surface.
+// join and the two read as one surface. Its light edge runs over the top and down both sides, and
+// carries on round the flares into the tile's own top edge. The sides are a real border; each
+// flare is one pixel wider than the gap it fills, so it covers the bottom of the side border and
+// draws the curve of the edge in its place.
 .tab--active {
+  --tab-edge: var(--pebble-border-width);
+
   z-index: 1;
-  height: calc(2.25rem + 1px);
-  margin-bottom: -1px;
+  box-sizing: border-box;
+  height: calc(2.25rem + var(--tab-edge));
+  margin-bottom: calc(-1 * var(--tab-edge));
+  border: var(--tab-edge) solid var(--pebble-edge-light);
+  border-bottom: none;
   border-radius: var(--pebble-radius-md) var(--pebble-radius-md) 0 0;
   background: var(--pebble-surface);
   color: var(--pebble-heading);
-  box-shadow: inset 0 var(--pebble-border-width) 0 var(--pebble-edge-light);
 
   &::before,
   &::after {
     content: '';
     position: absolute;
     bottom: 0;
-    width: var(--tab-flare);
+    width: calc(var(--tab-flare) + var(--tab-edge));
     height: var(--tab-flare);
     pointer-events: none;
   }
 
   &::before {
-    left: calc(-1 * var(--tab-flare));
+    left: calc(-1 * (var(--tab-flare) + var(--tab-edge)));
     background: radial-gradient(
-      circle at 0 0,
-      transparent calc(var(--tab-flare) - 0.5px),
+      circle at var(--tab-edge) 0,
+      transparent calc(var(--tab-flare) - var(--tab-edge)),
+      var(--pebble-edge-light) calc(var(--tab-flare) - var(--tab-edge)),
+      var(--pebble-edge-light) var(--tab-flare),
       var(--pebble-surface) var(--tab-flare)
     );
   }
 
   &::after {
-    right: calc(-1 * var(--tab-flare));
+    right: calc(-1 * (var(--tab-flare) + var(--tab-edge)));
     background: radial-gradient(
-      circle at 100% 0,
-      transparent calc(var(--tab-flare) - 0.5px),
+      circle at calc(100% - var(--tab-edge)) 0,
+      transparent calc(var(--tab-flare) - var(--tab-edge)),
+      var(--pebble-edge-light) calc(var(--tab-flare) - var(--tab-edge)),
+      var(--pebble-edge-light) var(--tab-flare),
       var(--pebble-surface) var(--tab-flare)
     );
   }

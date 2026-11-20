@@ -1,13 +1,17 @@
 @use 'pebble/mixins' as pebble;
 
 :host {
+  // As wide as the macOS window buttons above it. The browser's tab strip lines its first tab up
+  // with the browser tile, so it reads this too.
+  --orbit-side-strip-width: 5rem;
+
   display: block;
   height: 100%;
 }
 
 .shell {
   display: grid;
-  grid-template-columns: 4rem 1fr;
+  grid-template-columns: var(--orbit-side-strip-width) 1fr;
   grid-template-rows: 2.75rem 1fr;
   grid-template-areas:
     'title title'

@@ -9,8 +9,10 @@
 .browser {
   @include pebble.surface(lg);
 
-  display: grid;
-  grid-template-rows: auto auto auto 1fr;
+  // A column rather than a fixed set of grid rows: the find bar comes and goes, and the page must
+  // always take whatever height is left.
+  display: flex;
+  flex-direction: column;
   gap: var(--pebble-space-2);
   height: 100%;
   padding: var(--pebble-space-2);
@@ -19,6 +21,7 @@
 
 .browser__body {
   display: grid;
+  flex: 1;
   grid-template-columns: 1fr;
   gap: var(--pebble-space-2);
   min-height: 0;
