@@ -19,6 +19,14 @@ describe('Icon', (): void => {
     expect(glyph?.className).toBe('ti ti-mail');
   });
 
+  it('asks for the filled glyph through ti-filled, keeping the icon name', async (): Promise<void> => {
+    fixture.componentRef.setInput('name', 'star');
+    fixture.componentRef.setInput('filled', true);
+    await fixture.whenStable();
+    const glyph: Element | null = hostElement(fixture).querySelector('i');
+    expect(glyph?.className).toBe('ti ti-star ti-filled');
+  });
+
   it('is hidden from screen readers when it has no label', async (): Promise<void> => {
     await fixture.whenStable();
     const element: HTMLElement = hostElement(fixture);

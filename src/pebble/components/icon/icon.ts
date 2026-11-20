@@ -32,6 +32,6 @@ export class Icon {
   public readonly label: InputSignal<string | undefined> = input<string | undefined>(undefined);
 
   protected readonly glyphClass: Signal<string> = computed<string>(
-    (): string => `ti ti-${this.name()}${this.filled() ? '-filled' : ''}`,
+    (): string => `ti ti-${this.name()}${this.filled() ? ' ti-filled' : ''}`,
   );
 }

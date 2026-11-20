@@ -48,13 +48,14 @@
                 "glob": "**/*",
                 "input": "src/pebble/fonts",
                 "output": "fonts"
+              },
+              {
+                "glob": "tabler-icons-filled.woff2",
+                "input": "node_modules/@tabler/icons-webfont/dist/fonts",
+                "output": "fonts/tabler"
               }
             ],
-            "styles": [
-              "node_modules/@tabler/icons-webfont/dist/tabler-icons.min.css",
-              "node_modules/@tabler/icons-webfont/dist/tabler-icons-filled.min.css",
-              "src/renderer/styles.scss"
-            ]
+            "styles": ["node_modules/@tabler/icons-webfont/dist/tabler-icons.min.css", "src/renderer/styles.scss"]
           },
           "configurations": {
             "production": {
