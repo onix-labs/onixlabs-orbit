@@ -15,7 +15,6 @@ import {
   ViewContainerRef,
   type WritableSignal,
 } from '@angular/core';
-import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { FindResult } from '@shared/browser/find-result';
 import { InternalPage } from '@shared/browser/internal-page';
@@ -31,8 +30,6 @@ import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { AddressBar } from '../../components/address-bar/address-bar';
-import { BookmarksBar } from '../../components/bookmarks-bar/bookmarks-bar';
-import type { BookmarkOpen } from '../../components/bookmarks-bar/bookmark-open';
 import { BookmarksPage } from '../../components/bookmarks-page/bookmarks-page';
 import { ErrorPage } from '../../components/error-page/error-page';
 import { FindBar } from '../../components/find-bar/find-bar';
@@ -62,7 +59,6 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
   selector: 'app-browser-page',
   imports: [
     AddressBar,
-    BookmarksBar,
     BookmarksPage,
     ErrorPage,
     FindBar,
@@ -87,7 +83,6 @@ export class BrowserPage implements OnInit {
   protected readonly lock: Signal<WindowLock>;
   protected readonly findResult: Signal<FindResult | undefined>;
   protected readonly bookmarks: Signal<Bookmarks>;
-  protected readonly barBookmarks: Signal<ReadonlyArray<BookmarkNode>>;
   protected readonly isBookmarked: Signal<boolean>;
   protected readonly isSidePanelOpen: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
@@ -110,9 +105,6 @@ export class BrowserPage implements OnInit {
     this.lock = store.lock;
     this.findResult = store.findResult;
     this.bookmarks = bookmarksState.bookmarks;
-    this.barBookmarks = computed<ReadonlyArray<BookmarkNode>>(
-      (): ReadonlyArray<BookmarkNode> => bookmarksState.bookmarks().bar.children,
-    );
     this.isBookmarked = computed<boolean>((): boolean => {
       const tab: TabState | undefined = store.activeTab();
       return tab !== undefined && containsBookmark(bookmarksState.bookmarks(), tab.url);
@@ -199,18 +191,6 @@ export class BrowserPage implements OnInit {
 
   protected async editBookmark(anchor: PopupAnchor): Promise<void> {
     await this.store.editBookmark(anchor);
-  }
-
-  protected async openBookmark(open: BookmarkOpen): Promise<void> {
-    if (open.inNewTab) {
-      await this.store.newTab(open.url);
-    } else {
-      await this.store.navigate(open.url);
-    }
-  }
-
-  protected async openBookmarksPage(): Promise<void> {
-    await this.store.navigate('orbit://bookmarks');
   }
 
   protected toggleSidePanel(): void {

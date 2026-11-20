@@ -25,7 +25,6 @@
     (editBookmark)="editBookmark($event)"
     (toggleSidePanel)="toggleSidePanel()"
   />
-  <app-bookmarks-bar [bookmarks]="barBookmarks()" (open)="openBookmark($event)" (openFolder)="openBookmarksPage()" />
   @if (isFindOpen()) {
     <app-find-bar [result]="findResult()" (find)="find($event)" (closed)="closeFind()" />
   }

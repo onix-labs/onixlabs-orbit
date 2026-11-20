@@ -97,13 +97,18 @@ test('shows suggestions over the page as the user types', async (): Promise<void
   }
 });
 
-test('bookmarks a page with the star and shows it on the bookmarks bar', async (): Promise<void> => {
+test('bookmarks a page with the star and lists it in the side panel', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await orbit.window.getByTestId('bookmark-star').click();
     const popup: Page = await interactivePopup(orbit);
     await popup.getByTestId('dialog-done').click();
-    await expect(orbit.window.getByTestId('bookmarks-bar').locator('[data-testid^="bookmark-"]')).toHaveCount(1);
+    await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
+    await orbit.window.getByTestId('side-panel-toggle').click();
+    const panel: Locator = orbit.window.getByTestId('side-panel');
+    await panel.getByText('Bookmarks Bar').click();
+    // The two folders, and the new bookmark inside the first.
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(3);
   } finally {
     await orbit.dispose();
   }
@@ -257,7 +262,7 @@ test('opens, switches, reorders, pins, closes and reopens tabs', async (): Promi
   }
 });
 
-test('bookmarks a page with the star, on the bar and the bookmarks page', async (): Promise<void> => {
+test('bookmarks a page with the star, in the side panel and the bookmarks page', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
   const ui: OrbitUi = new OrbitUi(orbit);
@@ -266,13 +271,16 @@ test('bookmarks a page with the star, on the bar and the bookmarks page', async 
     await expect(tab(orbit, 'Page A')).toHaveCount(1);
     await orbit.window.getByTestId('bookmark-star').click();
     await (await ui.interactivePopup()).getByTestId('dialog-done').click();
-    await expect(orbit.window.getByTestId('bookmarks-bar')).toContainText('Page A');
     await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
     await ui.chooseMenuItem('Bookmarks', 'Show All Bookmarks');
     await expect(orbit.window.getByTestId('bookmarks-page')).toContainText('Page A');
     await expect(orbit.window.getByTestId('bookmarks-page')).toContainText(site.url('/a'));
-    // A bookmark on the bar opens its page.
-    await orbit.window.getByTestId('bookmarks-bar').getByText('Page A').click();
+    // A bookmark in the side panel opens its page.
+    await orbit.window.getByTestId('side-panel-toggle').click();
+    const panel: Locator = orbit.window.getByTestId('side-panel');
+    await panel.getByText('Bookmarks Bar').click();
+    // The tab list also shows a "Page A"; this is the bookmark's entry.
+    await panel.locator('[data-testid^="tree-"]').filter({ hasText: 'Page A' }).click();
     await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
   } finally {
     await orbit.dispose();
