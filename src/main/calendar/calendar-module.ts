@@ -12,6 +12,8 @@ import { CalendarActions } from './actions/calendar-actions';
 import { CalendarAccounts } from './calendar-accounts';
 import { CalendarService } from './calendar-service';
 import { FetchHttpClient } from './http/fetch-http-client';
+import { RetryingHttpClient } from './http/retrying-http-client';
+import { sleep } from '../net/sleep';
 import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
 import { CalDavCalendarProvider } from './providers/caldav/caldav-calendar-provider';
@@ -54,7 +56,7 @@ export class CalendarModule extends FeatureModule {
     const ids: IdSource = new IdSource();
     const clock: SystemClock = new SystemClock();
     const scheduler: TimerTaskScheduler = new TimerTaskScheduler();
-    const http: HttpClient = new FetchHttpClient();
+    const http: HttpClient = new RetryingHttpClient(new FetchHttpClient(), sleep, (): number => Date.now());
     const post: (event: OrbitEvent) => void = (event: OrbitEvent): void => {
       context.orbitEvents.post(event);
     };

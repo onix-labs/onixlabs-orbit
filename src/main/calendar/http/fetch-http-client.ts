@@ -1,3 +1,4 @@
+import { describeNetworkFailure } from '../../net/describe-network-failure';
 import { CalendarNetworkError } from './calendar-network-error';
 import { HttpClient } from './http-client';
 import type { HttpRequest } from './http-request';
@@ -22,7 +23,7 @@ export class FetchHttpClient extends HttpClient {
         signal: AbortSignal.timeout(timeout),
       });
     } catch (error: unknown) {
-      throw new CalendarNetworkError(`Could not reach ${new URL(request.url).host}.`, { cause: error });
+      throw new CalendarNetworkError(describeNetworkFailure(new URL(request.url).host, error)[0], { cause: error });
     }
     const length: number = Number(response.headers.get('content-length') ?? '0');
     if (length > maximumBytes) {
