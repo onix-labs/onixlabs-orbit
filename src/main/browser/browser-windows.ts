@@ -253,6 +253,7 @@ export class BrowserWindows extends BrowserCommands {
       ),
       ids: this.dependencies.ids,
       homePage: this.dependencies.homePage,
+      newTabUrl: this.dependencies.newTabUrl,
       searchUrl: this.dependencies.searchUrl,
       events: tabEvents,
       history: isPrivate ? new NoHistoryRecorder() : this.history,

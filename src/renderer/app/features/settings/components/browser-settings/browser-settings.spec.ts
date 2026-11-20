@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import type { BrowserState } from '@shared/browser/browser-state';
 import { SearchEngine } from '@shared/browser/search-engine';
 import type { TabState } from '@shared/browser/tab-state';
+import { NewTabShows } from '@shared/models/new-tab-shows';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -33,6 +34,20 @@ describe('BrowserSettings', (): void => {
     expect(queryByTestId(fixture, 'home-page')?.querySelector('input')?.value).toBe('https://duckduckgo.com/');
     expect(queryByTestId(fixture, 'search-engine')?.querySelector('select')?.value).toBe(SearchEngine.DuckDuckGo);
     expect(queryByTestId(fixture, 'custom-search-url')).toBeUndefined();
+  });
+
+  it('keeps what new tabs show', async (): Promise<void> => {
+    const select: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'new-tab-shows')?.querySelector(
+      'select',
+    );
+    if (select === null || select === undefined) {
+      throw new Error('No choice of what new tabs show.');
+    }
+    expect(select.value).toBe(NewTabShows.NewTabPage);
+    select.value = NewTabShows.HomePage;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect((await bridge.settings.get()).newTabShows).toBe(NewTabShows.HomePage);
   });
 
   it('keeps a chosen engine at once, and a custom one once its address is saved', async (): Promise<void> => {

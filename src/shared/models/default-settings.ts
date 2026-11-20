@@ -1,4 +1,5 @@
 import { ColorScheme } from './color-scheme';
+import { NewTabShows } from './new-tab-shows';
 import type { OrbitSettings } from './orbit-settings';
 
 /**
@@ -7,4 +8,5 @@ import type { OrbitSettings } from './orbit-settings';
 export const defaultSettings: OrbitSettings = {
   colorScheme: ColorScheme.System,
   homePage: 'https://duckduckgo.com/',
+  newTabShows: NewTabShows.NewTabPage,
 };

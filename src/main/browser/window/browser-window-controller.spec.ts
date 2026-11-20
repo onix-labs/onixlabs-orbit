@@ -256,6 +256,7 @@ describe('BrowserWindowController', (): void => {
       views,
       ids: new TabIdSource(),
       homePage: (): string => 'https://home.example/',
+      newTabUrl: (): string | undefined => undefined,
       searchUrl: (): string => 'https://search.example/?q=%s',
       events: new RecordingTabEvents(),
       history: new RecordingHistory(),

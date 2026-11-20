@@ -33,7 +33,7 @@ test('shows the pretend account on the Accounts tab', async (): Promise<void> =>
   }
 });
 
-test('opens new windows on the home page chosen in Settings', async (): Promise<void> => {
+test('opens new windows, and new tabs when chosen, on the home page chosen in Settings', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
   const ui: OrbitUi = new OrbitUi(orbit);
@@ -47,8 +47,21 @@ test('opens new windows on the home page chosen in Settings', async (): Promise<
     await orbit.window.getByTestId('save-home-page').click();
     await expect(orbit.window.getByText('Home page saved')).toBeVisible();
 
+    // New tabs show Orbit's new tab page until the home page is chosen for them.
+    await orbit.window.getByTestId('new-tab-shows').locator('select').selectOption('home-page');
+    await orbit.window.getByTestId('part-browser').click();
+    await orbit.window.getByTestId('new-tab').click();
+    await expect(ui.tabs).toHaveCount(2);
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+    await expect(ui.tabs.filter({ hasText: 'Page A' })).toHaveCount(1);
+
     await ui.chooseMenuItem('File', 'New Window');
-    await expect.poll(async (): Promise<ReadonlyArray<string>> => ui.webAddresses()).toContain(site.url('/a'));
+    await expect
+      .poll(
+        async (): Promise<number> =>
+          (await ui.webAddresses()).filter((url: string): boolean => url === site.url('/a')).length,
+      )
+      .toBe(2);
   } finally {
     await orbit.dispose();
     await site.stop();

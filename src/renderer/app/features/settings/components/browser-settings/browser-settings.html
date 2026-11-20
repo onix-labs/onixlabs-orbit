@@ -16,6 +16,14 @@
       Save
     </button>
   </form>
+  <pebble-select
+    class="browser-settings__field"
+    label="New tabs show"
+    data-testid="new-tab-shows"
+    [options]="newTabOptions"
+    [value]="settings.settings().newTabShows"
+    (valueChange)="chooseNewTabShows($event)"
+  />
   <div class="browser-settings__search">
     <pebble-select
       class="browser-settings__field"

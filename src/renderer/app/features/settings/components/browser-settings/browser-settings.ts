@@ -32,6 +32,7 @@ import { isSearchTemplate } from '@shared/browser/is-search-template';
 import { SearchEngine } from '@shared/browser/search-engine';
 import { searchEngineNames } from '@shared/browser/search-engine-names';
 import type { SearchSettings } from '@shared/browser/search-settings';
+import { NewTabShows } from '@shared/models/new-tab-shows';
 
 import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
@@ -43,12 +44,21 @@ const engineOptions: ReadonlyArray<SelectOption> = Object.values(SearchEngine).m
   (engine: SearchEngine): SelectOption => ({ value: engine, label: searchEngineNames[engine] }),
 );
 
+const newTabOptions: ReadonlyArray<SelectOption> = [
+  { value: NewTabShows.NewTabPage, label: 'Orbit’s new tab page' },
+  { value: NewTabShows.HomePage, label: 'The home page' },
+];
+
+function isNewTabShows(value: string): value is NewTabShows {
+  return Object.values<string>(NewTabShows).includes(value);
+}
+
 function isSearchEngine(value: string): value is SearchEngine {
   return Object.values<string>(SearchEngine).includes(value);
 }
 
 /**
- * The browser's settings: the home page (app-wide), the search engine and suggestions (kept by the
+ * The browser's settings: the home page and what new tabs show (app-wide), the search engine and suggestions (kept by the
  * browser), and the way to the browser's own pages for site permissions and clearing data. A chosen
  * engine and the suggestions switch apply at once; a custom engine once its address is saved.
  */
@@ -63,13 +73,14 @@ export class BrowserSettings implements OnInit {
   protected readonly form: FormGroup<HomePageControls>;
   protected readonly customEngine: FormGroup<CustomEngineControls>;
   protected readonly engines: ReadonlyArray<SelectOption> = engineOptions;
+  protected readonly newTabOptions: ReadonlyArray<SelectOption> = newTabOptions;
   protected readonly engine: WritableSignal<SearchEngine> = signal<SearchEngine>(SearchEngine.DuckDuckGo);
   protected readonly suggestionsEnabled: WritableSignal<boolean> = signal<boolean>(true);
   protected readonly isCustom: Signal<boolean>;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
 
   public constructor(
-    private readonly settings: SettingsState,
+    protected readonly settings: SettingsState,
     private readonly bridge: OrbitBridge,
     private readonly router: Router,
     private readonly toasts: PebbleToasts,
@@ -132,6 +143,17 @@ export class BrowserSettings implements OnInit {
       this.toasts.show('Home page saved', Intent.Success);
     } catch {
       this.toasts.show('Orbit could not use that address as the home page.', Intent.Danger);
+    }
+  }
+
+  protected async chooseNewTabShows(value: string): Promise<void> {
+    if (!isNewTabShows(value) || value === this.settings.settings().newTabShows) {
+      return;
+    }
+    try {
+      await this.settings.update({ newTabShows: value });
+    } catch {
+      this.toasts.show('Orbit could not keep that choice.', Intent.Danger);
     }
   }
 

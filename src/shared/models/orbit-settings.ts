@@ -1,4 +1,5 @@
 import type { ColorScheme } from './color-scheme';
+import type { NewTabShows } from './new-tab-shows';
 
 /**
  * Every app-wide setting. New settings are added here with a default in `defaultSettings`.
@@ -6,4 +7,5 @@ import type { ColorScheme } from './color-scheme';
 export interface OrbitSettings {
   readonly colorScheme: ColorScheme;
   readonly homePage: string;
+  readonly newTabShows: NewTabShows;
 }

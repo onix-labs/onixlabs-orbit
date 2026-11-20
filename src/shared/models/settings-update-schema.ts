@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 
 import { ColorScheme } from './color-scheme';
+import { NewTabShows } from './new-tab-shows';
 import type { SettingsUpdate } from './settings-update';
 
 /**
@@ -10,4 +11,5 @@ import type { SettingsUpdate } from './settings-update';
 export const settingsUpdateSchema: ZodType<SettingsUpdate> = z.strictObject({
   colorScheme: z.enum(ColorScheme).optional(),
   homePage: z.url({ protocol: /^https?$/ }).optional(),
+  newTabShows: z.enum(NewTabShows).optional(),
 });

@@ -24,16 +24,19 @@ describe('TabManager', (): void => {
   let history: RecordingHistory;
   let zoom: MemoryZoomLevels;
   let tabs: TabManager;
+  let newTabUrl: string | undefined;
 
   beforeEach((): void => {
     views = new FakePageViewFactory();
     events = new RecordingTabEvents();
     history = new RecordingHistory();
     zoom = new MemoryZoomLevels();
+    newTabUrl = undefined;
     tabs = new TabManager({
       views,
       ids: new TabIdSource(),
       homePage: (): string => home,
+      newTabUrl: (): string | undefined => newTabUrl,
       searchUrl: (): string => 'https://search.example/?q=%s',
       events,
       history,
@@ -77,6 +80,14 @@ describe('TabManager', (): void => {
         title: 'New Tab',
       });
       expect(views.at(1).loaded).toEqual([]);
+    });
+
+    it('opens the home page in a new tab when the user chose it for new tabs', (): void => {
+      tabs.ensureTab();
+      newTabUrl = 'https://start.example/';
+      const state: BrowserState = tabs.newTab(undefined);
+      expect(state.tabs[1]).toMatchObject({ internalPage: undefined, url: 'https://start.example/' });
+      expect(views.at(1).loaded).toEqual(['https://start.example/']);
     });
 
     it('opens a new tab next to the active one and shows it', (): void => {

@@ -129,10 +129,12 @@ export class TabManager extends PageReports {
    * @returns Returns the window's tabs.
    */
   public newTab(input: string | undefined): BrowserState {
-    if (input === undefined) {
+    // With nothing to open, the home page when the user chose it for new tabs.
+    const opened: string | undefined = input ?? this.dependencies.newTabUrl();
+    if (opened === undefined) {
       this.openInternal(InternalPage.NewTab);
     } else {
-      this.openInput(input, true);
+      this.openInput(opened, true);
     }
     return this.changed();
   }

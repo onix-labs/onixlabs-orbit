@@ -15,6 +15,7 @@ import { WebSessionKind } from '../web/web-session-kind';
 import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
 import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-declined-contract';
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
+import { NewTabShows } from '@shared/models/new-tab-shows';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import type { SearchSettings } from '@shared/browser/search-settings';
@@ -165,6 +166,8 @@ export class BrowserModule extends FeatureModule {
       cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, context.logger),
       handoff: new PageHandoff(context.actions),
       homePage: (): string => context.settings.settings.homePage,
+      newTabUrl: (): string | undefined =>
+        context.settings.settings.newTabShows === NewTabShows.HomePage ? context.settings.settings.homePage : undefined,
       searchUrl,
       isPackaged: context.appInfo.isPackaged,
       platform: process.platform,
