@@ -93,17 +93,18 @@
 }
 
 // Beside the active tab, the highlight keeps the gap from its side, and its corner by the flare is
-// the flare's curve less the gap, on the same centre (plain round, as the flare is).
+// the flare's curve less the gap, on the same centre: plain round, as the flare is. Only that corner
+// changes shape; the others stay as every tab's are.
 .tab--active + .tab::before {
   left: var(--tab-gap);
   border-bottom-left-radius: calc(var(--tab-flare) - var(--tab-gap));
-  corner-shape: round;
+  corner-bottom-left-shape: round;
 }
 
 .tab:has(+ .tab--active)::before {
   right: var(--tab-gap);
   border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
-  corner-shape: round;
+  corner-bottom-right-shape: round;
 }
 
 // A thin line between neighbouring inactive tabs, as in Chrome; hovering a tab hides its own.
@@ -265,5 +266,5 @@
 // Beside an active first tab, the new-tab button's corner by the flare follows it, as a tab's does.
 .strip:has(.tab--active:first-child) .strip__new {
   border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
-  corner-shape: round;
+  corner-bottom-right-shape: round;
 }
