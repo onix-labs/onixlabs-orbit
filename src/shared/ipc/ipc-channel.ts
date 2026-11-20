@@ -3,6 +3,7 @@
  */
 export enum IpcChannel {
   AppGetInfo = 'app:get-info',
+  AppMenuCommand = 'app:menu-command',
   SettingsGet = 'settings:get',
   SettingsUpdate = 'settings:update',
   SettingsChanged = 'settings:changed',

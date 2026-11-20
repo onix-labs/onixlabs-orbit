@@ -5,6 +5,7 @@ import type { OrbitEvents } from '../events/orbit-events';
 import type { EventPublisher } from '../ipc/event-publisher';
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
+import type { AppMenuExtensions } from '../menus/app-menu-extensions';
 import type { SecretStore } from '../secrets/secret-store';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Database } from '../storage/database';
@@ -33,6 +34,8 @@ export interface FeatureContext {
    */
   readonly accounts: AccountsSlot;
   readonly webSessions: WebSessions;
+  /** Where parts add items to the application menu, which the browser owns. */
+  readonly menu: AppMenuExtensions;
   readonly windows: AppWindows;
   readonly logger: AppLogger;
 }

@@ -22,6 +22,8 @@ import { AppLogger } from '../logging/app-logger';
 import { ConsoleLogSink } from '../logging/console-log-sink';
 import { FileLogSink } from '../logging/file-log-sink';
 import { LogLevel } from '../logging/log-level';
+import { AppMenuExtensions } from '../menus/app-menu-extensions';
+import { shellMenuExtensions } from '../menus/shell-menu-extensions';
 import type { LogSink } from '../logging/log-sink';
 import { AppProtocol } from '../protocol/app-protocol';
 import { SafeStorageEncryption } from '../secrets/safe-storage-encryption';
@@ -117,6 +119,7 @@ export class Application {
       }),
       accounts: new AccountsSlot(),
       webSessions: new WebSessions(),
+      menu: new AppMenuExtensions(),
       windows,
       logger: this.logger,
     };
@@ -125,6 +128,7 @@ export class Application {
       this.logger.debug('app', `Started ${module.name}.`);
     }
     this.logActions(context.actions);
+    this.addShellMenuItems(context.menu);
 
     await windows.open();
     app.on('second-instance', (): void => {
@@ -158,6 +162,17 @@ export class Application {
         this.logger.warn('actions', `The ${part} part registered no actions for agents.`);
       } else {
         this.logger.debug('actions', `${part}: ${names.join(', ')}`);
+      }
+    }
+  }
+
+  // Added once the browser has reserved its own shortcuts, so a clash is caught rather than hidden.
+  private addShellMenuItems(menu: AppMenuExtensions): void {
+    for (const extension of shellMenuExtensions) {
+      try {
+        menu.add(extension);
+      } catch (error: unknown) {
+        this.logger.warn('menu', `Left "${extension.label}" out of the application menu.`, error);
       }
     }
   }

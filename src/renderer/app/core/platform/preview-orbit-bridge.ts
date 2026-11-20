@@ -2,6 +2,8 @@ import type { AppApi } from '@shared/ipc/app-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
 import type { SettingsChangedListener } from '@shared/ipc/settings-changed-listener';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { MenuCommand } from '@shared/menus/menu-command';
+import type { MenuCommandListener } from '@shared/menus/menu-command-listener';
 import type { AppInfo } from '@shared/models/app-info';
 import { defaultSettings } from '@shared/models/default-settings';
 import type { ExternalUrlRequest } from '@shared/models/external-url-request';
@@ -29,6 +31,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
 
   private current: OrbitSettings = defaultSettings;
   private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
+  private readonly menuListeners: Set<MenuCommandListener> = new Set<MenuCommandListener>();
 
   public readonly app: AppApi = {
     getInfo: async (): Promise<AppInfo> =>
@@ -36,6 +39,12 @@ export class PreviewOrbitBridge extends OrbitBridge {
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => {
       this.openedLinks.push(request.url);
       return Promise.resolve(true);
+    },
+    onMenuCommand: (listener: MenuCommandListener): Unsubscribe => {
+      this.menuListeners.add(listener);
+      return (): void => {
+        this.menuListeners.delete(listener);
+      };
     },
   };
 
@@ -70,4 +79,14 @@ export class PreviewOrbitBridge extends OrbitBridge {
       };
     },
   };
+
+  /**
+   * Acts as the application menu sending this window a command, for tests.
+   * @param command The command.
+   */
+  public chooseMenuCommand(command: MenuCommand): void {
+    for (const listener of this.menuListeners) {
+      listener({ command });
+    }
+  }
 }

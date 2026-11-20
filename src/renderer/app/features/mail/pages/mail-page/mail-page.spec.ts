@@ -1,5 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -77,5 +77,12 @@ describe('MailPage', (): void => {
     await fixture.whenStable();
     expect(bridge.mail.handedOff).toEqual([`todo:${id}`, `note:${id}`]);
     expect(queryByTestId(fixture, 'invitation')).toBeUndefined();
+  });
+
+  it('starts a new message when brought here by File › New Message', async (): Promise<void> => {
+    await TestBed.inject(Router).navigate([], { queryParams: { compose: 'new' } });
+    await fixture.whenStable();
+    expect(document.querySelector('app-compose-dialog')).not.toBeNull();
+    expect(TestBed.inject(Router).url).not.toContain('compose');
   });
 });

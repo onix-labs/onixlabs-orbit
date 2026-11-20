@@ -4,6 +4,7 @@ import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { accountsChangedContract } from '@shared/ipc/contracts/accounts-changed-contract';
 import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
 import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+import { MenuCommand } from '@shared/menus/menu-command';
 import { app } from 'electron';
 
 import { AccountManager } from '../accounts/account-manager';
@@ -19,6 +20,7 @@ import { OrbitAccountDirectory } from '../accounts/orbit-account-directory';
 import { SignInSettingsStore } from '../accounts/sign-in-settings-store';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import { AppMenuSection } from '../menus/app-menu-section';
 import { FetchHttpClient } from '../net/fetch-http-client';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
@@ -142,6 +144,13 @@ export class MailModule extends FeatureModule {
       new MailCopies(service, context.actions),
     ).register(context.ipc);
     registerMailActions(context.actions, service);
+    // ⌘N stays New Window: a menu shortcut cannot depend on which part is showing.
+    context.menu.add({
+      section: AppMenuSection.File,
+      label: 'New Message',
+      accelerator: 'Alt+CmdOrCtrl+N',
+      command: MenuCommand.NewMessage,
+    });
     scheduler.start(firstSyncDelayMilliseconds);
   }
 

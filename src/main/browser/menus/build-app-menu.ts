@@ -1,7 +1,23 @@
+import type { AppMenuExtension } from '../../menus/app-menu-extension';
+import { AppMenuExtensions } from '../../menus/app-menu-extensions';
+import { AppMenuSection } from '../../menus/app-menu-section';
 import { AppCommand } from './app-command';
 import type { AppMenuItem } from './app-menu-item';
 
 const separator: AppMenuItem = { isSeparator: true };
+
+function itemsOf(extensions: AppMenuExtensions, section: AppMenuSection): ReadonlyArray<AppMenuItem> {
+  return extensions.list(section).map((extension: AppMenuExtension): AppMenuItem => ({
+    label: extension.label,
+    accelerator: extension.accelerator,
+    menuCommand: extension.command,
+  }));
+}
+
+// A group of added items, set apart from the browser's own by a separator.
+function group(items: ReadonlyArray<AppMenuItem>): ReadonlyArray<AppMenuItem> {
+  return items.length === 0 ? [] : [separator, ...items];
+}
 
 /**
  * The application menu: the macOS menu bar, and the keyboard shortcuts on every platform. Built as
@@ -9,10 +25,18 @@ const separator: AppMenuItem = { isSeparator: true };
  * @param appName The app's name, for the macOS app menu.
  * @param platform The platform, as `process.platform` names it.
  * @param isPackaged Whether Orbit is a released build; the developer tools are only offered when not.
+ * @param extensions What the shell and other parts added: Settings, the Go menu, New Message.
  * @returns Returns the menu.
  */
-export function buildAppMenu(appName: string, platform: string, isPackaged: boolean): ReadonlyArray<AppMenuItem> {
+export function buildAppMenu(
+  appName: string,
+  platform: string,
+  isPackaged: boolean,
+  extensions: AppMenuExtensions = new AppMenuExtensions(),
+): ReadonlyArray<AppMenuItem> {
   const isMac: boolean = platform === 'darwin';
+  const appItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.App);
+  const goItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.Go);
   const tabs: ReadonlyArray<AppMenuItem> = Array.from(
     { length: 9 },
     (_unused: unknown, index: number): AppMenuItem => ({
@@ -28,6 +52,7 @@ export function buildAppMenu(appName: string, platform: string, isPackaged: bool
       label: appName,
       submenu: [
         { role: 'about' },
+        ...group(appItems),
         separator,
         { role: 'services' },
         separator,
@@ -46,6 +71,7 @@ export function buildAppMenu(appName: string, platform: string, isPackaged: bool
         { label: 'New Tab', command: AppCommand.NewTab, accelerator: 'CmdOrCtrl+T' },
         { label: 'New Window', command: AppCommand.NewWindow, accelerator: 'CmdOrCtrl+N' },
         { label: 'New Private Window', command: AppCommand.NewPrivateWindow, accelerator: 'CmdOrCtrl+Shift+N' },
+        ...itemsOf(extensions, AppMenuSection.File),
         { label: 'Reopen Closed Tab', command: AppCommand.ReopenClosedTab, accelerator: 'CmdOrCtrl+Shift+T' },
         separator,
         { label: 'Open Location…', command: AppCommand.FocusAddress, accelerator: 'CmdOrCtrl+L' },
@@ -54,7 +80,7 @@ export function buildAppMenu(appName: string, platform: string, isPackaged: bool
         { label: 'Close Window', command: AppCommand.CloseWindow, accelerator: 'CmdOrCtrl+Shift+W' },
         separator,
         { label: 'Print…', command: AppCommand.Print, accelerator: 'CmdOrCtrl+P' },
-        ...(isMac ? [] : [separator, { role: 'quit' }]),
+        ...(isMac ? [] : [...group(appItems), separator, { role: 'quit' }]),
       ],
     },
     {
@@ -95,6 +121,7 @@ export function buildAppMenu(appName: string, platform: string, isPackaged: bool
             ]),
       ],
     },
+    ...(goItems.length === 0 ? [] : [{ label: 'Go', submenu: goItems }]),
     {
       label: 'History',
       submenu: [

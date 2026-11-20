@@ -14,6 +14,7 @@ import { ApprovalTray } from './features/ai/components/approval-tray/approval-tr
 import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
 import { isBarePath } from './shell/is-bare-path';
+import { MenuCommandRouter } from './shell/menu-command-router';
 import { TitleStripSlot } from './shell/title-strip-slot';
 import { UnreadMailCount } from './shell/unread-mail-count';
 
@@ -54,12 +55,14 @@ export class App {
   public constructor(
     protected readonly titleStrip: TitleStripSlot,
     unread: UnreadMailCount,
+    menuCommands: MenuCommandRouter,
     @Inject(DOCUMENT) document: Document,
   ) {
     this.isBare = isBarePath(document.location.pathname);
     this.unreadMail = unread.count;
     if (!this.isBare) {
       void unread.start();
+      menuCommands.start();
     }
   }
 }

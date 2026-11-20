@@ -1,14 +1,20 @@
+import type { MenuCommand } from '@shared/menus/menu-command';
 import { Menu, type MenuItemConstructorOptions } from 'electron';
 
 import type { AppCommand } from './app-command';
 import type { AppMenuItem } from './app-menu-item';
 import type { AppCommandHandler } from './app-command-handler';
+import type { MenuCommandHandler } from './menu-command-handler';
 
 /**
- * Installs the application menu built by `buildAppMenu`, sending Orbit's commands to a handler.
+ * Installs the application menu built by `buildAppMenu`, sending the browser's commands to one
+ * handler and the items other parts added to another. Installing again replaces the menu.
  */
 export class ElectronAppMenu {
-  public constructor(private readonly handler: AppCommandHandler) {}
+  public constructor(
+    private readonly handler: AppCommandHandler,
+    private readonly menuHandler: MenuCommandHandler,
+  ) {}
 
   public install(items: ReadonlyArray<AppMenuItem>): void {
     Menu.setApplicationMenu(Menu.buildFromTemplate(items.map((item: AppMenuItem) => this.toElectron(item))));
@@ -33,6 +39,12 @@ export class ElectronAppMenu {
     }
     if (item.submenu !== undefined) {
       options.submenu = item.submenu.map((child: AppMenuItem) => this.toElectron(child));
+    }
+    const menuCommand: MenuCommand | undefined = item.menuCommand;
+    if (menuCommand !== undefined) {
+      options.click = (): void => {
+        this.menuHandler(menuCommand);
+      };
     }
     const command: AppCommand | undefined = item.command;
     if (command !== undefined) {

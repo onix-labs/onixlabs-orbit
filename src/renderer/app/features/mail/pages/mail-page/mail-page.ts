@@ -3,13 +3,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   type OnInit,
   type Signal,
   signal,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, type ParamMap, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -101,6 +103,9 @@ export class MailPage implements OnInit {
     private readonly dialogs: PebbleDialog,
     private readonly dialog: Dialog,
     private readonly links: MailLinkOpener,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router,
+    private readonly destroyRef: DestroyRef,
     formBuilder: NonNullableFormBuilder,
   ) {
     this.searchForm = formBuilder.group<SearchFormControls>({ query: formBuilder.control<string>('') });
@@ -109,7 +114,23 @@ export class MailPage implements OnInit {
   }
 
   public ngOnInit(): void {
-    void this.store.start();
+    void this.startAndListen();
+  }
+
+  // File › New Message (and anything else) brings the user here with `compose=new`; the query is
+  // cleared at once so the same menu item works again.
+  private async startAndListen(): Promise<void> {
+    await this.store.start();
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
+      if (params.get('compose') === 'new') {
+        void this.router.navigate([], {
+          queryParams: { compose: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+        void this.compose(ComposeMode.New);
+      }
+    });
   }
 
   protected async search(): Promise<void> {

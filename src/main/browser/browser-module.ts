@@ -7,6 +7,7 @@ import { FeatureModule } from '../app/feature-module';
 import type { PageMessage } from '../ipc/page-message';
 import { BrowserHandlers } from '../ipc/handlers/browser-handlers';
 import { PopupHandlers } from '../ipc/handlers/popup-handlers';
+import { ElectronMenuCommandSender } from '../menus/electron-menu-command-sender';
 import { PopupHosts } from '../popups/popup-hosts';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
@@ -16,6 +17,7 @@ import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
+import type { MenuCommand } from '@shared/menus/menu-command';
 import { BrowserActions } from './actions/browser-actions';
 import { PageHandoff } from './actions/page-handoff';
 import { WindowsActionTarget } from './actions/windows-action-target';
@@ -32,6 +34,7 @@ import { UserAgentPolicy } from './identity/user-agent-policy';
 import { UserAgentPreset } from './identity/user-agent-preset';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
+import { collectAccelerators } from './menus/collect-accelerators';
 import { ElectronAppMenu } from './menus/electron-app-menu';
 import { ElectronPageTextSender } from './page-text/electron-page-text-sender';
 import { PageTextReader } from './page-text/page-text-reader';
@@ -185,9 +188,29 @@ export class BrowserModule extends FeatureModule {
     });
     new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
 
-    new ElectronAppMenu((command: AppCommand, position: number): void => {
-      void windows.runAppCommand(command, position);
-    }).install(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged));
+    // The browser owns the application menu; other parts add to it through `context.menu`, and it
+    // is rebuilt each time they do.
+    const sender: ElectronMenuCommandSender = new ElectronMenuCommandSender(
+      context.windows,
+      context.events,
+      context.logger,
+    );
+    const appMenu: ElectronAppMenu = new ElectronAppMenu(
+      (command: AppCommand, position: number): void => {
+        void windows.runAppCommand(command, position);
+      },
+      (command: MenuCommand): void => {
+        void sender.send(command);
+      },
+    );
+    const installMenu: () => void = (): void => {
+      appMenu.install(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged, context.menu));
+    };
+    context.menu.reserve(
+      collectAccelerators(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged)),
+    );
+    context.menu.onChanged(installMenu);
+    installMenu();
   }
 
   public override async stop(): Promise<void> {

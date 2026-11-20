@@ -1,12 +1,18 @@
 import { getAppInfoContract } from '@shared/ipc/contracts/get-app-info-contract';
+import { menuCommandContract } from '@shared/ipc/contracts/menu-command-contract';
 import { openExternalContract } from '@shared/ipc/contracts/open-external-contract';
 import type { AppApi } from '@shared/ipc/app-api';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { MenuCommandListener } from '@shared/menus/menu-command-listener';
+import type { MenuCommandRequest } from '@shared/menus/menu-command-request';
 import type { AppInfo } from '@shared/models/app-info';
 import type { ExternalUrlRequest } from '@shared/models/external-url-request';
 
 import { createInvoker } from './create-invoker';
+import { createSubscriber } from './create-subscriber';
 import type { Invoker } from './invoker';
 import type { IpcRendererPort } from './ipc-renderer-port';
+import type { Subscriber } from './subscriber';
 
 /**
  * Builds the app part of `window.orbit`.
@@ -16,8 +22,10 @@ import type { IpcRendererPort } from './ipc-renderer-port';
 export function createAppApi(port: IpcRendererPort): AppApi {
   const getInfo: Invoker<undefined, AppInfo> = createInvoker(port, getAppInfoContract);
   const openExternal: Invoker<ExternalUrlRequest, boolean> = createInvoker(port, openExternalContract);
+  const onMenuCommand: Subscriber<MenuCommandRequest> = createSubscriber(port, menuCommandContract);
   return {
     getInfo: async (): Promise<AppInfo> => getInfo(undefined),
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => openExternal(request),
+    onMenuCommand: (listener: MenuCommandListener): Unsubscribe => onMenuCommand(listener),
   };
 }

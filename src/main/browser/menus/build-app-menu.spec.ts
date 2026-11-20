@@ -1,8 +1,14 @@
+import { MenuCommand } from '@shared/menus/menu-command';
 import { describe, expect, it } from 'vitest';
+
+import { AppMenuExtensions } from '../../menus/app-menu-extensions';
+import { AppMenuSection } from '../../menus/app-menu-section';
+import { shellMenuExtensions } from '../../menus/shell-menu-extensions';
 
 import { AppCommand } from './app-command';
 import type { AppMenuItem } from './app-menu-item';
 import { buildAppMenu } from './build-app-menu';
+import { collectAccelerators } from './collect-accelerators';
 
 function flatten(items: ReadonlyArray<AppMenuItem>): ReadonlyArray<AppMenuItem> {
   return items.flatMap((item: AppMenuItem): ReadonlyArray<AppMenuItem> => [item, ...flatten(item.submenu ?? [])]);
@@ -45,5 +51,54 @@ describe('buildAppMenu', (): void => {
       item.accelerator === undefined ? [] : [item.accelerator],
     );
     expect(new Set(accelerators).size).toBe(accelerators.length);
+  });
+
+  describe('with the shell’s and mail’s additions', (): void => {
+    function extended(platform: string): ReadonlyArray<AppMenuItem> {
+      const extensions: AppMenuExtensions = new AppMenuExtensions();
+      extensions.reserve(collectAccelerators(buildAppMenu('Orbit', platform, true)));
+      for (const extension of shellMenuExtensions) {
+        extensions.add(extension);
+      }
+      extensions.add({
+        section: AppMenuSection.File,
+        label: 'New Message',
+        accelerator: 'Alt+CmdOrCtrl+N',
+        command: MenuCommand.NewMessage,
+      });
+      return buildAppMenu('Orbit', platform, true, extensions);
+    }
+
+    it('adds a Go menu, Settings in the app menu, and New Message in File', (): void => {
+      const mac: ReadonlyArray<AppMenuItem> = extended('darwin');
+      const go: AppMenuItem | undefined = mac.find((item: AppMenuItem): boolean => item.label === 'Go');
+      expect(go?.submenu?.map((item: AppMenuItem): string | undefined => item.accelerator)).toEqual([
+        'Ctrl+1',
+        'Ctrl+2',
+        'Ctrl+3',
+        'Ctrl+4',
+        'Ctrl+5',
+        'Ctrl+6',
+        'Alt+CmdOrCtrl+L',
+      ]);
+      expect(
+        mac[0]?.submenu?.find((item: AppMenuItem): boolean => item.menuCommand === MenuCommand.OpenSettings),
+      ).toBeDefined();
+      const file: AppMenuItem | undefined = mac.find((item: AppMenuItem): boolean => item.label === 'File');
+      expect(file?.submenu?.some((item: AppMenuItem): boolean => item.menuCommand === MenuCommand.NewMessage)).toBe(
+        true,
+      );
+      const accelerators: ReadonlyArray<string> = collectAccelerators(mac);
+      expect(new Set(accelerators).size).toBe(accelerators.length);
+    });
+
+    it('puts Settings in the File menu away from macOS', (): void => {
+      const file: AppMenuItem | undefined = extended('win32').find(
+        (item: AppMenuItem): boolean => item.label === 'File',
+      );
+      expect(file?.submenu?.some((item: AppMenuItem): boolean => item.menuCommand === MenuCommand.OpenSettings)).toBe(
+        true,
+      );
+    });
   });
 });
