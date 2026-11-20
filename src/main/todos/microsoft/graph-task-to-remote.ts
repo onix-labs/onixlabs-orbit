@@ -13,9 +13,13 @@ import type { GraphTask } from './graph-task';
  * Reads a Microsoft To Do task in Orbit's terms. To Do's "Important" star is Orbit's flag; its due
  * days carry no time, so a time set in Orbit stays Orbit's.
  * @param task The task, as Graph sent it (in UTC, which the transport asks for).
+ * @param localZone The user's time zone, which To Do set the due day's midnight in.
  * @returns Returns the task as a {@link RemoteTodo}.
  */
-export function graphTaskToRemote(task: GraphTask): RemoteTodo {
+export function graphTaskToRemote(
+  task: GraphTask,
+  localZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): RemoteTodo {
   const isCompleted: boolean = task.status === 'completed';
   const updatedAt: string = toIso(task.lastModifiedDateTime) ?? new Date(0).toISOString();
   return {
@@ -23,7 +27,7 @@ export function graphTaskToRemote(task: GraphTask): RemoteTodo {
     updatedAt,
     title: task.title ?? '',
     notes: task.body === undefined || task.body === null ? '' : toText(task.body.content, task.body.contentType),
-    due: toDue(task.dueDateTime),
+    due: toDue(task.dueDateTime, localZone),
     reminderAt: task.isReminderOn === true ? toInstant(task.reminderDateTime) : undefined,
     repeat: toRepeat(task.recurrence),
     isFlagged: task.importance === 'high',
@@ -46,9 +50,32 @@ function toInstant(value: GraphDateTime | null | undefined): string | undefined 
   return toIso(`${value.dateTime.replace(/(\.\d{3})\d*$/, '$1')}${zone}`);
 }
 
-function toDue(value: GraphDateTime | null | undefined): TodoDue | undefined {
-  const date: string | undefined = value?.dateTime.slice(0, 10);
-  return date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : undefined;
+// To Do keeps a due day as midnight in the user's own zone and Graph answers in UTC, so a day set
+// in To Do east of UTC arrives as the evening before (15 April in UTC+2 is 14 April 22:00 UTC).
+// A UTC time that is not midnight is read back in the user's zone; midnight is the day itself.
+function toDue(value: GraphDateTime | null | undefined, localZone: string): TodoDue | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const date: string = value.dateTime.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return undefined;
+  }
+  const time: string = value.dateTime.slice(11, 19);
+  if (value.timeZone.toUpperCase() !== 'UTC' || time === '' || time === '00:00:00') {
+    return { date };
+  }
+  const instant: number = Date.parse(`${date}T${time}Z`);
+  if (Number.isNaN(instant)) {
+    return { date };
+  }
+  const local: string = new Intl.DateTimeFormat('en-CA', {
+    timeZone: localZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant);
+  return /^\d{4}-\d{2}-\d{2}$/.test(local) ? { date: local } : { date };
 }
 
 function toRepeat(recurrence: GraphRecurrence | null | undefined): RepeatRule | undefined {
