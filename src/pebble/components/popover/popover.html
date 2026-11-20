@@ -1,0 +1,13 @@
+<ng-template #panel>
+  <div
+    class="popover"
+    role="dialog"
+    tabindex="-1"
+    [id]="panelId"
+    [attr.aria-label]="label()"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <ng-content />
+  </div>
+</ng-template>

@@ -1,0 +1,38 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  --pebble-progress-color: var(--pebble-primary);
+
+  @include pebble.progress-track;
+
+  display: block;
+  height: var(--pebble-progress-height, 0.5rem);
+}
+
+@each $intent in (success, warning, danger, info) {
+  :host([data-intent='#{$intent}']) {
+    --pebble-progress-color: var(--pebble-#{$intent});
+  }
+}
+
+.progress__fill {
+  @include pebble.progress-fill;
+
+  display: block;
+  background: var(--pebble-progress-color);
+}
+
+:host([data-indeterminate]) .progress__fill {
+  width: 35%;
+  animation: pebble-progress-slide 1.2s var(--pebble-ease-out) infinite;
+}
+
+@keyframes pebble-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(300%);
+  }
+}

@@ -1,0 +1,25 @@
+<span class="radios__label" [class.cdk-visually-hidden]="hideLabel()" [id]="labelId">{{ label() }}</span>
+<div class="radios" role="radiogroup" [attr.aria-labelledby]="labelId" [attr.aria-orientation]="orientation()">
+  @for (option of options(); track option.value) {
+    <label class="radio" [class.radio--disabled]="disabled() || option.disabled">
+      <input
+        class="radio__input"
+        type="radio"
+        [name]="groupName"
+        [value]="option.value"
+        [checked]="option.value === value()"
+        [disabled]="disabled() || (option.disabled ?? false)"
+        [attr.data-testid]="'radio-' + option.value"
+        (change)="choose(option)"
+        (blur)="onBlur()"
+      />
+      <span class="radio__control"><span class="radio__dot"></span></span>
+      <span class="radio__text">
+        <span>{{ option.label }}</span>
+        @if (option.hint; as hint) {
+          <span class="radio__hint">{{ hint }}</span>
+        }
+      </span>
+    </label>
+  }
+</div>

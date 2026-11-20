@@ -1,0 +1,37 @@
+@if (selectable()) {
+  <button
+    class="chip__label chip__label--toggle"
+    type="button"
+    [disabled]="disabled()"
+    [attr.aria-pressed]="selected()"
+    (click)="toggle()"
+    (keydown)="onKeydown($event)"
+  >
+    @if (selected()) {
+      <pebble-icon class="chip__icon" name="check" />
+    } @else if (icon(); as glyph) {
+      <pebble-icon class="chip__icon" [name]="glyph" />
+    }
+    <ng-container [ngTemplateOutlet]="content" />
+  </button>
+} @else {
+  <span class="chip__label">
+    @if (icon(); as glyph) {
+      <pebble-icon class="chip__icon" [name]="glyph" />
+    }
+    <ng-container [ngTemplateOutlet]="content" />
+  </span>
+}
+@if (removable()) {
+  <button
+    class="chip__remove"
+    type="button"
+    pebble-close-button
+    [attr.aria-label]="removeLabel()"
+    [attr.title]="removeLabel()"
+    [disabled]="disabled()"
+    (click)="remove()"
+    (keydown)="onKeydown($event)"
+  ></button>
+}
+<ng-template #content><ng-content /></ng-template>

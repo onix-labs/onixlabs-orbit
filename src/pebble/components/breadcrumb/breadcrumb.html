@@ -1,0 +1,24 @@
+<nav class="crumbs" [attr.aria-label]="label()">
+  <ol class="crumbs__list">
+    @for (item of items(); track item.value; let last = $last) {
+      <li class="crumbs__item">
+        @if (last) {
+          <span class="crumbs__current" aria-current="page">
+            @if (item.icon; as glyph) {
+              <pebble-icon [name]="glyph" />
+            }
+            {{ item.label }}
+          </span>
+        } @else {
+          <button class="crumbs__link" type="button" (click)="go(item)">
+            @if (item.icon; as glyph) {
+              <pebble-icon [name]="glyph" />
+            }
+            {{ item.label }}
+          </button>
+          <pebble-icon class="crumbs__separator" name="chevron-right" />
+        }
+      </li>
+    }
+  </ol>
+</nav>

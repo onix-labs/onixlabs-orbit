@@ -1,0 +1,16 @@
+<ng-template #sheet>
+  <section class="sheet" [attr.data-side]="side()">
+    <header class="sheet__header">
+      <h2 class="sheet__heading" [id]="headingId">{{ heading() }}</h2>
+      <button
+        class="sheet__close"
+        type="button"
+        pebble-close-button
+        [attr.aria-label]="closeLabel()"
+        [attr.title]="closeLabel()"
+        (click)="close()"
+      ></button>
+    </header>
+    <div class="sheet__body"><ng-content /></div>
+  </section>
+</ng-template>

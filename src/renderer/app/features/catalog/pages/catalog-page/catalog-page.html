@@ -1,0 +1,17 @@
+<pebble-scroll-area class="catalog" label="Pebble catalog">
+  <header class="catalog__header">
+    <p class="catalog__eyebrow">Pebble</p>
+    <h1 class="catalog__heading">Catalog</h1>
+    <p class="catalog__intro">Every building block, in the light and the dark palette.</p>
+  </header>
+  <div class="catalog__themes">
+    <section class="catalog__theme catalog__theme--light" aria-labelledby="catalog-light" data-testid="theme-light">
+      <h2 class="catalog__theme-heading" id="catalog-light">Light</h2>
+      <app-catalog-showcase />
+    </section>
+    <section class="catalog__theme catalog__theme--dark" aria-labelledby="catalog-dark" data-testid="theme-dark">
+      <h2 class="catalog__theme-heading" id="catalog-dark">Dark</h2>
+      <app-catalog-showcase />
+    </section>
+  </div>
+</pebble-scroll-area>

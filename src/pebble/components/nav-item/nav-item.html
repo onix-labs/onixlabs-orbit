@@ -1,0 +1,7 @@
+@if (icon(); as glyph) {
+  <pebble-icon class="nav-item__icon" [name]="glyph" [filled]="active()" />
+}
+<span class="nav-item__label"><ng-content /></span>
+@if (count(); as total) {
+  <pebble-badge class="nav-item__count" pill [intent]="countIntent()">{{ total }}</pebble-badge>
+}

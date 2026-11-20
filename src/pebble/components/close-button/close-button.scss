@@ -1,0 +1,7 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  @include pebble.icon-button(var(--pebble-close-button-size, 1.75rem));
+
+  -webkit-app-region: no-drag;
+}

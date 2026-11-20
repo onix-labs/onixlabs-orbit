@@ -1,0 +1,14 @@
+<pebble-list label="Inbox">
+  @for (mail of mails; track mail) {
+    <pebble-list-item
+      interactive
+      [selected]="opened() === mail"
+      [disabled]="mail === 'Invoice'"
+      (activated)="opened.set(mail)"
+    >
+      <span pebbleListLeading>•</span>
+      {{ mail }}
+      <time pebbleListTrailing>09:00</time>
+    </pebble-list-item>
+  }
+</pebble-list>

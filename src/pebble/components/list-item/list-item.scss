@@ -1,0 +1,76 @@
+:host {
+  display: block;
+  border-bottom: var(--pebble-border-width) solid var(--pebble-list-divider, var(--pebble-border));
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  width: 100%;
+  min-height: var(--pebble-list-item-height, 3rem);
+  padding: var(--pebble-list-item-padding, var(--pebble-space-3) var(--pebble-space-4));
+  box-sizing: border-box;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+}
+
+.item--interactive {
+  cursor: pointer;
+  transition: background-color var(--pebble-transition);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--pebble-heading) 6%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+// A selected row carries a bar in the brand's primary down its leading edge.
+:host([data-selected]) .item {
+  background: var(--pebble-primary-subtle);
+  box-shadow: inset 3px 0 0 var(--pebble-primary);
+  color: var(--pebble-heading);
+}
+
+.item__leading,
+.item__trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pebble-space-2);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.item__trailing {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.item__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}

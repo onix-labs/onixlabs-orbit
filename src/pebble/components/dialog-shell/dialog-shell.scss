@@ -1,0 +1,47 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.dialog {
+  @include pebble.surface(xl);
+
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-lg);
+}
+
+.dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+  padding: var(--pebble-space-4) var(--pebble-space-5) 0;
+}
+
+.dialog__heading {
+  @include pebble.heading(lg);
+}
+
+.dialog__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--pebble-space-4) var(--pebble-space-5);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pebble-space-2);
+  padding: 0 var(--pebble-space-5) var(--pebble-space-5);
+
+  &:empty {
+    display: none;
+  }
+}

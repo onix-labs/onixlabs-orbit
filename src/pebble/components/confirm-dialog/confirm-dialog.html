@@ -1,0 +1,16 @@
+<pebble-dialog [heading]="options.heading">
+  <p class="confirm__message">{{ options.message }}</p>
+  <button type="button" pebble-button pebbleDialogActions data-testid="confirm-cancel" (click)="answer(false)">
+    {{ options.cancelLabel ?? 'Cancel' }}
+  </button>
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    data-testid="confirm-ok"
+    [variant]="confirmVariant"
+    (click)="answer(true)"
+  >
+    {{ options.confirmLabel ?? 'OK' }}
+  </button>
+</pebble-dialog>

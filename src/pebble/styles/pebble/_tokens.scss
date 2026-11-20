@@ -85,6 +85,11 @@
   // --pebble-edge-shadow is not here: see _pebble.scss for why it is declared
   // on every element.
 
+  // Layers. Overlays (menus, popovers, dialogs) sit in the CDK overlay container at 1000; toasts
+  // stay above them.
+  --pebble-z-sticky: 10;
+  --pebble-z-toast: 1100;
+
   // Motion
   --pebble-duration: 200ms;
   --pebble-transition: var(--pebble-duration) ease;

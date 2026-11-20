@@ -1,0 +1,241 @@
+<section class="showcase__section">
+  <h3 class="showcase__label">Buttons</h3>
+  <div class="showcase__row">
+    <button type="button" pebble-button [variant]="variants.Primary">Primary</button>
+    <button type="button" pebble-button>Secondary</button>
+    <button type="button" pebble-button [variant]="variants.Danger">Danger</button>
+    <button type="button" pebble-button [variant]="variants.Ghost">Ghost</button>
+    <button type="button" pebble-button disabled>Disabled</button>
+  </div>
+  <div class="showcase__row">
+    <button type="button" pebble-button [size]="sizes.Small"><pebble-icon name="plus" />Small</button>
+    <button type="button" pebble-button [size]="sizes.Large">Large</button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="variants.Ghost"
+      aria-label="Star"
+      pebbleTooltip="Star this message (S)"
+    >
+      <pebble-icon name="star" />
+    </button>
+    <pebble-segmented-control label="Density" [options]="densities" [(value)]="density" />
+  </div>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Form controls</h3>
+  <pebble-card>
+    <form class="showcase__form" [formGroup]="form">
+      <pebble-text-field label="Name" icon="user" formControlName="name" hint="As it appears to people you email." />
+      <pebble-text-field
+        label="Email"
+        placeholder="you@example.com"
+        autocomplete="email"
+        required
+        [type]="fieldType.Email"
+        [error]="emailError()"
+        formControlName="email"
+      />
+      <pebble-text-field label="Password" [type]="fieldType.Password" formControlName="password" />
+      <pebble-text-field
+        label="Search mail"
+        hideLabel
+        icon="search"
+        placeholder="Search mail"
+        [type]="fieldType.Search"
+        formControlName="search"
+      />
+      <pebble-text-area label="Signature" autoGrow [rows]="2" formControlName="signature" />
+      <pebble-select
+        label="Account"
+        placeholder="Choose an account"
+        [options]="samples.accounts"
+        formControlName="account"
+      />
+      <pebble-radio-group label="Reading pane" [options]="samples.readingPanes" formControlName="readingPane" />
+      <pebble-range label="Zoom" showValue [min]="50" [max]="200" [step]="10" formControlName="zoom" />
+      <div class="showcase__row">
+        <pebble-checkbox formControlName="remember">Remember me</pebble-checkbox>
+        <pebble-checkbox indeterminate>Some of these</pebble-checkbox>
+        <pebble-switch formControlName="blockTrackers">Block trackers</pebble-switch>
+      </div>
+      <pebble-form-field #colour label="Tag colour" [for]="colourId" hint="A native colour input in a form field.">
+        <input class="showcase__colour" type="color" [id]="colourId" [attr.aria-describedby]="colour.describedBy()" />
+      </pebble-form-field>
+    </form>
+    <pre class="showcase__preview" data-testid="form-value">{{ formValue() | json }}</pre>
+  </pebble-card>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Feedback</h3>
+  <div class="showcase__row">
+    @for (each of intents; track each) {
+      <pebble-badge [intent]="each">{{ each }}</pebble-badge>
+    }
+    <pebble-badge pill [intent]="intent.Danger">12</pebble-badge>
+  </div>
+  <div class="showcase__row">
+    @for (tag of tags(); track tag) {
+      <pebble-chip removable [removeLabel]="'Remove ' + tag" (removed)="removeTag(tag)">{{ tag }}</pebble-chip>
+    }
+    <pebble-chip selectable [(selected)]="unreadOnly">Unread only</pebble-chip>
+    <pebble-chip icon="paperclip" [intent]="intent.Info">Has attachments</pebble-chip>
+  </div>
+  @if (noticeShown()) {
+    <pebble-notice heading="Sync paused" [intent]="intent.Warning" dismissible (dismissed)="noticeShown.set(false)">
+      Mail will sync again when you're back online.
+      <button type="button" pebble-button pebbleNoticeActions [size]="sizes.Small">Try now</button>
+    </pebble-notice>
+  }
+  <pebble-notice [intent]="intent.Success">Your calendar is up to date.</pebble-notice>
+  <pebble-notice [intent]="intent.Danger" heading="Couldn't send">The server refused the message.</pebble-notice>
+  <div class="showcase__row">
+    <pebble-spinner />
+    <pebble-spinner label="Saving" [intent]="intent.Success" />
+    <pebble-progress-bar class="showcase__grow" label="Downloading" [value]="62" />
+  </div>
+  <pebble-progress-bar label="Checking for mail" />
+  <div class="showcase__skeleton">
+    <pebble-skeleton width="2.25rem" [shape]="skeletonShape.Circle" />
+    <div class="showcase__stack showcase__grow">
+      <pebble-skeleton width="60%" />
+      <pebble-skeleton width="90%" />
+    </div>
+  </div>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Content</h3>
+  <div class="showcase__row">
+    <pebble-avatar name="Ada Lovelace" [size]="avatarSize.Small" />
+    <pebble-avatar name="Grace Hopper" />
+    <pebble-avatar name="Alan Turing" [size]="avatarSize.Large">
+      <pebble-badge pill [intent]="intent.Success">3</pebble-badge>
+    </pebble-avatar>
+    <pebble-divider [orientation]="orientation.Vertical" />
+    <span>Search with <pebble-kbd [keys]="['⌘', 'K']" />, close with <pebble-kbd>Esc</pebble-kbd></span>
+  </div>
+  <div class="showcase__stats">
+    <pebble-stat label="Unread" value="12" caption="3 since this morning" />
+    <pebble-stat label="To-dos due" value="4" />
+    <pebble-stat label="Storage" value="61%" caption="of 15 GB" />
+  </div>
+  <pebble-divider label="Older" />
+  <pebble-card>
+    <pebble-empty-state icon="inbox" heading="All caught up" text="There's nothing new in this folder.">
+      <button type="button" pebble-button [size]="sizes.Small">Refresh</button>
+    </pebble-empty-state>
+  </pebble-card>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Navigation</h3>
+  <pebble-breadcrumb [items]="samples.path" (navigate)="navigate($event)" />
+  <pebble-toolbar label="Message">
+    <button type="button" pebble-button [size]="sizes.Small" (click)="act('Replied')">
+      <pebble-icon name="arrow-back-up" />Reply
+    </button>
+    <button type="button" pebble-button [size]="sizes.Small" (click)="act('Forwarded')">
+      <pebble-icon name="arrow-forward-up" />Forward
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      aria-label="Delete"
+      pebbleTooltip="Delete"
+      [size]="sizes.Small"
+      [variant]="variants.Ghost"
+      (click)="act('Deleted')"
+    >
+      <pebble-icon name="trash" />
+    </button>
+  </pebble-toolbar>
+  <pebble-tabs label="Account settings" [(selected)]="section">
+    <pebble-tab value="general" label="General" icon="settings">General settings for the account.</pebble-tab>
+    <pebble-tab value="sync" label="Sync" icon="refresh">How often mail is fetched.</pebble-tab>
+    <pebble-tab value="danger" label="Remove" disabled>Remove the account.</pebble-tab>
+  </pebble-tabs>
+  <nav class="showcase__nav" aria-label="Folders">
+    <button type="button" pebble-nav-item icon="inbox" active [count]="12">Inbox</button>
+    <button type="button" pebble-nav-item icon="send">Sent</button>
+    <button type="button" pebble-nav-item icon="file-text" [count]="2">Drafts</button>
+    <button type="button" pebble-nav-item icon="trash">Deleted</button>
+  </nav>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Lists</h3>
+  <pebble-list label="Inbox">
+    @for (mail of samples.mails; track mail.id) {
+      <pebble-list-item interactive [selected]="openMail() === mail.id" (activated)="open(mail)">
+        <pebble-avatar pebbleListLeading [name]="mail.from" [size]="avatarSize.Small" />
+        <span class="showcase__mail-from" [class.showcase__mail-from--unread]="mail.unread">{{ mail.from }}</span>
+        <span class="showcase__mail-subject">{{ mail.subject }}</span>
+        <span pebbleListTrailing>{{ mail.received }}</span>
+      </pebble-list-item>
+    }
+  </pebble-list>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Overlays</h3>
+  <div class="showcase__row">
+    <button type="button" pebble-button [pebbleMenuTrigger]="messageMenu">
+      More <pebble-icon name="chevron-down" />
+    </button>
+    <ng-template #messageMenu>
+      <pebble-menu>
+        <pebble-menu-header>Message</pebble-menu-header>
+        <button type="button" pebble-menu-item icon="archive" shortcut="E" (triggered)="act('Archived')">
+          Archive
+        </button>
+        <button type="button" pebble-menu-item icon="mail" (triggered)="act('Marked as unread')">Mark as unread</button>
+        <button type="button" pebble-menu-item icon="flag" [disabled]="true">Flag</button>
+        <pebble-menu-divider />
+        <button type="button" pebble-menu-item icon="trash" destructive (triggered)="act('Deleted')">Delete</button>
+      </pebble-menu>
+    </ng-template>
+    <button type="button" pebble-button [pebblePopoverTrigger]="filters"><pebble-icon name="filter" />Filter</button>
+    <pebble-popover #filters label="Filter mail">
+      <div class="showcase__stack">
+        <pebble-switch [(value)]="unreadOnly">Unread only</pebble-switch>
+        <button type="button" pebble-button [size]="sizes.Small" (click)="filters.hide()">Done</button>
+      </div>
+    </pebble-popover>
+    <button type="button" pebble-button (click)="openDialog()">Open dialog</button>
+    <button type="button" pebble-button [variant]="variants.Danger" (click)="askToConfirm()">Delete note…</button>
+    <button type="button" pebble-button (click)="sheetOpen.set(true)">Open side sheet</button>
+  </div>
+  <div class="showcase__row">
+    @for (each of intents; track each) {
+      <button type="button" pebble-button [size]="sizes.Small" (click)="showToast(each)">Toast: {{ each }}</button>
+    }
+  </div>
+  <p class="showcase__event" data-testid="last-event">{{ lastEvent() }}</p>
+  <pebble-offcanvas heading="Event details" [(open)]="sheetOpen">
+    <div class="showcase__stack">
+      <pebble-stat label="When" value="Thu 14:00" caption="for an hour" />
+      <button type="button" pebble-button (click)="sheetOpen.set(false)">Done</button>
+    </div>
+  </pebble-offcanvas>
+</section>
+
+<section class="showcase__section">
+  <h3 class="showcase__label">Layout</h3>
+  <div class="showcase__split">
+    <pebble-split-pane
+      [minSize]="96"
+      [maxSize]="260"
+      [resizeLabels]="['Resize folders', 'Resize message list']"
+      [(sizes)]="paneSizes"
+    >
+      <div pebbleSplitFirst class="showcase__pane">Folders</div>
+      <div pebbleSplitSecond class="showcase__pane">Messages</div>
+      <div class="showcase__pane">Reading pane</div>
+    </pebble-split-pane>
+  </div>
+  <p class="showcase__event">Pane widths: {{ paneSizes().join(' px, ') }} px</p>
+</section>

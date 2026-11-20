@@ -1,0 +1,51 @@
+:host {
+  --pebble-avatar-size: 2.25rem;
+
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  width: var(--pebble-avatar-size);
+  height: var(--pebble-avatar-size);
+}
+
+:host([data-size='sm']) {
+  --pebble-avatar-size: 1.75rem;
+}
+
+:host([data-size='lg']) {
+  --pebble-avatar-size: 3rem;
+}
+
+.avatar__disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-surface-alt);
+  color: var(--pebble-heading);
+  box-shadow: inset 0 0 0 var(--pebble-border-width) var(--pebble-border);
+  font-size: calc(var(--pebble-avatar-size) * 0.38);
+  font-weight: var(--pebble-weight-semibold);
+  line-height: 1;
+}
+
+.avatar__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar__adornment {
+  position: absolute;
+  right: -0.125rem;
+  bottom: -0.125rem;
+  display: inline-flex;
+  line-height: 1;
+
+  &:empty {
+    display: none;
+  }
+}

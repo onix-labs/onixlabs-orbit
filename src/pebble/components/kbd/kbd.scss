@@ -1,0 +1,32 @@
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.kbd {
+  display: inline-flex;
+  gap: 0.2rem;
+  font: inherit;
+}
+
+.kbd__key {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-button);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  box-sizing: border-box;
+  border-radius: 0.35rem;
+  background: var(--pebble-button-surface);
+  color: var(--pebble-text);
+  box-shadow:
+    var(--pebble-edge-shadow),
+    0 1px 0 var(--pebble-edge-button);
+  font-family: var(--pebble-font-mono);
+  font-size: var(--pebble-text-xs);
+  line-height: 1;
+}

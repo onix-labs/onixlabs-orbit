@@ -1,0 +1,14 @@
+:host {
+  display: block;
+  padding: var(--pebble-tab-padding, var(--pebble-space-4) 0 0);
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+    border-radius: var(--pebble-radius-sm);
+  }
+}
+
+:host([hidden]) {
+  display: none;
+}

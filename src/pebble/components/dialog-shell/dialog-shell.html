@@ -1,0 +1,17 @@
+<section class="dialog" [attr.aria-labelledby]="headingId">
+  <header class="dialog__header">
+    <h2 class="dialog__heading" [id]="headingId">{{ heading() }}</h2>
+    @if (!hideClose()) {
+      <button
+        class="dialog__close"
+        type="button"
+        pebble-close-button
+        [attr.aria-label]="closeLabel()"
+        [attr.title]="closeLabel()"
+        (click)="close()"
+      ></button>
+    }
+  </header>
+  <div class="dialog__body"><ng-content /></div>
+  <footer class="dialog__actions"><ng-content select="[pebbleDialogActions]" /></footer>
+</section>

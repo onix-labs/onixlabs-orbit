@@ -1,0 +1,9 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  @include pebble.label;
+
+  display: block;
+  padding: var(--pebble-space-2) var(--pebble-space-3) var(--pebble-space-1);
+  color: var(--pebble-text-muted);
+}

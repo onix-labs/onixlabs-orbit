@@ -1,0 +1,22 @@
+:host {
+  display: block;
+  max-width: 18rem;
+  margin: var(--pebble-space-2);
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-heading);
+  color: var(--pebble-bg);
+  box-shadow: var(--pebble-shadow-md);
+  font-size: var(--pebble-text-xs);
+  font-weight: var(--pebble-weight-medium);
+  line-height: 1.4;
+  pointer-events: none;
+  animation: pebble-tooltip-in 120ms ease-out;
+}
+
+@keyframes pebble-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}

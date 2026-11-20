@@ -1,0 +1,14 @@
+<button type="button" [pebbleMenuTrigger]="actions">More</button>
+<ng-template #actions>
+  <pebble-menu>
+    <pebble-menu-header>Message</pebble-menu-header>
+    <button type="button" pebble-menu-item icon="archive" (triggered)="pick('archive')">Archive</button>
+    <button type="button" pebble-menu-item icon="mail" [disabled]="true" (triggered)="pick('unread')">
+      Mark as unread
+    </button>
+    <pebble-menu-divider />
+    <button type="button" pebble-menu-item icon="trash" destructive shortcut="⌫" (triggered)="pick('delete')">
+      Delete
+    </button>
+  </pebble-menu>
+</ng-template>

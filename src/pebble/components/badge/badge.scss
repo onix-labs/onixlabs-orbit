@@ -1,0 +1,19 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  @include pebble.badge(neutral);
+}
+
+@each $intent in (primary, success, warning, danger, info) {
+  :host([data-intent='#{$intent}']) {
+    background: var(--pebble-#{$intent});
+    color: var(--pebble-#{$intent}-contrast);
+  }
+}
+
+:host([data-pill]) {
+  min-width: 1.25rem;
+  justify-content: center;
+  border-radius: var(--pebble-radius-pill);
+  corner-shape: round;
+}

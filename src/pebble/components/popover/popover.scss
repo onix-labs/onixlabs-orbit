@@ -1,0 +1,16 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: none;
+}
+
+.popover {
+  @include pebble.floating(md);
+
+  min-width: var(--pebble-popover-min-width, 14rem);
+  max-width: var(--pebble-popover-max-width, 22rem);
+  margin: var(--pebble-space-2) 0;
+  padding: var(--pebble-popover-padding, var(--pebble-space-4));
+  font-size: var(--pebble-text-sm);
+  outline: none;
+}

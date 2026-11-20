@@ -1,0 +1,20 @@
+@if (glyph() !== '') {
+  <pebble-icon class="notice__icon" [name]="glyph()" />
+}
+<div class="notice__content">
+  @if (heading(); as text) {
+    <p class="notice__heading">{{ text }}</p>
+  }
+  <div class="notice__body"><ng-content /></div>
+  <div class="notice__actions"><ng-content select="[pebbleNoticeActions]" /></div>
+</div>
+@if (dismissible()) {
+  <button
+    class="notice__dismiss"
+    type="button"
+    pebble-close-button
+    [attr.aria-label]="dismissLabel()"
+    [attr.title]="dismissLabel()"
+    (click)="dismiss()"
+  ></button>
+}

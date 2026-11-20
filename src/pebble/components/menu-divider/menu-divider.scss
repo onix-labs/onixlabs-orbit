@@ -1,0 +1,6 @@
+:host {
+  display: block;
+  height: var(--pebble-border-width);
+  margin: var(--pebble-space-1) calc(-1 * var(--pebble-space-1));
+  background: var(--pebble-border);
+}

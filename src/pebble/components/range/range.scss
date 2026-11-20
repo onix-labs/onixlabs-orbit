@@ -1,0 +1,29 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.range__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.range__label {
+  @include pebble.field-label;
+}
+
+.range__value {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.range__input {
+  @include pebble.range;
+}

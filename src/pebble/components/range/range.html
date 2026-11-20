@@ -1,0 +1,20 @@
+<div class="range__header" [class.cdk-visually-hidden]="hideLabel()">
+  <label class="range__label" [for]="inputId">{{ label() }}</label>
+  @if (showValue()) {
+    <output class="range__value" [for]="inputId">{{ shownValue() }}</output>
+  }
+</div>
+<input
+  class="range__input"
+  type="range"
+  [id]="inputId"
+  [min]="min()"
+  [max]="max()"
+  [step]="step()"
+  [value]="value()"
+  [disabled]="disabled()"
+  [attr.aria-valuetext]="valueText() ?? null"
+  [style.--pebble-range-percent]="percent()"
+  (input)="onInput($event)"
+  (blur)="onBlur()"
+/>

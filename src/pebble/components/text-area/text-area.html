@@ -1,0 +1,20 @@
+<label class="field__label" [class.cdk-visually-hidden]="hideLabel()" [for]="inputId">{{ label() }}</label>
+<textarea
+  class="field__input"
+  [class.field__input--auto-grow]="autoGrow()"
+  [id]="inputId"
+  [rows]="rows()"
+  [value]="value()"
+  [placeholder]="placeholder()"
+  [disabled]="disabled()"
+  [required]="required()"
+  [attr.aria-invalid]="invalid() ? 'true' : null"
+  [attr.aria-describedby]="describedBy()"
+  (input)="onInput($event)"
+  (blur)="onBlur()"
+></textarea>
+@if (error(); as message) {
+  <p class="field__error" [id]="errorId">{{ message }}</p>
+} @else if (hint(); as message) {
+  <p class="field__hint" [id]="hintId">{{ message }}</p>
+}
