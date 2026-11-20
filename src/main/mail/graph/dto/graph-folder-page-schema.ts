@@ -15,4 +15,5 @@ export const graphFolderPageSchema: ZodType<GraphFolderPageDto> = z.object({
       childFolderCount: z.number().nullish(),
     }),
   ),
+  '@odata.nextLink': z.string().optional(),
 });

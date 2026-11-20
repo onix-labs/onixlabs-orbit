@@ -151,6 +151,37 @@ describe('GraphMailProvider', (): void => {
     expect(http.sent).toHaveLength(2);
   });
 
+  it('starts a folder over when its delta token has expired (410 Gone)', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Get, url: 'https://graph.microsoft.com/v1.0/old-delta', status: 410 }).reply({
+      method: HttpMethod.Get,
+      url: /mailFolders\/inbox-id\/messages\/delta\?/,
+      body: { value: [message], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/new-delta' },
+    });
+    const page: FolderSyncPage = await provider.syncFolder(inbox(), 'https://graph.microsoft.com/v1.0/old-delta');
+    expect(page).toMatchObject({ replacesAll: true, cursor: 'https://graph.microsoft.com/v1.0/new-delta' });
+    expect(page.changed).toHaveLength(1);
+  });
+
+  it('follows the folder list onto its next page', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /mailFolders\/[a-z]+\?\$select=id$/, status: 404, repeat: true })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\?\$top=100/,
+        body: {
+          value: [{ id: 'one', displayName: 'One' }],
+          '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/mailFolders?$skip=100',
+        },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\?\$skip=100/,
+        body: { value: [{ id: 'two', displayName: 'Two' }] },
+      });
+    const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
+    expect(folders.map((folder: MailFolder): string => folder.name)).toEqual(['One', 'Two']);
+  });
+
   it('refuses to send the token to a paging link outside Graph', async (): Promise<void> => {
     await expect(provider.syncFolder(inbox(), 'https://evil.example/steal')).rejects.toBeInstanceOf(
       UnexpectedResponseError,

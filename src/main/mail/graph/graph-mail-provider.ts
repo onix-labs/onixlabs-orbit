@@ -64,6 +64,9 @@ const firstSyncDays: number = 30;
 /** At most this many folders have their subfolders listed. */
 const maximumParents: number = 20;
 
+/** At most this many pages of folders are read from one list. */
+const maximumFolderPages: number = 10;
+
 function recipients(addresses: ReadonlyArray<MailAddress>): ReadonlyArray<unknown> {
   return addresses.map((address: MailAddress): unknown => ({
     emailAddress: { name: address.name === '' ? address.address : address.name, address: address.address },
@@ -88,20 +91,18 @@ export class GraphMailProvider extends MailProvider {
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
     const roles: ReadonlyMap<string, MailFolderRole> = await this.folderRoles();
-    const top: GraphFolderPageDto = await this.graph.get(
+    const top: ReadonlyArray<GraphFolderDto> = await this.folderPages(
       `/me/mailFolders?$top=100&$select=${folderSelect}`,
-      graphFolderPageSchema,
     );
     const folders: Array<MailFolder> = [];
     let parents: number = 0;
-    for (const folder of top.value) {
+    for (const folder of top) {
       folders.push(...this.toFolder(folder, roles, undefined));
       if ((folder.childFolderCount ?? 0) > 0 && parents++ < maximumParents) {
-        const children: GraphFolderPageDto = await this.graph.get(
+        const children: ReadonlyArray<GraphFolderDto> = await this.folderPages(
           `/me/mailFolders/${encodeURIComponent(folder.id)}/childFolders?$top=100&$select=${folderSelect}`,
-          graphFolderPageSchema,
         );
-        for (const child of children.value) {
+        for (const child of children) {
           folders.push(...this.toFolder(child, roles, folder.displayName ?? undefined));
         }
       }
@@ -116,7 +117,19 @@ export class GraphMailProvider extends MailProvider {
   }
 
   public async syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage> {
-    const page: GraphMessagePageDto = await this.deltaPage(folder, cursor);
+    let page: GraphMessagePageDto;
+    let restarted: boolean = false;
+    try {
+      page = await this.deltaPage(folder, cursor);
+    } catch (error: unknown) {
+      // An expired or unknown delta token answers 410 Gone (syncStateNotFound): start the folder
+      // over with a fresh delta query, as Graph's delta guidance asks.
+      if (cursor === undefined || !(error instanceof UnexpectedResponseError) || error.status !== 410) {
+        throw error;
+      }
+      page = await this.deltaPage(folder, undefined);
+      restarted = true;
+    }
     const changed: Array<MailMessageSummary> = [];
     const removed: Array<MailMessageId> = [];
     for (const item of page.value) {
@@ -136,7 +149,7 @@ export class GraphMailProvider extends MailProvider {
     return {
       changed,
       removed,
-      replacesAll: false,
+      replacesAll: restarted,
       cursor: next ?? page['@odata.deltaLink'],
       hasMore: next !== undefined,
     };
@@ -270,6 +283,17 @@ export class GraphMailProvider extends MailProvider {
       }
       throw error;
     }
+  }
+
+  private async folderPages(path: string): Promise<ReadonlyArray<GraphFolderDto>> {
+    const folders: Array<GraphFolderDto> = [];
+    let next: string | undefined = path;
+    for (let page: number = 0; next !== undefined && page < maximumFolderPages; page++) {
+      const body: GraphFolderPageDto = await this.graph.get(next, graphFolderPageSchema);
+      folders.push(...body.value);
+      next = body['@odata.nextLink'];
+    }
+    return folders;
   }
 
   private async folderRoles(): Promise<ReadonlyMap<string, MailFolderRole>> {

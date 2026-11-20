@@ -5,4 +5,5 @@ import type { GraphFolderDto } from './graph-folder-dto';
  */
 export interface GraphFolderPageDto {
   readonly value: ReadonlyArray<GraphFolderDto>;
+  readonly '@odata.nextLink'?: string | undefined;
 }
