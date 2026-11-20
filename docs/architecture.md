@@ -65,6 +65,33 @@ the window reports (`PageArea` → `browser:set-page-bounds`).
 - Because pages draw over everything, menus and prompts that must appear above a page will need their
   own small windows (Neo's `PopupHost`, feature 2.3).
 
+## Accounts and mail
+
+Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory` at start, so it is
+listed before calendar and to-dos in `feature-modules.ts`.
+
+- **Sign-in** is OAuth 2.0 with PKCE in the user's own browser (`OAuthSignIn`): a one-off loopback
+  server on `127.0.0.1` and a random port receives the redirect, the `state` is checked, and the
+  code is redeemed by `OAuthClient`. Microsoft uses the `common` authority and a redirect of
+  `http://localhost:<port>` (it ignores the port of a registered `http://localhost`); Google uses
+  `http://127.0.0.1:<port>`. Client ids live in `mail_settings`; tokens and Google's client secret
+  only in `secrets`. Refreshes are shared between concurrent callers; a refused refresh token marks
+  the account "needs sign-in". Removing an account revokes where the provider allows (Google; Microsoft
+  has no revocation endpoint for public clients) and clears everything kept for it.
+- **Providers** (`MailProvider`): Microsoft Graph (delta queries per folder), Gmail (labels as
+  folders, history sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`, also
+  used by the renderer's `PreviewMail`). Every response is checked with zod DTO schemas and mapped.
+- **Cache** (`MailCacheStore`, migrations 200–201): recent mail per folder, bodies when opened, and
+  an FTS5 index created at start (searches fall back to `LIKE` without FTS5). `MailSynchronizer` runs
+  on `SyncScheduler` about every three minutes with jitter and never twice at once. New unread inbox
+  mail posts `mail.message-received`, keyed by an attached invitation's UID or else the message id.
+- **Safe display**: the renderer sanitises HTML with DOMPurify in an inert document, removes every
+  link's `href` (clicks open in Orbit's browser) and holds back remote pictures until allowed, then
+  shows it in `<iframe sandbox="allow-same-origin" srcdoc>` with its own CSP (`default-src 'none'`).
+  No scripts run in the frame; same-origin only lets Orbit catch clicks and keys. Orbit's own
+  `frame-src 'none'` is unchanged: `srcdoc` documents are not fetched, so `frame-src` does not apply
+  to them, and they inherit (and tighten) Orbit's policy.
+
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit

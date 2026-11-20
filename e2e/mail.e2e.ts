@@ -1,0 +1,179 @@
+import { expect, type FrameLocator, type Locator, test } from '@playwright/test';
+
+import { OrbitApp } from './orbit-app';
+
+// Mail against the built-in pretend account, which every fresh data folder starts with.
+
+async function openMail(orbit: OrbitApp): Promise<void> {
+  await orbit.window.getByTestId('part-mail').click();
+  await expect(orbit.window.getByTestId('message-row').first()).toBeVisible();
+}
+
+function row(orbit: OrbitApp, text: string): Locator {
+  return orbit.window.getByTestId('message-row').filter({ hasText: text });
+}
+
+function frame(orbit: OrbitApp): FrameLocator {
+  return orbit.window.frameLocator('[data-testid="mail-frame"]');
+}
+
+test('shows the pretend inbox, with the unread count on Mail in the side strip', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await expect(orbit.window.getByTestId('mail-heading')).toHaveText('All inboxes');
+    expect(await orbit.window.getByTestId('message-row').count()).toBeGreaterThan(5);
+    await expect(orbit.window.getByTestId('mail-unread')).toHaveText(/^\d+$/);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('shows HTML mail in a sandboxed frame with remote pictures held back', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Calm interfaces').click();
+    const iframe: Locator = orbit.window.getByTestId('mail-frame');
+    await expect(iframe).toHaveAttribute('sandbox', 'allow-same-origin');
+    await expect(frame(orbit).locator('h1')).toHaveText('Issue 142: Calm interfaces');
+    await expect(orbit.window.getByTestId('images-notice')).toBeVisible();
+    await expect(frame(orbit).locator('img[src^="https:"]')).toHaveCount(0);
+    await expect(frame(orbit).locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+      'content',
+      /default-src 'none'; img-src data:;/,
+    );
+
+    await orbit.window.getByTestId('show-images').click();
+    await expect(orbit.window.getByTestId('images-notice')).toHaveCount(0);
+    await expect(frame(orbit).locator('img[src="https://images.weekindesign.example/header-142.png"]')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('strips the phishing message of its form and script, and shows where its link goes', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'your account has been limited').click();
+    await expect(frame(orbit).getByText('Dear Customer,')).toBeVisible();
+    await expect(frame(orbit).locator('form, input, script')).toHaveCount(0);
+    await expect(frame(orbit).locator('a[href]')).toHaveCount(0);
+    await expect(frame(orbit).locator('a[data-orbit-href]').first()).toHaveAttribute(
+      'title',
+      'http://paypa1-security.example/verify/login.php?id=88213',
+    );
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('opens a link from a message in a new browser tab', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Dinner on Saturday?').click();
+    await orbit.window
+      .getByTestId('text-body')
+      .getByRole('button', { name: /cedar-and-salt/ })
+      .click();
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect(orbit.window.locator('[data-testid^="tab-tab-"]')).toHaveCount(2);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('moves through the list with J and K, and marks what it opens as read', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    const before: string = (await orbit.window.getByTestId('mail-unread').textContent()) ?? '';
+    await orbit.window.locator('body').press('j');
+    const first: string = (await orbit.window.getByTestId('reading-subject').textContent()) ?? '';
+    await orbit.window.locator('body').press('j');
+    await expect(orbit.window.getByTestId('reading-subject')).not.toHaveText(first);
+    await orbit.window.locator('body').press('k');
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText(first);
+    await expect(orbit.window.getByTestId('mail-unread')).not.toHaveText(before);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('writes and sends a message, which lands in Sent', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('To', { exact: true }).fill('Ada Lovelace <ada@example.com>');
+    await dialog.getByLabel('Subject').fill('Engines');
+    await dialog.getByLabel('Message').fill('Hello **Ada**,\n\nHow is the engine?');
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+    await orbit.window.getByTestId('folder-sent').click();
+    await expect(row(orbit, 'Engines')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('replies with the original sender and subject filled in', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Dinner on Saturday?').click();
+    await orbit.window.getByTestId('reply').click();
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('Sam Rivera <sam.rivera@fastmail.example>');
+    await expect(dialog.getByLabel('Subject')).toHaveValue('Re: Dinner on Saturday?');
+    await dialog.getByTestId('compose-discard').click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('searches recent mail', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    const search: Locator = orbit.window.getByTestId('mail-search').getByRole('textbox');
+    await search.fill('invoice');
+    await search.press('Enter');
+    await expect(orbit.window.getByTestId('mail-heading')).toHaveText('Results for “invoice”');
+    await expect(orbit.window.getByTestId('message-row')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('archives a message with E', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Your order #PP-55102 has shipped').click();
+    await orbit.window.locator('body').press('e');
+    await expect(row(orbit, 'Your order #PP-55102 has shipped')).toHaveCount(0);
+    await orbit.window.getByTestId('folder-archive').click();
+    await expect(row(orbit, 'Your order #PP-55102 has shipped')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('lists accounts in Settings and explains the app registration Microsoft needs', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-settings').click();
+    await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
+    await orbit.window.getByTestId('add-microsoft').click();
+    await expect(orbit.window.getByTestId('sign-in-failure')).toContainText('Sign-in setup');
+    await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('http://localhost');
+  } finally {
+    await orbit.dispose();
+  }
+});
