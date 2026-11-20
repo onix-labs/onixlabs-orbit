@@ -63,7 +63,17 @@ export class CalDavCalendarProvider extends CalendarProvider {
   }
 
   public async listCalendars(account: Account): Promise<ReadonlyArray<RemoteCalendar>> {
-    const root: Multistatus = await this.propfind(account, this.serverUrl, 0, CalDavRequest.CurrentUserPrincipal);
+    let root: Multistatus = await this.propfind(account, this.serverUrl, 0, CalDavRequest.CurrentUserPrincipal);
+    if (root.resources[0]?.principalHref === undefined) {
+      // A server that does not answer at its root is found through its well-known address
+      // (RFC 6764 section 5), which redirects to the CalDAV service.
+      root = await this.propfind(
+        account,
+        new URL('/.well-known/caldav', this.serverUrl).toString(),
+        0,
+        CalDavRequest.CurrentUserPrincipal,
+      );
+    }
     const principal: CalDavResourceDto | undefined = root.resources[0];
     if (principal?.principalHref === undefined) {
       throw new CalendarHttpError('The server did not say who the account is.', 404);
@@ -191,12 +201,20 @@ export class CalDavCalendarProvider extends CalendarProvider {
     const text: string = writeIcsCalendar(writes, { now: Date.now() });
     const url: string =
       remoteId ?? new URL(`${this.ids.uid().replace(/@.*$/, '')}.ics`, calendar.remoteId ?? this.serverUrl).toString();
-    const conditions: Record<string, string> = etag === undefined ? { 'If-None-Match': '*' } : { 'If-Match': etag };
+    // A new object must not replace one already there (If-None-Match: *); a known one must not
+    // replace a newer copy (If-Match, RFC 4791 section 5.3.2). An object whose ETag Orbit never
+    // learned is written without a condition rather than refused as if it were new.
+    const conditions: Record<string, string> =
+      remoteId === undefined ? { 'If-None-Match': '*' } : etag === undefined ? {} : { 'If-Match': etag };
     const response: HttpResponse = await this.request(account, 'PUT', url, text, {
       ...conditions,
       'Content-Type': 'text/calendar; charset=utf-8',
     });
-    return { remoteId: url, etag: response.headers['etag'], rawIcs: text };
+    // A server that changed the object as it stored it sends no ETag (RFC 4791 section 5.3.4), so
+    // ask for it, or the next change could not be made safely.
+    const written: string | undefined =
+      response.headers['etag'] ?? (await this.propfind(account, url, 0, CalDavRequest.ETag)).resources[0]?.etag;
+    return { remoteId: url, etag: written, rawIcs: text };
   }
 
   private async propfind(account: Account, url: string, depth: number, body: string): Promise<Multistatus> {

@@ -220,6 +220,77 @@ describe('CalDavCalendarProvider', (): void => {
     expect(http.requests.at(-1)?.headers['If-None-Match']).toBe('*');
   });
 
+  it('finds the principal through /.well-known/caldav when the root does not say', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {
+      const url: URL = new URL(request.url);
+      if (url.host === 'caldav.icloud.com' && url.pathname === '/') {
+        return ok(
+          multistatus(
+            '<response><href>/</href><propstat><prop/><status>HTTP/1.1 200 OK</status></propstat></response>',
+          ),
+        );
+      }
+      if (url.host === 'caldav.icloud.com' && url.pathname === '/.well-known/caldav') {
+        return { status: 301, headers: { location: 'https://p52-caldav.icloud.com/' }, body: '' };
+      }
+      return server(request);
+    });
+    const provider: CalDavCalendarProvider = new CalDavCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts, passwords),
+      ids,
+      (): string => 'Europe/London',
+    );
+    const calendars: ReadonlyArray<RemoteCalendar> = await provider.listCalendars(account);
+    expect(calendars.map((found: RemoteCalendar): string => found.name)).toEqual(['Home']);
+  });
+
+  it('asks for the ETag when the server stored a PUT without sending one', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {
+      if (request.method === 'PUT') {
+        return { status: 201, headers: {}, body: '' };
+      }
+      if (request.method === 'PROPFIND') {
+        return ok(
+          multistatus(
+            '<response><href>/1234/calendars/home/x.ics</href><propstat><prop><getetag>"e9"</getetag></prop><status>HTTP/1.1 200 OK</status></propstat></response>',
+          ),
+        );
+      }
+      return server(request);
+    });
+    const provider: CalDavCalendarProvider = new CalDavCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts, passwords),
+      ids,
+      (): string => 'Europe/London',
+    );
+    const record: EventRecord | undefined = (
+      await setUp(passwords).provider.fetchEvents(account, calendar, {
+        start: 0,
+        end: Date.parse('2027-01-01T00:00:00Z'),
+      })
+    ).events.map((remote: RemoteFetchResult['events'][number]): EventRecord =>
+      toEventRecord(remote, calendar, ids.eventId(), 0),
+    )[0];
+    if (record === undefined) {
+      throw new Error('Nothing fetched.');
+    }
+    const result: Awaited<ReturnType<CalDavCalendarProvider['save']>> = await provider.save(account, calendar, {
+      remoteId: 'https://p52-caldav.icloud.com/1234/calendars/home/x.ics',
+      etag: undefined,
+      event: record.event,
+      series: [],
+      scope: EditScope.Series,
+    });
+    expect(result.etag).toBe('"e9"');
+    const put: HttpRequest | undefined = http.requests.find(
+      (request: HttpRequest): boolean => request.method === 'PUT',
+    );
+    expect(put?.headers['If-None-Match']).toBeUndefined();
+    expect(put?.headers['If-Match']).toBeUndefined();
+  });
+
   it('needs an app-specific password, and never sends it elsewhere', async (): Promise<void> => {
     await expect(setUp(new Map<AccountId, string>()).provider.listCalendars(account)).rejects.toBeInstanceOf(
       CalendarAuthError,
