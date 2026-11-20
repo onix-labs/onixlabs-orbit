@@ -1,0 +1,151 @@
+<section class="pane" [attr.aria-label]="heading()" data-testid="todo-list-pane">
+  <header class="pane__header">
+    <pebble-icon class="pane__icon" [name]="icon()" />
+    <h1 class="pane__heading" data-testid="todo-heading">{{ heading() }}</h1>
+    @if (link(); as linked) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        data-testid="sync-now"
+        (click)="synced.emit()"
+      >
+        <pebble-icon name="refresh" /> Sync
+      </button>
+    }
+    @if (list()) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        aria-label="List actions"
+        data-testid="list-actions"
+        [pebbleMenuTrigger]="listMenu"
+      >
+        <pebble-icon name="dots" />
+      </button>
+    }
+  </header>
+  <ng-template #listMenu>
+    <pebble-menu>
+      <button type="button" pebble-menu-item icon="settings" (triggered)="settings.emit()">
+        List settings and linking…
+      </button>
+      <pebble-menu-divider />
+      <button type="button" pebble-menu-item icon="file-code" (triggered)="exported.emit(formats.Json)">
+        Export as JSON
+      </button>
+      <button type="button" pebble-menu-item icon="table" (triggered)="exported.emit(formats.Csv)">
+        Export as CSV
+      </button>
+      <button type="button" pebble-menu-item icon="markdown" (triggered)="exported.emit(formats.Markdown)">
+        Export as Markdown
+      </button>
+    </pebble-menu>
+  </ng-template>
+
+  @if (link()?.lastError; as error) {
+    <pebble-notice [intent]="danger" heading="The last sync failed">{{ error }}</pebble-notice>
+  }
+
+  <form class="pane__forms" [formGroup]="form">
+    <div class="pane__quick-add">
+      <pebble-text-field
+        #quickAdd
+        (keydown.enter)="$event.preventDefault(); add()"
+        label="Add a to-do"
+        hideLabel
+        icon="plus"
+        placeholder="Add a to-do: “Call mum tomorrow 5pm !high #family”"
+        formControlName="text"
+        data-testid="quick-add"
+      />
+      @if (preview().length > 0) {
+        <div class="pane__preview" aria-live="polite" data-testid="quick-add-preview">
+          @for (part of preview(); track part) {
+            <pebble-chip [intent]="info">{{ part }}</pebble-chip>
+          }
+        </div>
+      }
+    </div>
+    <div class="pane__search">
+      <pebble-text-field
+        #searchField
+        (keydown.escape)="clearSearch()"
+        label="Search to-dos"
+        hideLabel
+        icon="search"
+        placeholder="Search"
+        [type]="searchType"
+        formControlName="search"
+        data-testid="todo-search"
+        (input)="search()"
+      />
+    </div>
+  </form>
+
+  <div class="pane__scroll">
+    @if (todos().length === 0) {
+      <pebble-empty-state icon="checks" heading="Nothing here" [text]="emptyText()" data-testid="todos-empty">
+        <p class="pane__hint"><pebble-kbd>N</pebble-kbd> adds a to-do, <pebble-kbd>/</pebble-kbd> searches.</p>
+      </pebble-empty-state>
+    } @else {
+      <div
+        class="pane__list"
+        role="list"
+        cdkDropList
+        [cdkDropListData]="todos()"
+        [cdkDropListDisabled]="!canReorder()"
+        (cdkDropListDropped)="drop($event)"
+        data-testid="todo-rows"
+      >
+        @for (todo of todos(); track todo.id) {
+          <app-todo-row
+            role="listitem"
+            cdkDrag
+            [cdkDragData]="todo"
+            [cdkDragDisabled]="!canReorder()"
+            [todo]="todo"
+            [today]="today()"
+            [isOpen]="todo.id === openTodoId()"
+            [listName]="listNameOf(todo)"
+            [isDraggable]="canReorder()"
+            (toggled)="toggle(todo, $event)"
+            (opened)="opened.emit(todo.id)"
+          />
+        }
+      </div>
+    }
+
+    @if (done().length > 0) {
+      <button
+        type="button"
+        pebble-button
+        class="pane__done-toggle"
+        [variant]="ghost"
+        [size]="small"
+        [attr.aria-expanded]="showDone()"
+        data-testid="toggle-done"
+        (click)="showDone.set(!showDone())"
+      >
+        <pebble-icon [name]="showDone() ? 'chevron-down' : 'chevron-right'" /> Completed ({{ done().length }})
+      </button>
+      @if (showDone()) {
+        <div class="pane__list" role="list" data-testid="done-rows">
+          @for (todo of done(); track todo.id) {
+            <app-todo-row
+              role="listitem"
+              [todo]="todo"
+              [today]="today()"
+              [isOpen]="todo.id === openTodoId()"
+              (toggled)="toggle(todo, $event)"
+              (opened)="opened.emit(todo.id)"
+            />
+          }
+        </div>
+      }
+    }
+  </div>
+</section>

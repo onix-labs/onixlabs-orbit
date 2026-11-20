@@ -2,6 +2,7 @@ import { BrowserModule } from '../browser/browser-module';
 import { DockModule } from '../dock/dock-module';
 import { DownloadsModule } from '../downloads/downloads-module';
 import { NotesModule } from '../notes/notes-module';
+import { TodosModule } from '../todos/todos-module';
 import type { FeatureModule } from './feature-module';
 
 /**
@@ -9,5 +10,5 @@ import type { FeatureModule } from './feature-module';
  * calendar and to-dos; the AI engine starts last, once every part's actions are registered.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
-  return [new BrowserModule(), new DockModule(), new DownloadsModule(), new NotesModule()];
+  return [new BrowserModule(), new DockModule(), new DownloadsModule(), new TodosModule(), new NotesModule()];
 }

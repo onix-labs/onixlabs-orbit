@@ -1,0 +1,99 @@
+:host {
+  display: block;
+  border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-height: 3rem;
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+  background: var(--pebble-surface);
+  transition: background var(--pebble-transition);
+
+  &:hover {
+    background: var(--pebble-surface-alt);
+  }
+}
+
+.row--open {
+  background: var(--pebble-primary-subtle);
+
+  &:hover {
+    background: var(--pebble-primary-subtle);
+  }
+}
+
+.row__grip {
+  color: var(--pebble-text-muted);
+  cursor: grab;
+}
+
+.row__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+    border-radius: var(--pebble-radius-sm);
+  }
+}
+
+.row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row--done .row__title {
+  color: var(--pebble-text-muted);
+  text-decoration: line-through;
+}
+
+.row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.row__fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+}
+
+.row__fact--overdue {
+  color: var(--pebble-danger);
+}
+
+.row__tag {
+  color: var(--pebble-primary);
+}
+
+.row__trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.row__flag {
+  color: var(--pebble-warning);
+}

@@ -1,0 +1,52 @@
+<pebble-dialog heading="Import a list" (closeRequested)="close()">
+  <form class="import" [formGroup]="form" (ngSubmit)="import()">
+    <p class="import__text">
+      Orbit makes a new list with every to-do, and keeps it linked so changes on either side carry over. Unlink it later
+      to keep Orbit's copy alone.
+    </p>
+    <pebble-select
+      label="From"
+      placeholder="Choose a service"
+      [options]="serviceOptions()"
+      [value]="chosen() ?? ''"
+      data-testid="import-service"
+      (valueChange)="chooseService($event)"
+    />
+    @if (chosenService(); as info) {
+      @if (info.note) {
+        <p class="import__text">{{ info.note }}</p>
+      }
+      @if (info.needsAccount && info.isAvailable) {
+        <pebble-select
+          label="Account"
+          [options]="accountOptions()"
+          formControlName="accountId"
+          (valueChange)="chooseAccount()"
+        />
+      }
+      @if (remoteOptions().length > 0) {
+        <pebble-select
+          label="List"
+          [options]="remoteOptions()"
+          formControlName="remoteListId"
+          data-testid="import-remote-list"
+        />
+      }
+    }
+    @if (error(); as message) {
+      <pebble-notice [intent]="danger">{{ message }}</pebble-notice>
+    }
+  </form>
+  <button type="button" pebble-button pebbleDialogActions (click)="close()">Cancel</button>
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    [variant]="primary"
+    [disabled]="isBusy() || form.controls.remoteListId.value === ''"
+    data-testid="import-confirm"
+    (click)="import()"
+  >
+    Import
+  </button>
+</pebble-dialog>

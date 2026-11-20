@@ -1,0 +1,68 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  min-height: 100%;
+  padding: var(--pebble-space-3);
+  box-sizing: border-box;
+}
+
+.sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidebar__heading {
+  @include pebble.label;
+
+  margin: var(--pebble-space-3) 0 0;
+  padding: 0 var(--pebble-space-2);
+}
+
+.sidebar__list {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.sidebar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__linked {
+  color: var(--pebble-text-muted);
+}
+
+.sidebar__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--todo-list-colour, var(--pebble-brand-blue));
+
+  @each $colour in ('blue', 'teal', 'green', 'amber', 'coral', 'rose', 'violet', 'cyan') {
+    &[data-colour='#{$colour}'] {
+      --todo-list-colour: var(--pebble-brand-#{$colour});
+    }
+  }
+}
+
+.sidebar__footer {
+  margin-top: auto;
+  padding-top: var(--pebble-space-3);
+}

@@ -4,6 +4,7 @@ import type { DockApi } from './dock-api';
 import type { NotesApi } from './notes-api';
 import type { SettingsApi } from './settings-api';
 import type { DownloadsApi } from './downloads-api';
+import type { TodosApi } from './todos-api';
 
 /**
  * Everything the preload exposes to a window, as `window.orbit`. The only way a window reaches the
@@ -16,4 +17,5 @@ export interface RendererApi {
   readonly downloads: DownloadsApi;
   readonly dock: DockApi;
   readonly notes: NotesApi;
+  readonly todos: TodosApi;
 }

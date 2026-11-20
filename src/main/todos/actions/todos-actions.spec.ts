@@ -1,0 +1,74 @@
+import { ActionEffect } from '@shared/actions/action-effect';
+import type { ActionSummary } from '@shared/actions/action-summary';
+import { alwaysNeedsApproval } from '@shared/actions/always-needs-approval';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { Todo } from '@shared/todos/todo';
+import type { TodoList } from '@shared/todos/todo-list';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { ActionRegistry } from '../../actions/action-registry';
+import type { RegisteredAction } from '../../actions/registered-action';
+import { TodoTestBed } from '../testing/todo-test-bed';
+import { TodosActions } from './todos-actions';
+
+describe('TodosActions', (): void => {
+  let bed: TodoTestBed;
+  let registry: ActionRegistry;
+  let list: TodoList;
+
+  function action(name: string): RegisteredAction {
+    const found: RegisteredAction | undefined = registry.get(name);
+    if (found === undefined) {
+      throw new Error(`${name} is not registered.`);
+    }
+    return found;
+  }
+
+  beforeEach(async (): Promise<void> => {
+    bed = await TodoTestBed.create();
+    list = await bed.service.createList({ name: 'Inbox' });
+    registry = new ActionRegistry();
+    new TodosActions(bed.service).register(registry);
+  });
+
+  it('registers the six actions with honest effects and JSON Schemas', (): void => {
+    const summaries: ReadonlyArray<ActionSummary> = registry.list(OrbitPartName.Todos);
+    expect(summaries.map((summary: ActionSummary): [string, ActionEffect] => [summary.name, summary.effect])).toEqual([
+      ['todos.list-lists', ActionEffect.Read],
+      ['todos.list-todos', ActionEffect.Read],
+      ['todos.create-todo', ActionEffect.Change],
+      ['todos.update-todo', ActionEffect.Change],
+      ['todos.complete-todo', ActionEffect.Change],
+      ['todos.delete-todo', ActionEffect.Delete],
+    ]);
+    expect(alwaysNeedsApproval(action('todos.delete-todo').summary.effect)).toBe(true);
+    expect(action('todos.update-todo').summary.inputSchema).toMatchObject({
+      type: 'object',
+      properties: { todoId: { type: 'string' } },
+    });
+  });
+
+  it('creates in the first list, updates, completes, lists and deletes', async (): Promise<void> => {
+    const created: unknown = await action('todos.create-todo').invoke({
+      todo: { title: 'Book MOT', due: { date: '2026-11-25' }, tags: ['car'] },
+    });
+    const todo: Todo | undefined = (await bed.service.listTodos({ listId: list.id }))[0];
+    expect(created).toEqual(todo);
+    await action('todos.update-todo').invoke({ todoId: todo?.id, changes: { due: null, isFlagged: true } });
+    expect(await bed.store.getTodo(todo?.id ?? createdId())).toMatchObject({ due: undefined, isFlagged: true });
+    await action('todos.complete-todo').invoke({ todoId: todo?.id });
+    expect(await action('todos.list-todos').invoke({ smartList: 'completed' })).toHaveLength(1);
+    expect(await action('todos.list-lists').invoke({})).toMatchObject([{ name: 'Inbox', openCount: 0 }]);
+    await action('todos.delete-todo').invoke({ todoId: todo?.id });
+    expect(await bed.service.listTodos({ listId: list.id })).toEqual([]);
+  });
+
+  it('refuses ids that are not to-do ids', async (): Promise<void> => {
+    await expect(action('todos.complete-todo').invoke({ todoId: 'list-1' })).rejects.toThrow();
+    await expect(action('todos.create-todo').invoke({ listId: 'nope', todo: { title: 'x' } })).rejects.toThrow();
+  });
+});
+
+function createdId(): never {
+  throw new Error('No to-do was created.');
+}

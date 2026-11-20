@@ -6,6 +6,7 @@ import { createDockApi } from './create-dock-api';
 import { createNotesApi } from './create-notes-api';
 import { createSettingsApi } from './create-settings-api';
 import { createDownloadsApi } from './create-downloads-api';
+import { createTodosApi } from './create-todos-api';
 import type { IpcRendererPort } from './ipc-renderer-port';
 
 /**
@@ -22,5 +23,6 @@ export function createRendererApi(port: IpcRendererPort): RendererApi {
     downloads: createDownloadsApi(port),
     dock: createDockApi(port),
     notes: createNotesApi(port),
+    todos: createTodosApi(port),
   };
 }

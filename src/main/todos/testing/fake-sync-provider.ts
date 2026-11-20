@@ -1,0 +1,125 @@
+import type { AccountId } from '@shared/accounts/account-id';
+import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
+import type { Todo } from '@shared/todos/todo';
+import { TodoSyncService } from '@shared/todos/todo-sync-service';
+
+import type { RemoteListTarget } from '../sync/remote-list-target';
+import type { RemotePull } from '../sync/remote-pull';
+import type { RemoteTodo } from '../sync/remote-todo';
+import { RemoteTodoMissingError } from '../sync/remote-todo-missing-error';
+import type { TodoProviderAvailability } from '../sync/todo-provider-availability';
+import { TodoSyncProvider } from '../sync/todo-sync-provider';
+import { TodoField } from '../todo-field';
+import type { FakeClock } from './fake-clock';
+
+/**
+ * An outside service held in memory, with change tracking by time, for sync tests.
+ */
+export class FakeSyncProvider extends TodoSyncProvider {
+  public readonly label: string;
+  public readonly isExperimental: boolean = false;
+  public readonly needsAccount: boolean = false;
+  public readonly fields: ReadonlySet<TodoField> = new Set<TodoField>([
+    TodoField.Title,
+    TodoField.Notes,
+    TodoField.Due,
+    TodoField.Completed,
+    TodoField.Flagged,
+  ]);
+  public managesRepeats: boolean = false;
+  public isAvailable: boolean = true;
+  public failNextPull: boolean = false;
+  public readonly lists: Map<string, string> = new Map<string, string>([['remote-list-1', 'Groceries']]);
+  /** Every to-do the service has, by its id. */
+  public readonly items: Map<string, RemoteTodo> = new Map<string, RemoteTodo>();
+  private readonly deleted: Array<string> = [];
+  private nextId: number = 1;
+
+  public constructor(
+    public readonly service: TodoSyncService,
+    private readonly clock: FakeClock,
+  ) {
+    super();
+    this.label = service === TodoSyncService.MicrosoftTodo ? 'Microsoft To Do' : 'Apple Reminders';
+  }
+
+  public async availability(): Promise<TodoProviderAvailability> {
+    return Promise.resolve({
+      isAvailable: this.isAvailable,
+      accounts: [],
+      note: this.isAvailable ? undefined : 'Off.',
+    });
+  }
+
+  public async listRemoteLists(_accountId: AccountId | undefined): Promise<ReadonlyArray<RemoteTodoList>> {
+    return Promise.resolve(
+      [...this.lists.entries()].map(([id, name]: [string, string]): RemoteTodoList => ({ id, name })),
+    );
+  }
+
+  public async createRemoteList(_accountId: AccountId | undefined, name: string): Promise<RemoteTodoList> {
+    const id: string = `remote-list-${String(this.lists.size + 1)}`;
+    this.lists.set(id, name);
+    return Promise.resolve({ id, name });
+  }
+
+  public async pull(_target: RemoteListTarget, token: string | undefined): Promise<RemotePull> {
+    if (this.failNextPull) {
+      this.failNextPull = false;
+      throw new Error('The service is down.');
+    }
+    const since: string = token ?? '';
+    const changed: ReadonlyArray<RemoteTodo> = [...this.items.values()].filter(
+      (item: RemoteTodo): boolean => item.updatedAt > since,
+    );
+    const deletedIds: ReadonlyArray<string> = this.deleted.splice(0);
+    return Promise.resolve({ changed, deletedIds, nextToken: this.clock.now().toISOString() });
+  }
+
+  public async create(_target: RemoteListTarget, todo: Todo): Promise<string> {
+    const remoteId: string = `remote-${String(this.nextId++)}`;
+    this.items.set(remoteId, this.toRemote(remoteId, todo));
+    return Promise.resolve(remoteId);
+  }
+
+  public async update(_target: RemoteListTarget, remoteId: string, todo: Todo): Promise<void> {
+    if (!this.items.has(remoteId)) {
+      throw new RemoteTodoMissingError(remoteId);
+    }
+    this.items.set(remoteId, this.toRemote(remoteId, todo));
+    return Promise.resolve();
+  }
+
+  public async delete(_target: RemoteListTarget, remoteId: string): Promise<void> {
+    this.items.delete(remoteId);
+    return Promise.resolve();
+  }
+
+  /** Changes or adds a to-do at the service, as another device would. */
+  public edit(remoteId: string, fields: Partial<RemoteTodo>): void {
+    const current: RemoteTodo = this.items.get(remoteId) ?? { remoteId, updatedAt: '', title: '' };
+    this.items.set(remoteId, { ...current, ...fields, remoteId, updatedAt: this.clock.now().toISOString() });
+  }
+
+  /** Deletes a to-do at the service, as another device would. */
+  public remove(remoteId: string): void {
+    this.items.delete(remoteId);
+    this.deleted.push(remoteId);
+  }
+
+  public byTitle(title: string): RemoteTodo | undefined {
+    return [...this.items.values()].find((item: RemoteTodo): boolean => item.title === title);
+  }
+
+  private toRemote(remoteId: string, todo: Todo): RemoteTodo {
+    return {
+      remoteId,
+      updatedAt: this.clock.now().toISOString(),
+      title: todo.title,
+      notes: todo.notes,
+      due: todo.due,
+      completedAt: todo.completedAt,
+      isFlagged: todo.isFlagged,
+    };
+  }
+}

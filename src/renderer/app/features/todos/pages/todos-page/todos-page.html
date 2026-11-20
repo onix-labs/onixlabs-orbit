@@ -1,0 +1,68 @@
+<div class="todos" data-testid="todos">
+  <pebble-split-pane
+    [(sizes)]="paneSizes"
+    [minSize]="180"
+    [maxSize]="640"
+    [resizeLabels]="['Resize lists', 'Resize to-dos']"
+  >
+    <app-todo-sidebar
+      pebbleSplitFirst
+      [lists]="lists()"
+      [counts]="counts()"
+      [selection]="selection()"
+      (selected)="select($event)"
+      (listCreated)="createList($event)"
+      (importFile)="importFile($event)"
+      (importService)="importService()"
+      (exportAll)="exportTodos($event, undefined)"
+    />
+    <app-todo-list-pane
+      pebbleSplitSecond
+      [heading]="heading()"
+      [icon]="icon()"
+      [todos]="openTodos()"
+      [done]="doneTodos()"
+      [lists]="lists()"
+      [list]="currentList()"
+      [openTodoId]="openTodoId()"
+      [canReorder]="canReorder()"
+      [today]="today"
+      [emptyText]="emptyText()"
+      (added)="add($event)"
+      (completion)="complete($event)"
+      (opened)="open($event)"
+      (reordered)="reorder($event)"
+      (searched)="search($event)"
+      (settings)="openSettings()"
+      (exported)="exportTodos($event, currentList()?.id)"
+      (synced)="syncCurrent()"
+    />
+    @if (openTodo(); as todo) {
+      <app-todo-detail
+        [todo]="todo"
+        [lists]="lists()"
+        (changed)="update(todo.id, $event)"
+        (completedChange)="complete({ todoId: todo.id, isCompleted: $event })"
+        (deleted)="remove(todo)"
+        (closed)="closeDetail()"
+      />
+    } @else {
+      <div class="todos__empty" data-testid="no-todo-open">
+        <pebble-empty-state
+          icon="clipboard-list"
+          heading="No to-do open"
+          text="Choose a to-do to see its notes, steps and reminder."
+        >
+          <ul class="todos__keys" aria-label="Keyboard shortcuts">
+            <li><pebble-kbd>N</pebble-kbd> new to-do</li>
+            <li><pebble-kbd>/</pebble-kbd> search</li>
+            <li><pebble-kbd [keys]="['↑', '↓']" /> move</li>
+            <li><pebble-kbd>Space</pebble-kbd> complete</li>
+            <li><pebble-kbd [keys]="['⌥', '↑']" /> reorder</li>
+            <li><pebble-kbd [keys]="['⌘', '1']" /> Today</li>
+          </ul>
+        </pebble-empty-state>
+      </div>
+    }
+  </pebble-split-pane>
+</div>

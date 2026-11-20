@@ -1,0 +1,16 @@
+import type { RepeatRule } from './repeat-rule';
+import type { TodoDue } from './todo-due';
+import type { TodoPriority } from './todo-priority';
+
+/**
+ * What quick add understood from a line: the title that is left, and any due day, repeat,
+ * priority, flag and tags it found.
+ */
+export interface QuickAddResult {
+  readonly title: string;
+  readonly due?: TodoDue | undefined;
+  readonly repeat?: RepeatRule | undefined;
+  readonly priority?: TodoPriority | undefined;
+  readonly isFlagged: boolean;
+  readonly tags: ReadonlyArray<string>;
+}

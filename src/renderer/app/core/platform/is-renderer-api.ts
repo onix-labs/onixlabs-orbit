@@ -1,7 +1,7 @@
 import type { RendererApi } from '@shared/ipc/renderer-api';
 
 // One line per part of the API, so each part adds its own line.
-const parts: ReadonlyArray<string> = ['app', 'browser', 'settings', 'downloads', 'dock', 'notes'];
+const parts: ReadonlyArray<string> = ['app', 'browser', 'settings', 'downloads', 'dock', 'notes', 'todos'];
 
 /**
  * Checks that a value is the API the preload exposes.

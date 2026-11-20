@@ -1,0 +1,14 @@
+import { z, type ZodType } from 'zod';
+
+import { SmartListKind } from './smart-list-kind';
+import { todoListSummarySchema } from './todo-list-summary-schema';
+import type { TodosOverview } from './todos-overview';
+
+/**
+ * Checks a {@link TodosOverview}.
+ */
+export const todosOverviewSchema: ZodType<TodosOverview> = z.strictObject({
+  lists: z.array(todoListSummarySchema),
+  counts: z.record(z.enum(SmartListKind), z.int().min(0)),
+  tags: z.array(z.string()),
+});

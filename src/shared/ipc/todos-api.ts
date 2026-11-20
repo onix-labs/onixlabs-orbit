@@ -1,0 +1,75 @@
+import type { CompleteTodoRequest } from '../todos/complete-todo-request';
+import type { CompleteTodoResult } from '../todos/complete-todo-result';
+import type { CreateTodoListRequest } from '../todos/create-todo-list-request';
+import type { CreateTodoRequest } from '../todos/create-todo-request';
+import type { ExportTodosRequest } from '../todos/export-todos-request';
+import type { ExportTodosResult } from '../todos/export-todos-result';
+import type { ImportRemoteListRequest } from '../todos/import-remote-list-request';
+import type { ImportTodosRequest } from '../todos/import-todos-request';
+import type { ImportTodosResult } from '../todos/import-todos-result';
+import type { LinkTodoListRequest } from '../todos/link-todo-list-request';
+import type { ListRemoteListsRequest } from '../todos/list-remote-lists-request';
+import type { MoveTodoListRequest } from '../todos/move-todo-list-request';
+import type { RemoteTodoList } from '../todos/remote-todo-list';
+import type { ReorderTodoListsRequest } from '../todos/reorder-todo-lists-request';
+import type { ReorderTodosRequest } from '../todos/reorder-todos-request';
+import type { Todo } from '../todos/todo';
+import type { TodoLinkServiceInfo } from '../todos/todo-link-service-info';
+import type { TodoList } from '../todos/todo-list';
+import type { TodoListRequest } from '../todos/todo-list-request';
+import type { TodoQuery } from '../todos/todo-query';
+import type { TodoRequest } from '../todos/todo-request';
+import type { TodoSyncResult } from '../todos/todo-sync-result';
+import type { TodosOverview } from '../todos/todos-overview';
+import type { UpdateTodoListRequest } from '../todos/update-todo-list-request';
+import type { UpdateTodoRequest } from '../todos/update-todo-request';
+import type { TodosChangedListener } from '../todos/todos-changed-listener';
+import type { Unsubscribe } from './unsubscribe';
+
+/**
+ * Orbit's own to-do lists, their links to outside services, and export and import.
+ */
+export interface TodosApi {
+  /** Reads the sidebar: every list with its open count, the smart lists’ counts and the tags in use. */
+  getOverview(): Promise<TodosOverview>;
+  /** Lists the to-dos of a list or smart list, optionally searched. */
+  listTodos(request: TodoQuery): Promise<ReadonlyArray<Todo>>;
+  /** Adds a list. */
+  createList(request: CreateTodoListRequest): Promise<TodoList>;
+  /** Renames a list or changes its colour or icon. */
+  updateList(request: UpdateTodoListRequest): Promise<TodoList>;
+  /** Deletes a list and its to-dos from Orbit. */
+  deleteList(request: TodoListRequest): Promise<TodosOverview>;
+  /** Puts the lists in a new order. */
+  reorderLists(request: ReorderTodoListsRequest): Promise<TodosOverview>;
+  /** Adds a to-do to a list. */
+  createTodo(request: CreateTodoRequest): Promise<Todo>;
+  /** Changes a to-do. */
+  updateTodo(request: UpdateTodoRequest): Promise<Todo>;
+  /** Marks a to-do done (making the next one when it repeats), or open again. */
+  completeTodo(request: CompleteTodoRequest): Promise<CompleteTodoResult>;
+  /** Deletes a to-do. */
+  deleteTodo(request: TodoRequest): Promise<TodosOverview>;
+  /** Puts a list’s to-dos in a new order. */
+  reorderTodos(request: ReorderTodosRequest): Promise<TodosOverview>;
+  /** Lists the services a list can be linked to, and whether each can be used now. */
+  getLinkServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>>;
+  /** Lists the lists a service has, to link to or import. */
+  listRemoteLists(request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>>;
+  /** Links a list to one outside service and syncs it. */
+  linkList(request: LinkTodoListRequest): Promise<TodoList>;
+  /** Unlinks a list; Orbit keeps every to-do. */
+  unlinkList(request: TodoListRequest): Promise<TodoList>;
+  /** Syncs a linked list now. */
+  syncList(request: TodoListRequest): Promise<TodoSyncResult>;
+  /** Moves a list from one service to another. */
+  moveList(request: MoveTodoListRequest): Promise<TodoList>;
+  /** Copies a service’s list into a new Orbit list linked to it. */
+  importRemoteList(request: ImportRemoteListRequest): Promise<TodoList>;
+  /** Saves to-dos to a file the user picks. */
+  exportTodos(request: ExportTodosRequest): Promise<ExportTodosResult>;
+  /** Reads to-dos from a file the user picks, into new lists. */
+  importTodos(request: ImportTodosRequest): Promise<ImportTodosResult>;
+  /** Listens for changes made elsewhere (agents, syncs, reminders, other windows). */
+  onChanged(listener: TodosChangedListener): Unsubscribe;
+}

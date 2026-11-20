@@ -1,0 +1,56 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { SmartListKind } from '@shared/todos/smart-list-kind';
+import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoQuery } from '@shared/todos/todo-query';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { PreviewTodos } from '../../../../core/platform/preview-todos';
+import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { TodoSidebar } from './todo-sidebar';
+
+describe('TodoSidebar', (): void => {
+  let fixture: ComponentFixture<TodoSidebar>;
+  let lists: ReadonlyArray<TodoListSummary>;
+
+  beforeEach(async (): Promise<void> => {
+    lists = (await new PreviewTodos().getOverview()).lists;
+    fixture = TestBed.createComponent(TodoSidebar);
+    fixture.componentRef.setInput('lists', lists);
+    fixture.componentRef.setInput('counts', { today: 2, upcoming: 3, flagged: 2, completed: 1, all: 8 });
+    fixture.componentRef.setInput('selection', { smartList: SmartListKind.Today });
+    await fixture.whenStable();
+  });
+
+  it('shows the smart lists with counts and the lists, marking the one showing', (): void => {
+    expect(queryByTestId(fixture, 'smart-today')?.getAttribute('aria-current')).toBe('page');
+    expect(queryByTestId(fixture, 'smart-upcoming')?.textContent).toContain('3');
+    expect(queryByTestId(fixture, 'list-Shopping')?.textContent).toContain('Shopping');
+    expect(queryByTestId(fixture, 'list-Shopping')?.querySelector('pebble-icon[name="cloud"]')).not.toBeNull();
+  });
+
+  it('asks for the list chosen', (): void => {
+    const chosen: Array<TodoQuery> = [];
+    fixture.componentInstance.selected.subscribe((query: TodoQuery): void => {
+      chosen.push(query);
+    });
+    queryByTestId(fixture, 'list-Work')?.click();
+    expect(chosen).toEqual([{ listId: lists[2]?.id }]);
+  });
+
+  it('adds a list by name', async (): Promise<void> => {
+    const created: Array<string> = [];
+    fixture.componentInstance.listCreated.subscribe((name: string): void => {
+      created.push(name);
+    });
+    queryByTestId(fixture, 'new-list')?.click();
+    await fixture.whenStable();
+    const field: HTMLInputElement | null | undefined = queryByTestId(fixture, 'new-list-name')?.querySelector('input');
+    if (field === null || field === undefined) {
+      throw new Error('The new list field is missing.');
+    }
+    field.value = 'Holiday';
+    field.dispatchEvent(new Event('input'));
+    field.form?.dispatchEvent(new Event('submit'));
+    expect(created).toEqual(['Holiday']);
+  });
+});

@@ -1,0 +1,99 @@
+<nav class="sidebar" aria-label="To-do lists" data-testid="todo-sidebar">
+  <ul class="sidebar__group">
+    @for (entry of smartLists; track entry.kind) {
+      <li>
+        <button
+          type="button"
+          pebble-nav-item
+          [icon]="entry.icon"
+          [count]="counts()[entry.kind]"
+          [active]="selection().smartList === entry.kind"
+          [attr.data-testid]="'smart-' + entry.kind"
+          (click)="selected.emit({ smartList: entry.kind })"
+        >
+          {{ entry.label }}
+        </button>
+      </li>
+    }
+  </ul>
+
+  <h2 class="sidebar__heading">Lists</h2>
+  <ul class="sidebar__group">
+    @for (list of lists(); track list.id) {
+      <li>
+        <button
+          type="button"
+          pebble-nav-item
+          [icon]="list.icon"
+          [count]="list.openCount"
+          [active]="selection().listId === list.id"
+          [attr.data-testid]="'list-' + list.name"
+          (click)="selected.emit({ listId: list.id })"
+        >
+          <span class="sidebar__list">
+            <span class="sidebar__dot" [attr.data-colour]="list.colour"></span>
+            <span class="sidebar__name">{{ list.name }}</span>
+            @if (list.link) {
+              <pebble-icon class="sidebar__linked" name="cloud" [label]="'Linked to ' + list.link.remoteListName" />
+            }
+          </span>
+        </button>
+      </li>
+    }
+  </ul>
+
+  @if (isAdding()) {
+    <form class="sidebar__new" [formGroup]="form" (ngSubmit)="addList()" (keydown.escape)="cancelAdding()">
+      <pebble-text-field
+        label="New list"
+        hideLabel
+        placeholder="List name"
+        formControlName="name"
+        data-testid="new-list-name"
+      />
+    </form>
+  } @else {
+    <button type="button" pebble-button [variant]="ghost" [size]="small" data-testid="new-list" (click)="startAdding()">
+      <pebble-icon name="plus" /> New list
+    </button>
+  }
+
+  <div class="sidebar__footer">
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      [pebbleMenuTrigger]="transferMenu"
+      data-testid="transfer-menu"
+    >
+      <pebble-icon name="arrows-exchange" /> Import and export
+    </button>
+  </div>
+  <ng-template #transferMenu>
+    <pebble-menu>
+      <pebble-menu-header>Import</pebble-menu-header>
+      <button type="button" pebble-menu-item icon="cloud-download" (triggered)="importService.emit()">
+        From Microsoft To Do or Reminders…
+      </button>
+      <button type="button" pebble-menu-item icon="file-code" (triggered)="importFile.emit(formats.Json)">
+        From an Orbit JSON file…
+      </button>
+      <button type="button" pebble-menu-item icon="table" (triggered)="importFile.emit(formats.Csv)">
+        From a CSV file…
+      </button>
+      <button type="button" pebble-menu-item icon="markdown" (triggered)="importFile.emit(formats.Markdown)">
+        From Markdown or plain text…
+      </button>
+      <pebble-menu-divider />
+      <pebble-menu-header>Export every list</pebble-menu-header>
+      <button type="button" pebble-menu-item icon="file-code" (triggered)="exportAll.emit(formats.Json)">
+        As JSON (everything)
+      </button>
+      <button type="button" pebble-menu-item icon="table" (triggered)="exportAll.emit(formats.Csv)">As CSV</button>
+      <button type="button" pebble-menu-item icon="markdown" (triggered)="exportAll.emit(formats.Markdown)">
+        As Markdown
+      </button>
+    </pebble-menu>
+  </ng-template>
+</nav>

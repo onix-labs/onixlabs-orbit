@@ -1,0 +1,66 @@
+import { expect, type Locator, test } from '@playwright/test';
+
+import { OrbitApp } from './orbit-app';
+
+test('adds a to-do with quick add, keeps it across a restart, and completes it', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await first.window.getByTestId('part-todos').click();
+  await expect(first.window.getByTestId('todo-sidebar')).toBeVisible();
+  await first.window.getByTestId('list-To-dos').click();
+  const quickAdd: Locator = first.window.getByTestId('quick-add').locator('input');
+  await quickAdd.fill('Call the dentist tomorrow 5pm !high #health');
+  await expect(first.window.getByTestId('quick-add-preview')).toContainText('#health');
+  await quickAdd.press('Enter');
+  await expect(first.window.getByTestId('todo-Call the dentist')).toContainText('Tomorrow 17:00');
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await second.window.getByTestId('part-todos').click();
+    await second.window.getByTestId('list-To-dos').click();
+    await expect(second.window.getByTestId('todo-Call the dentist')).toBeVisible();
+    await second.window.getByTestId('complete-Call the dentist').locator('input').check();
+    await expect(second.window.getByTestId('toggle-done')).toContainText('Completed (1)');
+  } finally {
+    await second.dispose();
+  }
+});
+
+test('opens a to-do in the detail pane and adds a step', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Renew passport');
+    await quickAdd.press('Enter');
+    await orbit.window.getByTestId('open-Renew passport').click();
+    await expect(orbit.window.getByTestId('todo-detail')).toBeVisible();
+    const step: Locator = orbit.window.getByTestId('detail-new-step').locator('input');
+    await step.fill('Get photos');
+    await step.press('Enter');
+    await expect(orbit.window.getByTestId('detail-steps')).toContainText('Get photos');
+    await orbit.window.keyboard.press('Escape');
+    await expect(orbit.window.getByTestId('no-todo-open')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('adds a list and shows the services it can be linked to', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('new-list').click();
+    const name: Locator = orbit.window.getByTestId('new-list-name').locator('input');
+    await name.fill('Holiday');
+    await name.press('Enter');
+    await expect(orbit.window.getByTestId('todo-heading')).toHaveText('Holiday');
+    await orbit.window.getByTestId('list-actions').click();
+    await orbit.window.getByText('List settings and linking…').click();
+    await expect(orbit.window.getByTestId('link-settings')).toContainText('one service');
+    await expect(orbit.window.getByTestId('link-service')).toContainText('Apple Reminders');
+  } finally {
+    await orbit.dispose();
+  }
+});

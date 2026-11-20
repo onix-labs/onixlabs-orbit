@@ -1,0 +1,394 @@
+import type { AccountId } from '@shared/accounts/account-id';
+import { createTodoId } from '@shared/todos/create-todo-id';
+import type { ImportRemoteListRequest } from '@shared/todos/import-remote-list-request';
+import type { LinkTodoListRequest } from '@shared/todos/link-todo-list-request';
+import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
+import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
+import type { Todo } from '@shared/todos/todo';
+import type { TodoId } from '@shared/todos/todo-id';
+import type { TodoLinkAccount } from '@shared/todos/todo-link-account';
+import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
+import type { TodoList } from '@shared/todos/todo-list';
+import type { TodoListId } from '@shared/todos/todo-list-id';
+import { TodoPriority } from '@shared/todos/todo-priority';
+import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+import type { TodoSyncService } from '@shared/todos/todo-sync-service';
+
+import type { Clock } from '../clock/clock';
+import type { FieldTimes } from '../field-times';
+import type { PendingTodoChange } from '../pending-todo-change';
+import { sanitiseTodo } from '../sanitise-todo';
+import type { StoredLink } from '../stored-link';
+import { TodoField } from '../todo-field';
+import { TodoListNotFoundError } from '../todo-list-not-found-error';
+import type { TodoService } from '../todo-service';
+import type { TodoStore } from '../todo-store';
+import type { TodosChangedCallback } from '../todos-changed-callback';
+import { mergeRemoteTodo } from './merge-remote-todo';
+import type { MergedTodo } from './merged-todo';
+import type { RemoteListTarget } from './remote-list-target';
+import type { RemotePull } from './remote-pull';
+import type { RemoteTodo } from './remote-todo';
+import { RemoteTodoMissingError } from './remote-todo-missing-error';
+import { TodoListAlreadyLinkedError } from './todo-list-already-linked-error';
+import { TodoListNotLinkedError } from './todo-list-not-linked-error';
+import type { TodoProviderAvailability } from './todo-provider-availability';
+import type { TodoSyncProvider } from './todo-sync-provider';
+import type { TodoSyncProviders } from './todo-sync-providers';
+import { TodoSyncUnavailableError } from './todo-sync-unavailable-error';
+
+/**
+ * Links lists to outside services and keeps them in step. The rules:
+ *
+ * - Orbit's own copy is the one that always exists; a service is an optional mirror.
+ * - A list links to one service at most, and a service list to one Orbit list at most.
+ * - Each sync pulls the service's changes, merges them field by field (the last writer wins each
+ *   field), then pushes Orbit's change log.
+ * - A to-do deleted at the service is never deleted in Orbit: it is kept, completed and archived.
+ */
+export class TodoSyncEngine {
+  private readonly running: Map<TodoListId, Promise<TodoSyncResult>> = new Map<TodoListId, Promise<TodoSyncResult>>();
+
+  public constructor(
+    private readonly store: TodoStore,
+    private readonly todos: TodoService,
+    private readonly providers: TodoSyncProviders,
+    private readonly clock: Clock,
+    private readonly changed: TodosChangedCallback,
+  ) {}
+
+  public async describeServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>> {
+    return Promise.all(
+      this.providers.all().map(async (provider: TodoSyncProvider): Promise<TodoLinkServiceInfo> => {
+        const availability: TodoProviderAvailability = await this.availabilityOf(provider);
+        return {
+          service: provider.service,
+          label: provider.label,
+          isAvailable: availability.isAvailable,
+          isExperimental: provider.isExperimental,
+          needsAccount: provider.needsAccount,
+          accounts: availability.accounts,
+          note: availability.note,
+        };
+      }),
+    );
+  }
+
+  public async listRemoteLists(
+    service: TodoSyncService,
+    accountId: AccountId | undefined,
+  ): Promise<ReadonlyArray<RemoteTodoList>> {
+    const provider: TodoSyncProvider = await this.usable(service, accountId);
+    return provider.listRemoteLists(accountId);
+  }
+
+  /**
+   * Links a list, then syncs it at once. A failed first sync leaves the link in place with its
+   * error showing, to try again.
+   * @throws TodoListAlreadyLinkedError when the list, or the service's list, is already linked.
+   */
+  public async link(request: LinkTodoListRequest): Promise<TodoList> {
+    const list: TodoList = await this.getList(request.listId);
+    if (list.link !== undefined) {
+      throw new TodoListAlreadyLinkedError(
+        `"${list.name}" is already linked to ${this.providers.find(list.link.service)?.label ?? list.link.service}. Unlink it, or move it, first.`,
+      );
+    }
+    const provider: TodoSyncProvider = await this.usable(request.service, request.accountId);
+    const remote: RemoteTodoList = await this.remoteListFor(provider, request, list.name);
+    if ((await this.store.findLinkedList(provider.service, remote.id)) !== undefined) {
+      throw new TodoListAlreadyLinkedError(
+        `${provider.label}'s list "${remote.name}" is already linked to another Orbit list.`,
+      );
+    }
+    await this.store.saveLink(list.id, {
+      service: provider.service,
+      accountId: request.accountId,
+      remoteListId: remote.id,
+      remoteListName: remote.name,
+      linkedAt: this.clock.now().toISOString(),
+    });
+    try {
+      await this.sync(list.id);
+    } catch {
+      // The error is on the link; the screen shows it beside the list.
+    }
+    this.changed([list.id]);
+    return this.getList(list.id);
+  }
+
+  /** Unlinks a list. Orbit keeps every to-do; the service keeps its copy too. */
+  public async unlink(listId: TodoListId): Promise<TodoList> {
+    await this.getList(listId);
+    await this.store.deleteLink(listId);
+    this.changed([listId]);
+    return this.getList(listId);
+  }
+
+  /**
+   * Moves a list to another service: a last sync with the old one (so nothing it holds is missed),
+   * then a new list at the new one, which gets every to-do.
+   */
+  public async move(request: MoveTodoListRequest): Promise<TodoList> {
+    const list: TodoList = await this.getList(request.listId);
+    await this.usable(request.service, request.accountId);
+    if (list.link !== undefined) {
+      await this.sync(list.id);
+      await this.store.deleteLink(list.id);
+    }
+    return this.link({ listId: list.id, service: request.service, accountId: request.accountId });
+  }
+
+  /** Copies a service's list into a new Orbit list linked to it, as when leaving Microsoft To Do. */
+  public async importRemote(request: ImportRemoteListRequest): Promise<TodoList> {
+    const provider: TodoSyncProvider = await this.usable(request.service, request.accountId);
+    const remote: RemoteTodoList | undefined = (await provider.listRemoteLists(request.accountId)).find(
+      (candidate: RemoteTodoList): boolean => candidate.id === request.remoteListId,
+    );
+    if (remote === undefined) {
+      throw new TodoSyncUnavailableError(`${provider.label} has no such list.`);
+    }
+    if ((await this.store.findLinkedList(provider.service, remote.id)) !== undefined) {
+      throw new TodoListAlreadyLinkedError(
+        `${provider.label}'s list "${remote.name}" is already linked to an Orbit list.`,
+      );
+    }
+    const list: TodoList = await this.todos.createList({ name: remote.name.trim() || provider.label });
+    return this.link({
+      listId: list.id,
+      service: provider.service,
+      accountId: request.accountId,
+      remoteListId: remote.id,
+    });
+  }
+
+  /**
+   * Syncs one linked list. Two syncs of the same list never run at once: the second waits for
+   * the first's result.
+   */
+  public async sync(listId: TodoListId): Promise<TodoSyncResult> {
+    const running: Promise<TodoSyncResult> | undefined = this.running.get(listId);
+    if (running !== undefined) {
+      return running;
+    }
+    const started: Promise<TodoSyncResult> = this.runSync(listId).finally((): void => {
+      this.running.delete(listId);
+    });
+    this.running.set(listId, started);
+    return started;
+  }
+
+  private async runSync(listId: TodoListId): Promise<TodoSyncResult> {
+    const link: StoredLink | undefined = await this.store.getLink(listId);
+    if (link === undefined) {
+      throw new TodoListNotLinkedError(listId);
+    }
+    const provider: TodoSyncProvider = this.providers.get(link.service);
+    const target: RemoteListTarget = { accountId: link.accountId, remoteListId: link.remoteListId };
+    const pending: ReadonlyArray<PendingTodoChange> = await this.store.pendingChanges(listId);
+    try {
+      const pull: RemotePull = await provider.pull(target, link.syncToken);
+      const pulled: number = await this.applyChanged(listId, provider, pull.changed);
+      const archived: number = await this.applyDeleted(listId, pull.deletedIds);
+      const pushed: number = await this.push(listId, provider, target, pending);
+      const syncedAt: string = this.clock.now().toISOString();
+      const lastSeq: number | undefined = pending.at(-1)?.seq;
+      if (lastSeq !== undefined) {
+        await this.store.clearChanges(listId, lastSeq);
+      }
+      await this.store.updateLinkState(listId, {
+        syncToken: pull.nextToken ?? null,
+        lastSyncedAt: syncedAt,
+        lastError: null,
+      });
+      if (pulled + archived > 0) {
+        this.changed([listId]);
+      }
+      return { listId, pulled, pushed, archived, syncedAt };
+    } catch (error: unknown) {
+      await this.store.updateLinkState(listId, { lastError: error instanceof Error ? error.message : String(error) });
+      this.changed([listId]);
+      throw error;
+    }
+  }
+
+  private async applyChanged(
+    listId: TodoListId,
+    provider: TodoSyncProvider,
+    changed: ReadonlyArray<RemoteTodo>,
+  ): Promise<number> {
+    let count: number = 0;
+    const now: string = this.clock.now().toISOString();
+    for (const remote of changed) {
+      const todoId: TodoId | undefined = await this.store.todoIdForRemote(listId, remote.remoteId);
+      const local: Todo | undefined = todoId === undefined ? undefined : await this.store.getTodo(todoId);
+      if (local === undefined) {
+        const created: Todo = sanitiseTodo(await this.fromRemote(listId, provider, remote, now));
+        await this.store.saveTodo(created, this.timesFor(provider, remote.updatedAt), false);
+        await this.store.mapRemote(listId, created.id, remote.remoteId);
+        count += 1;
+      } else {
+        const merged: MergedTodo = mergeRemoteTodo(
+          local,
+          await this.store.getFieldTimes(local.id),
+          remote,
+          provider.fields,
+          now,
+        );
+        await this.store.saveTodo(sanitiseTodo(merged.todo), merged.fieldTimes, false);
+        count += merged.isChanged ? 1 : 0;
+      }
+    }
+    return count;
+  }
+
+  private async applyDeleted(listId: TodoListId, deletedIds: ReadonlyArray<string>): Promise<number> {
+    let count: number = 0;
+    for (const remoteId of deletedIds) {
+      const todoId: TodoId | undefined = await this.store.todoIdForRemote(listId, remoteId);
+      if (todoId !== undefined && (await this.archive(listId, todoId))) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private async push(
+    listId: TodoListId,
+    provider: TodoSyncProvider,
+    target: RemoteListTarget,
+    pending: ReadonlyArray<PendingTodoChange>,
+  ): Promise<number> {
+    // Only the latest change to each to-do matters: the push always sends it as it now is.
+    const latest: Map<TodoId, PendingTodoChange> = new Map<TodoId, PendingTodoChange>();
+    for (const change of pending) {
+      latest.delete(change.todoId);
+      latest.set(change.todoId, change);
+    }
+    let count: number = 0;
+    for (const change of latest.values()) {
+      if (change.isDeleted) {
+        if (change.remoteId !== undefined) {
+          await provider.delete(target, change.remoteId);
+          count += 1;
+        }
+        continue;
+      }
+      const todo: Todo | undefined = await this.store.getTodo(change.todoId);
+      if (todo?.listId !== listId || todo.isArchived) {
+        continue;
+      }
+      const remoteId: string | undefined = await this.store.remoteIdFor(listId, todo.id);
+      if (remoteId === undefined) {
+        await this.store.mapRemote(listId, todo.id, await provider.create(target, todo));
+        count += 1;
+        continue;
+      }
+      try {
+        await provider.update(target, remoteId, todo);
+        count += 1;
+      } catch (error: unknown) {
+        if (!(error instanceof RemoteTodoMissingError)) {
+          throw error;
+        }
+        await this.archive(listId, todo.id);
+      }
+    }
+    return count;
+  }
+
+  /** Keeps a to-do the service deleted: completed, archived and no longer mapped. */
+  private async archive(listId: TodoListId, todoId: TodoId): Promise<boolean> {
+    const todo: Todo | undefined = await this.store.getTodo(todoId);
+    await this.store.unmapRemote(listId, todoId);
+    if (todo === undefined || todo.isArchived) {
+      return false;
+    }
+    const now: string = this.clock.now().toISOString();
+    await this.store.saveTodo(
+      { ...todo, completedAt: todo.completedAt ?? now, isArchived: true, updatedAt: now },
+      await this.store.getFieldTimes(todoId),
+      false,
+    );
+    return true;
+  }
+
+  private async fromRemote(
+    listId: TodoListId,
+    provider: TodoSyncProvider,
+    remote: RemoteTodo,
+    now: string,
+  ): Promise<Todo> {
+    const keeps: (field: TodoField) => boolean = (field: TodoField): boolean => provider.fields.has(field);
+    return {
+      id: createTodoId(),
+      listId,
+      title: remote.title.trim() === '' ? 'Untitled' : remote.title,
+      notes: keeps(TodoField.Notes) ? (remote.notes ?? '') : '',
+      due: keeps(TodoField.Due) ? remote.due : undefined,
+      reminderAt: keeps(TodoField.Reminder) ? remote.reminderAt : undefined,
+      repeat: keeps(TodoField.Repeat) ? remote.repeat : undefined,
+      priority: keeps(TodoField.Priority) ? (remote.priority ?? TodoPriority.None) : TodoPriority.None,
+      isFlagged: keeps(TodoField.Flagged) ? (remote.isFlagged ?? false) : false,
+      completedAt: keeps(TodoField.Completed) ? remote.completedAt : undefined,
+      isArchived: false,
+      order: await this.store.nextOrder(listId),
+      steps: [],
+      tags: keeps(TodoField.Tags) ? [...new Set<string>(remote.tags ?? [])] : [],
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  private timesFor(provider: TodoSyncProvider, at: string): FieldTimes {
+    return Object.fromEntries([...provider.fields].map((field: TodoField): [TodoField, string] => [field, at]));
+  }
+
+  private async remoteListFor(
+    provider: TodoSyncProvider,
+    request: LinkTodoListRequest,
+    name: string,
+  ): Promise<RemoteTodoList> {
+    if (request.remoteListId === undefined) {
+      return provider.createRemoteList(request.accountId, name);
+    }
+    const remote: RemoteTodoList | undefined = (await provider.listRemoteLists(request.accountId)).find(
+      (candidate: RemoteTodoList): boolean => candidate.id === request.remoteListId,
+    );
+    if (remote === undefined) {
+      throw new TodoSyncUnavailableError(`${provider.label} has no such list.`);
+    }
+    return remote;
+  }
+
+  private async usable(service: TodoSyncService, accountId: AccountId | undefined): Promise<TodoSyncProvider> {
+    const provider: TodoSyncProvider = this.providers.get(service);
+    const availability: TodoProviderAvailability = await this.availabilityOf(provider);
+    if (!availability.isAvailable) {
+      throw new TodoSyncUnavailableError(availability.note ?? `${provider.label} can't be used here.`);
+    }
+    if (
+      provider.needsAccount &&
+      !availability.accounts.some((account: TodoLinkAccount): boolean => account.id === accountId)
+    ) {
+      throw new TodoSyncUnavailableError(`Choose a connected account to link to ${provider.label}.`);
+    }
+    return provider;
+  }
+
+  private async availabilityOf(provider: TodoSyncProvider): Promise<TodoProviderAvailability> {
+    try {
+      return await provider.availability();
+    } catch (error: unknown) {
+      return { isAvailable: false, accounts: [], note: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private async getList(listId: TodoListId): Promise<TodoList> {
+    const list: TodoList | undefined = await this.store.getList(listId);
+    if (list === undefined) {
+      throw new TodoListNotFoundError(listId);
+    }
+    return list;
+  }
+}

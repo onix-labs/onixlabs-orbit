@@ -1,0 +1,295 @@
+import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
+import type { ExportTodosResult } from '@shared/todos/export-todos-result';
+import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { isTodoOpen } from '@shared/todos/is-todo-open';
+import { localDateOf } from '@shared/todos/local-date-of';
+import { parseQuickAdd } from '@shared/todos/parse-quick-add';
+import type { QuickAddResult } from '@shared/todos/quick-add-result';
+import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
+import { SmartListKind } from '@shared/todos/smart-list-kind';
+import type { Todo } from '@shared/todos/todo';
+import type { TodoChanges } from '@shared/todos/todo-changes';
+import type { TodoFileFormat } from '@shared/todos/todo-file-format';
+import type { TodoId } from '@shared/todos/todo-id';
+import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
+import type { TodoList } from '@shared/todos/todo-list';
+import type { TodoListId } from '@shared/todos/todo-list-id';
+import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+import type { TodoSyncService } from '@shared/todos/todo-sync-service';
+import type { TodosOverview } from '@shared/todos/todos-overview';
+import type { UpdateTodoListRequest } from '@shared/todos/update-todo-list-request';
+import type { AccountId } from '@shared/accounts/account-id';
+import type { SmartListCounts } from '@shared/todos/smart-list-counts';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import type { ReorderMove } from '../models/reorder-move';
+import { smartListEntries } from '../models/smart-list-entries';
+import type { SmartListEntry } from '../models/smart-list-entry';
+
+const noCounts: SmartListCounts = { today: 0, upcoming: 0, flagged: 0, completed: 0, all: 0 };
+
+/**
+ * The to-dos part's state for one window: the sidebar, the list showing, the open to-do and the
+ * search. The main process owns the to-dos; this mirrors them and reloads when they change
+ * elsewhere (an agent, a sync, a reminder, another window).
+ */
+@Injectable()
+export class TodosStore {
+  private readonly overviewState: WritableSignal<TodosOverview | undefined> = signal<TodosOverview | undefined>(
+    undefined,
+  );
+  private readonly todosState: WritableSignal<ReadonlyArray<Todo>> = signal<ReadonlyArray<Todo>>([]);
+  private readonly selectionState: WritableSignal<TodoQuery> = signal<TodoQuery>({ smartList: SmartListKind.Today });
+  private readonly searchState: WritableSignal<string> = signal<string>('');
+  private readonly openIdState: WritableSignal<TodoId | undefined> = signal<TodoId | undefined>(undefined);
+  private readonly loadedState: WritableSignal<boolean> = signal<boolean>(false);
+  private unsubscribe: Unsubscribe | undefined = undefined;
+  private loads: number = 0;
+
+  public readonly isLoaded: Signal<boolean> = this.loadedState.asReadonly();
+  public readonly selection: Signal<TodoQuery> = this.selectionState.asReadonly();
+  public readonly search: Signal<string> = this.searchState.asReadonly();
+  public readonly openTodoId: Signal<TodoId | undefined> = this.openIdState.asReadonly();
+  public readonly todos: Signal<ReadonlyArray<Todo>> = this.todosState.asReadonly();
+  public readonly lists: Signal<ReadonlyArray<TodoListSummary>> = computed<ReadonlyArray<TodoListSummary>>(
+    (): ReadonlyArray<TodoListSummary> => this.overviewState()?.lists ?? [],
+  );
+  public readonly counts: Signal<SmartListCounts> = computed<SmartListCounts>(
+    (): SmartListCounts => this.overviewState()?.counts ?? noCounts,
+  );
+  public readonly tags: Signal<ReadonlyArray<string>> = computed<ReadonlyArray<string>>(
+    (): ReadonlyArray<string> => this.overviewState()?.tags ?? [],
+  );
+  public readonly currentList: Signal<TodoListSummary | undefined> = computed<TodoListSummary | undefined>(
+    (): TodoListSummary | undefined => {
+      const listId: TodoListId | undefined = this.selectionState().listId;
+      return this.lists().find((list: TodoListSummary): boolean => list.id === listId);
+    },
+  );
+  public readonly currentSmartList: Signal<SmartListEntry | undefined> = computed<SmartListEntry | undefined>(
+    (): SmartListEntry | undefined =>
+      smartListEntries.find((entry: SmartListEntry): boolean => entry.kind === this.selectionState().smartList),
+  );
+  /** The to-dos to work through: open ones, or (in Completed) the done ones. */
+  public readonly openTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
+    this.selectionState().smartList === SmartListKind.Completed
+      ? this.todosState()
+      : this.todosState().filter(isTodoOpen),
+  );
+  /** A list's done to-dos, shown folded under the open ones. */
+  public readonly doneTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
+    this.selectionState().smartList === SmartListKind.Completed
+      ? []
+      : this.todosState().filter((todo: Todo): boolean => !isTodoOpen(todo)),
+  );
+  public readonly openTodo: Signal<Todo | undefined> = computed<Todo | undefined>((): Todo | undefined =>
+    this.todosState().find((todo: Todo): boolean => todo.id === this.openIdState()),
+  );
+  /** Dragging only means something in one list's own order, unsearched. */
+  public readonly canReorder: Signal<boolean> = computed<boolean>(
+    (): boolean => this.selectionState().listId !== undefined && this.searchState().trim() === '',
+  );
+
+  public constructor(private readonly bridge: OrbitBridge) {}
+
+  public async start(): Promise<void> {
+    if (this.unsubscribe !== undefined) {
+      return;
+    }
+    this.unsubscribe = this.bridge.todos.onChanged((): void => {
+      void this.refresh();
+    });
+    await this.refresh();
+    const first: TodoListSummary | undefined = this.lists()[0];
+    if (first !== undefined && this.counts().today === 0) {
+      await this.select({ listId: first.id });
+    }
+    this.loadedState.set(true);
+  }
+
+  public stop(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+  }
+
+  /** Reloads the sidebar and the list showing. A slower, older load never overwrites a newer one. */
+  public async refresh(): Promise<void> {
+    const load: number = ++this.loads;
+    const query: TodoQuery = { ...this.selectionState(), search: this.searchState().trim() || undefined };
+    const [overview, todos]: [TodosOverview, ReadonlyArray<Todo>] = await Promise.all([
+      this.bridge.todos.getOverview(),
+      this.bridge.todos.listTodos(query),
+    ]);
+    if (load !== this.loads) {
+      return;
+    }
+    this.overviewState.set(overview);
+    this.todosState.set(todos);
+    const selected: TodoListId | undefined = this.selectionState().listId;
+    if (selected !== undefined && !overview.lists.some((list: TodoListSummary): boolean => list.id === selected)) {
+      this.selectionState.set({ smartList: SmartListKind.Today });
+      await this.refresh();
+    }
+  }
+
+  public async select(selection: TodoQuery): Promise<void> {
+    this.selectionState.set(selection);
+    this.openIdState.set(undefined);
+    await this.refresh();
+  }
+
+  public async setSearch(search: string): Promise<void> {
+    this.searchState.set(search);
+    await this.refresh();
+  }
+
+  public open(todoId: TodoId | undefined): void {
+    this.openIdState.set(todoId);
+  }
+
+  /**
+   * Adds a to-do from a quick-add line. In a smart list it goes to the first list, due today in
+   * Today and flagged in Flagged, so it shows where it was typed.
+   */
+  public async quickAdd(text: string): Promise<Todo | undefined> {
+    const parsed: QuickAddResult = parseQuickAdd(text, new Date());
+    const listId: TodoListId | undefined = this.selectionState().listId ?? this.lists()[0]?.id;
+    if (parsed.title.trim() === '' || listId === undefined) {
+      return undefined;
+    }
+    const smartList: SmartListKind | undefined = this.selectionState().smartList;
+    const todo: Todo = await this.bridge.todos.createTodo({
+      listId,
+      todo: {
+        title: parsed.title,
+        due: parsed.due ?? (smartList === SmartListKind.Today ? { date: localDateOf(new Date()) } : undefined),
+        repeat: parsed.repeat,
+        priority: parsed.priority,
+        isFlagged: parsed.isFlagged || smartList === SmartListKind.Flagged,
+        tags: parsed.tags,
+      },
+    });
+    await this.refresh();
+    return todo;
+  }
+
+  public async setCompleted(todoId: TodoId, isCompleted: boolean): Promise<CompleteTodoResult> {
+    const result: CompleteTodoResult = await this.bridge.todos.completeTodo({ todoId, isCompleted });
+    await this.refresh();
+    return result;
+  }
+
+  public async update(todoId: TodoId, changes: TodoChanges): Promise<void> {
+    await this.bridge.todos.updateTodo({ todoId, changes });
+    await this.refresh();
+  }
+
+  public async remove(todoId: TodoId): Promise<void> {
+    if (this.openIdState() === todoId) {
+      this.openIdState.set(undefined);
+    }
+    await this.bridge.todos.deleteTodo({ todoId });
+    await this.refresh();
+  }
+
+  /** Moves an open to-do within the list showing; done ones keep their places after. */
+  public async reorder(move: ReorderMove): Promise<void> {
+    const open: Array<Todo> = [...this.openTodos()];
+    const [moved]: Array<Todo> = open.splice(move.from, 1);
+    if (moved === undefined || !this.canReorder() || move.from === move.to) {
+      return;
+    }
+    open.splice(Math.max(0, Math.min(open.length, move.to)), 0, moved);
+    const ordered: ReadonlyArray<Todo> = [...open, ...this.doneTodos()];
+    // Shown at once, so the row doesn't jump back while the main process saves the order.
+    this.todosState.set(ordered.map((todo: Todo, index: number): Todo => ({ ...todo, order: index })));
+    await this.bridge.todos.reorderTodos({ todoIds: ordered.map((todo: Todo): TodoId => todo.id) });
+    await this.refresh();
+  }
+
+  public async createList(name: string): Promise<TodoList | undefined> {
+    if (name.trim() === '') {
+      return undefined;
+    }
+    const list: TodoList = await this.bridge.todos.createList({ name: name.trim() });
+    await this.select({ listId: list.id });
+    return list;
+  }
+
+  public async updateList(request: UpdateTodoListRequest): Promise<void> {
+    await this.bridge.todos.updateList(request);
+    await this.refresh();
+  }
+
+  public async deleteList(listId: TodoListId): Promise<void> {
+    await this.bridge.todos.deleteList({ listId });
+    await this.refresh();
+  }
+
+  public async linkServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>> {
+    return this.bridge.todos.getLinkServices();
+  }
+
+  public async remoteLists(
+    service: TodoSyncService,
+    accountId: AccountId | undefined,
+  ): Promise<ReadonlyArray<RemoteTodoList>> {
+    return this.bridge.todos.listRemoteLists({ service, accountId });
+  }
+
+  public async link(
+    listId: TodoListId,
+    service: TodoSyncService,
+    accountId: AccountId | undefined,
+    remoteListId: string | undefined,
+  ): Promise<TodoList> {
+    const list: TodoList = await this.bridge.todos.linkList({ listId, service, accountId, remoteListId });
+    await this.refresh();
+    return list;
+  }
+
+  public async unlink(listId: TodoListId): Promise<void> {
+    await this.bridge.todos.unlinkList({ listId });
+    await this.refresh();
+  }
+
+  public async sync(listId: TodoListId): Promise<TodoSyncResult> {
+    try {
+      return await this.bridge.todos.syncList({ listId });
+    } finally {
+      await this.refresh();
+    }
+  }
+
+  public async move(listId: TodoListId, service: TodoSyncService, accountId: AccountId | undefined): Promise<TodoList> {
+    try {
+      return await this.bridge.todos.moveList({ listId, service, accountId });
+    } finally {
+      await this.refresh();
+    }
+  }
+
+  public async importRemote(
+    service: TodoSyncService,
+    accountId: AccountId | undefined,
+    remoteListId: string,
+  ): Promise<TodoList> {
+    const list: TodoList = await this.bridge.todos.importRemoteList({ service, accountId, remoteListId });
+    await this.select({ listId: list.id });
+    return list;
+  }
+
+  public async exportTodos(format: TodoFileFormat, listId: TodoListId | undefined): Promise<ExportTodosResult> {
+    return this.bridge.todos.exportTodos({ format, listId });
+  }
+
+  public async importTodos(format: TodoFileFormat): Promise<ImportTodosResult> {
+    const result: ImportTodosResult = await this.bridge.todos.importTodos({ format });
+    await this.refresh();
+    return result;
+  }
+}

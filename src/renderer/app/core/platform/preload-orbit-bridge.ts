@@ -5,6 +5,7 @@ import type { NotesApi } from '@shared/ipc/notes-api';
 import type { RendererApi } from '@shared/ipc/renderer-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
 import type { DownloadsApi } from '@shared/ipc/downloads-api';
+import type { TodosApi } from '@shared/ipc/todos-api';
 
 import { OrbitBridge } from './orbit-bridge';
 
@@ -18,6 +19,7 @@ export class PreloadOrbitBridge extends OrbitBridge {
   public readonly downloads: DownloadsApi;
   public readonly dock: DockApi;
   public readonly notes: NotesApi;
+  public readonly todos: TodosApi;
 
   public constructor(api: RendererApi) {
     super();
@@ -27,5 +29,6 @@ export class PreloadOrbitBridge extends OrbitBridge {
     this.downloads = api.downloads;
     this.dock = api.dock;
     this.notes = api.notes;
+    this.todos = api.todos;
   }
 }

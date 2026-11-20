@@ -1,0 +1,122 @@
+@let current = list();
+<pebble-dialog heading="List settings" (closeRequested)="close()">
+  <form class="settings" [formGroup]="form" (ngSubmit)="save()">
+    <pebble-text-field label="Name" formControlName="name" data-testid="list-name" />
+    <div class="settings__row">
+      <pebble-select class="settings__grow" label="Colour" [options]="colours" formControlName="colour" />
+      <pebble-select class="settings__grow" label="Icon" [options]="icons" formControlName="icon" />
+    </div>
+  </form>
+
+  <pebble-divider />
+
+  <section class="settings__link" aria-label="Linking" data-testid="link-settings">
+    <h3 class="settings__heading">Linked service</h3>
+    <p class="settings__text">
+      Orbit always keeps its own copy. A list can be linked to one service, which keeps it in step with your other
+      devices.
+    </p>
+
+    @if (current.link; as link) {
+      <p class="settings__status" data-testid="link-status">
+        Linked to <strong>{{ linkedLabel() }}</strong> (“{{ link.remoteListName }}”).
+        @if (link.lastSyncedAt) {
+          Last synced {{ link.lastSyncedAt.slice(0, 16).replace('T', ' ') }} UTC.
+        }
+      </p>
+      @if (link.lastError; as failure) {
+        <pebble-notice [intent]="danger" heading="The last sync failed">{{ failure }}</pebble-notice>
+      }
+      <div class="settings__actions">
+        <button type="button" pebble-button [disabled]="isBusy()" data-testid="sync-list" (click)="syncNow()">
+          Sync now
+        </button>
+        <button type="button" pebble-button [disabled]="isBusy()" data-testid="unlink-list" (click)="unlink()">
+          Unlink
+        </button>
+      </div>
+      <h4 class="settings__subheading">Move to another service</h4>
+    }
+
+    <pebble-select
+      label="Service"
+      placeholder="Choose a service"
+      [options]="serviceOptions()"
+      [value]="chosen() ?? ''"
+      data-testid="link-service"
+      (valueChange)="chooseService($event)"
+    />
+    @if (chosenService(); as info) {
+      @if (info.isExperimental) {
+        <pebble-badge [intent]="warning">Experimental</pebble-badge>
+      }
+      @if (info.note) {
+        <p class="settings__text" data-testid="service-note">{{ info.note }}</p>
+      }
+      @if (info.needsAccount && info.isAvailable) {
+        <form [formGroup]="form">
+          <pebble-select
+            label="Account"
+            [options]="accountOptions()"
+            formControlName="accountId"
+            (valueChange)="chooseAccount()"
+          />
+        </form>
+      }
+      @if (current.link) {
+        <button
+          type="button"
+          pebble-button
+          [variant]="primary"
+          [disabled]="isBusy() || !info.isAvailable"
+          data-testid="move-list"
+          (click)="move()"
+        >
+          Move to {{ info.label }}
+        </button>
+      } @else {
+        <form [formGroup]="form">
+          <pebble-select
+            label="Their list"
+            [options]="remoteOptions()"
+            formControlName="remoteListId"
+            data-testid="remote-list"
+          />
+        </form>
+        <button
+          type="button"
+          pebble-button
+          [variant]="primary"
+          [disabled]="isBusy() || !info.isAvailable"
+          data-testid="link-list"
+          (click)="link()"
+        >
+          Link to {{ info.label }}
+        </button>
+      }
+    }
+    @if (isMicrosoft()) {
+      <pebble-notice [intent]="info" heading="Microsoft To Do closes in 2027">
+        Keep using it until then; when you're ready, move the list to another service. Orbit's copy stays either way.
+      </pebble-notice>
+    }
+    @if (error(); as message) {
+      <pebble-notice [intent]="danger" data-testid="link-error">{{ message }}</pebble-notice>
+    }
+  </section>
+
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    [variant]="dangerButton"
+    data-testid="delete-list"
+    (click)="deleteList()"
+  >
+    Delete list
+  </button>
+  <button type="button" pebble-button pebbleDialogActions (click)="close()">Cancel</button>
+  <button type="button" pebble-button pebbleDialogActions [variant]="primary" [disabled]="isBusy()" (click)="save()">
+    Save
+  </button>
+</pebble-dialog>
