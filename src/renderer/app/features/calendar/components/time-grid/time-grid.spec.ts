@@ -82,6 +82,19 @@ describe('TimeGrid', (): void => {
     expect(seen.map((occurrence: CalendarOccurrence): string => occurrence.title)).toEqual(['Planning']);
   });
 
+  it('opens an event pressed and let go without moving, once, though the grid has the pointer', (): void => {
+    const seen: Array<CalendarOccurrence> = [];
+    fixture.componentInstance.open.subscribe((occurrence: CalendarOccurrence): void => {
+      seen.push(occurrence);
+    });
+    const block: HTMLElement | undefined = queryByTestId(fixture, 'event-event-1');
+    block?.dispatchEvent(pointer('pointerdown', 50, 610));
+    surface.dispatchEvent(pointer('pointerup', 50, 610));
+    // Whether or not the click reaches the event itself, it opens only once.
+    block?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(seen.map((occurrence: CalendarOccurrence): string => occurrence.title)).toEqual(['Planning']);
+  });
+
   it('makes an event from a drag on empty time', async (): Promise<void> => {
     const seen: Array<TimeGridSelection> = [];
     fixture.componentInstance.create.subscribe((selection: TimeGridSelection): void => {
@@ -107,6 +120,19 @@ describe('TimeGrid', (): void => {
     expect(seen.map((moved: TimeGridMove): string => `${moved.start} ${moved.end}`)).toEqual([
       '2026-11-17T11:30:00.000Z 2026-11-17T12:30:00.000Z',
     ]);
+  });
+
+  it('does not open an event that was dragged', (): void => {
+    const opened: Array<CalendarOccurrence> = [];
+    fixture.componentInstance.open.subscribe((occurrence: CalendarOccurrence): void => {
+      opened.push(occurrence);
+    });
+    const block: HTMLElement | undefined = queryByTestId(fixture, 'event-event-1');
+    block?.dispatchEvent(pointer('pointerdown', 50, 610));
+    surface.dispatchEvent(pointer('pointermove', 150, 700));
+    surface.dispatchEvent(pointer('pointerup', 150, 700));
+    block?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(opened).toEqual([]);
   });
 
   it('stretches an event from its bottom edge', (): void => {

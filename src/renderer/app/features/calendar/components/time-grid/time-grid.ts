@@ -148,8 +148,6 @@ export class TimeGrid {
 
   private readonly scroller: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly surface: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('surface');
-  private suppressClick: boolean = false;
-
   public constructor() {
     // Open on the working day rather than at midnight.
     afterNextRender((): void => {
@@ -158,12 +156,16 @@ export class TimeGrid {
     });
   }
 
-  protected openBlock(block: TimeGridBlock): void {
-    if (this.suppressClick) {
-      this.suppressClick = false;
-      return;
+  /**
+   * A click on an event. A draggable event is opened by the pointer itself in `pointerUp`: the grid
+   * captures the pointer on a press, so Chromium sends the click to the grid, not to the event.
+   * Clicks from the keyboard (Return or Space, `detail` 0) and on events that can't be dragged
+   * arrive here.
+   */
+  protected openBlock(block: TimeGridBlock, event: MouseEvent): void {
+    if (event.detail === 0 || !block.isDraggable) {
+      this.open.emit(block.occurrence);
     }
-    this.open.emit(block.occurrence);
   }
 
   protected createAllDay(date: CivilDate): void {
@@ -241,11 +243,14 @@ export class TimeGrid {
       return;
     }
     const block: TimeGridBlock | undefined = drag.block;
-    if (block === undefined || !drag.hasMoved) {
+    if (block === undefined) {
       return;
     }
-    // The click that follows the drag must not also open the event.
-    this.suppressClick = true;
+    if (!drag.hasMoved) {
+      // Pressed and let go without moving: a click, which opens the event.
+      this.open.emit(block.occurrence);
+      return;
+    }
     const zone: string = this.timeZone();
     const originalStart: number = eventTimeRange(block.occurrence.start, zone);
     const originalEnd: number = eventTimeRange(block.occurrence.end, zone);
