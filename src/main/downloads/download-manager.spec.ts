@@ -186,6 +186,29 @@ class FakeFiles extends DownloadFiles {
   public reveal(path: string): void {
     this.revealed.push(path);
   }
+
+  public async keep(path: string, keptPath: string): Promise<boolean> {
+    const size: number | undefined = this.sizes.get(path);
+    if (size !== undefined) {
+      this.sizes.set(keptPath, size);
+    }
+    return Promise.resolve(size !== undefined);
+  }
+
+  public async move(from: string, to: string): Promise<void> {
+    const size: number | undefined = this.sizes.get(from);
+    if (size === undefined) {
+      throw new Error(`Nothing at ${from}.`);
+    }
+    this.sizes.delete(from);
+    this.sizes.set(to, size);
+    return Promise.resolve();
+  }
+
+  public async remove(path: string): Promise<void> {
+    this.sizes.delete(path);
+    return Promise.resolve();
+  }
 }
 
 class FakeNotifier extends DownloadNotifier {
@@ -442,8 +465,11 @@ describe('DownloadManager', (): void => {
     const handle: FakeHandle = session.start(new FakeHandle('https://example.com/big.iso.zip', 'big.zip'));
     clock.time += 5000;
     handle.progress(400);
-    await manager.stop();
     files.sizes.set('/Users/me/Downloads/big.zip', 450);
+    await manager.stop();
+    // Chromium deletes the file it was writing as it shuts down; the kept copy is what remains.
+    files.sizes.delete('/Users/me/Downloads/big.zip');
+    expect(files.sizes.get('/Users/me/Downloads/.big.zip.orbit-partial')).toBe(450);
 
     manager = createManager();
     await manager.restore();
@@ -467,6 +493,9 @@ describe('DownloadManager', (): void => {
         startedAt: 1_000_000,
       },
     ]);
+    // The partial file is back where the download writes.
+    expect(files.sizes.get('/Users/me/Downloads/big.zip')).toBe(450);
+    expect(files.sizes.has('/Users/me/Downloads/.big.zip.orbit-partial')).toBe(false);
     const revived: FakeHandle = new FakeHandle('https://example.com/big.iso.zip', 'big.zip');
     revived.path = '/Users/me/Downloads/big.zip';
     revived.paused = true;
@@ -484,6 +513,20 @@ describe('DownloadManager', (): void => {
     await settle();
     const stored: ReadonlyArray<StoredDownload> = await store.list();
     expect(stored[0]?.state).toBe(DownloadState.Progressing);
+  });
+
+  it('deletes the kept partial file of a download the user removes after a restart', async (): Promise<void> => {
+    const handle: FakeHandle = session.start(new FakeHandle('https://example.com/a.zip', 'a.zip'));
+    handle.progress(100);
+    files.sizes.set('/Users/me/Downloads/a.zip', 100);
+    await manager.stop();
+    files.sizes.delete('/Users/me/Downloads/a.zip');
+    manager = createManager();
+    await manager.restore();
+    expect(files.sizes.has('/Users/me/Downloads/.a.zip.orbit-partial')).toBe(true);
+    await manager.run({ id: only().id, command: DownloadCommand.Remove });
+    expect(manager.list().entries).toEqual([]);
+    expect(files.sizes.size).toBe(0);
   });
 
   it('offers only a fresh start when the partial file is gone', async (): Promise<void> => {

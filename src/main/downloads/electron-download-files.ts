@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { copyFile, link, readdir, rename, rm, stat } from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 
 import { shell } from 'electron';
@@ -36,5 +36,29 @@ export class ElectronDownloadFiles extends DownloadFiles {
 
   public reveal(path: string): void {
     shell.showItemInFolder(path);
+  }
+
+  public async keep(path: string, keptPath: string): Promise<boolean> {
+    await this.remove(keptPath);
+    try {
+      await link(path, keptPath);
+      return true;
+    } catch {
+      // Some drives (FAT, exFAT, network shares) have no hard links.
+    }
+    try {
+      await copyFile(path, keptPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async move(from: string, to: string): Promise<void> {
+    await rename(from, to);
+  }
+
+  public async remove(path: string): Promise<void> {
+    await rm(path, { force: true });
   }
 }

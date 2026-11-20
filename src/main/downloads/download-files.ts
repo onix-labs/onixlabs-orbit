@@ -15,4 +15,17 @@ export abstract class DownloadFiles {
 
   /** Shows a file in the Finder (or the system's file manager). */
   public abstract reveal(path: string): void;
+
+  /**
+   * Keeps what is in a file at a second path that outlives the first being deleted (a hard link,
+   * or a copy where links are not possible). Replaces anything already at the second path.
+   * @returns Returns `false` when it couldn't.
+   */
+  public abstract keep(path: string, keptPath: string): Promise<boolean>;
+
+  /** Moves a file, replacing anything already at the new path. Rejects when it can't. */
+  public abstract move(from: string, to: string): Promise<void>;
+
+  /** Deletes a file, if it is there. */
+  public abstract remove(path: string): Promise<void>;
 }

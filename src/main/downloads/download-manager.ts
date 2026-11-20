@@ -139,13 +139,13 @@ export class DownloadManager {
         this.changeState(tracked, DownloadState.Paused);
         break;
       case DownloadCommand.Resume:
-        this.resume(tracked);
+        await this.resume(tracked);
         break;
       case DownloadCommand.Cancel:
-        this.cancel(tracked);
+        await this.cancel(tracked);
         break;
       case DownloadCommand.Retry:
-        this.retry(tracked);
+        await this.retry(tracked);
         break;
       case DownloadCommand.Open:
         await this.services.files.open(tracked.savePath);
@@ -159,7 +159,7 @@ export class DownloadManager {
         break;
       case DownloadCommand.Remove:
       case DownloadCommand.Discard:
-        this.drop(tracked);
+        await this.drop(tracked);
         break;
     }
     return this.list();
@@ -203,8 +203,42 @@ export class DownloadManager {
       (tracked: TrackedDownload): boolean => tracked.handle !== undefined && !tracked.isPrivate,
     );
     await Promise.all(
-      running.map(async (tracked: TrackedDownload): Promise<void> => this.services.store.save(tracked.toStored())),
+      running.map(async (tracked: TrackedDownload): Promise<void> => {
+        await this.keepPartial(tracked);
+        await this.services.store.save(tracked.toStored());
+      }),
     );
+  }
+
+  // Chromium deletes the file a download is writing when it shuts down, so a second name for it
+  // (a hard link beside it) keeps what has arrived, for carrying on next time.
+  private async keepPartial(tracked: TrackedDownload): Promise<void> {
+    const handle: DownloadHandle | undefined = tracked.handle;
+    if (handle === undefined) {
+      return;
+    }
+    this.read(tracked, handle);
+    if (tracked.savePath === '' || tracked.state === DownloadState.AwaitingConfirmation) {
+      return;
+    }
+    const keptPath: string = join(dirname(tracked.savePath), `.${basename(tracked.savePath)}.orbit-partial`);
+    if (await this.services.files.keep(tracked.savePath, keptPath)) {
+      tracked.partialPath = keptPath;
+    }
+  }
+
+  // A partial file kept from an earlier run that will not be carried on.
+  private async discardPartial(tracked: TrackedDownload): Promise<void> {
+    const kept: string = tracked.partialPath;
+    if (kept === '') {
+      return;
+    }
+    tracked.partialPath = '';
+    try {
+      await this.services.files.remove(kept);
+    } catch (error: unknown) {
+      this.services.logger.warn('downloads', 'Could not delete a partial download.', error);
+    }
   }
 
   private track(attached: AttachedDownloadSession, handle: DownloadHandle, pageUrl: string | undefined): void {
@@ -381,15 +415,20 @@ export class DownloadManager {
     }
   }
 
-  private resume(tracked: TrackedDownload): void {
+  private async resume(tracked: TrackedDownload): Promise<void> {
     tracked.rate.reset();
     if (tracked.handle !== undefined) {
       tracked.handle.resume();
       this.changeState(tracked, DownloadState.Progressing);
       return;
     }
-    // From an earlier run: the session rebuilds the download from its partial file.
+    // From an earlier run: the session rebuilds the download from its partial file, which goes
+    // back where the download writes first.
     const attached: AttachedDownloadSession = this.sessionFor(tracked);
+    if (tracked.partialPath !== '') {
+      await this.services.files.move(tracked.partialPath, tracked.savePath);
+      tracked.partialPath = '';
+    }
     this.resumeOffer = this.resumeOffer.filter((id: string): boolean => id !== tracked.id);
     this.resuming.set(tracked.savePath, tracked);
     attached.session.resumeInterrupted({
@@ -407,8 +446,9 @@ export class DownloadManager {
     }
   }
 
-  private cancel(tracked: TrackedDownload): void {
+  private async cancel(tracked: TrackedDownload): Promise<void> {
     if (tracked.handle === undefined) {
+      await this.discardPartial(tracked);
       tracked.finishedAt = this.services.clock.now();
       this.changeState(tracked, DownloadState.Cancelled);
       return;
@@ -417,17 +457,19 @@ export class DownloadManager {
     tracked.handle.cancel();
   }
 
-  private retry(tracked: TrackedDownload): void {
+  private async retry(tracked: TrackedDownload): Promise<void> {
     const attached: AttachedDownloadSession = this.sessionFor(tracked);
+    await this.discardPartial(tracked);
     this.retrying.set(tracked.originalUrl, tracked);
     attached.session.download(tracked.originalUrl);
   }
 
-  private drop(tracked: TrackedDownload): void {
+  private async drop(tracked: TrackedDownload): Promise<void> {
     const handle: DownloadHandle | undefined = tracked.handle;
     tracked.handle = undefined;
     handle?.cancel();
     this.forget([tracked.id]);
+    await this.discardPartial(tracked);
   }
 
   private forget(ids: ReadonlyArray<string>): void {

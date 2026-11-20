@@ -16,6 +16,11 @@ export class TrackedDownload {
   public pageUrl: string | undefined = undefined;
   public fileName: string = '';
   public savePath: string = '';
+  /**
+   * Where the partial file was kept when Orbit quit before it finished (Chromium deletes the file
+   * being written as it shuts down); empty when it is only at {@link savePath}.
+   */
+  public partialPath: string = '';
   public mimeType: string = '';
   public totalBytes: number = 0;
   public receivedBytes: number = 0;
@@ -51,6 +56,7 @@ export class TrackedDownload {
     tracked.pageUrl = record.pageUrl;
     tracked.fileName = record.fileName;
     tracked.savePath = record.savePath;
+    tracked.partialPath = record.partialPath === record.savePath ? '' : record.partialPath;
     tracked.mimeType = record.mimeType;
     tracked.totalBytes = record.totalBytes;
     tracked.receivedBytes = record.receivedBytes;
@@ -100,7 +106,7 @@ export class TrackedDownload {
       pageUrl: this.pageUrl,
       fileName: this.fileName,
       savePath: this.savePath,
-      partialPath: this.savePath,
+      partialPath: this.partialPath === '' ? this.savePath : this.partialPath,
       mimeType: this.mimeType,
       totalBytes: this.totalBytes,
       receivedBytes: this.receivedBytes,

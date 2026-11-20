@@ -66,10 +66,12 @@ export class DownloadRow {
     const entry: DownloadEntry = this.entry();
     return entry.totalBytes > 0 ? (entry.receivedBytes / entry.totalBytes) * 100 : undefined;
   });
+  // Where the file itself came from: the page open when it started may be unrelated (a typed or
+  // pasted address downloads over whatever page the tab was showing).
   protected readonly source: Signal<string> = computed<string>((): string => {
     const entry: DownloadEntry = this.entry();
     try {
-      return new URL(entry.pageUrl ?? entry.url).host;
+      return new URL(entry.url).host;
     } catch {
       return '';
     }

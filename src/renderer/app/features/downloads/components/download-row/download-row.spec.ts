@@ -21,7 +21,7 @@ describe('DownloadRow', (): void => {
     const element: HTMLElement = hostElement(fixture);
     expect(element.textContent).toContain('report.zip');
     expect(queryByTestId(fixture, 'download-status')?.textContent).toContain('2 MB of 4 MB · 1 MB/s');
-    expect(queryByTestId(fixture, 'download-status')?.textContent).toContain('example.com');
+    expect(queryByTestId(fixture, 'download-status')?.textContent).toContain('files.example.com');
     expect(element.querySelector('pebble-progress-bar')?.getAttribute('aria-valuenow')).toBe('50');
   });
 
