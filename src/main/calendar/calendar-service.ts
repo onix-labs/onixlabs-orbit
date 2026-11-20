@@ -1,0 +1,805 @@
+import type { Account } from '@shared/accounts/account';
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventDraft } from '@shared/calendar/models/event-draft';
+import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
+import { expandEvents } from '@shared/calendar/recurrence/expand-events';
+import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-occurrence';
+import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
+import type { IcsEventWrite } from '@shared/calendar/ical/ics-event-write';
+import type { IcsReadResult } from '@shared/calendar/ical/ics-read-result';
+import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
+import { writeIcsCalendar } from '@shared/calendar/ical/write-ics-calendar';
+import { writeInvitationReply } from '@shared/calendar/ical/write-invitation-reply';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { FreeSlot } from '@shared/calendar/requests/free-slot';
+import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
+import { parseInstant } from '@shared/calendar/time/parse-instant';
+import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
+
+import type { CalendarAccounts } from './calendar-accounts';
+import type { CalendarServiceDependencies } from './calendar-service-dependencies';
+import type { BusyInterval } from './free-time/busy-interval';
+import { findFreeSlots } from './free-time/find-free-slots';
+import type { FindFreeTimeRequest } from './find-free-time-request';
+import type { ImportInvitationResult } from './import-invitation-result';
+import { toIcsEventData } from './mapping/to-ics-event-data';
+import { toOccurrence } from './mapping/to-occurrence';
+import { CalendarReadOnlyError } from './providers/subscription/calendar-read-only-error';
+import type { CalendarRecord } from './storage/calendar-record';
+import { CalendarStoreError } from './storage/calendar-store-error';
+import type { EventRecord } from './storage/event-record';
+import { OutboxOperation } from './storage/outbox-operation';
+import type { OutboxPayload } from './storage/outbox-payload';
+import { SyncState } from './storage/sync-state';
+
+const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
+
+function isRemote(calendar: CalendarRecord): boolean {
+  return calendar.source === CalendarSourceKind.Microsoft || calendar.source === CalendarSourceKind.ICloud;
+}
+
+function sameStart(left: string | undefined, right: string | undefined): boolean {
+  if (left === undefined || right === undefined) {
+    return false;
+  }
+  const leftInstant: number | undefined = parseInstant(left);
+  const rightInstant: number | undefined = parseInstant(right);
+  return leftInstant !== undefined && rightInstant !== undefined ? leftInstant === rightInstant : left === right;
+}
+
+/**
+ * The calendar's operations, used by its message handlers and its actions alike. Changes apply to
+ * Orbit's copy at once; changes to account calendars are queued and sent by the sync, so the
+ * calendar keeps working offline.
+ */
+export class CalendarService {
+  private readonly deps: CalendarServiceDependencies;
+
+  public constructor(dependencies: CalendarServiceDependencies) {
+    this.deps = dependencies;
+  }
+
+  public get accounts(): CalendarAccounts {
+    return this.deps.accounts;
+  }
+
+  /** The zone the user sees the calendar in: their setting, or the computer's. */
+  public viewTimeZone(): string {
+    const zone: string = this.deps.settings.settings.timeZone;
+    return zone === '' ? systemTimeZone() : zone;
+  }
+
+  public settings(): CalendarSettings {
+    return this.deps.settings.settings;
+  }
+
+  public async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {
+    if (settings.defaultCalendarId !== undefined) {
+      const calendar: CalendarRecord = await this.calendar(settings.defaultCalendarId);
+      this.writable(calendar);
+    }
+    const saved: CalendarSettings = await this.deps.settings.save(settings);
+    this.deps.changed('settings');
+    return saved;
+  }
+
+  /** Makes sure Orbit's own calendar exists, so there is always somewhere to put an event. */
+  public async ensureLocalCalendar(): Promise<CalendarRecord> {
+    const calendars: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const local: CalendarRecord | undefined = calendars.find(
+      (calendar: CalendarRecord): boolean => calendar.source === CalendarSourceKind.Local,
+    );
+    if (local !== undefined) {
+      return local;
+    }
+    const created: CalendarRecord = {
+      id: this.deps.ids.calendarId(),
+      source: CalendarSourceKind.Local,
+      name: 'Orbit',
+      color: CalendarColor.Blue,
+      isVisible: true,
+      isReadOnly: false,
+      sortOrder: 0,
+    };
+    await this.deps.calendars.save(created);
+    return created;
+  }
+
+  public async listCalendars(): Promise<ReadonlyArray<CalendarSummary>> {
+    const records: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    return records.map((record: CalendarRecord): CalendarSummary => {
+      let accountLabel: string = '';
+      if (record.source === CalendarSourceKind.Subscribed) {
+        accountLabel = record.remoteId === undefined ? '' : new URL(record.remoteId).host;
+      } else if (record.accountId !== undefined) {
+        accountLabel = accounts.find((account: Account): boolean => account.id === record.accountId)?.email ?? '';
+      }
+      return {
+        id: record.id,
+        name: record.name,
+        color: record.color,
+        source: record.source,
+        accountId: record.accountId,
+        accountLabel,
+        isVisible: record.isVisible,
+        isReadOnly: record.isReadOnly || record.source === CalendarSourceKind.Subscribed,
+        lastSyncedAt: record.lastSyncedAt,
+        syncError: record.syncError,
+      };
+    });
+  }
+
+  /**
+   * Every occurrence in a range, on every calendar (the window hides the hidden ones itself, so
+   * showing a calendar again is instant).
+   * @param start The range's start, in milliseconds since the epoch.
+   * @param end The range's end.
+   * @param onlyVisible Whether to leave out hidden calendars.
+   * @returns Returns the occurrences, earliest first.
+   */
+  public async listOccurrences(
+    start: number,
+    end: number,
+    onlyVisible: boolean = false,
+  ): Promise<ReadonlyArray<CalendarOccurrence>> {
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => !onlyVisible || calendar.isVisible,
+    );
+    const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
+      calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
+    );
+    const events: ReadonlyArray<CalendarEvent> = await this.deps.events.inRange(
+      calendars.map((calendar: CalendarRecord): CalendarId => calendar.id),
+      start,
+      end,
+    );
+    return expandEvents(events, start, end, this.viewTimeZone()).map(
+      (occurrence: ExpandedOccurrence): CalendarOccurrence =>
+        toOccurrence(occurrence, colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue),
+    );
+  }
+
+  /** The invitations still waiting for an answer, from now on. */
+  public async pendingInvitations(now: number): Promise<ReadonlyArray<CalendarOccurrence>> {
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.listOccurrences(now, now + 180 * 86_400_000);
+    const seen: Set<string> = new Set<string>();
+    return occurrences.filter((occurrence: CalendarOccurrence): boolean => {
+      if (
+        !occurrence.isInvitation ||
+        occurrence.myResponse !== ResponseStatus.NeedsAction ||
+        seen.has(occurrence.uid)
+      ) {
+        return false;
+      }
+      seen.add(occurrence.uid);
+      return true;
+    });
+  }
+
+  public async getEvent(id: CalendarEventId): Promise<CalendarEvent> {
+    return (await this.record(id)).event;
+  }
+
+  public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent> {
+    const calendar: CalendarRecord = await this.calendar(request.draft.calendarId);
+    this.writable(calendar);
+    if (request.eventId === undefined) {
+      return this.create(calendar, request.draft);
+    }
+    const existing: EventRecord = await this.record(request.eventId);
+    if (existing.event.isInvitation) {
+      // Someone else's meeting: only the user's own reminder can change. The server keeps it as
+      // the user's (Graph per attendee, CalDAV in the user's copy), so it is sent like any change.
+      const event: CalendarEvent = {
+        ...existing.event,
+        reminderMinutes: request.draft.reminderMinutes,
+        updatedAt: this.now(),
+      };
+      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, { scope: EditScope.Occurrence });
+      return event;
+    }
+    if (existing.event.calendarId !== calendar.id) {
+      return this.move(existing, calendar, request.draft);
+    }
+    const isSeries: boolean = existing.event.recurrence !== undefined;
+    if (request.scope === EditScope.Occurrence && isSeries && !existing.event.isSeriesInstance) {
+      return this.overrideOccurrence(existing, calendar, request);
+    }
+    const event: CalendarEvent = {
+      ...existing.event,
+      ...this.fieldsOf(request.draft, existing.event.attendees),
+      recurrence:
+        existing.event.recurrenceId !== undefined ||
+        (existing.event.isSeriesInstance && request.scope === EditScope.Occurrence)
+          ? existing.event.recurrence
+          : request.draft.recurrence,
+      updatedAt: this.now(),
+    };
+    await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
+      scope: request.scope,
+      originalStart: existing.event.start,
+    });
+    return event;
+  }
+
+  public async deleteEvent(request: DeleteEventRequest): Promise<void> {
+    const existing: EventRecord = await this.record(request.eventId);
+    const calendar: CalendarRecord = await this.calendar(existing.event.calendarId);
+    this.writable(calendar);
+    const { event } = existing;
+    const series: ReadonlyArray<EventRecord> = await this.deps.events.series(calendar.id, event.uid);
+    const master: EventRecord | undefined = series.find(
+      (record: EventRecord): boolean =>
+        record.event.recurrence !== undefined && record.event.recurrenceId === undefined,
+    );
+    const occurrenceStart: string | undefined = request.occurrenceStart ?? event.recurrenceId;
+    if (
+      request.scope === EditScope.Occurrence &&
+      master !== undefined &&
+      !event.isSeriesInstance &&
+      occurrenceStart !== undefined
+    ) {
+      // One date of a series Orbit expands: remove its changed copy and leave it out of the series.
+      const override: EventRecord | undefined = series.find((record: EventRecord): boolean =>
+        sameStart(record.event.recurrenceId, occurrenceStart),
+      );
+      const updatedMaster: CalendarEvent = {
+        ...master.event,
+        exceptionDates: [...master.event.exceptionDates, occurrenceStart],
+        updatedAt: this.now(),
+      };
+      if (override !== undefined) {
+        await this.deps.events.delete(override.event.id);
+      }
+      await this.store(calendar, { ...master, event: updatedMaster }, OutboxOperation.Update, {
+        scope: EditScope.Series,
+      });
+      return;
+    }
+    const removed: ReadonlyArray<EventRecord> =
+      event.isSeriesInstance && request.scope === EditScope.Series
+        ? (await this.deps.events.inCalendar(calendar.id)).filter(
+            (record: EventRecord): boolean =>
+              record.seriesRemoteId !== undefined && record.seriesRemoteId === existing.seriesRemoteId,
+          )
+        : event.isSeriesInstance
+          ? [existing]
+          : series;
+    await this.deps.events.saveAll(
+      [],
+      removed.map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    if (isRemote(calendar)) {
+      const target: EventRecord = event.isSeriesInstance ? existing : (master ?? existing);
+      await this.deps.outbox.add(calendar.id, target.event.id, OutboxOperation.Delete, {
+        remoteId: target.remoteId,
+        etag: target.etag,
+        seriesRemoteId: existing.seriesRemoteId,
+        uid: event.uid,
+        scope: event.isSeriesInstance ? request.scope : EditScope.Series,
+      });
+      this.deps.requestSync();
+    }
+    this.deps.changed('event');
+  }
+
+  public async respond(request: RespondRequest): Promise<RespondResult> {
+    const existing: EventRecord = await this.record(request.eventId);
+    if (!existing.event.isInvitation) {
+      throw new CalendarStoreError('Only an invitation can be answered.');
+    }
+    const calendar: CalendarRecord = await this.calendar(existing.event.calendarId);
+    const own: ReadonlySet<string> = new Set<string>(await this.deps.accounts.ownEmails());
+    const status: ResponseStatus = responseStatusOfInvitation(request.response);
+    const series: ReadonlyArray<EventRecord> = existing.event.isSeriesInstance
+      ? [existing]
+      : await this.deps.events.series(calendar.id, existing.event.uid);
+    const answered: ReadonlyArray<EventRecord> = series.map((record: EventRecord): EventRecord => ({
+      ...record,
+      syncState: isRemote(calendar) ? SyncState.Pending : record.syncState,
+      event: {
+        ...record.event,
+        myResponse: status,
+        attendees: record.event.attendees.map((attendee: CalendarAttendee): CalendarAttendee =>
+          own.has(attendee.email) ? { ...attendee, response: status } : attendee,
+        ),
+        updatedAt: this.now(),
+      },
+    }));
+    await this.deps.events.saveAll(answered);
+    const event: CalendarEvent =
+      answered.find((record: EventRecord): boolean => record.event.id === existing.event.id)?.event ?? existing.event;
+    this.deps.changed('event');
+    if (isRemote(calendar)) {
+      await this.deps.outbox.add(calendar.id, existing.event.id, OutboxOperation.Respond, {
+        response: request.response,
+        comment: request.comment,
+      });
+      this.deps.requestSync();
+      return { event };
+    }
+    // Kept only in Orbit: the organiser hears nothing unless mail sends this reply.
+    const me: CalendarAttendee | undefined =
+      existing.event.attendees.find((attendee: CalendarAttendee): boolean => own.has(attendee.email)) ??
+      existing.event.attendees.find(
+        (attendee: CalendarAttendee): boolean => attendee.response === ResponseStatus.NeedsAction,
+      );
+    if (me === undefined || existing.event.organizer === undefined) {
+      return { event };
+    }
+    return {
+      event,
+      replyIcs: writeInvitationReply(toIcsEventData(existing.event, 0), me, status, this.deps.clock.now()),
+      replyTo: existing.event.organizer.email,
+    };
+  }
+
+  public async createCalendar(name: string, color: CalendarColor): Promise<CalendarSummary> {
+    const calendars: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const record: CalendarRecord = {
+      id: this.deps.ids.calendarId(),
+      source: CalendarSourceKind.Local,
+      name,
+      color,
+      isVisible: true,
+      isReadOnly: false,
+      sortOrder: calendars.length,
+    };
+    await this.deps.calendars.save(record);
+    this.deps.changed('calendars');
+    return this.summary(record.id);
+  }
+
+  public async updateCalendar(request: UpdateCalendarRequest): Promise<CalendarSummary> {
+    const calendar: CalendarRecord = await this.calendar(request.calendarId);
+    await this.deps.calendars.save({
+      ...calendar,
+      name: request.name ?? calendar.name,
+      color: request.color ?? calendar.color,
+      isVisible: request.isVisible ?? calendar.isVisible,
+    });
+    this.deps.changed('calendars');
+    return this.summary(calendar.id);
+  }
+
+  /** Removes one of Orbit's own calendars or a subscription. An account's calendars are hidden instead. */
+  public async deleteCalendar(calendarId: CalendarId): Promise<void> {
+    const calendar: CalendarRecord = await this.calendar(calendarId);
+    if (isRemote(calendar)) {
+      throw new CalendarReadOnlyError('An account calendar can be hidden, but is removed in its own account.');
+    }
+    const locals: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (record: CalendarRecord): boolean => record.source === CalendarSourceKind.Local,
+    );
+    if (calendar.source === CalendarSourceKind.Local && locals.length <= 1) {
+      throw new CalendarStoreError('Orbit keeps at least one calendar of its own.');
+    }
+    await this.deps.calendars.delete(calendarId);
+    if (this.deps.settings.settings.defaultCalendarId === calendarId) {
+      await this.deps.settings.save({ ...this.deps.settings.settings, defaultCalendarId: undefined });
+    }
+    this.deps.changed('calendars');
+  }
+
+  /**
+   * Adds a subscription. The sync fetches it; the caller usually asks for that at once.
+   * @param url The normalised https address.
+   * @param name The name to show.
+   * @param color The colour.
+   * @returns Returns the new calendar.
+   */
+  public async addSubscription(url: string, name: string, color: CalendarColor): Promise<CalendarRecord> {
+    const existing: CalendarRecord | undefined = (await this.deps.calendars.list()).find(
+      (calendar: CalendarRecord): boolean =>
+        calendar.source === CalendarSourceKind.Subscribed && calendar.remoteId === url,
+    );
+    if (existing !== undefined) {
+      return existing;
+    }
+    const record: CalendarRecord = {
+      id: this.deps.ids.calendarId(),
+      source: CalendarSourceKind.Subscribed,
+      remoteId: url,
+      name: name === '' ? new URL(url).host : name,
+      color,
+      isVisible: true,
+      isReadOnly: true,
+      sortOrder: (await this.deps.calendars.list()).length,
+    };
+    await this.deps.calendars.save(record);
+    this.deps.changed('calendars');
+    return record;
+  }
+
+  public async importIcs(calendarId: CalendarId, text: string): Promise<ImportResult> {
+    const calendar: CalendarRecord = await this.calendar(calendarId);
+    this.writable(calendar);
+    const read: IcsReadResult = readIcsEvents(text, {
+      fallbackTimeZone: this.viewTimeZone(),
+      ownEmails: await this.deps.accounts.ownEmails(),
+    });
+    const existing: ReadonlyArray<EventRecord> = await this.deps.events.inCalendar(calendarId);
+    let added: number = 0;
+    let updated: number = 0;
+    let skipped: number = 0;
+    const records: Array<EventRecord> = [];
+    for (const data of read.events) {
+      if (data.isCancelled) {
+        skipped++;
+        continue;
+      }
+      const match: EventRecord | undefined = existing.find(
+        (record: EventRecord): boolean =>
+          record.event.uid === data.uid && (record.event.recurrenceId ?? '') === (data.recurrenceId ?? ''),
+      );
+      const imported: CalendarEvent = this.eventFromIcs(data, calendar, match?.event.id ?? this.deps.ids.eventId());
+      // Writing attendees to an account calendar would have its server invite everyone in the file
+      // again, so an import there keeps the events and drops the guest list.
+      const event: CalendarEvent = isRemote(calendar)
+        ? { ...imported, attendees: [], organizer: undefined, isInvitation: false, myResponse: ResponseStatus.None }
+        : imported;
+      records.push({
+        ...(match ?? {}),
+        event,
+        syncState: isRemote(calendar) ? SyncState.Pending : SyncState.Synced,
+      });
+      if (match === undefined) {
+        added++;
+      } else {
+        updated++;
+      }
+    }
+    await this.deps.events.saveAll(records);
+    if (isRemote(calendar)) {
+      for (const record of records.filter((item: EventRecord): boolean => item.event.recurrenceId === undefined)) {
+        await this.deps.outbox.add(
+          calendarId,
+          record.event.id,
+          record.remoteId === undefined ? OutboxOperation.Create : OutboxOperation.Update,
+          { scope: EditScope.Series },
+        );
+      }
+      this.deps.requestSync();
+    }
+    this.deps.changed('import');
+    return { added, updated, skipped };
+  }
+
+  public async exportIcs(calendarId: CalendarId): Promise<ExportResult> {
+    const calendar: CalendarRecord = await this.calendar(calendarId);
+    const records: ReadonlyArray<EventRecord> = await this.deps.events.inCalendar(calendarId);
+    const text: string = writeIcsCalendar(
+      records.map((record: EventRecord): IcsEventWrite => ({ event: toIcsEventData(record.event, 0) })),
+      { now: this.deps.clock.now(), method: 'PUBLISH', calendarName: calendar.name },
+    );
+    const safeName: string = calendar.name.replace(/[^A-Za-z0-9 _-]+/g, '').trim() || 'Calendar';
+    return { fileName: `${safeName}.ics`, text };
+  }
+
+  /**
+   * Takes an invitation that arrived in an email. An invitation a calendar already has (Outlook and
+   * iCloud add them themselves) is left as it is, so the same meeting is never in Orbit twice.
+   * @param text The .ics attachment.
+   * @returns Returns what was done.
+   */
+  public async importInvitation(text: string): Promise<ImportInvitationResult> {
+    const read: IcsReadResult = readIcsEvents(text, {
+      fallbackTimeZone: this.viewTimeZone(),
+      ownEmails: await this.deps.accounts.ownEmails(),
+    });
+    const data: IcsEventData | undefined =
+      read.events.find((event: IcsEventData): boolean => event.recurrenceId === undefined) ?? read.events[0];
+    if (data === undefined) {
+      throw new CalendarStoreError('The file has no event in it.');
+    }
+    const known: ReadonlyArray<EventRecord> = await this.deps.events.findByUid(data.uid);
+    if (read.method === 'CANCEL') {
+      const localCopies: Array<EventRecord> = [];
+      for (const record of known) {
+        const calendar: CalendarRecord | undefined = await this.deps.calendars.get(record.event.calendarId);
+        if (calendar?.source === CalendarSourceKind.Local) {
+          localCopies.push(record);
+        }
+      }
+      await this.deps.events.saveAll(
+        [],
+        localCopies.map((record: EventRecord): CalendarEventId => record.event.id),
+      );
+      this.deps.changed('invitation');
+      return { isNew: false, isCancelled: localCopies.length > 0 };
+    }
+    await this.deps.notices.markInvitationSeen(data.uid);
+    const first: EventRecord | undefined = known[0];
+    if (first !== undefined) {
+      return { event: first.event, isNew: false, isCancelled: false };
+    }
+    const calendar: CalendarRecord = await this.invitationCalendar();
+    const records: ReadonlyArray<EventRecord> = read.events
+      .filter((event: IcsEventData): boolean => event.uid === data.uid && !event.isCancelled)
+      .map((event: IcsEventData): EventRecord => ({
+        event: this.eventFromIcs(
+          { ...event, isInvitation: event.organizer !== undefined || event.isInvitation },
+          calendar,
+          this.deps.ids.eventId(),
+        ),
+        syncState: SyncState.Synced,
+      }));
+    await this.deps.events.saveAll(records);
+    this.deps.changed('invitation');
+    return { event: records[0]?.event, isNew: true, isCancelled: false };
+  }
+
+  public async findFreeTime(request: FindFreeTimeRequest): Promise<ReadonlyArray<FreeSlot>> {
+    const start: number = Date.parse(request.start);
+    const end: number = Date.parse(request.end);
+    const settings: CalendarSettings = this.settings();
+    const zone: string = this.viewTimeZone();
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.listOccurrences(
+      start,
+      end,
+      request.calendarIds === undefined,
+    );
+    const busy: ReadonlyArray<BusyInterval> = occurrences
+      .filter(
+        (occurrence: CalendarOccurrence): boolean =>
+          !occurrence.isAllDay &&
+          occurrence.myResponse !== ResponseStatus.Declined &&
+          (request.calendarIds === undefined || request.calendarIds.includes(occurrence.calendarId)),
+      )
+      .map((occurrence: CalendarOccurrence): BusyInterval => ({
+        start: eventTimeRange(occurrence.start, zone),
+        end: eventTimeRange(occurrence.end, zone),
+      }));
+    return findFreeSlots({
+      busy,
+      start,
+      end,
+      durationMinutes: request.durationMinutes,
+      workingHoursOnly: request.workingHoursOnly,
+      workingDays: settings.workingDays,
+      workingHoursStart: settings.workingHoursStart,
+      workingHoursEnd: settings.workingHoursEnd,
+      timeZone: zone,
+      limit: 20,
+    });
+  }
+
+  /** The calendar new events go in: the user's default if they can write to it, else Orbit's own. */
+  public async defaultCalendarId(): Promise<CalendarId> {
+    const chosen: CalendarId | undefined = this.settings().defaultCalendarId;
+    const calendar: CalendarRecord | undefined =
+      chosen === undefined ? undefined : await this.deps.calendars.get(chosen);
+    if (calendar !== undefined && !calendar.isReadOnly && calendar.source !== CalendarSourceKind.Subscribed) {
+      return calendar.id;
+    }
+    return (await this.ensureLocalCalendar()).id;
+  }
+
+  public async calendarRecord(calendarId: CalendarId): Promise<CalendarRecord> {
+    return this.calendar(calendarId);
+  }
+
+  /** Gives account calendars found by a sync a colour of their own. */
+  public nextColor(index: number): CalendarColor {
+    return colorCycle[index % colorCycle.length] ?? CalendarColor.Blue;
+  }
+
+  private async create(calendar: CalendarRecord, draft: EventDraft): Promise<CalendarEvent> {
+    const organizer: Account | undefined =
+      calendar.accountId === undefined ? undefined : await this.deps.accounts.get(calendar.accountId);
+    const event: CalendarEvent = {
+      id: this.deps.ids.eventId(),
+      calendarId: calendar.id,
+      uid: this.deps.ids.uid(),
+      ...this.fieldsOf(draft, []),
+      recurrence: draft.recurrence,
+      exceptionDates: [],
+      isSeriesInstance: false,
+      organizer:
+        draft.attendees.length > 0 && organizer !== undefined
+          ? { email: organizer.email, name: organizer.displayName }
+          : undefined,
+      myResponse: ResponseStatus.None,
+      isInvitation: false,
+      isReadOnly: false,
+      updatedAt: this.now(),
+    };
+    await this.store(calendar, { event, syncState: SyncState.Synced }, OutboxOperation.Create, {
+      scope: EditScope.Series,
+    });
+    return event;
+  }
+
+  private async move(existing: EventRecord, calendar: CalendarRecord, draft: EventDraft): Promise<CalendarEvent> {
+    const created: CalendarEvent = await this.create(calendar, draft);
+    await this.deleteEvent({ eventId: existing.event.id, scope: EditScope.Series });
+    return created;
+  }
+
+  private async overrideOccurrence(
+    existing: EventRecord,
+    calendar: CalendarRecord,
+    request: SaveEventRequest,
+  ): Promise<CalendarEvent> {
+    const occurrenceStart: string | undefined = request.occurrenceStart;
+    if (occurrenceStart === undefined) {
+      throw new CalendarStoreError('Say which occurrence to change.');
+    }
+    const series: ReadonlyArray<EventRecord> = await this.deps.events.series(calendar.id, existing.event.uid);
+    const current: EventRecord | undefined = series.find((record: EventRecord): boolean =>
+      sameStart(record.event.recurrenceId, occurrenceStart),
+    );
+    const override: CalendarEvent = {
+      ...existing.event,
+      ...this.fieldsOf(request.draft, existing.event.attendees),
+      id: current?.event.id ?? this.deps.ids.eventId(),
+      recurrence: undefined,
+      exceptionDates: [],
+      recurrenceId: occurrenceStart,
+      updatedAt: this.now(),
+    };
+    await this.deps.events.save({
+      event: override,
+      remoteId: existing.remoteId,
+      etag: existing.etag,
+      rawIcs: existing.rawIcs,
+      syncState: isRemote(calendar) ? SyncState.Pending : SyncState.Synced,
+    });
+    if (isRemote(calendar)) {
+      // CalDAV keeps a series and its changed occurrences in one object, so the series is written.
+      await this.deps.outbox.add(calendar.id, existing.event.id, OutboxOperation.Update, { scope: EditScope.Series });
+      this.deps.requestSync();
+    }
+    this.deps.changed('event');
+    return override;
+  }
+
+  private async store(
+    calendar: CalendarRecord,
+    record: EventRecord,
+    operation: OutboxOperation,
+    payload: OutboxPayload,
+  ): Promise<void> {
+    const remote: boolean = isRemote(calendar);
+    await this.deps.events.save({ ...record, syncState: remote ? SyncState.Pending : SyncState.Synced });
+    if (remote) {
+      await this.deps.outbox.add(calendar.id, record.event.id, operation, payload);
+      this.deps.requestSync();
+    }
+    this.deps.changed('event');
+  }
+
+  private fieldsOf(
+    draft: EventDraft,
+    previous: ReadonlyArray<CalendarAttendee>,
+  ): Pick<
+    CalendarEvent,
+    | 'title'
+    | 'location'
+    | 'notes'
+    | 'onlineMeetingUrl'
+    | 'isAllDay'
+    | 'start'
+    | 'end'
+    | 'timeZone'
+    | 'attendees'
+    | 'reminderMinutes'
+  > {
+    return {
+      title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
+      location: draft.location.trim(),
+      notes: draft.notes,
+      onlineMeetingUrl: draft.onlineMeetingUrl,
+      isAllDay: draft.isAllDay,
+      start: draft.start,
+      end: draft.end,
+      timeZone: draft.timeZone,
+      attendees: draft.attendees.map((attendee: AttendeeDraft): CalendarAttendee => ({
+        email: attendee.email.toLowerCase(),
+        name: attendee.name,
+        isOptional: attendee.isOptional,
+        response:
+          previous.find((old: CalendarAttendee): boolean => old.email === attendee.email.toLowerCase())?.response ??
+          ResponseStatus.NeedsAction,
+      })),
+      reminderMinutes: draft.reminderMinutes,
+    };
+  }
+
+  private eventFromIcs(data: IcsEventData, calendar: CalendarRecord, id: CalendarEventId): CalendarEvent {
+    return {
+      id,
+      calendarId: calendar.id,
+      uid: data.uid,
+      title: data.title,
+      location: data.location,
+      notes: data.notes,
+      onlineMeetingUrl: data.onlineMeetingUrl,
+      isAllDay: data.isAllDay,
+      start: data.start,
+      end: data.end,
+      timeZone: data.timeZone,
+      recurrence: data.recurrence,
+      exceptionDates: data.exceptionDates,
+      recurrenceId: data.recurrenceId,
+      isSeriesInstance: false,
+      attendees: data.attendees,
+      organizer: data.organizer,
+      reminderMinutes: data.reminderMinutes,
+      myResponse: this.myResponseOf(data),
+      isInvitation: data.isInvitation,
+      isReadOnly: false,
+      updatedAt: this.now(),
+    };
+  }
+
+  private myResponseOf(data: IcsEventData): ResponseStatus {
+    if (!data.isInvitation) {
+      return ResponseStatus.None;
+    }
+    return data.myResponse === ResponseStatus.None ? ResponseStatus.NeedsAction : data.myResponse;
+  }
+
+  private async invitationCalendar(): Promise<CalendarRecord> {
+    // An imported invitation must not be written to an account calendar: the server would treat
+    // the user as its organiser and invite everyone again.
+    const chosen: CalendarId | undefined = this.settings().defaultCalendarId;
+    const calendar: CalendarRecord | undefined =
+      chosen === undefined ? undefined : await this.deps.calendars.get(chosen);
+    return calendar?.source === CalendarSourceKind.Local ? calendar : this.ensureLocalCalendar();
+  }
+
+  private async summary(calendarId: CalendarId): Promise<CalendarSummary> {
+    const summary: CalendarSummary | undefined = (await this.listCalendars()).find(
+      (item: CalendarSummary): boolean => item.id === calendarId,
+    );
+    if (summary === undefined) {
+      throw new CalendarStoreError('The calendar does not exist.');
+    }
+    return summary;
+  }
+
+  private async calendar(calendarId: CalendarId): Promise<CalendarRecord> {
+    const calendar: CalendarRecord | undefined = await this.deps.calendars.get(calendarId);
+    if (calendar === undefined) {
+      throw new CalendarStoreError('The calendar does not exist.');
+    }
+    return calendar;
+  }
+
+  private writable(calendar: CalendarRecord): void {
+    if (calendar.isReadOnly || calendar.source === CalendarSourceKind.Subscribed) {
+      throw new CalendarReadOnlyError(`${calendar.name} is read-only.`);
+    }
+  }
+
+  private async record(eventId: CalendarEventId): Promise<EventRecord> {
+    const record: EventRecord | undefined = await this.deps.events.get(eventId);
+    if (record === undefined) {
+      throw new CalendarStoreError('The event does not exist.');
+    }
+    return record;
+  }
+
+  private now(): string {
+    return new Date(this.deps.clock.now()).toISOString();
+  }
+}

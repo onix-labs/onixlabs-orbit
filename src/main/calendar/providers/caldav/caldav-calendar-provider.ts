@@ -1,0 +1,261 @@
+import type { Account } from '@shared/accounts/account';
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { ResponseStatus } from '@shared/calendar/models/response-status';
+import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
+import type { IcsEventWrite } from '@shared/calendar/ical/ics-event-write';
+import type { IcsProperty } from '@shared/calendar/ical/ics-property';
+import type { IcsReadResult } from '@shared/calendar/ical/ics-read-result';
+import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
+import { writeIcsCalendar } from '@shared/calendar/ical/write-ics-calendar';
+
+import type { AccountDirectory } from '../../../accounts/account-directory';
+import { CalendarAuthError } from '../../http/calendar-auth-error';
+import { CalendarConflictError } from '../../http/calendar-conflict-error';
+import { CalendarHttpError } from '../../http/calendar-http-error';
+import type { HttpClient } from '../../http/http-client';
+import type { HttpResponse } from '../../http/http-response';
+import { toIcsEventData } from '../../mapping/to-ics-event-data';
+import type { CalendarRecord } from '../../storage/calendar-record';
+import type { EventRecord } from '../../storage/event-record';
+import type { IdSource } from '../../support/id-source';
+import { CalendarProvider } from '../calendar-provider';
+import { nearestCalendarColor } from '../nearest-calendar-color';
+import type { RemoteCalendar } from '../remote-calendar';
+import type { RemoteDelete } from '../remote-delete';
+import type { RemoteEvent } from '../remote-event';
+import type { RemoteFetchResult } from '../remote-fetch-result';
+import type { RemoteResponse } from '../remote-response';
+import type { RemoteWrite } from '../remote-write';
+import type { RemoteWriteResult } from '../remote-write-result';
+import type { SyncWindow } from '../sync-window';
+import { calendarQueryBody } from './calendar-query-body';
+import type { CalDavResourceDto } from './caldav-resource-dto';
+import { CalDavRequest } from './caldav-requests';
+import type { Multistatus } from './multistatus';
+import { readMultistatus } from './read-multistatus';
+
+const maximumRedirects: number = 5;
+
+function registrableDomain(host: string): string {
+  return host.split('.').slice(-2).join('.');
+}
+
+/**
+ * iCloud calendars (and any CalDAV server) with an app-specific password. Discovery follows RFC
+ * 6764: the principal, then its calendar home, then the calendars in it. A series and its changed
+ * occurrences are one object on the server, written back whole with its ETag so a newer copy is
+ * never overwritten.
+ */
+export class CalDavCalendarProvider extends CalendarProvider {
+  public readonly source: CalendarSourceKind = CalendarSourceKind.ICloud;
+
+  public constructor(
+    private readonly http: HttpClient,
+    private readonly accounts: AccountDirectory,
+    private readonly ids: IdSource,
+    private readonly fallbackTimeZone: () => string,
+    private readonly serverUrl: string = 'https://caldav.icloud.com/',
+  ) {
+    super();
+  }
+
+  public async listCalendars(account: Account): Promise<ReadonlyArray<RemoteCalendar>> {
+    const root: Multistatus = await this.propfind(account, this.serverUrl, 0, CalDavRequest.CurrentUserPrincipal);
+    const principal: CalDavResourceDto | undefined = root.resources[0];
+    if (principal?.principalHref === undefined) {
+      throw new CalendarHttpError('The server did not say who the account is.', 404);
+    }
+    // Relative addresses are resolved against where the answer came from, after any redirect.
+    const principalUrl: string = new URL(principal.principalHref, root.url).toString();
+    const homeResult: Multistatus = await this.propfind(account, principalUrl, 0, CalDavRequest.CalendarHome);
+    const home: string | undefined = homeResult.resources[0]?.calendarHomeHref;
+    if (home === undefined) {
+      throw new CalendarHttpError('The server did not say where the calendars are.', 404);
+    }
+    const homeUrl: string = new URL(home, homeResult.url).toString();
+    const calendars: Multistatus = await this.propfind(account, homeUrl, 1, CalDavRequest.Calendars);
+    return calendars.resources
+      .filter((resource: CalDavResourceDto): boolean => resource.isCalendar && resource.supportsEvents)
+      .map((resource: CalDavResourceDto): RemoteCalendar => ({
+        remoteId: new URL(resource.href, calendars.url).toString(),
+        name: resource.displayName ?? 'Calendar',
+        color: nearestCalendarColor(resource.color),
+        isReadOnly: !resource.canWrite,
+        syncToken: resource.ctag,
+      }));
+  }
+
+  public async fetchEvents(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    const url: string = calendar.remoteId ?? '';
+    const tag: string | undefined = (await this.propfind(account, url, 0, CalDavRequest.CollectionTag)).resources[0]
+      ?.ctag;
+    if (tag !== undefined && tag === calendar.syncToken && calendar.lastSyncedAt !== undefined) {
+      return { isUnchanged: true, events: [], syncToken: tag };
+    }
+    const response: HttpResponse = await this.request(account, 'REPORT', url, calendarQueryBody(window), {
+      Depth: '1',
+    });
+    const events: Array<RemoteEvent> = [];
+    for (const resource of readMultistatus(response.body)) {
+      if (resource.calendarData === undefined) {
+        continue;
+      }
+      const href: string = new URL(resource.href, url).toString();
+      const read: IcsReadResult = readIcsEvents(resource.calendarData, {
+        fallbackTimeZone: this.fallbackTimeZone(),
+        ownEmails: [account.email],
+      });
+      for (const data of read.events) {
+        if (!data.isCancelled) {
+          events.push({
+            remoteId: href,
+            etag: resource.etag,
+            rawIcs: resource.calendarData,
+            data,
+            isSeriesInstance: false,
+          });
+        }
+      }
+    }
+    return { isUnchanged: false, events, syncToken: tag };
+  }
+
+  public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {
+    const events: ReadonlyArray<CalendarEvent> = this.seriesWith(write.series, write.event);
+    return this.put(account, calendar, write.remoteId, write.etag, write.rawIcs, events);
+  }
+
+  public async delete(account: Account, _calendar: CalendarRecord, target: RemoteDelete): Promise<void> {
+    await this.request(
+      account,
+      'DELETE',
+      target.remoteId,
+      undefined,
+      target.etag === undefined ? {} : { 'If-Match': target.etag },
+    );
+  }
+
+  public async respond(
+    account: Account,
+    calendar: CalendarRecord,
+    response: RemoteResponse,
+  ): Promise<RemoteWriteResult> {
+    const own: ReadonlySet<string> = new Set<string>(
+      response.ownEmails.map((email: string): string => email.toLowerCase()),
+    );
+    const answer: ResponseStatus = responseStatusOfInvitation(response.response);
+    // iCloud schedules implicitly: changing the user's own PARTSTAT and saving tells the organiser.
+    const events: ReadonlyArray<CalendarEvent> = response.series.map((record: EventRecord): CalendarEvent => ({
+      ...record.event,
+      myResponse: answer,
+      attendees: record.event.attendees.map((attendee: CalendarAttendee): CalendarAttendee =>
+        own.has(attendee.email) ? { ...attendee, response: answer } : attendee,
+      ),
+    }));
+    return this.put(account, calendar, response.record.remoteId, response.record.etag, response.record.rawIcs, events);
+  }
+
+  private seriesWith(series: ReadonlyArray<EventRecord>, changed: CalendarEvent): ReadonlyArray<CalendarEvent> {
+    const others: ReadonlyArray<CalendarEvent> = series
+      .map((record: EventRecord): CalendarEvent => record.event)
+      .filter((event: CalendarEvent): boolean => event.id !== changed.id);
+    return [changed, ...others].sort(
+      (left: CalendarEvent, right: CalendarEvent): number =>
+        Number(left.recurrenceId !== undefined) - Number(right.recurrenceId !== undefined),
+    );
+  }
+
+  private async put(
+    account: Account,
+    calendar: CalendarRecord,
+    remoteId: string | undefined,
+    etag: string | undefined,
+    rawIcs: string | undefined,
+    events: ReadonlyArray<CalendarEvent>,
+  ): Promise<RemoteWriteResult> {
+    const previous: IcsReadResult | undefined =
+      rawIcs === undefined ? undefined : readIcsEvents(rawIcs, { fallbackTimeZone: 'UTC', ownEmails: [] });
+    const writes: ReadonlyArray<IcsEventWrite> = events.map((event: CalendarEvent): IcsEventWrite => {
+      const index: number =
+        previous?.events.findIndex(
+          (old: IcsEventData): boolean => (old.recurrenceId ?? '') === (event.recurrenceId ?? ''),
+        ) ?? -1;
+      const preserved: ReadonlyArray<IcsProperty> | undefined =
+        index < 0 ? undefined : previous?.components[index]?.properties;
+      const sequence: number = index < 0 ? 0 : (previous?.events[index]?.sequence ?? 0) + 1;
+      return { event: toIcsEventData(event, sequence), preserved };
+    });
+    const text: string = writeIcsCalendar(writes, { now: Date.now() });
+    const url: string =
+      remoteId ?? new URL(`${this.ids.uid().replace(/@.*$/, '')}.ics`, calendar.remoteId ?? this.serverUrl).toString();
+    const conditions: Record<string, string> = etag === undefined ? { 'If-None-Match': '*' } : { 'If-Match': etag };
+    const response: HttpResponse = await this.request(account, 'PUT', url, text, {
+      ...conditions,
+      'Content-Type': 'text/calendar; charset=utf-8',
+    });
+    return { remoteId: url, etag: response.headers['etag'], rawIcs: text };
+  }
+
+  private async propfind(account: Account, url: string, depth: number, body: string): Promise<Multistatus> {
+    const response: HttpResponse = await this.request(account, 'PROPFIND', url, body, { Depth: String(depth) });
+    return { url: response.headers['x-orbit-url'] ?? url, resources: readMultistatus(response.body) };
+  }
+
+  private async request(
+    account: Account,
+    method: string,
+    firstUrl: string,
+    body: string | undefined,
+    headers: Readonly<Record<string, string>>,
+  ): Promise<HttpResponse> {
+    const password: string | undefined = await this.accounts.getPassword(account.id);
+    if (password === undefined) {
+      throw new CalendarAuthError('iCloud needs an app-specific password. Add one in Mail.');
+    }
+    const authorization: string = `Basic ${Buffer.from(`${account.email}:${password}`, 'utf8').toString('base64')}`;
+    const home: string = registrableDomain(new URL(this.serverUrl).host);
+    let url: string = firstUrl;
+    for (let redirect: number = 0; redirect <= maximumRedirects; redirect++) {
+      const target: URL = new URL(url);
+      // Credentials only ever go over HTTPS to the server's own domain (iCloud moves accounts
+      // between pNN-caldav.icloud.com hosts).
+      if (target.protocol !== 'https:' || registrableDomain(target.host) !== home) {
+        throw new CalendarHttpError(`Refused to send the iCloud password to ${target.host}.`, 0);
+      }
+      const response: HttpResponse = await this.http.send({
+        method,
+        url,
+        headers: {
+          ...headers,
+          Authorization: authorization,
+          ...(body === undefined || headers['Content-Type'] !== undefined
+            ? {}
+            : { 'Content-Type': 'application/xml; charset=utf-8' }),
+        },
+        body,
+      });
+      const location: string | undefined = response.headers['location'];
+      if (response.status >= 300 && response.status < 400 && location !== undefined) {
+        url = new URL(location, url).toString();
+        continue;
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new CalendarAuthError('iCloud refused the app-specific password. Make a new one at appleid.apple.com.');
+      }
+      if (response.status === 412) {
+        throw new CalendarConflictError('The event changed in iCloud since Orbit last fetched it.');
+      }
+      if (response.status === 404 && method === 'DELETE') {
+        return response;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new CalendarHttpError(`iCloud answered ${String(response.status)}.`, response.status);
+      }
+      return { ...response, headers: { ...response.headers, 'x-orbit-url': url } };
+    }
+    throw new CalendarHttpError('iCloud redirected too many times.', 310);
+  }
+}

@@ -1,0 +1,30 @@
+import type { CalendarColor } from './calendar-color';
+import type { CalendarEventId } from './calendar-event-id';
+import type { CalendarId } from './calendar-id';
+import type { ResponseStatus } from './response-status';
+
+/**
+ * One occurrence of an event, as the calendar views draw it: a single event, or one date of a
+ * repeating series.
+ */
+export interface CalendarOccurrence {
+  readonly eventId: CalendarEventId;
+  readonly calendarId: CalendarId;
+  readonly uid: string;
+  /** For an occurrence of a series: its original start, which names it. */
+  readonly occurrenceStart?: string | undefined;
+  readonly title: string;
+  readonly location: string;
+  readonly onlineMeetingUrl: string;
+  readonly isAllDay: boolean;
+  readonly start: string;
+  readonly end: string;
+  readonly timeZone: string;
+  readonly isRecurring: boolean;
+  readonly isInvitation: boolean;
+  readonly myResponse: ResponseStatus;
+  readonly hasAttendees: boolean;
+  readonly reminderMinutes?: number | undefined;
+  readonly color: CalendarColor;
+  readonly isReadOnly: boolean;
+}

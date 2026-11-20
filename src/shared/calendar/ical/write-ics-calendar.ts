@@ -1,0 +1,159 @@
+import type { CalendarAttendee } from '../models/calendar-attendee';
+import { ResponseStatus } from '../models/response-status';
+import { formatRecurrenceRule } from '../recurrence/format-recurrence-rule';
+import type { CivilDate } from '../time/civil-date';
+import { parseCivilDate } from '../time/parse-civil-date';
+import { parseInstant } from '../time/parse-instant';
+import { zonedParts } from '../time/zoned-parts';
+import { buildVTimeZone } from './build-vtimezone';
+import { escapeIcsText } from './escape-ics-text';
+import { formatIcsDate } from './format-ics-date';
+import { formatIcsDateTime } from './format-ics-date-time';
+import { formatIcsDuration } from './format-ics-duration';
+import type { IcsComponent } from './ics-component';
+import type { IcsEventData } from './ics-event-data';
+import type { IcsEventWrite } from './ics-event-write';
+import type { IcsProperty } from './ics-property';
+import type { IcsWriteOptions } from './ics-write-options';
+import { managedIcsProperties } from './managed-ics-properties';
+import { partStatOfResponseStatus } from './part-stat-of-response-status';
+import { serializeIcs } from './serialize-ics';
+
+function dateProperty(name: string, value: string, event: IcsEventData): IcsProperty | undefined {
+  const date: CivilDate | undefined = /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseCivilDate(value) : undefined;
+  if (date !== undefined) {
+    return { name, parameters: { VALUE: 'DATE' }, value: formatIcsDate(date) };
+  }
+  const instant: number | undefined = parseInstant(value);
+  if (instant === undefined) {
+    return undefined;
+  }
+  if (event.timeZone === 'UTC') {
+    return { name, parameters: {}, value: formatIcsDateTime(zonedParts(instant, 'UTC'), true) };
+  }
+  return {
+    name,
+    parameters: { TZID: event.timeZone },
+    value: formatIcsDateTime(zonedParts(instant, event.timeZone), false),
+  };
+}
+
+function personProperty(name: string, email: string, displayName: string, extra: Record<string, string>): IcsProperty {
+  const parameters: Record<string, string> = displayName === '' ? { ...extra } : { CN: displayName, ...extra };
+  return { name, parameters, value: `mailto:${email}` };
+}
+
+function attendeeProperty(attendee: CalendarAttendee): IcsProperty {
+  return personProperty('ATTENDEE', attendee.email, attendee.name, {
+    CUTYPE: 'INDIVIDUAL',
+    ROLE: attendee.isOptional ? 'OPT-PARTICIPANT' : 'REQ-PARTICIPANT',
+    PARTSTAT: partStatOfResponseStatus(
+      attendee.response === ResponseStatus.None ? ResponseStatus.NeedsAction : attendee.response,
+    ),
+    RSVP: attendee.response === ResponseStatus.NeedsAction ? 'TRUE' : 'FALSE',
+  });
+}
+
+function textProperty(name: string, value: string): ReadonlyArray<IcsProperty> {
+  return value === '' ? [] : [{ name, parameters: {}, value: escapeIcsText(value) }];
+}
+
+function veventOf(write: IcsEventWrite, now: number): IcsComponent {
+  const { event } = write;
+  const properties: Array<IcsProperty> = [
+    { name: 'UID', parameters: {}, value: event.uid },
+    { name: 'DTSTAMP', parameters: {}, value: formatIcsDateTime(zonedParts(now, 'UTC'), true) },
+  ];
+  const start: IcsProperty | undefined = dateProperty('DTSTART', event.start, event);
+  const end: IcsProperty | undefined = dateProperty('DTEND', event.end, event);
+  if (start !== undefined) {
+    properties.push(start);
+  }
+  if (end !== undefined) {
+    properties.push(end);
+  }
+  if (event.recurrenceId !== undefined) {
+    const recurrenceId: IcsProperty | undefined = dateProperty('RECURRENCE-ID', event.recurrenceId, event);
+    if (recurrenceId !== undefined) {
+      properties.push(recurrenceId);
+    }
+  }
+  properties.push(...textProperty('SUMMARY', event.title));
+  properties.push(...textProperty('LOCATION', event.location));
+  properties.push(...textProperty('DESCRIPTION', event.notes));
+  if (event.onlineMeetingUrl !== '') {
+    properties.push({ name: 'URL', parameters: {}, value: event.onlineMeetingUrl });
+  }
+  if (event.recurrence !== undefined) {
+    properties.push({ name: 'RRULE', parameters: {}, value: formatRecurrenceRule(event.recurrence) });
+  }
+  for (const exception of event.exceptionDates) {
+    const property: IcsProperty | undefined = dateProperty('EXDATE', exception, event);
+    if (property !== undefined) {
+      properties.push(property);
+    }
+  }
+  if (event.organizer !== undefined) {
+    properties.push(personProperty('ORGANIZER', event.organizer.email, event.organizer.name, {}));
+  }
+  properties.push(...event.attendees.map(attendeeProperty));
+  properties.push({ name: 'SEQUENCE', parameters: {}, value: String(event.sequence) });
+  if (event.isCancelled) {
+    properties.push({ name: 'STATUS', parameters: {}, value: 'CANCELLED' });
+  }
+  for (const property of write.preserved ?? []) {
+    if (!managedIcsProperties.has(property.name)) {
+      properties.push(property);
+    }
+  }
+  const components: Array<IcsComponent> = [];
+  if (event.reminderMinutes !== undefined) {
+    components.push({
+      name: 'VALARM',
+      properties: [
+        { name: 'ACTION', parameters: {}, value: 'DISPLAY' },
+        { name: 'DESCRIPTION', parameters: {}, value: escapeIcsText(event.title === '' ? 'Reminder' : event.title) },
+        { name: 'TRIGGER', parameters: {}, value: formatIcsDuration(-event.reminderMinutes * 60) },
+      ],
+      components: [],
+    });
+  }
+  return { name: 'VEVENT', properties, components };
+}
+
+/**
+ * Writes events as an iCalendar file. Timed events are written on their own zone's wall clock with
+ * a VTIMEZONE for each zone, so servers and other apps repeat them correctly across daylight saving.
+ * @param events The events, usually one series and its changed occurrences.
+ * @param options How to write the file.
+ * @returns Returns the text.
+ */
+export function writeIcsCalendar(events: ReadonlyArray<IcsEventWrite>, options: IcsWriteOptions): string {
+  const zones: Map<string, number> = new Map<string, number>();
+  for (const { event } of events) {
+    const instant: number | undefined = parseInstant(event.start);
+    if (!event.isAllDay && instant !== undefined && event.timeZone !== 'UTC') {
+      const year: number = zonedParts(instant, event.timeZone).year;
+      zones.set(event.timeZone, Math.min(zones.get(event.timeZone) ?? year, year));
+    }
+  }
+  const properties: Array<IcsProperty> = [
+    { name: 'VERSION', parameters: {}, value: '2.0' },
+    { name: 'PRODID', parameters: {}, value: '-//ONIXLabs//Orbit//EN' },
+    { name: 'CALSCALE', parameters: {}, value: 'GREGORIAN' },
+  ];
+  if (options.method !== undefined) {
+    properties.push({ name: 'METHOD', parameters: {}, value: options.method });
+  }
+  if (options.calendarName !== undefined) {
+    properties.push({ name: 'X-WR-CALNAME', parameters: {}, value: escapeIcsText(options.calendarName) });
+  }
+  return serializeIcs({
+    name: 'VCALENDAR',
+    properties,
+    components: [
+      ...[...zones].map(([zone, year]: [string, number]): IcsComponent => buildVTimeZone(zone, year)),
+      ...events.map((write: IcsEventWrite): IcsComponent => veventOf(write, options.now)),
+    ],
+  });
+}

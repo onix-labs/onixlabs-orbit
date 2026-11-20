@@ -3,6 +3,7 @@ import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { DockApi } from '@shared/ipc/dock-api';
 import type { NotesApi } from '@shared/ipc/notes-api';
+import type { CalendarApi } from '@shared/ipc/calendar-api';
 import type { RendererApi } from '@shared/ipc/renderer-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
 import type { DownloadsApi } from '@shared/ipc/downloads-api';
@@ -26,6 +27,7 @@ export class PreloadOrbitBridge extends OrbitBridge {
   public readonly ai: AiApi;
   public readonly mail: MailApi;
   public readonly accounts: AccountsApi;
+  public readonly calendar: CalendarApi;
 
   public constructor(api: RendererApi) {
     super();
@@ -39,5 +41,6 @@ export class PreloadOrbitBridge extends OrbitBridge {
     this.ai = api.ai;
     this.mail = api.mail;
     this.accounts = api.accounts;
+    this.calendar = api.calendar;
   }
 }

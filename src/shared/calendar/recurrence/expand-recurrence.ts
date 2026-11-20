@@ -1,0 +1,101 @@
+import type { CivilDate } from '../time/civil-date';
+import { addDays } from '../time/add-days';
+import { compareCivilDates } from '../time/compare-civil-dates';
+import { formatCivilDate } from '../time/format-civil-date';
+import { formatInstant } from '../time/format-instant';
+import { instantFromZoned } from '../time/instant-from-zoned';
+import { parseCivilDate } from '../time/parse-civil-date';
+import { parseInstant } from '../time/parse-instant';
+import { startOfDay } from '../time/start-of-day';
+import { civilDateOf } from '../time/civil-date-of';
+import { candidateDates } from './candidate-dates';
+import type { RecurrenceExpansion } from './recurrence-expansion';
+
+/** A runaway rule (every day for a thousand years) stops here. */
+const maximumPeriods: number = 50_000;
+
+/**
+ * The occurrences of a repeating event in a window, as their start times (ISO instants, or
+ * `YYYY-MM-DD` for all-day events). Dates are found on the event's own wall clock and only then
+ * turned into instants, so a weekly 09:00 London meeting stays at 09:00 across daylight saving.
+ * DTSTART is always the first occurrence; COUNT counts occurrences before EXDATE removes any, as
+ * RFC 5545 says.
+ * @param expansion The series and the window.
+ * @returns Returns the starts, in order.
+ */
+export function expandRecurrence(expansion: RecurrenceExpansion): ReadonlyArray<string> {
+  const { rule, firstStart, isAllDay, timeZone } = expansion;
+  const first: CivilDate = { year: firstStart.year, month: firstStart.month, day: firstStart.day };
+  const excluded: Set<string> = new Set<string>();
+  const excludedDates: Set<string> = new Set<string>();
+  for (const text of expansion.exceptionDates) {
+    const instant: number | undefined = parseInstant(text);
+    if (instant !== undefined) {
+      excluded.add(String(instant));
+      excludedDates.add(formatCivilDate(civilDateOf(instant, timeZone)));
+    } else if (parseCivilDate(text) !== undefined) {
+      excludedDates.add(text);
+    }
+  }
+  const untilInstant: number | undefined = rule.until === undefined ? undefined : parseInstant(rule.until);
+  const untilDate: CivilDate | undefined = rule.until === undefined ? undefined : parseCivilDate(rule.until);
+  const starts: Array<string> = [];
+  let produced: number = 0;
+  const seen: Set<string> = new Set<string>();
+
+  const untilDay: CivilDate | undefined =
+    untilDate ?? (untilInstant === undefined ? undefined : civilDateOf(untilInstant, timeZone));
+
+  // Takes one date of the series; answers false once the series or the window has ended.
+  const accept: (date: CivilDate) => boolean = (date: CivilDate): boolean => {
+    if (rule.count !== undefined && produced >= rule.count) {
+      return false;
+    }
+    const key: string = formatCivilDate(date);
+    if (seen.has(key)) {
+      return true;
+    }
+    seen.add(key);
+    const start: number = isAllDay
+      ? startOfDay(date, expansion.viewTimeZone)
+      : instantFromZoned(
+          { ...date, hour: firstStart.hour, minute: firstStart.minute, second: firstStart.second },
+          timeZone,
+        );
+    const isPastUntil: boolean =
+      !isAllDay && untilInstant !== undefined
+        ? start > untilInstant
+        : untilDay !== undefined && compareCivilDates(date, untilDay) > 0;
+    if (isPastUntil || start >= expansion.windowEnd) {
+      return false;
+    }
+    produced++;
+    const isExcluded: boolean = isAllDay
+      ? excludedDates.has(key)
+      : excluded.has(String(start)) || (excluded.size === 0 && excludedDates.has(key));
+    const end: number = isAllDay
+      ? startOfDay(addDays(date, expansion.length), expansion.viewTimeZone)
+      : start + expansion.length;
+    if (!isExcluded && end > expansion.windowStart) {
+      starts.push(isAllDay ? key : formatInstant(start));
+    }
+    return true;
+  };
+
+  if (!accept(first)) {
+    return starts;
+  }
+  // Periods that produce nothing (the 31st of a short month) still move the series on, up to the cap.
+  for (let index: number = 0; index < maximumPeriods; index++) {
+    const dates: ReadonlyArray<CivilDate> = candidateDates(rule, first, index);
+    for (const date of dates) {
+      if (compareCivilDates(date, first) <= 0) {
+        continue;
+      }
+      if (!accept(date)) {
+        return starts;
+      }
+    }
+  }
+  return starts;
+}

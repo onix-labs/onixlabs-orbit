@@ -1,0 +1,33 @@
+<form [formGroup]="form" (ngSubmit)="save()" data-testid="settings-dialog">
+  <pebble-dialog heading="Calendar settings">
+    @if (accountsMessage) {
+      <pebble-notice [intent]="info">{{ accountsMessage }}</pebble-notice>
+    }
+    @if (error(); as message) {
+      <pebble-notice [intent]="warning">{{ message }}</pebble-notice>
+    }
+    <div class="settings__grid">
+      <pebble-select label="Weeks start on" [options]="weekStarts" formControlName="weekStart" />
+      <pebble-select label="Open on" [options]="views" formControlName="defaultView" />
+    </div>
+    <fieldset class="settings__days">
+      <legend class="settings__legend">Working days</legend>
+      <pebble-checkbox formControlName="monday">Mon</pebble-checkbox>
+      <pebble-checkbox formControlName="tuesday">Tue</pebble-checkbox>
+      <pebble-checkbox formControlName="wednesday">Wed</pebble-checkbox>
+      <pebble-checkbox formControlName="thursday">Thu</pebble-checkbox>
+      <pebble-checkbox formControlName="friday">Fri</pebble-checkbox>
+      <pebble-checkbox formControlName="saturday">Sat</pebble-checkbox>
+      <pebble-checkbox formControlName="sunday">Sun</pebble-checkbox>
+    </fieldset>
+    <div class="settings__grid">
+      <pebble-text-field label="Working hours start" [type]="timeType" formControlName="workStart" />
+      <pebble-text-field label="Working hours end" [type]="timeType" formControlName="workEnd" />
+    </div>
+    <pebble-select label="New events go in" [options]="calendarOptions" formControlName="defaultCalendarId" />
+    <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+    <pebble-select label="Default reminder" [options]="reminders" formControlName="reminder" />
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Save</button>
+  </pebble-dialog>
+</form>

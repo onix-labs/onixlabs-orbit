@@ -1,0 +1,96 @@
+@let ghostNow = ghost();
+@let line = nowLine();
+<div class="grid" [style.--grid-days]="columnCount()" data-testid="time-grid">
+  <div class="grid__head">
+    <div class="grid__gutter"></div>
+    @for (column of columns(); track column.key) {
+      <div class="grid__day-head" [class.grid__day-head--today]="column.isToday" [attr.aria-label]="column.ariaLabel">
+        <span class="grid__weekday">{{ column.weekday }}</span>
+        <span class="grid__day-number">{{ column.dayNumber }}</span>
+      </div>
+    }
+  </div>
+  <div class="grid__all-day">
+    <div class="grid__gutter grid__gutter--label">All day</div>
+    @for (column of columns(); track column.key) {
+      <div
+        class="grid__all-day-cell"
+        [attr.data-testid]="'all-day-' + column.key"
+        (dblclick)="createAllDay(column.date)"
+      >
+        @for (chip of column.allDay; track chip.key) {
+          <button type="button" class="grid-chip" [class]="chip.colorClass" (click)="open.emit(chip.occurrence)">
+            {{ chip.occurrence.title }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <div class="grid__scroll" #scroller>
+    <div class="grid__body">
+      <div class="grid__hours" aria-hidden="true">
+        @for (hour of hours; track hour.key) {
+          <span class="grid__hour" [style.top]="hour.top">{{ hour.label }}</span>
+        }
+      </div>
+      <div
+        class="grid__surface"
+        #surface
+        data-testid="time-grid-surface"
+        (pointerdown)="pointerDown($event)"
+        (pointermove)="pointerMove($event)"
+        (pointerup)="pointerUp($event)"
+        (pointercancel)="cancel()"
+      >
+        @for (column of columns(); track column.key; let index = $index) {
+          <div
+            class="grid__column"
+            [class.grid__column--off]="!column.isWorkingDay"
+            [attr.data-testid]="'column-' + column.key"
+          >
+            @if (column.isWorkingDay) {
+              <div class="grid__working" [style.top]="workingTop()" [style.height]="workingHeight()"></div>
+            }
+            @for (block of column.blocks; track block.key) {
+              <button
+                type="button"
+                class="grid-event"
+                [class]="block.colorClass"
+                [class.grid-event--tentative]="block.isTentative"
+                [class.grid-event--short]="block.isShort"
+                [class.grid-event--fixed]="!block.isDraggable"
+                [style.top]="block.top"
+                [style.height]="block.height"
+                [style.left]="block.left"
+                [style.width]="block.width"
+                [attr.data-block]="block.key"
+                [attr.aria-label]="block.ariaLabel"
+                [attr.data-testid]="'event-' + block.occurrence.eventId"
+                (click)="openBlock(block)"
+              >
+                <span class="grid-event__title">{{ block.occurrence.title }}</span>
+                <span class="grid-event__time">{{ block.time }}</span>
+                @if (block.isDraggable) {
+                  <span class="grid-event__resize" data-resize aria-hidden="true"></span>
+                }
+              </button>
+            }
+            @if (ghostNow?.day === index) {
+              <div
+                class="grid__ghost"
+                [style.top]="ghostNow?.top"
+                [style.height]="ghostNow?.height"
+                data-testid="drag-ghost"
+              >
+                {{ ghostNow?.label }}
+              </div>
+            }
+            @if (line?.day === index) {
+              <div class="grid__now" [style.top]="line?.top" data-testid="now-line"></div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

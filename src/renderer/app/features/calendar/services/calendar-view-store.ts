@@ -1,0 +1,288 @@
+import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
+import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { CalendarColor } from '@shared/calendar/models/calendar-color';
+import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import { addDays } from '@shared/calendar/time/add-days';
+import { addMonths } from '@shared/calendar/time/add-months';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { startOfDay } from '@shared/calendar/time/start-of-day';
+import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { agendaLength, viewDays } from '../layout/view-days';
+import { formatViewTitle } from '../layout/format-view-title';
+
+/**
+ * The calendar screen's state: which calendars there are, the view and the date it shows, and the
+ * occurrences in that range, kept in step with the main process. Every change goes through the
+ * bridge; the main process owns the data.
+ */
+@Injectable()
+export class CalendarViewStore {
+  public readonly calendars: WritableSignal<ReadonlyArray<CalendarSummary>> = signal<ReadonlyArray<CalendarSummary>>(
+    [],
+  );
+  public readonly settings: WritableSignal<CalendarSettings> = signal<CalendarSettings>(defaultCalendarSettings);
+  public readonly status: WritableSignal<CalendarSyncStatus | undefined> = signal<CalendarSyncStatus | undefined>(
+    undefined,
+  );
+  public readonly view: WritableSignal<CalendarViewKind> = signal<CalendarViewKind>(CalendarViewKind.Week);
+  public readonly occurrences: WritableSignal<ReadonlyArray<CalendarOccurrence>> = signal<
+    ReadonlyArray<CalendarOccurrence>
+  >([]);
+  public readonly invitations: WritableSignal<ReadonlyArray<CalendarOccurrence>> = signal<
+    ReadonlyArray<CalendarOccurrence>
+  >([]);
+  public readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  public readonly isLoaded: WritableSignal<boolean> = signal<boolean>(false);
+  /** Now, moved on by the page every half minute so the "now" line and today follow the clock. */
+  public readonly now: WritableSignal<number> = signal<number>(Date.now());
+
+  public readonly timeZone: Signal<string> = computed<string>((): string =>
+    this.settings().timeZone === '' ? systemTimeZone() : this.settings().timeZone,
+  );
+  public readonly today: Signal<CivilDate> = computed<CivilDate>((): CivilDate =>
+    civilDateOf(this.now(), this.timeZone()),
+  );
+  public readonly focus: WritableSignal<CivilDate> = signal<CivilDate>(civilDateOf(Date.now(), systemTimeZone()));
+  public readonly days: Signal<ReadonlyArray<CivilDate>> = computed<ReadonlyArray<CivilDate>>(
+    (): ReadonlyArray<CivilDate> => viewDays(this.view(), this.focus(), this.settings()),
+  );
+  public readonly title: Signal<string> = computed<string>((): string =>
+    formatViewTitle(this.view(), this.days(), this.focus()),
+  );
+  public readonly visibleOccurrences: Signal<ReadonlyArray<CalendarOccurrence>> = computed<
+    ReadonlyArray<CalendarOccurrence>
+  >((): ReadonlyArray<CalendarOccurrence> => {
+    const hidden: ReadonlySet<CalendarId> = new Set<CalendarId>(
+      this.calendars()
+        .filter((calendar: CalendarSummary): boolean => !calendar.isVisible)
+        .map((calendar: CalendarSummary): CalendarId => calendar.id),
+    );
+    return this.occurrences().filter((occurrence: CalendarOccurrence): boolean => !hidden.has(occurrence.calendarId));
+  });
+  public readonly writableCalendars: Signal<ReadonlyArray<CalendarSummary>> = computed<ReadonlyArray<CalendarSummary>>(
+    (): ReadonlyArray<CalendarSummary> =>
+      this.calendars().filter(
+        (calendar: CalendarSummary): boolean =>
+          !calendar.isReadOnly && calendar.source !== CalendarSourceKind.Subscribed,
+      ),
+  );
+
+  private isStarted: boolean = false;
+  private request: number = 0;
+
+  public constructor(private readonly bridge: OrbitBridge) {}
+
+  public async start(): Promise<void> {
+    if (this.isStarted) {
+      return;
+    }
+    this.isStarted = true;
+    this.bridge.calendar.onChanged((): void => {
+      void this.refresh();
+    });
+    const settings: CalendarSettings = await this.bridge.calendar.getSettings();
+    this.settings.set(settings);
+    this.view.set(settings.defaultView);
+    this.focus.set(civilDateOf(Date.now(), this.timeZone()));
+    await this.refresh();
+    this.isLoaded.set(true);
+  }
+
+  /** Fetches the calendars, settings and the shown range again. */
+  public async refresh(): Promise<void> {
+    const request: number = ++this.request;
+    try {
+      const [calendars, settings, status, invitations] = await Promise.all([
+        this.bridge.calendar.listCalendars(),
+        this.bridge.calendar.getSettings(),
+        this.bridge.calendar.getSyncStatus(),
+        this.bridge.calendar.listInvitations(),
+      ]);
+      this.calendars.set(calendars);
+      this.settings.set(settings);
+      this.status.set(status);
+      this.invitations.set(invitations);
+      await this.loadRange(request);
+    } catch {
+      this.error.set('Orbit could not read your calendars.');
+    }
+  }
+
+  public setView(view: CalendarViewKind): void {
+    this.view.set(view);
+    void this.loadRange(++this.request);
+  }
+
+  public goToday(): void {
+    this.goTo(this.today());
+  }
+
+  public goTo(date: CivilDate): void {
+    this.focus.set(date);
+    void this.loadRange(++this.request);
+  }
+
+  /** Moves a view's length forwards (1) or back (-1). */
+  public step(direction: number): void {
+    const focus: CivilDate = this.focus();
+    switch (this.view()) {
+      case CalendarViewKind.Day:
+        this.goTo(addDays(focus, direction));
+        return;
+      case CalendarViewKind.Week:
+      case CalendarViewKind.WorkWeek:
+        this.goTo(addDays(focus, 7 * direction));
+        return;
+      case CalendarViewKind.Month:
+        this.goTo(addMonths(focus, direction));
+        return;
+      case CalendarViewKind.Agenda:
+        this.goTo(addDays(focus, agendaLength * direction));
+        return;
+    }
+  }
+
+  public tick(at: number = Date.now()): void {
+    this.now.set(at);
+  }
+
+  public async getEvent(eventId: CalendarEventId): Promise<CalendarEvent> {
+    return this.bridge.calendar.getEvent({ eventId });
+  }
+
+  public async save(request: SaveEventRequest): Promise<boolean> {
+    return this.attempt('Orbit could not save the event.', async (): Promise<void> => {
+      await this.bridge.calendar.saveEvent(request);
+    });
+  }
+
+  public async remove(request: DeleteEventRequest): Promise<boolean> {
+    return this.attempt('Orbit could not delete the event.', async (): Promise<void> => {
+      await this.bridge.calendar.deleteEvent(request);
+    });
+  }
+
+  public async respond(request: RespondRequest): Promise<RespondResult | undefined> {
+    let result: RespondResult | undefined;
+    await this.attempt('Orbit could not answer the invitation.', async (): Promise<void> => {
+      result = await this.bridge.calendar.respond(request);
+    });
+    return result;
+  }
+
+  public async toggleCalendar(calendar: CalendarSummary): Promise<void> {
+    // Shown or hidden at once; the main process remembers it.
+    this.calendars.update((calendars: ReadonlyArray<CalendarSummary>): ReadonlyArray<CalendarSummary> =>
+      calendars.map((item: CalendarSummary): CalendarSummary =>
+        item.id === calendar.id ? { ...item, isVisible: !calendar.isVisible } : item,
+      ),
+    );
+    await this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, isVisible: !calendar.isVisible });
+    });
+  }
+
+  public async recolor(calendar: CalendarSummary, color: CalendarColor): Promise<boolean> {
+    return this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, color });
+    });
+  }
+
+  public async createCalendar(name: string, color: CalendarColor): Promise<boolean> {
+    return this.attempt('Orbit could not add the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.createCalendar({ name, color });
+    });
+  }
+
+  public async removeCalendar(calendar: CalendarSummary): Promise<boolean> {
+    return this.attempt(`Orbit could not remove ${calendar.name}.`, async (): Promise<void> => {
+      await this.bridge.calendar.deleteCalendar({ calendarId: calendar.id });
+    });
+  }
+
+  public async subscribe(request: SubscribeRequest): Promise<boolean> {
+    return this.attempt('Orbit could not read a calendar at that address.', async (): Promise<void> => {
+      await this.bridge.calendar.subscribe(request);
+    });
+  }
+
+  public async importIcs(calendarId: CalendarId, text: string): Promise<ImportResult | undefined> {
+    let result: ImportResult | undefined;
+    await this.attempt('Orbit could not read that calendar file.', async (): Promise<void> => {
+      result = await this.bridge.calendar.importIcs({ calendarId, text });
+    });
+    return result;
+  }
+
+  public async exportIcs(calendarId: CalendarId): Promise<ExportResult | undefined> {
+    let result: ExportResult | undefined;
+    await this.attempt('Orbit could not export the calendar.', async (): Promise<void> => {
+      result = await this.bridge.calendar.exportIcs({ calendarId });
+    });
+    return result;
+  }
+
+  public async updateSettings(settings: CalendarSettings): Promise<boolean> {
+    return this.attempt('Orbit could not save the settings.', async (): Promise<void> => {
+      this.settings.set(await this.bridge.calendar.updateSettings(settings));
+    });
+  }
+
+  public async syncNow(): Promise<void> {
+    await this.attempt('Orbit could not sync your calendars.', async (): Promise<void> => {
+      this.status.set(await this.bridge.calendar.syncNow());
+    });
+  }
+
+  public dismissError(): void {
+    this.error.set(undefined);
+  }
+
+  private async loadRange(request: number): Promise<void> {
+    const days: ReadonlyArray<CivilDate> = this.days();
+    const first: CivilDate | undefined = days[0];
+    const last: CivilDate | undefined = days.at(-1);
+    if (first === undefined || last === undefined) {
+      return;
+    }
+    const zone: string = this.timeZone();
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences({
+      start: new Date(startOfDay(first, zone)).toISOString(),
+      end: new Date(startOfDay(addDays(last, 1), zone)).toISOString(),
+    });
+    // A slower answer for a range the user has already left is dropped.
+    if (request === this.request) {
+      this.occurrences.set(occurrences);
+    }
+  }
+
+  private async attempt(message: string, work: () => Promise<void>): Promise<boolean> {
+    try {
+      await work();
+      this.error.set(undefined);
+      await this.refresh();
+      return true;
+    } catch {
+      this.error.set(message);
+      return false;
+    }
+  }
+}

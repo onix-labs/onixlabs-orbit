@@ -12,6 +12,7 @@ const parts: ReadonlyArray<string> = [
   'ai',
   'mail',
   'accounts',
+  'calendar',
 ];
 
 /**

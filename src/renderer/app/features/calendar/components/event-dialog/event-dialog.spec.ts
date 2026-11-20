@@ -1,0 +1,136 @@
+import type { DialogRef } from '@angular/cdk/dialog';
+import type { HarnessLoader } from '@angular/cdk/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { Badge } from '@pebble/components/badge/badge';
+import { DialogHarness } from '@pebble/components/dialog-shell/testing/dialog-harness';
+import { TextFieldHarness } from '@pebble/components/text-field/testing/text-field-harness';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { firstValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewCalendar } from '../../../../core/platform/preview-calendar';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { EventDialog } from './event-dialog';
+import { EventDialogAction } from './event-dialog-action';
+import type { EventDialogData } from './event-dialog-data';
+import type { EventDialogResult } from './event-dialog-result';
+
+async function field(dialog: DialogHarness, label: string): Promise<TextFieldHarness> {
+  for (const harness of await dialog.getAllHarnesses(TextFieldHarness)) {
+    if ((await harness.getLabel()) === label) {
+      return harness;
+    }
+  }
+  throw new Error(`No field labelled ${label}.`);
+}
+
+describe('EventDialog', (): void => {
+  let loader: HarnessLoader;
+  let calendars: ReadonlyArray<CalendarSummary>;
+  let preview: PreviewCalendar;
+
+  function open(data: Partial<EventDialogData>): DialogRef<EventDialogResult, EventDialog> {
+    const first: CalendarSummary | undefined = calendars[0];
+    if (first === undefined) {
+      throw new Error('No calendar.');
+    }
+    return TestBed.inject(PebbleDialog).open<EventDialogResult, EventDialogData, EventDialog>(EventDialog, {
+      data: {
+        calendars,
+        settings: defaultCalendarSettings,
+        timeZone: 'Europe/London',
+        defaultCalendarId: first.id,
+        start: '2026-11-24T10:00:00.000Z',
+        end: '2026-11-24T11:00:00.000Z',
+        isAllDay: false,
+        ...data,
+      },
+      label: 'Event',
+    });
+  }
+
+  beforeEach(async (): Promise<void> => {
+    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }] });
+    const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
+    loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    preview = new PreviewCalendar(Date.parse('2026-11-20T09:00:00Z'));
+    calendars = await preview.listCalendars();
+  });
+
+  afterEach((): void => {
+    TestBed.inject(PebbleDialog).closeAll();
+  });
+
+  it('saves a new event with its title and times', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await field(dialog, 'Title')).setValue('Coffee');
+    await (await field(dialog, 'Invite people')).setValue('Sam@Example.com');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      action: EventDialogAction.Save,
+      save: {
+        scope: EditScope.Series,
+        draft: {
+          title: 'Coffee',
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T11:00:00.000Z',
+          timeZone: 'Europe/London',
+          attendees: [{ email: 'sam@example.com', name: '', isOptional: false }],
+          reminderMinutes: 15,
+        },
+      },
+    });
+  });
+
+  it('refuses an end before the start', async (): Promise<void> => {
+    open({ start: '2026-11-24T10:00:00.000Z', end: '2026-11-24T10:00:00.000Z' });
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await dialog.clickAction('Save');
+    expect(await dialog.getBodyText()).toContain('must end after it starts');
+  });
+
+  it('answers an invitation', async (): Promise<void> => {
+    const invitation: CalendarOccurrence | undefined = (await preview.listInvitations())[0];
+    if (invitation === undefined) {
+      throw new Error('No invitation.');
+    }
+    const event: CalendarEvent = await preview.getEvent({ eventId: invitation.eventId });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({ event, occurrence: invitation });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    expect(await dialog.getHeading()).toBe('Invitation');
+    expect(await dialog.getBodyText()).toContain('Alex Price');
+    await dialog.clickAction('Accept');
+    await expect(result).resolves.toEqual({
+      action: EventDialogAction.Respond,
+      respond: { eventId: event.id, response: InvitationResponse.Accept },
+    });
+  });
+
+  it('deletes one occurrence of a series', async (): Promise<void> => {
+    const standup: CalendarOccurrence | undefined = (
+      await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-23T00:00:00Z' })
+    ).find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Standup');
+    if (standup === undefined) {
+      throw new Error('No standup.');
+    }
+    const event: CalendarEvent = await preview.getEvent({ eventId: standup.eventId });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({ event, occurrence: standup });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    await (await loader.getHarness(DialogHarness)).clickAction('Delete');
+    await expect(result).resolves.toEqual({
+      action: EventDialogAction.Delete,
+      remove: { eventId: event.id, scope: EditScope.Occurrence, occurrenceStart: standup.occurrenceStart },
+    });
+  });
+});

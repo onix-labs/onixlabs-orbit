@@ -1,0 +1,75 @@
+<section class="calendars" aria-label="Calendars" data-testid="calendar-list">
+  <header class="calendars__header">
+    <h2 class="calendars__title">Calendars</h2>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Add a calendar"
+      pebbleTooltip="Add, subscribe or import"
+      data-testid="add-calendar"
+      (click)="addCalendar.emit()"
+    >
+      <pebble-icon name="plus" />
+    </button>
+  </header>
+  @for (group of groups(); track group.key) {
+    <div class="calendars__group">
+      <h3 class="calendars__heading">{{ group.heading }}</h3>
+      @if (group.error; as error) {
+        <p class="calendars__error" role="status"><pebble-icon name="alert-triangle" /> {{ error }}</p>
+      }
+      <ul class="calendars__list">
+        @for (row of group.rows; track row.calendar.id) {
+          <li class="calendar-row" [class]="row.colorClass">
+            <button
+              type="button"
+              class="calendar-row__toggle"
+              [attr.aria-pressed]="row.calendar.isVisible"
+              [attr.aria-label]="row.toggleLabel"
+              [attr.data-testid]="'toggle-' + row.calendar.id"
+              (click)="toggleCalendar.emit(row.calendar)"
+            >
+              <span class="calendar-row__swatch" [class.calendar-row__swatch--on]="row.calendar.isVisible">
+                @if (row.calendar.isVisible) {
+                  <pebble-icon name="check" />
+                }
+              </span>
+              <span class="calendar-row__name">{{ row.calendar.name }}</span>
+              @if (row.calendar.isReadOnly) {
+                <pebble-icon class="calendar-row__lock" name="lock" label="Read-only" />
+              }
+            </button>
+            <button
+              type="button"
+              pebble-button
+              class="calendar-row__action"
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'Export ' + row.calendar.name"
+              pebbleTooltip="Export as .ics"
+              (click)="exportCalendar.emit(row.calendar)"
+            >
+              <pebble-icon name="download" />
+            </button>
+            @if (row.canRemove) {
+              <button
+                type="button"
+                pebble-button
+                class="calendar-row__action"
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="'Remove ' + row.calendar.name"
+                pebbleTooltip="Remove"
+                (click)="removeCalendar.emit(row.calendar)"
+              >
+                <pebble-icon name="trash" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</section>

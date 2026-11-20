@@ -18,6 +18,7 @@ import { PreviewNotes } from './preview-notes';
 import { PreviewTodos } from './preview-todos';
 import { PreviewMail } from './preview-mail';
 import { PreviewAccounts } from './preview-accounts';
+import { PreviewCalendar } from './preview-calendar';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -47,6 +48,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
   public readonly notes: PreviewNotes = new PreviewNotes();
   public readonly todos: PreviewTodos = new PreviewTodos();
   public readonly ai: PreviewAi = new PreviewAi();
+
+  public readonly calendar: PreviewCalendar = new PreviewCalendar();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),

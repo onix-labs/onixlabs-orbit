@@ -1,0 +1,154 @@
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
+import type { OrbitEvent } from '@shared/events/orbit-event';
+import { BrowserWindow } from 'electron';
+
+import type { AccountDirectory } from '../accounts/account-directory';
+import type { FeatureContext } from '../app/feature-context';
+import { FeatureModule } from '../app/feature-module';
+import type { Migration } from '../storage/migration';
+import { CalendarActions } from './actions/calendar-actions';
+import { CalendarAccounts } from './calendar-accounts';
+import { CalendarService } from './calendar-service';
+import { FetchHttpClient } from './http/fetch-http-client';
+import type { HttpClient } from './http/http-client';
+import { CalendarHandlers } from './ipc/calendar-handlers';
+import { CalDavCalendarProvider } from './providers/caldav/caldav-calendar-provider';
+import type { CalendarProvider } from './providers/calendar-provider';
+import { GraphCalendarProvider } from './providers/graph/graph-calendar-provider';
+import { SubscriptionFeed } from './providers/subscription/subscription-feed';
+import { ElectronReminderNotifier } from './reminders/electron-reminder-notifier';
+import { ReminderService } from './reminders/reminder-service';
+import { CalendarSettingsStore } from './storage/calendar-settings-store';
+import { calendarMigrations } from './storage/calendar-migrations';
+import { CalendarStore } from './storage/calendar-store';
+import { EventStore } from './storage/event-store';
+import { NoticeStore } from './storage/notice-store';
+import { OutboxStore } from './storage/outbox-store';
+import { IdSource } from './support/id-source';
+import { SystemClock } from './support/system-clock';
+import { TimerTaskScheduler } from './support/timer-task-scheduler';
+import { CalendarSync } from './sync/calendar-sync';
+
+/**
+ * The calendar part: Orbit's own calendars, Microsoft and iCloud calendars through mail's
+ * accounts, subscriptions, reminders, and the calendar's messages and actions.
+ */
+export class CalendarModule extends FeatureModule {
+  public readonly name: string = 'calendar';
+  public readonly migrations: ReadonlyArray<Migration> = calendarMigrations;
+
+  private sync: CalendarSync | undefined = undefined;
+  private reminders: ReminderService | undefined = undefined;
+
+  public async start(context: FeatureContext): Promise<void> {
+    const directory: AccountDirectory | undefined = this.directoryOf(context);
+    const accounts: CalendarAccounts = new CalendarAccounts(directory);
+    const calendars: CalendarStore = new CalendarStore(context.database);
+    const events: EventStore = new EventStore(context.database);
+    const outbox: OutboxStore = new OutboxStore(context.database);
+    const notices: NoticeStore = new NoticeStore(context.database);
+    const settings: CalendarSettingsStore = new CalendarSettingsStore(context.database);
+    await settings.load();
+    const ids: IdSource = new IdSource();
+    const clock: SystemClock = new SystemClock();
+    const scheduler: TimerTaskScheduler = new TimerTaskScheduler();
+    const http: HttpClient = new FetchHttpClient();
+    const post: (event: OrbitEvent) => void = (event: OrbitEvent): void => {
+      context.orbitEvents.post(event);
+    };
+
+    const service: CalendarService = new CalendarService({
+      calendars,
+      events,
+      outbox,
+      settings,
+      notices,
+      accounts,
+      ids,
+      clock,
+      requestSync: (): void => {
+        sync.requestSoon();
+      },
+      changed: (reason: string): void => {
+        reminders.invalidate();
+        context.events.publish(calendarChangedContract, { reason });
+      },
+    });
+    const zone: () => string = (): string => service.viewTimeZone();
+    const providers: Map<AccountProvider, CalendarProvider> = new Map<AccountProvider, CalendarProvider>();
+    if (directory !== undefined) {
+      providers.set(AccountProvider.Microsoft, new GraphCalendarProvider(http, directory, zone));
+      providers.set(AccountProvider.ICloud, new CalDavCalendarProvider(http, directory, ids, zone));
+    }
+    const sync: CalendarSync = new CalendarSync({
+      calendars,
+      events,
+      outbox,
+      notices,
+      accounts,
+      providers,
+      subscriptions: new SubscriptionFeed(http, zone),
+      ids,
+      clock,
+      scheduler,
+      random: Math.random,
+      logger: context.logger,
+      changed: (reason: string): void => {
+        reminders.invalidate();
+        context.events.publish(calendarChangedContract, { reason });
+      },
+      post,
+    });
+    const reminders: ReminderService = new ReminderService({
+      occurrences: async (start: number, end: number): Promise<ReadonlyArray<CalendarOccurrence>> =>
+        service.listOccurrences(start, end, true),
+      viewTimeZone: zone,
+      notices,
+      notifier: new ElectronReminderNotifier((): void => {
+        this.showCalendar(context);
+      }),
+      clock,
+      scheduler,
+      logger: context.logger,
+      post,
+    });
+    await service.ensureLocalCalendar();
+    new CalendarHandlers(service, sync, reminders, clock).register(context.ipc);
+    new CalendarActions(service).register(context.actions);
+    this.sync = sync;
+    this.reminders = reminders;
+    // Neither waits: the window opens while the first sync and reminder check run in the background.
+    sync.start();
+    reminders.start();
+  }
+
+  public override async stop(): Promise<void> {
+    this.sync?.stop();
+    this.reminders?.stop();
+    await Promise.resolve();
+  }
+
+  private directoryOf(context: FeatureContext): AccountDirectory | undefined {
+    try {
+      return context.accounts.get();
+    } catch {
+      context.logger.info(
+        'calendar',
+        "No account directory was provided (mail starts first and provides it); only Orbit's own and subscribed calendars are available.",
+      );
+      return undefined;
+    }
+  }
+
+  private showCalendar(context: FeatureContext): void {
+    const window: BrowserWindow | undefined = BrowserWindow.getAllWindows()[0];
+    if (window === undefined) {
+      void context.windows.open('calendar');
+      return;
+    }
+    window.show();
+    window.focus();
+  }
+}

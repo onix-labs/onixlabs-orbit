@@ -1,0 +1,64 @@
+import type { Account } from '@shared/accounts/account';
+import type { OrbitEvent } from '@shared/events/orbit-event';
+
+import { CalendarAccounts } from '../calendar-accounts';
+import { CalendarService } from '../calendar-service';
+import { InProcessDatabase } from '../../storage/in-process-database';
+import { Migrator } from '../../storage/migrator';
+import { orbitMigrations } from '../../storage/migrations/orbit-migrations';
+import { calendarMigrations } from '../storage/calendar-migrations';
+import { CalendarSettingsStore } from '../storage/calendar-settings-store';
+import { CalendarStore } from '../storage/calendar-store';
+import { EventStore } from '../storage/event-store';
+import { NoticeStore } from '../storage/notice-store';
+import { OutboxStore } from '../storage/outbox-store';
+import { IdSource } from '../support/id-source';
+import { FakeAccountDirectory } from './fake-account-directory';
+import { ManualClock } from './manual-clock';
+
+/**
+ * A calendar service over a fresh in-memory database, with what it did recorded for the test.
+ */
+export class CalendarTestBed {
+  public readonly database: InProcessDatabase = new InProcessDatabase();
+  public readonly calendars: CalendarStore = new CalendarStore(this.database);
+  public readonly events: EventStore = new EventStore(this.database);
+  public readonly outbox: OutboxStore = new OutboxStore(this.database);
+  public readonly notices: NoticeStore = new NoticeStore(this.database);
+  public readonly settings: CalendarSettingsStore = new CalendarSettingsStore(this.database);
+  public readonly ids: IdSource = new IdSource();
+  public readonly clock: ManualClock = new ManualClock(Date.parse('2026-11-20T09:00:00Z'));
+  public readonly changes: Array<string> = [];
+  public readonly posted: Array<OrbitEvent> = [];
+  public syncRequests: number = 0;
+  public readonly directory: FakeAccountDirectory;
+  public readonly accounts: CalendarAccounts;
+  public readonly service: CalendarService;
+
+  public constructor(accounts: ReadonlyArray<Account> = [], withDirectory: boolean = true) {
+    this.directory = new FakeAccountDirectory(accounts);
+    this.accounts = new CalendarAccounts(withDirectory ? this.directory : undefined);
+    this.service = new CalendarService({
+      calendars: this.calendars,
+      events: this.events,
+      outbox: this.outbox,
+      settings: this.settings,
+      notices: this.notices,
+      accounts: this.accounts,
+      ids: this.ids,
+      clock: this.clock,
+      requestSync: (): void => {
+        this.syncRequests++;
+      },
+      changed: (reason: string): void => {
+        this.changes.push(reason);
+      },
+    });
+  }
+
+  public async start(): Promise<this> {
+    await new Migrator(this.database, [...orbitMigrations, ...calendarMigrations]).migrate();
+    await this.settings.save({ ...this.settings.settings, timeZone: 'Europe/London' });
+    return this;
+  }
+}

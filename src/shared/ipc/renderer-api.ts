@@ -3,6 +3,7 @@ import type { AppApi } from './app-api';
 import type { BrowserApi } from './browser-api';
 import type { DockApi } from './dock-api';
 import type { NotesApi } from './notes-api';
+import type { CalendarApi } from './calendar-api';
 import type { SettingsApi } from './settings-api';
 import type { DownloadsApi } from './downloads-api';
 import type { TodosApi } from './todos-api';
@@ -24,4 +25,5 @@ export interface RendererApi {
   readonly ai: AiApi;
   readonly mail: MailApi;
   readonly accounts: AccountsApi;
+  readonly calendar: CalendarApi;
 }

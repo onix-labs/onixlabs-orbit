@@ -1,0 +1,155 @@
+<form class="event-form" [formGroup]="form" (ngSubmit)="save()" data-testid="event-dialog">
+  <pebble-dialog [heading]="heading">
+    @if (isInvitation) {
+      <pebble-notice [intent]="info" heading="You're invited">
+        From {{ organizer }}.
+        @if (myResponse) {
+          Your answer: <pebble-badge>{{ myResponse }}</pebble-badge>
+        }
+      </pebble-notice>
+    } @else if (isReadOnly) {
+      <pebble-notice [intent]="info">This calendar is read-only.</pebble-notice>
+    }
+    @if (error(); as message) {
+      <pebble-notice [intent]="warning" data-testid="event-error">{{ message }}</pebble-notice>
+    }
+    <pebble-text-field label="Title" placeholder="New event" formControlName="title" data-testid="event-title" />
+    @if (isRecurring && !isReadOnly && !isInvitation) {
+      <pebble-segmented-control
+        label="Change"
+        [options]="scopes"
+        [value]="form.controls.scope.value"
+        (valueChange)="form.controls.scope.setValue($event)"
+      />
+    }
+    <div class="event-form__row">
+      <pebble-checkbox formControlName="isAllDay" data-testid="event-all-day">All day</pebble-checkbox>
+    </div>
+    <div class="event-form__times">
+      <pebble-text-field label="Starts" [type]="dateType" formControlName="startDate" data-testid="event-start-date" />
+      @if (!isAllDay()) {
+        <pebble-text-field label="At" [type]="timeType" formControlName="startTime" data-testid="event-start-time" />
+      }
+      <pebble-text-field label="Ends" [type]="dateType" formControlName="endDate" data-testid="event-end-date" />
+      @if (!isAllDay()) {
+        <pebble-text-field label="At" [type]="timeType" formControlName="endTime" data-testid="event-end-time" />
+      }
+    </div>
+    @if (!isAllDay()) {
+      <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+    }
+    @if (canRepeat) {
+      <pebble-select label="Repeat" [options]="repeatOptions()" formControlName="repeat" data-testid="event-repeat" />
+      @if (showsRepeatEnd()) {
+        <div class="event-form__times">
+          <pebble-select label="Ends" [options]="repeatEnds" formControlName="repeatEnd" />
+          @if (showsCount()) {
+            <pebble-text-field label="Times" [type]="numberType" formControlName="repeatCount" />
+          }
+          @if (showsUntil()) {
+            <pebble-text-field label="Last day" [type]="dateType" formControlName="repeatUntil" />
+          }
+        </div>
+      }
+    }
+    <pebble-text-field label="Location" icon="map-pin" formControlName="location" />
+    <div class="event-form__join">
+      <pebble-text-field
+        class="event-form__grow"
+        label="Online meeting link"
+        icon="video"
+        placeholder="https://teams.microsoft.com/…"
+        [type]="urlType"
+        formControlName="onlineMeetingUrl"
+      />
+      @if (canJoin()) {
+        <button type="button" pebble-button [size]="small" (click)="join()">Join</button>
+      }
+    </div>
+    <div class="event-form__people">
+      @if (!isReadOnly && !isInvitation) {
+        <div class="event-form__join">
+          <pebble-text-field
+            class="event-form__grow"
+            label="Invite people"
+            icon="user-plus"
+            placeholder="name@example.com"
+            [type]="emailType"
+            formControlName="attendee"
+            [error]="attendeeError()"
+            data-testid="event-attendee"
+            (keydown.enter)="$event.preventDefault(); addAttendee()"
+          />
+          <button type="button" pebble-button [size]="small" data-testid="event-add-attendee" (click)="addAttendee()">
+            Add
+          </button>
+        </div>
+      }
+      @if (attendeeRows().length > 0) {
+        <ul class="event-form__attendees" aria-label="People">
+          @for (row of attendeeRows(); track row.attendee.email) {
+            <li>
+              <pebble-chip
+                [removable]="!isReadOnly && !isInvitation"
+                [removeLabel]="'Remove ' + row.label"
+                (removed)="removeAttendee(row.attendee.email)"
+              >
+                {{ row.label }}
+                @if (row.status) {
+                  · {{ row.status }}
+                }
+              </pebble-chip>
+            </li>
+          }
+        </ul>
+      }
+      @if (cannotInvite()) {
+        <pebble-notice [intent]="warning">
+          Orbit's own calendars can't send invitations. Choose a Microsoft or iCloud calendar to invite people.
+        </pebble-notice>
+      }
+    </div>
+    <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
+    <div class="event-form__times">
+      <pebble-select label="Reminder" [options]="reminders" formControlName="reminder" />
+      <pebble-select
+        label="Calendar"
+        [options]="calendarOptions"
+        formControlName="calendarId"
+        data-testid="event-calendar"
+      />
+    </div>
+
+    @if (isInvitation && !isReadOnly) {
+      <ng-container ngProjectAs="[pebbleDialogActions]">
+        <button type="button" pebble-button pebbleDialogActions (click)="answer(responses.Decline)">Decline</button>
+        <button type="button" pebble-button pebbleDialogActions (click)="answer(responses.Tentative)">Maybe</button>
+        <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="answer(responses.Accept)">
+          Accept
+        </button>
+        <button type="submit" pebble-button pebbleDialogActions [variant]="ghost">Save reminder</button>
+      </ng-container>
+    } @else if (isReadOnly) {
+      <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="cancel()">Close</button>
+    } @else {
+      <ng-container ngProjectAs="[pebbleDialogActions]">
+        @if (event) {
+          <button
+            type="button"
+            pebble-button
+            pebbleDialogActions
+            [variant]="danger"
+            data-testid="event-delete"
+            (click)="remove()"
+          >
+            Delete
+          </button>
+        }
+        <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+        <button type="submit" pebble-button pebbleDialogActions [variant]="primary" data-testid="event-save">
+          Save
+        </button>
+      </ng-container>
+    }
+  </pebble-dialog>
+</form>

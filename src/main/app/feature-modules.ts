@@ -5,6 +5,7 @@ import { DockModule } from '../dock/dock-module';
 import { DownloadsModule } from '../downloads/downloads-module';
 import { NotesModule } from '../notes/notes-module';
 import { TodosModule } from '../todos/todos-module';
+import { CalendarModule } from '../calendar/calendar-module';
 import type { FeatureModule } from './feature-module';
 import { MailModule } from '../mail/mail-module';
 
@@ -20,6 +21,7 @@ export function createFeatureModules(): ReadonlyArray<FeatureModule> {
     new DockModule(signInWindows),
     new DownloadsModule(),
     new MailModule(),
+    new CalendarModule(),
     new TodosModule(),
     new NotesModule(),
     new AiModule(),

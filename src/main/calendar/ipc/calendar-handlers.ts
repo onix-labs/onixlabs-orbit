@@ -1,0 +1,138 @@
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { EventRequest } from '@shared/calendar/requests/event-request';
+import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
+import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
+import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
+import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
+import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
+import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
+import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
+import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
+import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-settings-contract';
+import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
+import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
+import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
+import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
+import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
+import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
+import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
+import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
+import { calendarSyncNowContract } from '@shared/ipc/contracts/calendar-sync-now-contract';
+import { calendarUpdateCalendarContract } from '@shared/ipc/contracts/calendar-update-calendar-contract';
+import { calendarUpdateSettingsContract } from '@shared/ipc/contracts/calendar-update-settings-contract';
+
+import type { IpcRegistry } from '../../ipc/ipc-registry';
+import type { CalendarService } from '../calendar-service';
+import { normalizeSubscriptionUrl } from '../providers/subscription/normalize-subscription-url';
+import type { ReminderService } from '../reminders/reminder-service';
+import type { CalendarRecord } from '../storage/calendar-record';
+import type { Clock } from '../support/clock';
+import type { CalendarSync } from '../sync/calendar-sync';
+
+/**
+ * Answers the calendar's requests from windows.
+ */
+export class CalendarHandlers {
+  public constructor(
+    private readonly service: CalendarService,
+    private readonly sync: CalendarSync,
+    private readonly reminders: ReminderService,
+    private readonly clock: Clock,
+  ) {}
+
+  public register(registry: IpcRegistry): void {
+    registry.handle(calendarListCalendarsContract, async (): Promise<ReadonlyArray<CalendarSummary>> =>
+      this.service.listCalendars(),
+    );
+    registry.handle(
+      calendarListOccurrencesContract,
+      async (request: OccurrenceRangeRequest): Promise<ReadonlyArray<CalendarOccurrence>> =>
+        this.service.listOccurrences(Date.parse(request.start), Date.parse(request.end)),
+    );
+    registry.handle(calendarListInvitationsContract, async (): Promise<ReadonlyArray<CalendarOccurrence>> =>
+      this.service.pendingInvitations(this.clock.now()),
+    );
+    registry.handle(calendarGetEventContract, async (request: EventRequest): Promise<CalendarEvent> =>
+      this.service.getEvent(request.eventId),
+    );
+    registry.handle(calendarSaveEventContract, async (request: SaveEventRequest): Promise<CalendarEvent> =>
+      this.service.saveEvent(request),
+    );
+    registry.handle(calendarDeleteEventContract, async (request: DeleteEventRequest): Promise<undefined> => {
+      await this.service.deleteEvent(request);
+      return undefined;
+    });
+    registry.handle(calendarRespondContract, async (request: RespondRequest): Promise<RespondResult> =>
+      this.service.respond(request),
+    );
+    registry.handle(calendarCreateCalendarContract, async (request: CreateCalendarRequest): Promise<CalendarSummary> =>
+      this.service.createCalendar(request.name, request.color),
+    );
+    registry.handle(calendarUpdateCalendarContract, async (request: UpdateCalendarRequest): Promise<CalendarSummary> =>
+      this.service.updateCalendar(request),
+    );
+    registry.handle(calendarDeleteCalendarContract, async (request: CalendarRequest): Promise<undefined> => {
+      await this.service.deleteCalendar(request.calendarId);
+      return undefined;
+    });
+    registry.handle(calendarSubscribeContract, async (request: SubscribeRequest): Promise<CalendarSummary> => {
+      const record: CalendarRecord = await this.service.addSubscription(
+        normalizeSubscriptionUrl(request.url),
+        request.name,
+        request.color,
+      );
+      try {
+        await this.sync.syncSubscription(record);
+      } catch (error: unknown) {
+        // A feed that cannot be read is not kept: the window shows why.
+        await this.service.deleteCalendar(record.id);
+        throw error;
+      }
+      const summary: CalendarSummary | undefined = (await this.service.listCalendars()).find(
+        (calendar: CalendarSummary): boolean => calendar.id === record.id,
+      );
+      if (summary === undefined) {
+        throw new Error('The subscription was not kept.');
+      }
+      return summary;
+    });
+    registry.handle(calendarImportIcsContract, async (request: ImportIcsRequest): Promise<ImportResult> =>
+      this.service.importIcs(request.calendarId, request.text),
+    );
+    registry.handle(calendarExportIcsContract, async (request: CalendarRequest): Promise<ExportResult> =>
+      this.service.exportIcs(request.calendarId),
+    );
+    registry.handle(calendarSyncNowContract, async (): Promise<CalendarSyncStatus> => {
+      await this.sync.syncNow();
+      return this.sync.status;
+    });
+    registry.handle(calendarGetSyncStatusContract, async (): Promise<CalendarSyncStatus> =>
+      Promise.resolve(this.sync.status),
+    );
+    registry.handle(calendarGetSettingsContract, async (): Promise<CalendarSettings> =>
+      Promise.resolve(this.service.settings()),
+    );
+    registry.handle(calendarUpdateSettingsContract, async (settings: CalendarSettings): Promise<CalendarSettings> =>
+      this.service.updateSettings(settings),
+    );
+    registry.handle(calendarSnoozeReminderContract, async (request: SnoozeRequest): Promise<undefined> => {
+      await this.reminders.snooze(request.reminderKey, request.minutes);
+      return undefined;
+    });
+  }
+}

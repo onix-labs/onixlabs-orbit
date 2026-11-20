@@ -1,0 +1,19 @@
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { z, type ZodType } from 'zod';
+
+import type { OutboxPayload } from './outbox-payload';
+
+/**
+ * Checks an {@link OutboxPayload} read back from the database.
+ */
+export const outboxPayloadSchema: ZodType<OutboxPayload> = z.object({
+  remoteId: z.string().optional(),
+  etag: z.string().optional(),
+  seriesRemoteId: z.string().optional(),
+  uid: z.string().optional(),
+  scope: z.enum(EditScope).optional(),
+  originalStart: z.string().optional(),
+  response: z.enum(InvitationResponse).optional(),
+  comment: z.string().optional(),
+});

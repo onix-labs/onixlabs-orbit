@@ -1,0 +1,19 @@
+:host {
+  display: block;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.toolbar__title {
+  flex: 1;
+  min-width: 10rem;
+  margin: 0 var(--pebble-space-2);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}

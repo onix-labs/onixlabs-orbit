@@ -1,0 +1,95 @@
+<div class="calendar" data-testid="calendar">
+  <aside class="calendar__side" aria-label="Calendars and dates">
+    <button
+      type="button"
+      pebble-button
+      class="calendar__new"
+      [variant]="primary"
+      data-testid="new-event"
+      (click)="newEvent()"
+    >
+      <pebble-icon name="plus" /> New event
+    </button>
+    <app-mini-month [focus]="focus()" [today]="today()" [weekStart]="weekStart()" (pick)="goTo($event)" />
+    @if (invitations().length > 0) {
+      <app-invitation-list
+        [invitations]="invitations()"
+        [timeZone]="timeZone()"
+        (answer)="answer($event)"
+        (open)="openOccurrence($event)"
+      />
+    }
+    <app-calendar-list
+      [calendars]="calendars()"
+      (toggleCalendar)="toggle($event)"
+      (addCalendar)="addCalendar()"
+      (exportCalendar)="exportCalendar($event)"
+      (removeCalendar)="removeCalendar($event)"
+    />
+    @if (accountsNotice(); as notice) {
+      <p class="calendar__hint" data-testid="accounts-hint">{{ notice }}</p>
+    }
+    @if (statusLine(); as status) {
+      <p class="calendar__status" role="status">{{ status }}</p>
+    }
+  </aside>
+  <section class="calendar__main" aria-label="Calendar">
+    <app-calendar-toolbar
+      [title]="title()"
+      [view]="view()"
+      [isSyncing]="isSyncing()"
+      (today)="goToday()"
+      (previous)="step(-1)"
+      (next)="step(1)"
+      (viewChange)="setView($event)"
+      (openSettings)="openSettings()"
+      (sync)="syncNow()"
+    />
+    @if (error(); as message) {
+      <pebble-notice [intent]="danger" dismissible data-testid="calendar-error" (dismissed)="dismissError()">
+        {{ message }}
+      </pebble-notice>
+    }
+    <div class="calendar__view">
+      @switch (view()) {
+        @case (views.Month) {
+          <app-month-grid
+            [days]="days()"
+            [focus]="focus()"
+            [today]="today()"
+            [weekStart]="weekStart()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            (open)="openOccurrence($event)"
+            (pickDay)="openDay($event)"
+            (create)="newEventOn($event)"
+          />
+        }
+        @case (views.Agenda) {
+          <app-agenda-list
+            [days]="days()"
+            [today]="today()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            (open)="openOccurrence($event)"
+          />
+        }
+        @default {
+          <app-time-grid
+            [days]="days()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            [today]="today()"
+            [now]="now()"
+            [workingDays]="settings().workingDays"
+            [workingHoursStart]="settings().workingHoursStart"
+            [workingHoursEnd]="settings().workingHoursEnd"
+            (create)="newEvent($event)"
+            (move)="moved($event)"
+            (open)="openOccurrence($event)"
+          />
+        }
+      }
+    </div>
+  </section>
+</div>

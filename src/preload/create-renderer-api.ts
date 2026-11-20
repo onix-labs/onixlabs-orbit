@@ -5,6 +5,7 @@ import { createAppApi } from './create-app-api';
 import { createBrowserApi } from './create-browser-api';
 import { createDockApi } from './create-dock-api';
 import { createNotesApi } from './create-notes-api';
+import { createCalendarApi } from './create-calendar-api';
 import { createSettingsApi } from './create-settings-api';
 import { createDownloadsApi } from './create-downloads-api';
 import { createTodosApi } from './create-todos-api';
@@ -30,5 +31,6 @@ export function createRendererApi(port: IpcRendererPort): RendererApi {
     ai: createAiApi(port),
     mail: createMailApi(port),
     accounts: createAccountsApi(port),
+    calendar: createCalendarApi(port),
   };
 }

@@ -1,0 +1,121 @@
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
+import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
+import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { EventRequest } from '@shared/calendar/requests/event-request';
+import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
+import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
+import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
+import type { CalendarApi } from '@shared/ipc/calendar-api';
+import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
+import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
+import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
+import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
+import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
+import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
+import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-settings-contract';
+import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
+import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
+import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
+import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
+import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
+import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
+import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
+import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
+import { calendarSyncNowContract } from '@shared/ipc/contracts/calendar-sync-now-contract';
+import { calendarUpdateCalendarContract } from '@shared/ipc/contracts/calendar-update-calendar-contract';
+import { calendarUpdateSettingsContract } from '@shared/ipc/contracts/calendar-update-settings-contract';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+
+import { createInvoker } from './create-invoker';
+import { createSubscriber } from './create-subscriber';
+import type { Invoker } from './invoker';
+import type { IpcRendererPort } from './ipc-renderer-port';
+import type { Subscriber } from './subscriber';
+
+/**
+ * Builds the calendar part of `window.orbit`.
+ * @param port The channel to the main process.
+ * @returns Returns the API.
+ */
+export function createCalendarApi(port: IpcRendererPort): CalendarApi {
+  const listCalendars: Invoker<undefined, ReadonlyArray<CalendarSummary>> = createInvoker(
+    port,
+    calendarListCalendarsContract,
+  );
+  const listOccurrences: Invoker<OccurrenceRangeRequest, ReadonlyArray<CalendarOccurrence>> = createInvoker(
+    port,
+    calendarListOccurrencesContract,
+  );
+  const listInvitations: Invoker<undefined, ReadonlyArray<CalendarOccurrence>> = createInvoker(
+    port,
+    calendarListInvitationsContract,
+  );
+  const getEvent: Invoker<EventRequest, CalendarEvent> = createInvoker(port, calendarGetEventContract);
+  const saveEvent: Invoker<SaveEventRequest, CalendarEvent> = createInvoker(port, calendarSaveEventContract);
+  const deleteEvent: Invoker<DeleteEventRequest, undefined> = createInvoker(port, calendarDeleteEventContract);
+  const respond: Invoker<RespondRequest, RespondResult> = createInvoker(port, calendarRespondContract);
+  const createCalendar: Invoker<CreateCalendarRequest, CalendarSummary> = createInvoker(
+    port,
+    calendarCreateCalendarContract,
+  );
+  const updateCalendar: Invoker<UpdateCalendarRequest, CalendarSummary> = createInvoker(
+    port,
+    calendarUpdateCalendarContract,
+  );
+  const deleteCalendar: Invoker<CalendarRequest, undefined> = createInvoker(port, calendarDeleteCalendarContract);
+  const subscribe: Invoker<SubscribeRequest, CalendarSummary> = createInvoker(port, calendarSubscribeContract);
+  const importIcs: Invoker<ImportIcsRequest, ImportResult> = createInvoker(port, calendarImportIcsContract);
+  const exportIcs: Invoker<CalendarRequest, ExportResult> = createInvoker(port, calendarExportIcsContract);
+  const syncNow: Invoker<undefined, CalendarSyncStatus> = createInvoker(port, calendarSyncNowContract);
+  const getSyncStatus: Invoker<undefined, CalendarSyncStatus> = createInvoker(port, calendarGetSyncStatusContract);
+  const getSettings: Invoker<undefined, CalendarSettings> = createInvoker(port, calendarGetSettingsContract);
+  const updateSettings: Invoker<CalendarSettings, CalendarSettings> = createInvoker(
+    port,
+    calendarUpdateSettingsContract,
+  );
+  const snoozeReminder: Invoker<SnoozeRequest, undefined> = createInvoker(port, calendarSnoozeReminderContract);
+  const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
+  return {
+    listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
+    listOccurrences: async (request: OccurrenceRangeRequest): Promise<ReadonlyArray<CalendarOccurrence>> =>
+      listOccurrences(request),
+    listInvitations: async (): Promise<ReadonlyArray<CalendarOccurrence>> => listInvitations(undefined),
+    getEvent: async (request: EventRequest): Promise<CalendarEvent> => getEvent(request),
+    saveEvent: async (request: SaveEventRequest): Promise<CalendarEvent> => saveEvent(request),
+    deleteEvent: async (request: DeleteEventRequest): Promise<void> => {
+      await deleteEvent(request);
+    },
+    respond: async (request: RespondRequest): Promise<RespondResult> => respond(request),
+    createCalendar: async (request: CreateCalendarRequest): Promise<CalendarSummary> => createCalendar(request),
+    updateCalendar: async (request: UpdateCalendarRequest): Promise<CalendarSummary> => updateCalendar(request),
+    deleteCalendar: async (request: CalendarRequest): Promise<void> => {
+      await deleteCalendar(request);
+    },
+    subscribe: async (request: SubscribeRequest): Promise<CalendarSummary> => subscribe(request),
+    importIcs: async (request: ImportIcsRequest): Promise<ImportResult> => importIcs(request),
+    exportIcs: async (request: CalendarRequest): Promise<ExportResult> => exportIcs(request),
+    syncNow: async (): Promise<CalendarSyncStatus> => syncNow(undefined),
+    getSyncStatus: async (): Promise<CalendarSyncStatus> => getSyncStatus(undefined),
+    getSettings: async (): Promise<CalendarSettings> => getSettings(undefined),
+    updateSettings: async (settings: CalendarSettings): Promise<CalendarSettings> => updateSettings(settings),
+    snoozeReminder: async (request: SnoozeRequest): Promise<void> => {
+      await snoozeReminder(request);
+    },
+    onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
+  };
+}

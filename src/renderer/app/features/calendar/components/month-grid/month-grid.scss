@@ -1,0 +1,96 @@
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+@include colors.color-classes('month-chip');
+
+.month {
+  display: grid;
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--pebble-radius-md);
+  background: var(--pebble-surface);
+}
+
+.month__weekdays,
+.month__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month__weekday {
+  padding: var(--pebble-space-2);
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+}
+
+.month__day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: var(--pebble-space-1);
+  overflow: hidden;
+  border-top: var(--pebble-border-width) solid var(--pebble-border);
+  border-left: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.month__day--outside {
+  background: var(--pebble-surface-alt);
+}
+
+.month__date {
+  align-self: flex-start;
+  padding: 0 var(--pebble-space-1);
+  border: 0;
+  border-radius: var(--pebble-radius-pill);
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-xs);
+  cursor: pointer;
+
+  .month__day--outside & {
+    color: var(--pebble-text-muted);
+  }
+
+  .month__day--today & {
+    background: var(--pebble-primary);
+    color: var(--pebble-primary-contrast);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+  }
+}
+
+.month-chip {
+  @include colors.event-chip;
+
+  flex: none;
+  padding: 1px var(--pebble-space-1);
+}
+
+.month-chip--all-day {
+  background: var(--calendar-color);
+  color: var(--pebble-primary-contrast);
+}
+
+.month-chip--tentative {
+  border-left-style: dashed;
+}
+
+.month__more {
+  padding: 0 var(--pebble-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--pebble-text-muted);
+  font: inherit;
+  font-size: var(--pebble-text-xs);
+  text-align: left;
+  cursor: pointer;
+}
