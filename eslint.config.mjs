@@ -84,6 +84,11 @@ export default tseslint.config(
     },
   },
   {
+    // Electron creates its windows and pages natively, never through their TypeScript constructors.
+    files: ['src/main/**/*.ts'],
+    rules: { '@typescript-eslint/no-unsafe-class-instance-assignment': 'off' },
+  },
+  {
     files: ['src/**/*.spec.ts'],
     rules: {
       '@typescript-eslint/unbound-method': 'off',

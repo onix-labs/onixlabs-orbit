@@ -104,7 +104,8 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "include": ["renderer/**/*.spec.ts", "pebble/**/*.spec.ts"]
+            "include": ["renderer/**/*.spec.ts", "pebble/**/*.spec.ts"],
+            "setupFiles": ["src/testing/test-setup.ts"]
           }
         }
       }

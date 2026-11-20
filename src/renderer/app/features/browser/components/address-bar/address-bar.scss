@@ -1,0 +1,30 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+}
+
+.address__field {
+  flex: 1;
+  min-width: 0;
+  margin-left: var(--pebble-space-2);
+}
+
+.address__label {
+  @include pebble.visually-hidden-input;
+}
+
+.address__input {
+  @include pebble.field;
+
+  width: 100%;
+  padding-block: var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  user-select: text;
+}

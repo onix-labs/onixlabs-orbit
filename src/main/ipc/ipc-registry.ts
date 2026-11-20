@@ -55,7 +55,7 @@ export class IpcRegistry {
       return { ok: false, code: IpcErrorCode.InvalidRequest, message: 'The request is not valid.' };
     }
     try {
-      const response: TResponse = await handler(request.data);
+      const response: TResponse = await handler(request.data, invocation);
       return { ok: true, value: contract.response.parse(response) };
     } catch (error: unknown) {
       this.logger.error('ipc', `${contract.channel} failed.`, error);

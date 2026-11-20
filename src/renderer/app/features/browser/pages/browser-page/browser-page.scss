@@ -4,6 +4,8 @@
 }
 
 .browser {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: var(--pebble-space-2);
   height: 100%;
-  box-sizing: border-box;
 }

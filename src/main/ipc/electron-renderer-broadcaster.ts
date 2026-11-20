@@ -1,5 +1,5 @@
 import type { IpcChannel } from '@shared/ipc/ipc-channel';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, type WebContents, webContents } from 'electron';
 
 import { RendererBroadcaster } from './renderer-broadcaster';
 
@@ -13,6 +13,13 @@ export class ElectronRendererBroadcaster extends RendererBroadcaster {
       if (!window.isDestroyed()) {
         window.webContents.send(channel, payload);
       }
+    }
+  }
+
+  public sendTo(webContentsId: number, channel: IpcChannel, payload: unknown): void {
+    const contents: WebContents | undefined = webContents.fromId(webContentsId);
+    if (contents !== undefined && !contents.isDestroyed()) {
+      contents.send(channel, payload);
     }
   }
 }

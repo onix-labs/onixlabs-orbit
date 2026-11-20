@@ -32,7 +32,7 @@ class MemoryIpcMainPort extends IpcMainPort {
   }
 }
 
-const appWindow: IpcInvocation = { senderUrl: 'app://orbit/', isTopFrame: true };
+const appWindow: IpcInvocation = { senderId: 1, senderUrl: 'app://orbit/', isTopFrame: true };
 
 describe('IpcRegistry', (): void => {
   let port: MemoryIpcMainPort;
@@ -59,7 +59,7 @@ describe('IpcRegistry', (): void => {
     });
     const result: unknown = await port.invoke(
       getSettingsContract.channel,
-      { senderUrl: 'https://evil.example/', isTopFrame: true },
+      { senderId: 2, senderUrl: 'https://evil.example/', isTopFrame: true },
       undefined,
     );
     expect(result).toMatchObject({ ok: false, code: IpcErrorCode.UntrustedSender });

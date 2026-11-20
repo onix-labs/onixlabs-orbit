@@ -40,3 +40,17 @@ test('refuses to expose Node or Electron to its own pages', async (): Promise<vo
     await orbit.dispose();
   }
 });
+
+test('opens and closes browser tabs', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    const tabs: ReturnType<typeof orbit.window.locator> = orbit.window.locator('[data-testid^="tab-tab-"]');
+    await expect(tabs).toHaveCount(1);
+    await orbit.window.getByTestId('new-tab').click();
+    await expect(tabs).toHaveCount(2);
+    await orbit.window.locator('[data-testid^="close-tab-"]').last().click();
+    await expect(tabs).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});

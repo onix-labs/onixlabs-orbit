@@ -1,0 +1,117 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.tab {
+  --pebble-icon-size: 1rem;
+
+  display: flex;
+  flex: 0 1 13rem;
+  align-items: center;
+  min-width: 6rem;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  color: var(--pebble-text-muted);
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 6%, transparent);
+  }
+}
+
+.tab--active {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-button);
+
+  background: var(--pebble-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
+
+  &:hover {
+    background: var(--pebble-surface);
+  }
+}
+
+.tab__select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+  padding: var(--pebble-space-2) var(--pebble-space-1) var(--pebble-space-2) var(--pebble-space-3);
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    border-radius: var(--pebble-radius-md);
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -2px;
+  }
+}
+
+.tab__favicon {
+  flex: none;
+  border-radius: 3px;
+}
+
+.tab__icon {
+  flex: none;
+}
+
+.tab__icon--loading {
+  animation: spin 900ms linear infinite;
+}
+
+.tab__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab__close {
+  --pebble-icon-size: 0.9rem;
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: var(--pebble-space-1);
+  border: none;
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

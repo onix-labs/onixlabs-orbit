@@ -7,10 +7,15 @@ import { isPlatformName } from '@shared/models/is-platform-name';
 import { PlatformName } from '@shared/models/platform-name';
 import { app, type BrowserWindow, nativeTheme, session } from 'electron';
 
+import { BrowserSession } from '../browser/browser-session';
+import { BrowserWindows } from '../browser/browser-windows';
+import { composeUserAgent } from '../browser/compose-user-agent';
+import { TabIdSource } from '../browser/tab-id-source';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
 import { EventPublisher } from '../ipc/event-publisher';
 import { AppHandlers } from '../ipc/handlers/app-handlers';
+import { BrowserHandlers } from '../ipc/handlers/browser-handlers';
 import { SettingsHandlers } from '../ipc/handlers/settings-handlers';
 import { IpcRegistry } from '../ipc/ipc-registry';
 import { TrustedSenderPolicy } from '../ipc/trusted-sender-policy';
@@ -32,6 +37,8 @@ import { orbitMigrations } from '../storage/migrations/orbit-migrations';
 import { Migrator } from '../storage/migrator';
 import { WorkerDatabase } from '../storage/worker-database';
 import { WindowFactory } from '../windows/window-factory';
+
+const searchUrl: string = 'https://duckduckgo.com/?q=%s';
 
 /**
  * Orbit's composition root: builds every main-process service in order and opens the first window.
@@ -98,6 +105,25 @@ export class Application {
     const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
     new AppHandlers(this.appInfo(), new ExternalUrlPolicy(), new ShellExternalOpener()).register(registry);
     new SettingsHandlers(settings, events).register(registry);
+    const browser: BrowserSession = new BrowserSession(
+      composeUserAgent({
+        chromiumVersion: process.versions.chrome,
+        platform: process.platform,
+        brandName: 'Orbit',
+        brandVersion: app.getVersion(),
+      }),
+      this.logger,
+    );
+    new BrowserHandlers(
+      new BrowserWindows(
+        browser.session,
+        new TabIdSource(),
+        (): string => settings.settings.homePage,
+        searchUrl,
+        events,
+        this.logger,
+      ),
+    ).register(registry);
   }
 
   private async openMainWindow(): Promise<void> {

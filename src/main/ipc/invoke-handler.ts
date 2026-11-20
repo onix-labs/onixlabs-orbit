@@ -1,4 +1,6 @@
+import type { IpcInvocation } from './ipc-invocation';
+
 /**
- * Answers a request whose shape has already been checked.
+ * Answers a request whose shape and sender have already been checked.
  */
-export type InvokeHandler<TRequest, TResponse> = (request: TRequest) => Promise<TResponse>;
+export type InvokeHandler<TRequest, TResponse> = (request: TRequest, invocation: IpcInvocation) => Promise<TResponse>;

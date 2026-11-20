@@ -1,0 +1,37 @@
+<ul class="tabs" aria-label="Tabs" data-testid="tab-strip">
+  @for (tab of tabs(); track tab.id) {
+    @let isActive = tab.id === activeTabId();
+    <li class="tab" [class.tab--active]="isActive" [attr.data-testid]="'tab-' + tab.id">
+      <button
+        type="button"
+        class="tab__select"
+        [attr.aria-current]="isActive ? 'page' : null"
+        [attr.title]="tab.title"
+        (click)="activate.emit(tab.id)"
+      >
+        @if (tab.isLoading) {
+          <pebble-icon class="tab__icon tab__icon--loading" name="loader-2" />
+        } @else if (tab.faviconUrl) {
+          <img class="tab__favicon" [src]="tab.faviconUrl" alt="" width="16" height="16" />
+        } @else {
+          <pebble-icon class="tab__icon" name="world" />
+        }
+        <span class="tab__title">{{ tab.title }}</span>
+      </button>
+      <button
+        type="button"
+        class="tab__close"
+        [attr.aria-label]="'Close ' + tab.title"
+        [attr.data-testid]="'close-' + tab.id"
+        (click)="closeTab.emit(tab.id)"
+      >
+        <pebble-icon name="x" />
+      </button>
+    </li>
+  }
+  <li class="tabs__new">
+    <button type="button" class="tab__close" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
+      <pebble-icon name="plus" />
+    </button>
+  </li>
+</ul>

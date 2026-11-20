@@ -1,0 +1,67 @@
+@let current = tab();
+<form class="address" [formGroup]="form" (ngSubmit)="submit()" data-testid="address-bar">
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Back"
+    data-testid="back"
+    [disabled]="!current?.canGoBack"
+    (click)="runCommand.emit(commands.Back)"
+  >
+    <pebble-icon name="arrow-left" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Forward"
+    data-testid="forward"
+    [disabled]="!current?.canGoForward"
+    (click)="runCommand.emit(commands.Forward)"
+  >
+    <pebble-icon name="arrow-right" />
+  </button>
+  @if (current?.isLoading) {
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Stop"
+      data-testid="stop"
+      (click)="runCommand.emit(commands.Stop)"
+    >
+      <pebble-icon name="x" />
+    </button>
+  } @else {
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Reload"
+      data-testid="reload"
+      [disabled]="!current"
+      (click)="runCommand.emit(commands.Reload)"
+    >
+      <pebble-icon name="refresh" />
+    </button>
+  }
+  <label class="address__field">
+    <span class="address__label">Address</span>
+    <input
+      class="address__input"
+      type="text"
+      formControlName="address"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="Search or enter an address"
+      data-testid="address"
+      (focus)="startEditing()"
+      (keydown.escape)="stopEditing()"
+    />
+  </label>
+</form>

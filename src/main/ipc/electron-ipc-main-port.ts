@@ -18,6 +18,7 @@ export class ElectronIpcMainPort extends IpcMainPort {
   private describe(event: IpcMainInvokeEvent): IpcInvocation {
     const frame: WebFrameMain | null = event.senderFrame;
     return {
+      senderId: event.sender.id,
       senderUrl: frame?.url,
       isTopFrame: frame !== null && frame.parent === null,
     };

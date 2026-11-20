@@ -11,4 +11,8 @@ export class EventPublisher {
   public publish<TPayload>(contract: EventContract<TPayload>, payload: TPayload): void {
     this.broadcaster.broadcast(contract.channel, contract.payload.parse(payload));
   }
+
+  public publishTo<TPayload>(contract: EventContract<TPayload>, webContentsId: number, payload: TPayload): void {
+    this.broadcaster.sendTo(webContentsId, contract.channel, contract.payload.parse(payload));
+  }
 }

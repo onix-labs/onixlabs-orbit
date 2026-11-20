@@ -7,4 +7,12 @@ export enum IpcChannel {
   SettingsUpdate = 'settings:update',
   SettingsChanged = 'settings:changed',
   ShellOpenExternal = 'shell:open-external',
+  BrowserGetState = 'browser:get-state',
+  BrowserNewTab = 'browser:new-tab',
+  BrowserCloseTab = 'browser:close-tab',
+  BrowserActivateTab = 'browser:activate-tab',
+  BrowserNavigate = 'browser:navigate',
+  BrowserRunCommand = 'browser:run-command',
+  BrowserSetPageBounds = 'browser:set-page-bounds',
+  BrowserStateChanged = 'browser:state-changed',
 }

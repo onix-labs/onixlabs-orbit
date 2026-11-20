@@ -10,6 +10,7 @@ export function isRendererApi(value: unknown): value is RendererApi {
     return false;
   }
   const app: unknown = Reflect.get(value, 'app');
+  const browser: unknown = Reflect.get(value, 'browser');
   const settings: unknown = Reflect.get(value, 'settings');
-  return typeof app === 'object' && app !== null && typeof settings === 'object' && settings !== null;
+  return [app, browser, settings].every((part: unknown): boolean => typeof part === 'object' && part !== null);
 }

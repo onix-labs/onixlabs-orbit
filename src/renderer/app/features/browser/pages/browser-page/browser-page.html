@@ -1,4 +1,11 @@
-<pebble-card class="browser" data-testid="browser">
-  <pebble-icon name="world" />
-  <p>The browser arrives in feature 3.1.</p>
-</pebble-card>
+<div class="browser" data-testid="browser">
+  <app-tab-strip
+    [tabs]="tabs()"
+    [activeTabId]="activeTabId()"
+    (activate)="activate($event)"
+    (closeTab)="close($event)"
+    (newTab)="newTab()"
+  />
+  <app-address-bar [tab]="activeTab()" (navigate)="navigate($event)" (runCommand)="run($event)" />
+  <app-page-area class="browser__page" (boundsChange)="placePage($event)" />
+</div>
