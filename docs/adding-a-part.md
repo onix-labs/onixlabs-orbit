@@ -32,6 +32,17 @@ parts can be worked on side by side without touching each other.
 10. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
    abstract class, so the logic is tested in plain Node with fakes.
 11. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
+12. **Agents** (see "The AI engine and the agents" in `architecture.md`). The AI module starts last,
+   so keep `AiModule` at the end of `feature-modules.ts`. For the part's agent to work well:
+   - Write each action's `description` for a model: what it does, when to use it, what it answers.
+     Every agent sees every action.
+   - Reads from mail, the browser and the calendar are treated as untrusted content (other people
+     wrote it), so after one the agent asks before anything but a read. Mark such actions `Read`.
+   - The agents wake on `mail.message-received`, `calendar.invitation-received` and
+     `todos.todo-due`. Put what an agent needs to triage into `details` (sender, subject, a short
+     body, meeting links) and keep it plain data.
+   - The browser part should offer `browser.search-web` (open a tab with search results for a
+     query): agents use it to answer questions outside their job.
 
 ## Shared: `src/shared/<part>/` and `src/shared/ipc/`
 
@@ -52,3 +63,5 @@ One function building the part's API from its contracts; one line in `create-ren
   in-memory `Preview<Part>` class in `core/platform/` used by `PreviewOrbitBridge`, so the part
   works in tests and in a plain browser.
 - Use Pebble's building blocks from `src/pebble/components/`; add to Pebble rather than styling one-offs.
+- An "Ask" button: drop in `<app-assistant-launcher part="mail" />`
+  (`features/ai/components/assistant-launcher/`), which opens the assistant on the part's agent.

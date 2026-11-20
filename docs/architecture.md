@@ -65,6 +65,57 @@ the window reports (`PageArea` → `browser:set-page-bounds`).
 - Because pages draw over everything, menus and prompts that must appear above a page will need their
   own small windows (Neo's `PopupHost`, feature 2.3).
 
+## The AI engine and the agents
+
+`src/main/ai/` (`AiModule`, listed last in `feature-modules.ts` so every part's actions exist when
+it starts; migrations 600–699). Screens in `src/renderer/app/features/ai/`, at `/assistant`.
+
+- **Providers** run in the main process behind `ModelProvider`, which streams Orbit's own events
+  (text, tool call, usage, replay, finish), modelled on Studio's harness events. Three wire formats
+  cover every preset: `AnthropicProvider` (Messages API), `OpenAiCompatibleProvider` (Chat
+  Completions: OpenAI, Gemini's OpenAI endpoint, xAI, DeepSeek, custom addresses) and
+  `OllamaModelProvider`. They call `fetch`, parse server-sent events themselves, and check every
+  chunk with zod. Because the loop only sees `ModelProvider`, a provider can later move into its own
+  harness process (as in Studio) without the loop changing. `ORBIT_FAKE_AI=1` (unpackaged only)
+  swaps every provider for an echo, for the end-to-end tests.
+- **Connections** live in `ai_connections`; keys live in the secret store under
+  `ai:connection:<id>` and never reach a window (`hasKey` only). Keys only travel over HTTPS; plain
+  HTTP is allowed only to this computer (`isAllowedBaseUrl`).
+- **Ollama**: `OllamaClient` (status, models, pull, delete over its REST API) and
+  `PinnedOllamaInstaller`, after Studio's provisioner: a pinned release whose SHA-256 is written in
+  the code, checked before unpacking, unpacked in a staging folder.
+- **The agent loop** (`AgentLoop`) offers every action as a tool (`mail.read-message` becomes
+  `mail__read-message` on the wire), runs each call through the approval gate, feeds results back,
+  and stops at the step cap or when the user stops it. Messages are only appended and Anthropic
+  answers are replayed exactly as they came, so prompt caching works and thinking blocks stay valid;
+  the system prompt holds nothing that changes within a conversation.
+- **The approval gate** (`ApprovalGate`): per-action rules (allow, ask, deny) in
+  `ai_action_policies`; reads default to allow, everything else to ask. Anything that sends,
+  deletes, books, pays or shares always asks, cannot be set to allow, and cannot be approved for a
+  whole conversation. A request shows the agent, the action, its exact input and why; no answer in
+  five minutes is a no.
+- **Untrusted content**: results of reads from mail, the browser and the calendar are fenced with
+  random markers (`wrapUntrusted`), and the system prompt says text inside is data, never
+  instructions. Once a conversation holds such content, nothing but an allowed read runs without the
+  user, and conversation-wide approvals stop counting. Tests drive a scripted "fooled" model against
+  a hostile email to prove it cannot send or delete without approval.
+- **Agents** (`agents/`): one per part, each with one job, able to use any part's actions, and told
+  to say when a question is not its job and open an answer with `browser.search-web`. `AgentWaker`
+  wakes an agent only on its own part's event kinds (`mail.message-received`,
+  `calendar.invitation-received`, `todos.todo-due`), batches events (30 s), spaces wakes out
+  (2 min), and skips things that already have a suggestion. Agents run only when switched on and
+  given a connection. A woken agent may only read; it proposes everything else.
+- **Suggestions** (`ai_suggestions`) are unique per `subjectKey`, so the same invitation seen in mail
+  and in the calendar asks once and a dismissed suggestion never returns. Accepting one runs its
+  action through the gate as if it followed untrusted content.
+- **Activity and usage**: every action an agent ran or asked to run is appended to `ai_activity`
+  (input summarised, secrets hidden); tokens per day, provider, model and agent go to `ai_usage`,
+  with the provider's cost when it reports one, or an estimate from a small price table, marked as
+  such.
+- **The approval tray** in the shell's title strip shows waiting approvals from any part. The title
+  strip is never covered by a web page, but the opened panel is, on the browser part, until menus
+  that float over pages get their own windows.
+
 ## House style
 
 The Angular, Electron and TypeScript house styles apply everywhere: one export per file, explicit
