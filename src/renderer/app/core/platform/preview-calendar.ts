@@ -48,6 +48,7 @@ import { civilDateOf } from '@shared/calendar/time/civil-date-of';
 import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
 import { startOfWeek } from '@shared/calendar/time/start-of-week';
+import { weekdayOf } from '@shared/calendar/time/weekday-of';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 import { Weekday } from '@shared/calendar/time/weekday';
 import type { CalendarApi } from '@shared/ipc/calendar-api';
@@ -502,7 +503,10 @@ export class PreviewCalendar implements CalendarApi {
     this.add(workCalendar, '1:1 with Alex', day(1), [14, 0], [14, 30], { attendees: [alex, you], location: 'Room 4' });
     this.add(workCalendar, 'Design review', day(1), [14, 15], [15, 30], { location: 'Atrium' });
     this.add(orbitCalendar, 'Lunch with Priya', day(2), [12, 30], [13, 30], { location: 'Dishoom, King’s Cross' });
-    this.add(workCalendar, 'Quarterly review', day(3), [15, 0], [16, 0], {
+    // The invitation is always still to come, and in this week: tomorrow, or today on a Sunday. A
+    // fixed weekday would leave it in the past (and off the invitations list) late in the week.
+    const invitationDay: CivilDate = weekdayOf(today) === Weekday.Sunday ? today : addDays(today, 1);
+    this.add(workCalendar, 'Quarterly review', invitationDay, [15, 0], [16, 0], {
       isInvitation: true,
       myResponse: ResponseStatus.NeedsAction,
       organizer: { email: 'alex@contoso.com', name: 'Alex Price' },

@@ -31,11 +31,22 @@ export class Icon {
   public readonly filled: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
     transform: booleanAttribute,
   });
+  /** Phosphor's two-tone weight: the outline over a soft fill. Ignored when `filled` is set. */
+  public readonly duotone: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly label: InputSignal<string | undefined> = input<string | undefined>(undefined);
 
-  // Phosphor draws its regular and filled icons from two fonts, picked by the first class.
+  // Phosphor draws each weight from its own font, picked by the first class.
   protected readonly glyphClass: Signal<string> = computed<string>((): string => {
     const glyph: string = phosphorNames.get(this.name()) ?? this.name();
-    return `${this.filled() ? 'ph-fill' : 'ph'} ph-${glyph}`;
+    return `${this.weightClass()} ph-${glyph}`;
   });
+
+  private weightClass(): string {
+    if (this.filled()) {
+      return 'ph-fill';
+    }
+    return this.duotone() ? 'ph-duotone' : 'ph';
+  }
 }

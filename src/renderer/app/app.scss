@@ -142,11 +142,14 @@
 // The sidebar toggle sits just right of the window buttons, centred on the same line as they and
 // the browser's tabs are.
 .title-strip__toggle {
-  @include pebble.icon-button(2rem);
+  @include pebble.icon-button(2.25rem);
+
+  --pebble-icon-size: 1.5rem;
 
   position: absolute;
   left: 5rem;
-  bottom: calc(var(--pebble-space-1) / 2);
+  // 2.25rem tall from the strip's foot: centred 26px down, level with the tabs and window buttons.
+  bottom: 0;
   color: var(--pebble-text-muted);
   -webkit-app-region: no-drag;
 

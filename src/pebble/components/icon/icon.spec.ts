@@ -19,6 +19,14 @@ describe('Icon', (): void => {
     expect(glyph?.className).toBe('ph ph-envelope-simple');
   });
 
+  it('draws the two-tone glyph from the duotone font', async (): Promise<void> => {
+    fixture.componentRef.setInput('name', 'sidebar-simple');
+    fixture.componentRef.setInput('duotone', true);
+    await fixture.whenStable();
+    const glyph: Element | null = hostElement(fixture).querySelector('i');
+    expect([...(glyph?.classList ?? [])].sort()).toEqual(['ph-duotone', 'ph-sidebar-simple']);
+  });
+
   it('draws the filled glyph from the filled font', async (): Promise<void> => {
     fixture.componentRef.setInput('name', 'star');
     fixture.componentRef.setInput('filled', true);

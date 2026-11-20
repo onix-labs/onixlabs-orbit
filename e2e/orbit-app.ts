@@ -50,7 +50,8 @@ export class OrbitApp {
     });
     const problems: OrbitProblems = new OrbitProblems(application);
     const window: Page = await OrbitApp.mainWindow(application);
-    await window.waitForSelector('[data-testid="side-strip"]');
+    // The title strip, not the side strip: the user can hide the side strip, and Orbit remembers it.
+    await window.waitForSelector('[data-testid="title-strip"]');
     return new OrbitApp(application, window, folder, problems);
   }
 

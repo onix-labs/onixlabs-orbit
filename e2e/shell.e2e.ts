@@ -106,3 +106,20 @@ test('makes File › New (⌘N) something new in the part showing, and a window 
     await orbit.dispose();
   }
 });
+
+test('hides and shows the sidebar from the title strip, and remembers it', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await expect(first.window.getByTestId('side-strip')).toBeVisible();
+  await first.window.getByTestId('side-strip-toggle').click();
+  await expect(first.window.getByTestId('side-strip')).toBeHidden();
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await expect(second.window.getByTestId('side-strip')).toBeHidden();
+    await second.window.getByTestId('side-strip-toggle').click();
+    await expect(second.window.getByTestId('side-strip')).toBeVisible();
+  } finally {
+    await second.dispose();
+  }
+});
