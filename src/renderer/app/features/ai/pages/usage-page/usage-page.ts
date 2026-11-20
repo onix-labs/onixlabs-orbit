@@ -19,7 +19,7 @@ import { findAiPreset } from '@shared/ai/find-ai-preset';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiNav } from '../../components/ai-nav/ai-nav';
 import { formatCost } from '../../services/format-cost';
-import { partLabels } from '../../services/part-labels';
+import { partLabels } from '../../../../shared/parts/part-labels';
 
 /**
  * Tokens in and out per day, provider, model and agent, and what they cost: as the provider

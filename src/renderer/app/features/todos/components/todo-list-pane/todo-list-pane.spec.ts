@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +28,7 @@ describe('TodoListPane', (): void => {
     const preview: PreviewTodos = new PreviewTodos();
     list = (await preview.getOverview()).lists[1];
     todos = await preview.listTodos({ listId: list?.id });
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     fixture = TestBed.createComponent(TodoListPane);
     fixture.componentRef.setInput('heading', 'Shopping');
     fixture.componentRef.setInput(

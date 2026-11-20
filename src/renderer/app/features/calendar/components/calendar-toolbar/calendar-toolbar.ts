@@ -15,8 +15,10 @@ import { Icon } from '@pebble/components/icon/icon';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
 import { Tooltip } from '@pebble/components/tooltip/tooltip';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 
+import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { viewOptions } from './view-options';
 
 const views: ReadonlySet<string> = new Set<string>(Object.values(CalendarViewKind));
@@ -30,12 +32,13 @@ function isView(value: string): value is CalendarViewKind {
  */
 @Component({
   selector: 'app-calendar-toolbar',
-  imports: [Button, Icon, SegmentedControl, Tooltip],
+  imports: [AssistantLauncher, Button, Icon, SegmentedControl, Tooltip],
   templateUrl: './calendar-toolbar.html',
   styleUrl: './calendar-toolbar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CalendarToolbar {
+  protected readonly assistantPart: OrbitPartName = OrbitPartName.Calendar;
   public readonly title: InputSignal<string> = input.required<string>();
   public readonly view: InputSignal<CalendarViewKind> = input.required<CalendarViewKind>();
   public readonly isSyncing: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {

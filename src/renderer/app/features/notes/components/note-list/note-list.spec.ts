@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -15,7 +16,12 @@ describe('NoteList', (): void => {
 
   beforeEach(async (): Promise<void> => {
     TestBed.configureTestingModule({
-      providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }, NotesStore, AttachmentImages],
+      providers: [
+        provideRouter([]),
+        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
+        NotesStore,
+        AttachmentImages,
+      ],
     });
     store = TestBed.inject(NotesStore);
     await store.start();

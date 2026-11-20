@@ -1,10 +1,13 @@
 <a
   pebble-button
   [size]="small"
+  [variant]="ghost"
   [routerLink]="commands"
   [queryParams]="{ agent: part() }"
+  [title]="'Ask the ' + label() + ' agent'"
+  [attr.aria-label]="'Ask the ' + label() + ' agent'"
   [attr.data-testid]="'ask-' + part()"
 >
   <pebble-icon name="sparkles" />
-  Ask the {{ label() }} agent
+  Ask
 </a>

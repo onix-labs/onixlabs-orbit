@@ -55,6 +55,7 @@
             >
               <pebble-icon name="refresh" label="Check for new mail" />
             </button>
+            <app-assistant-launcher [part]="assistantPart" />
           </div>
           <pebble-switch [value]="store.conversationView()" (valueChange)="store.setConversationView($event)">
             Conversations

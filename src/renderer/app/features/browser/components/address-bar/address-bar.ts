@@ -18,6 +18,7 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { ShellCommand } from '@shared/browser/shell-command';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -25,6 +26,7 @@ import type { TabState } from '@shared/browser/tab-state';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import type { Suggestion } from '@shared/popups/suggestion';
 
+import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { anchorOf } from '../../services/anchor-of';
 import { BrowserStore } from '../../services/browser-store';
 import type { AddressFormControls } from './address-form-controls';
@@ -36,12 +38,13 @@ import type { AddressFormControls } from './address-form-controls';
  */
 @Component({
   selector: 'app-address-bar',
-  imports: [ReactiveFormsModule, Button, Icon],
+  imports: [AssistantLauncher, ReactiveFormsModule, Button, Icon],
   templateUrl: './address-bar.html',
   styleUrl: './address-bar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AddressBar {
+  protected readonly assistantPart: OrbitPartName = OrbitPartName.Browser;
   public readonly tab: InputSignal<TabState | undefined> = input<TabState | undefined>(undefined);
   public readonly isBookmarked: InputSignal<boolean> = input<boolean>(false);
   public readonly isSidePanelOpen: InputSignal<boolean> = input<boolean>(false);

@@ -14,11 +14,13 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Tooltip } from '@pebble/components/tooltip/tooltip';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { NoteId } from '@shared/notes/note-id';
 import { NoteScope } from '@shared/notes/note-scope';
 import { NoteSort } from '@shared/notes/note-sort';
 import type { NoteSummary } from '@shared/notes/note-summary';
 
+import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { NotesStore } from '../../services/notes-store';
 
 const sorts: ReadonlyArray<NoteSort> = [NoteSort.Updated, NoteSort.Created, NoteSort.Title];
@@ -28,12 +30,25 @@ const sorts: ReadonlyArray<NoteSort> = [NoteSort.Updated, NoteSort.Created, Note
  */
 @Component({
   selector: 'app-note-list',
-  imports: [DatePipe, Button, EmptyState, Icon, List, ListItem, ScrollArea, Select, TextField, Tooltip],
+  imports: [
+    AssistantLauncher,
+    DatePipe,
+    Button,
+    EmptyState,
+    Icon,
+    List,
+    ListItem,
+    ScrollArea,
+    Select,
+    TextField,
+    Tooltip,
+  ],
   templateUrl: './note-list.html',
   styleUrl: './note-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NoteList {
+  protected readonly assistantPart: OrbitPartName = OrbitPartName.Notes;
   protected readonly searchType: TextFieldType = TextFieldType.Search;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
   protected readonly sizes: typeof ButtonSize = ButtonSize;

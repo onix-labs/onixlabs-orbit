@@ -21,7 +21,7 @@ import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 
 import { effectLabels } from '../../services/effect-labels';
-import { partLabels } from '../../services/part-labels';
+import { partLabels } from '../../../../shared/parts/part-labels';
 
 /**
  * One approval request: which agent asks to run what, the exact input, and why the user is asked.

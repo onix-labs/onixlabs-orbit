@@ -23,7 +23,7 @@ import type { ActionPolicyEntry } from '@shared/ai/action-policy-entry';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiNav } from '../../components/ai-nav/ai-nav';
 import { effectLabels } from '../../services/effect-labels';
-import { partLabels } from '../../services/part-labels';
+import { partLabels } from '../../../../shared/parts/part-labels';
 import type { RuleGroup } from './rule-group';
 
 /**

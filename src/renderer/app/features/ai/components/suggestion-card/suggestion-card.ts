@@ -16,7 +16,7 @@ import { Card } from '@pebble/components/card/card';
 import type { Suggestion } from '@shared/ai/suggestion';
 import { SuggestionStatus } from '@shared/ai/suggestion-status';
 
-import { partLabels } from '../../services/part-labels';
+import { partLabels } from '../../../../shared/parts/part-labels';
 
 /**
  * One suggestion: what an agent noticed, the action it proposes with its exact input, and Accept

@@ -23,6 +23,7 @@ import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
@@ -33,6 +34,7 @@ import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { firstValueFrom } from 'rxjs';
 
+import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { AppPath } from '../../../../app-path';
 import { ComposeDialog } from '../../components/compose-dialog/compose-dialog';
 import { MailSidebar } from '../../components/mail-sidebar/mail-sidebar';
@@ -56,6 +58,7 @@ import type { SearchFormControls } from './search-form-controls';
 @Component({
   selector: 'app-mail-page',
   imports: [
+    AssistantLauncher,
     ReactiveFormsModule,
     RouterLink,
     Button,
@@ -79,6 +82,7 @@ import type { SearchFormControls } from './search-form-controls';
   },
 })
 export class MailPage implements OnInit {
+  protected readonly assistantPart: OrbitPartName = OrbitPartName.Mail;
   protected readonly sizes: WritableSignal<ReadonlyArray<number>> = signal<ReadonlyArray<number>>([232, 380]);
   protected readonly settingsPath: AppPath = AppPath.Settings;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;

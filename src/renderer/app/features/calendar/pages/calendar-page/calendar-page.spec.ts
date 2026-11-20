@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -17,7 +18,11 @@ describe('CalendarPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     TestBed.configureTestingModule({
-      providers: [{ provide: OrbitBridge, useValue: new CheckedPreviewOrbitBridge() }, CalendarViewStore],
+      providers: [
+        provideRouter([]),
+        { provide: OrbitBridge, useValue: new CheckedPreviewOrbitBridge() },
+        CalendarViewStore,
+      ],
     });
     store = TestBed.inject(CalendarViewStore);
     fixture = TestBed.createComponent(CalendarPage);

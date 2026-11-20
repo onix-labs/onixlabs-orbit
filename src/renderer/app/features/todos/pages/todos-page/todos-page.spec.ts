@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Todo } from '@shared/todos/todo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -27,7 +28,9 @@ describe('TodosPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, TodosStore] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }, TodosStore],
+    });
     fixture = TestBed.createComponent(TodosPage);
     await settle(fixture);
   });

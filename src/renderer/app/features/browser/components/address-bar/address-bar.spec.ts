@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { isTabId } from '@shared/browser/is-tab-id';
 import { ShellCommand } from '@shared/browser/shell-command';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -41,7 +42,9 @@ describe('AddressBar', (): void => {
 
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, BrowserStore] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }, BrowserStore],
+    });
     await TestBed.inject(BrowserStore).start();
     fixture = TestBed.createComponent(AddressBar);
     fixture.componentRef.setInput('tab', tab());

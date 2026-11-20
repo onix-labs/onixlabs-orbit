@@ -28,7 +28,7 @@ import { debounceTime } from 'rxjs';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiNav } from '../../components/ai-nav/ai-nav';
 import { decisionLabels } from '../../services/decision-labels';
-import { partLabels } from '../../services/part-labels';
+import { partLabels } from '../../../../shared/parts/part-labels';
 import type { ActivityFilterControls } from './activity-filter-controls';
 
 const approved: ReadonlySet<ActivityDecision> = new Set<ActivityDecision>([

@@ -1,7 +1,7 @@
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 
 /**
- * Each part's name, as the assistant's pages show it.
+ * Each part’s name, as the assistant and the parts’ Ask buttons show it.
  */
 export const partLabels: ReadonlyMap<OrbitPartName, string> = new Map<OrbitPartName, string>([
   [OrbitPartName.Browser, 'Browser'],

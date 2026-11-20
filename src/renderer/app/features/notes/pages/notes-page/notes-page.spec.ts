@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -16,7 +17,7 @@ describe('NotesPage', (): void => {
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({
-      providers: [{ provide: OrbitBridge, useValue: bridge }, NotesStore, AttachmentImages],
+      providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }, NotesStore, AttachmentImages],
     });
     fixture = TestBed.createComponent(NotesPage);
     await fixture.whenStable();

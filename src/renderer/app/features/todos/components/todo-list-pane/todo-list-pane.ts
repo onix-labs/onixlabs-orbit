@@ -30,6 +30,7 @@ import { Notice } from '@pebble/components/notice/notice';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { describeRepeat } from '@shared/todos/describe-repeat';
 import { parseQuickAdd } from '@shared/todos/parse-quick-add';
 import type { QuickAddResult } from '@shared/todos/quick-add-result';
@@ -40,6 +41,7 @@ import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
 
+import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
 import type { TodoCompletion } from '../../models/todo-completion';
 import { describeDue } from '../../utils/describe-due';
@@ -53,6 +55,7 @@ import type { QuickAddControls } from './quick-add-controls';
 @Component({
   selector: 'app-todo-list-pane',
   imports: [
+    AssistantLauncher,
     ReactiveFormsModule,
     CdkDrag,
     CdkDropList,
@@ -74,6 +77,7 @@ import type { QuickAddControls } from './quick-add-controls';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TodoListPane {
+  protected readonly assistantPart: OrbitPartName = OrbitPartName.Todos;
   public readonly heading: InputSignal<string> = input.required<string>();
   public readonly icon: InputSignal<string> = input<string>('list');
   public readonly todos: InputSignal<ReadonlyArray<Todo>> = input.required<ReadonlyArray<Todo>>();

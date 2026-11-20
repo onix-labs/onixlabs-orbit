@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -10,6 +11,7 @@ describe('CalendarToolbar', (): void => {
   let fixture: ComponentFixture<CalendarToolbar>;
 
   beforeEach(async (): Promise<void> => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     fixture = TestBed.createComponent(CalendarToolbar);
     fixture.componentRef.setInput('title', '16 – 22 November 2026');
     fixture.componentRef.setInput('view', CalendarViewKind.Week);

@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { describe, expect, it } from 'vitest';
 
-import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { queryByTestId } from '../../../../../testing/query-by-test-id';
 import { AssistantLauncher } from './assistant-launcher';
 
 describe('AssistantLauncher', (): void => {
@@ -14,6 +14,7 @@ describe('AssistantLauncher', (): void => {
     await fixture.whenStable();
     const link: HTMLElement | undefined = queryByTestId(fixture, 'ask-calendar');
     expect(link?.getAttribute('href')).toBe('/assistant?agent=calendar');
-    expect(link?.textContent).toContain('Ask the Calendar agent');
+    expect(link?.getAttribute('aria-label')).toBe('Ask the Calendar agent');
+    expect(link?.textContent).toContain('Ask');
   });
 });

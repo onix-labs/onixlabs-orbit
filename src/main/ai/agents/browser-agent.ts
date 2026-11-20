@@ -3,7 +3,9 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AgentDefinition } from './agent-definition';
 
 /**
- * The browser's agent. Pages load all the time, so it wakes only when asked.
+ * The browser's agent. It has no wake events on purpose: pages load all the time, and waking on
+ * them would spend tokens on everything the user looks at and feed every page to a model. It works
+ * only when the user asks (the assistant, or the Ask button in the browser).
  */
 export const browserAgent: AgentDefinition = {
   part: OrbitPartName.Browser,

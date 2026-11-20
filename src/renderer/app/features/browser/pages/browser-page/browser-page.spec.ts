@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ShellCommand } from '@shared/browser/shell-command';
 import type { TabId } from '@shared/browser/tab-id';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -22,6 +23,7 @@ describe('BrowserPage', (): void => {
     bridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: OrbitBridge, useValue: bridge },
         BrowserStore,
         BookmarksState,
