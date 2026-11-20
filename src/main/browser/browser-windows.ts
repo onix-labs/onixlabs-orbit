@@ -43,9 +43,12 @@ export class BrowserWindows extends BrowserCommands {
   private nextIsPrivate: boolean = false;
   private nextUrl: string | undefined = undefined;
   private lastFocusedId: number | undefined = undefined;
+  /** Where every ordinary window's visits go. */
+  private readonly history: StoredHistoryRecorder;
 
   public constructor(private readonly dependencies: BrowserWindowsDependencies) {
     super();
+    this.history = new StoredHistoryRecorder(dependencies.history, dependencies.logger);
   }
 
   /** Starts adopting the windows the app opens. */
@@ -56,8 +59,10 @@ export class BrowserWindows extends BrowserCommands {
     });
   }
 
-  /** Writes the session and stops following changes, as the app quits. */
+  /** Writes the session and stops following changes (and recording visits), as the app quits. */
   public async quit(): Promise<void> {
+    // Pages still load while the windows close, after the database has gone.
+    this.history.stop();
     await this.dependencies.recorder.quit();
   }
 
@@ -250,9 +255,7 @@ export class BrowserWindows extends BrowserCommands {
       homePage: this.dependencies.homePage,
       searchUrl: this.dependencies.searchUrl,
       events: tabEvents,
-      history: isPrivate
-        ? new NoHistoryRecorder()
-        : new StoredHistoryRecorder(this.dependencies.history, this.dependencies.logger),
+      history: isPrivate ? new NoHistoryRecorder() : this.history,
       zoom: isPrivate ? new MemoryZoomLevels() : this.dependencies.zoom,
       isPrivate,
     });

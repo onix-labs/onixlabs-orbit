@@ -155,7 +155,6 @@ export class MailModule extends FeatureModule {
   }
 
   public override async stop(): Promise<void> {
-    this.scheduler?.stop();
-    await Promise.resolve();
+    await this.scheduler?.stop();
   }
 }

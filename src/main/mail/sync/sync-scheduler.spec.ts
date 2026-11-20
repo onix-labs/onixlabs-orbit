@@ -81,6 +81,27 @@ describe('SyncScheduler', (): void => {
     scheduler.start(0);
     await scheduler.runNow();
     expect(timer.waits.at(-1)).toBe(1000);
-    scheduler.stop();
+    await scheduler.stop();
+  });
+
+  it('stops only once the sync that is running has finished', async (): Promise<void> => {
+    let finished: boolean = false;
+    const scheduler: SyncScheduler = new SyncScheduler(
+      new ManualTimer(),
+      async (): Promise<void> => {
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, 5);
+        });
+        finished = true;
+      },
+      1000,
+      (): number => 0,
+      createSilentLogger(),
+    );
+    scheduler.start(0);
+    const running: Promise<void> = scheduler.runNow();
+    await scheduler.stop();
+    expect(finished).toBe(true);
+    await running;
   });
 });

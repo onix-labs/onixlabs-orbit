@@ -7,6 +7,8 @@ import type { HistoryStore } from './history-store';
  * on the storage thread; a failed write is logged rather than interrupting browsing.
  */
 export class StoredHistoryRecorder extends HistoryRecorder {
+  private isStopped: boolean = false;
+
   public constructor(
     private readonly store: HistoryStore,
     private readonly logger: AppLogger,
@@ -22,7 +24,15 @@ export class StoredHistoryRecorder extends HistoryRecorder {
     void this.safely(async (): Promise<void> => this.store.retitle(url, title));
   }
 
+  /** Records nothing more, as the app quits. */
+  public stop(): void {
+    this.isStopped = true;
+  }
+
   private async safely(write: () => Promise<void>): Promise<void> {
+    if (this.isStopped) {
+      return;
+    }
     try {
       await write();
     } catch (error: unknown) {

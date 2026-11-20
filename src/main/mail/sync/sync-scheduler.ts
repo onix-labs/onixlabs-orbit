@@ -32,11 +32,13 @@ export class SyncScheduler {
     this.schedule(firstDelayMilliseconds);
   }
 
-  public stop(): void {
+  /** Stops syncing, once the sync that is running (if one is) has finished. */
+  public async stop(): Promise<void> {
     this.stopped = true;
     this.again = false;
     this.cancel?.();
     this.cancel = undefined;
+    await this.running;
   }
 
   /** Brings the next sync forward to about a second from now. */
