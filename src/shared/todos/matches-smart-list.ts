@@ -1,0 +1,25 @@
+import { isTodoOpen } from './is-todo-open';
+import { SmartListKind } from './smart-list-kind';
+import type { Todo } from './todo';
+
+/**
+ * Whether a to-do belongs in a smart list.
+ * @param todo The to-do.
+ * @param kind The smart list.
+ * @param today Today, as `YYYY-MM-DD` on the computer's calendar.
+ * @returns Returns `true` when it does.
+ */
+export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string): boolean {
+  switch (kind) {
+    case SmartListKind.Today:
+      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date <= today;
+    case SmartListKind.Upcoming:
+      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date > today;
+    case SmartListKind.Flagged:
+      return isTodoOpen(todo) && todo.isFlagged;
+    case SmartListKind.Completed:
+      return !isTodoOpen(todo);
+    case SmartListKind.All:
+      return isTodoOpen(todo);
+  }
+}

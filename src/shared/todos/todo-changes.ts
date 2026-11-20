@@ -1,0 +1,24 @@
+import type { RepeatRule } from './repeat-rule';
+import type { TodoDue } from './todo-due';
+import type { TodoListId } from './todo-list-id';
+import type { TodoPriority } from './todo-priority';
+import type { TodoStepChange } from './todo-step-change';
+
+/**
+ * What to change in a to-do. A missing field is left alone; `null` clears a field that may be
+ * empty (it survives JSON, which agents speak, where `undefined` would not).
+ */
+export interface TodoChanges {
+  readonly title?: string | undefined;
+  readonly notes?: string | undefined;
+  readonly due?: TodoDue | null | undefined;
+  readonly reminderAt?: string | null | undefined;
+  readonly repeat?: RepeatRule | null | undefined;
+  readonly priority?: TodoPriority | undefined;
+  readonly isFlagged?: boolean | undefined;
+  /** Moves the to-do to another list. */
+  readonly listId?: TodoListId | undefined;
+  readonly tags?: ReadonlyArray<string> | undefined;
+  /** The whole new checklist, in order. */
+  readonly steps?: ReadonlyArray<TodoStepChange> | undefined;
+}

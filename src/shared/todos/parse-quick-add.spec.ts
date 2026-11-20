@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+
+import { parseQuickAdd } from './parse-quick-add';
+import type { QuickAddResult } from './quick-add-result';
+import { RepeatFrequency } from './repeat-frequency';
+import { TodoPriority } from './todo-priority';
+import { Weekday } from './weekday';
+
+// Friday 20 November 2026, 10:00 on the computer's clock.
+const now: Date = new Date(2026, 10, 20, 10, 0);
+
+describe('parseQuickAdd', (): void => {
+  it('keeps a plain line as the title', (): void => {
+    expect(parseQuickAdd('Buy milk', now)).toEqual({
+      title: 'Buy milk',
+      due: undefined,
+      repeat: undefined,
+      priority: undefined,
+      isFlagged: false,
+      tags: [],
+    });
+  });
+
+  it('reads tomorrow 5pm, a priority and tags', (): void => {
+    const result: QuickAddResult = parseQuickAdd('Call mum tomorrow 5pm !high #family #phone', now);
+    expect(result.title).toBe('Call mum');
+    expect(result.due).toEqual({ date: '2026-11-21', time: '17:00' });
+    expect(result.priority).toBe(TodoPriority.High);
+    expect(result.tags).toEqual(['family', 'phone']);
+  });
+
+  it('reads every monday as a weekly repeat starting on the next monday', (): void => {
+    const result: QuickAddResult = parseQuickAdd('Bins out every monday', now);
+    expect(result.title).toBe('Bins out');
+    expect(result.repeat).toEqual({ frequency: RepeatFrequency.Weekly, interval: 1, weekdays: [Weekday.Monday] });
+    expect(result.due).toEqual({ date: '2026-11-23', time: undefined });
+  });
+
+  it('reads every 2 weeks and every mon and thu', (): void => {
+    expect(parseQuickAdd('Water plants every 2 weeks', now).repeat).toEqual({
+      frequency: RepeatFrequency.Weekly,
+      interval: 2,
+      weekdays: [],
+    });
+    expect(parseQuickAdd('Gym every mon and thu', now).repeat?.weekdays).toEqual([Weekday.Monday, Weekday.Thursday]);
+  });
+
+  it('drops the little word before a day', (): void => {
+    expect(parseQuickAdd('Dentist on friday at 9:30am', now)).toMatchObject({
+      title: 'Dentist',
+      due: { date: '2026-11-20', time: '09:30' },
+    });
+  });
+
+  it('reads next weekday, in N days and named dates', (): void => {
+    expect(parseQuickAdd('Report next friday', now).due?.date).toBe('2026-11-27');
+    expect(parseQuickAdd('Renew in 3 days', now).due?.date).toBe('2026-11-23');
+    expect(parseQuickAdd('Party 25 dec', now).due?.date).toBe('2026-12-25');
+    expect(parseQuickAdd('Party dec 25th 2027', now).due?.date).toBe('2027-12-25');
+    expect(parseQuickAdd('Tax 31/1', now).due?.date).toBe('2027-01-31');
+    expect(parseQuickAdd('Trip 2027-03-04', now).due?.date).toBe('2027-03-04');
+  });
+
+  it('leaves ordinary words that look like short day names alone', (): void => {
+    expect(parseQuickAdd('Buy sun cream', now)).toMatchObject({ title: 'Buy sun cream', due: undefined });
+    expect(parseQuickAdd('Buy 2 apples', now).title).toBe('Buy 2 apples');
+  });
+
+  it('puts a time that has passed today on tomorrow', (): void => {
+    expect(parseQuickAdd('Stretch 8am', now).due).toEqual({ date: '2026-11-21', time: '08:00' });
+    expect(parseQuickAdd('Stretch 17:45', now).due).toEqual({ date: '2026-11-20', time: '17:45' });
+  });
+
+  it('reads the flag and keeps the whole line when nothing else is left', (): void => {
+    expect(parseQuickAdd('Taxes !flag', now)).toMatchObject({ title: 'Taxes', isFlagged: true });
+    expect(parseQuickAdd('tomorrow', now).title).toBe('tomorrow');
+  });
+});
