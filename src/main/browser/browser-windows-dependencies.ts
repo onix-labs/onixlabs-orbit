@@ -43,7 +43,8 @@ export interface BrowserWindowsDependencies {
   /** Keeps pages in notes and to-dos, through those parts' actions. */
   readonly handoff: PageHandoff;
   readonly homePage: () => string;
-  readonly searchUrl: string;
+  /** The search page in use, with `%s` where the words go; the user can change it at any time. */
+  readonly searchUrl: () => string;
   readonly isPackaged: boolean;
   readonly platform: string;
   readonly logger: AppLogger;

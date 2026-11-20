@@ -1,4 +1,6 @@
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
+import type { SearchSettings } from '@shared/browser/search-settings';
+import { searchUrlOf } from '@shared/browser/search-url-of';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 import type { BookmarkStore } from '../bookmarks/bookmark-store';
@@ -12,14 +14,15 @@ import type { SearchSuggestionSource } from './search-suggestion-source';
 /**
  * Suggests what the user may be typing in the address bar, from bookmarks, history and the search
  * engine. A private window gets bookmarks only: nothing it types leaves the computer, and its
- * suggestions never show what ordinary windows visited.
+ * suggestions never show what ordinary windows visited. With search suggestions turned off, nothing
+ * typed leaves the computer from an ordinary window either.
  */
 export class SuggestionService {
   public constructor(
     private readonly history: HistoryStore,
     private readonly bookmarks: BookmarkStore,
     private readonly search: SearchSuggestionSource,
-    private readonly searchUrl: string,
+    private readonly settings: () => SearchSettings,
   ) {}
 
   public async suggest(input: string, isPrivate: boolean): Promise<ReadonlyArray<Suggestion>> {
@@ -34,9 +37,13 @@ export class SuggestionService {
           ? [{ title: node.title, url: node.url }]
           : [],
     );
+    const settings: SearchSettings = this.settings();
     const [history, phrases]: [ReadonlyArray<VisitedPage>, ReadonlyArray<string>] = isPrivate
       ? [[], []]
-      : await Promise.all([this.history.mostVisited(text, 5), this.search.suggest(text)]);
-    return rankSuggestions(text, this.searchUrl, { bookmarks, history, phrases });
+      : await Promise.all([
+          this.history.mostVisited(text, 5),
+          settings.suggestionsEnabled ? this.search.suggest(text) : Promise.resolve([]),
+        ]);
+    return rankSuggestions(text, searchUrlOf(settings), { bookmarks, history, phrases });
   }
 }

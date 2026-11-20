@@ -534,9 +534,9 @@ for the user to see it run"._
 | **13 Torrents** | Not started | |
 | **Integration** (21 November) | Done | Start order checked, mail ↔ calendar/to-dos/notes, browser → notes/to-dos, wake and untrusted rules, Ask buttons, session unregistering, menu extension point, shell layout, one Settings page, e2e harness |
 
-**Known gaps to decide on:** ⌘N is New Window everywhere (mail's New Message is ⌥⌘N, and the
-notes page's own ⌘N is likely taken by the menu); the search engine is fixed to DuckDuckGo; the
-approval tray's panel is covered by a web page on the browser part.
+**Known gaps to decide on:** the approval tray's panel is covered by a web page on the browser
+part. (⌘N now makes something new in the part showing, and the search engine can be chosen in
+Settings › Browser.)
 
 ### Morning checklist
 

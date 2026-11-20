@@ -42,13 +42,15 @@ import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import type { UpdateBookmarkRequest } from '@shared/browser/update-bookmark-request';
 import type { WindowLock } from '@shared/browser/window-lock';
+import { defaultSearchSettings } from '@shared/browser/default-search-settings';
+import type { SearchSettings } from '@shared/browser/search-settings';
+import { searchUrlOf } from '@shared/browser/search-url-of';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { Suggestion } from '@shared/popups/suggestion';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 
 const home: string = 'https://duckduckgo.com/';
-const search: string = 'https://duckduckgo.com/?q=%s';
 
 /**
  * In-memory browser for {@link PreviewOrbitBridge}: no pages are drawn, but the tab strip, address
@@ -58,6 +60,7 @@ export class PreviewBrowser implements BrowserApi {
   public lastBounds: PageBounds | undefined = undefined;
   public readonly history: Array<HistoryEntry> = [];
   public readonly opened: Array<OpenWindowRequest> = [];
+  public searchSettings: SearchSettings = defaultSearchSettings;
   public readonly shownMenus: Array<string> = [];
 
   private tabs: Array<TabState> = [];
@@ -93,7 +96,10 @@ export class PreviewBrowser implements BrowserApi {
       this.open(internalPageUrl(InternalPage.NewTab), InternalPage.NewTab);
     } else {
       const page: InternalPage | undefined = parseInternalPage(request.input);
-      this.open(page === undefined ? resolveAddress(request.input, search) : internalPageUrl(page), page);
+      this.open(
+        page === undefined ? resolveAddress(request.input, searchUrlOf(this.searchSettings)) : internalPageUrl(page),
+        page,
+      );
     }
     return Promise.resolve(this.changed());
   }
@@ -115,7 +121,8 @@ export class PreviewBrowser implements BrowserApi {
 
   public async navigate(request: NavigateRequest): Promise<BrowserState> {
     const page: InternalPage | undefined = parseInternalPage(request.input);
-    const url: string = page === undefined ? resolveAddress(request.input, search) : internalPageUrl(page);
+    const url: string =
+      page === undefined ? resolveAddress(request.input, searchUrlOf(this.searchSettings)) : internalPageUrl(page);
     this.update(request.tabId, (tab: TabState): TabState => ({
       ...tab,
       url,
@@ -207,7 +214,9 @@ export class PreviewBrowser implements BrowserApi {
   public async suggest(request: SuggestRequest): Promise<ReadonlyArray<Suggestion>> {
     const text: string = request.input.trim();
     return Promise.resolve(
-      text === '' ? [] : [{ kind: SuggestionKind.Search, title: text, url: resolveAddress(text, search) }],
+      text === ''
+        ? []
+        : [{ kind: SuggestionKind.Search, title: text, url: resolveAddress(text, searchUrlOf(this.searchSettings)) }],
     );
   }
 
@@ -348,6 +357,15 @@ export class PreviewBrowser implements BrowserApi {
 
   public async clearBrowsingData(): Promise<void> {
     await Promise.resolve();
+  }
+
+  public async getSearchSettings(): Promise<SearchSettings> {
+    return Promise.resolve(this.searchSettings);
+  }
+
+  public async updateSearchSettings(settings: SearchSettings): Promise<SearchSettings> {
+    this.searchSettings = settings;
+    return Promise.resolve(settings);
   }
 
   public async getSignInWindowState(): Promise<SignInWindowState> {

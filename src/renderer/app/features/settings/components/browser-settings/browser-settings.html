@@ -16,10 +16,43 @@
       Save
     </button>
   </form>
-  <p class="browser-settings__row">
-    <span>Search engine</span>
-    <span class="browser-settings__muted" data-testid="search-engine">DuckDuckGo (others are not offered yet)</span>
-  </p>
+  <div class="browser-settings__search">
+    <pebble-select
+      class="browser-settings__field"
+      label="Search engine"
+      hint="Used by the address bar, the page menu’s Search for, and the assistant."
+      data-testid="search-engine"
+      [options]="engines"
+      [value]="engine()"
+      (valueChange)="chooseEngine($event)"
+    />
+    @if (isCustom()) {
+      <form class="browser-settings__home" [formGroup]="customEngine" (ngSubmit)="saveCustomEngine()">
+        <pebble-text-field
+          class="browser-settings__field"
+          label="Search address"
+          placeholder="https://search.example/?q=%s"
+          formControlName="customUrl"
+          data-testid="custom-search-url"
+          [hint]="'Put %s where the words go.'"
+          [error]="
+            customEngine.controls.customUrl.touched && customEngine.controls.customUrl.invalid
+              ? 'Enter a web address with %s where the words go'
+              : undefined
+          "
+        />
+        <button type="submit" pebble-button [variant]="primary" data-testid="save-custom-search">Save</button>
+      </form>
+    }
+    <pebble-switch
+      data-testid="search-suggestions"
+      [value]="suggestionsEnabled()"
+      (valueChange)="setSuggestions($event)"
+    >
+      Suggest searches as I type
+      <span class="browser-settings__muted">(sends what you type in the address bar to DuckDuckGo)</span>
+    </pebble-switch>
+  </div>
   <div class="browser-settings__actions">
     <button type="button" pebble-button data-testid="open-site-permissions" (click)="openSitePermissions()">
       <pebble-icon name="shield-lock" /> Site permissions

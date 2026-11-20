@@ -146,6 +146,8 @@ export enum IpcChannel {
   BrowserSetSitePermission = 'browser:set-site-permission',
   BrowserRemoveSitePermission = 'browser:remove-site-permission',
   BrowserClearBrowsingData = 'browser:clear-browsing-data',
+  BrowserGetSearchSettings = 'browser:get-search-settings',
+  BrowserUpdateSearchSettings = 'browser:update-search-settings',
   SignInWindowGetState = 'sign-in-window:get-state',
   SignInWindowStateChanged = 'sign-in-window:state-changed',
   AccountsList = 'accounts:list',

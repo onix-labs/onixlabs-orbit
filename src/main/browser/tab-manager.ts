@@ -289,7 +289,7 @@ export class TabManager extends PageReports {
       this.placeActive();
       return this.changed();
     }
-    this.loadInto(entry, resolveAddress(input, this.dependencies.searchUrl));
+    this.loadInto(entry, resolveAddress(input, this.dependencies.searchUrl()));
     return this.changed();
   }
 
@@ -406,7 +406,7 @@ export class TabManager extends PageReports {
   private openInput(input: string, activate: boolean): void {
     const page: InternalPage | undefined = parseInternalPage(input);
     if (page === undefined) {
-      this.open(resolveAddress(input, this.dependencies.searchUrl), { activate });
+      this.open(resolveAddress(input, this.dependencies.searchUrl()), { activate });
     } else {
       this.openInternal(page);
     }

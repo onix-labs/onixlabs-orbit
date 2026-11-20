@@ -17,6 +17,7 @@ import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
+import type { SearchSettings } from '@shared/browser/search-settings';
 import type { MenuCommand } from '@shared/menus/menu-command';
 import { BrowserActions } from './actions/browser-actions';
 import { PageHandoff } from './actions/page-handoff';
@@ -44,6 +45,7 @@ import { PermissionGate } from './permissions/permission-gate';
 import { SitePermissionStore } from './permissions/site-permission-store';
 import { WindowPermissionPrompter } from './permissions/window-permission-prompter';
 import { BrowserSessionSetup } from './session/browser-session-setup';
+import { SearchSettingsStore } from './search/search-settings-store';
 import { SessionRecorder } from './session/session-recorder';
 import { SessionStore } from './session/session-store';
 import { SignInWindows } from './sign-in/sign-in-windows';
@@ -56,8 +58,6 @@ import { TabIdSource } from './tab-id-source';
 import type { UserAgentParts } from './user-agent-parts';
 import type { BrowserWindowController } from './window/browser-window-controller';
 import { StoredZoomLevels } from './zoom/stored-zoom-levels';
-
-const searchUrl: string = 'https://duckduckgo.com/?q=%s';
 
 // A docked app's preload replaces the site's notifications with Orbit's own, so the real permission
 // is never given: it would let the site's service worker notify past the dock's mute.
@@ -100,7 +100,9 @@ export class BrowserModule extends FeatureModule {
     const permissions: SitePermissionStore = new SitePermissionStore(context.database);
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
-    await Promise.all([bookmarks.load(), permissions.load(), zoom.load()]);
+    const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
+    await Promise.all([bookmarks.load(), permissions.load(), zoom.load(), search.load()]);
+    const searchUrl: () => string = (): string => search.searchUrl();
     bookmarks.onChanged((tree: Bookmarks): void => {
       context.events.publish(bookmarksChangedContract, tree);
     });
@@ -156,7 +158,7 @@ export class BrowserModule extends FeatureModule {
         bookmarks,
         // Suggestions are fetched in a session of their own: no cookies, nothing shared with pages.
         new DuckDuckGoSuggestions(new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')), context.logger),
-        searchUrl,
+        (): SearchSettings => search.settings,
       ),
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
@@ -172,7 +174,7 @@ export class BrowserModule extends FeatureModule {
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);
-    new BrowserHandlers(windows, history, bookmarks, permissions).register(context.ipc);
+    new BrowserHandlers(windows, history, bookmarks, permissions, search).register(context.ipc);
     signInWindows.register(context.ipc);
 
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());

@@ -11,7 +11,8 @@ export interface TabManagerDependencies {
   readonly views: PageViewFactory;
   readonly ids: TabIdSource;
   readonly homePage: () => string;
-  readonly searchUrl: string;
+  /** The search page in use, with `%s` where the words go; the user can change it at any time. */
+  readonly searchUrl: () => string;
   readonly events: TabEvents;
   readonly history: HistoryRecorder;
   readonly zoom: ZoomLevels;

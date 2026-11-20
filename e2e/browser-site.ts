@@ -1,0 +1,81 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+function page(title: string, body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+}
+
+// Each page the browser's end-to-end tests visit, by path.
+const pages: ReadonlyMap<string, string> = new Map<string, string>([
+  ['/a', page('Page A', '<h1>Page A</h1><p>The first page.</p>')],
+  ['/b', page('Page B', '<h1>Page B</h1><p>The second page.</p>')],
+  ['/c', page('Page C', '<h1>Page C</h1><p>The third page.</p>')],
+  [
+    '/find',
+    page(
+      'Find me',
+      '<h1>Finding</h1><p>A comet, then another comet.</p><p>The last comet is here.</p><p>Nothing else.</p>',
+    ),
+  ],
+  [
+    '/links',
+    page(
+      'Links',
+      `<h1>Links</h1>
+       <p><a id="blank" href="/b" target="_blank">Page B in a new tab</a></p>
+       <p><button id="sign-in" onclick="window.open('/sign-in', 'signin', 'popup,width=480,height=560')">Sign in</button></p>`,
+    ),
+  ],
+  ['/sign-in', page('Sign in to Test', '<h1>Sign in</h1><form><input name="user"><button>Go</button></form>')],
+]);
+
+/**
+ * A small local website for the browser's end-to-end tests, so they need no network: plain pages, a
+ * page to find words in, links that open a tab and a sign-in pop-up, and a search page that says
+ * what it was asked.
+ */
+export class BrowserSite {
+  private constructor(
+    private readonly server: Server,
+    public readonly origin: string,
+  ) {}
+
+  public static async start(): Promise<BrowserSite> {
+    const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
+      const url: URL = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const known: string | undefined = pages.get(url.pathname);
+      if (url.pathname === '/search') {
+        const words: string = (url.searchParams.get('q') ?? '').replace(/[<>&]/g, '');
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(page(`Results for ${words}`, `<h1>Results for ${words}</h1>`));
+      } else if (known === undefined) {
+        response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(page('Not found', '<h1>Not found</h1>'));
+      } else {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(known);
+      }
+    });
+    await new Promise<void>((resolve: () => void): void => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address: AddressInfo | string | null = server.address();
+    if (address === null || typeof address === 'string') {
+      throw new Error('The browser test site has no port.');
+    }
+    return new BrowserSite(server, `http://127.0.0.1:${String(address.port)}`);
+  }
+
+  public url(path: string): string {
+    return `${this.origin}${path}`;
+  }
+
+  public async stop(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise<void>((resolve: () => void): void => {
+      this.server.close((): void => {
+        resolve();
+      });
+    });
+  }
+}

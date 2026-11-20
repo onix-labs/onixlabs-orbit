@@ -96,7 +96,7 @@ describe('BrowserActions', (): void => {
     const sender: EchoSender = new EchoSender();
     const reader: PageTextReader = new PageTextReader(sender, (): string => 'token-0123456789abcdef');
     sender.reader = reader;
-    new BrowserActions(target, reader, bookmarks, 'https://duckduckgo.com/?q=%s').register(registry);
+    new BrowserActions(target, reader, bookmarks, (): string => 'https://duckduckgo.com/?q=%s').register(registry);
   });
 
   function action(name: string): RegisteredAction {

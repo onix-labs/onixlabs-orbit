@@ -18,6 +18,7 @@ import type { NewTabRequest } from '../browser/new-tab-request';
 import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
+import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
 import type { SignInWindowStateListener } from '../browser/sign-in-window-state-listener';
 import type { SitePermissionEntry } from '../browser/site-permission-entry';
@@ -75,6 +76,8 @@ export interface BrowserApi {
   setSitePermission(entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>>;
   removeSitePermission(key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>>;
   clearBrowsingData(): Promise<void>;
+  getSearchSettings(): Promise<SearchSettings>;
+  updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
   getSignInWindowState(): Promise<SignInWindowState>;
   onSignInWindowStateChanged(listener: SignInWindowStateListener): Unsubscribe;
 }

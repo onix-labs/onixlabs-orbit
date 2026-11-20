@@ -1,3 +1,5 @@
+import { SearchEngine } from '@shared/browser/search-engine';
+import type { SearchSettings } from '@shared/browser/search-settings';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import { PermissionDecision } from '@shared/browser/permission-decision';
 import { ShellCommand } from '@shared/browser/shell-command';
@@ -254,7 +256,7 @@ describe('BrowserWindowController', (): void => {
       views,
       ids: new TabIdSource(),
       homePage: (): string => 'https://home.example/',
-      searchUrl: 'https://search.example/?q=%s',
+      searchUrl: (): string => 'https://search.example/?q=%s',
       events: new RecordingTabEvents(),
       history: new RecordingHistory(),
       zoom: new MemoryZoomLevels(),
@@ -270,11 +272,15 @@ describe('BrowserWindowController', (): void => {
         new HistoryStore(database),
         bookmarks,
         new NoPhrases(),
-        'https://search.example/?q=%s',
+        (): SearchSettings => ({
+          engine: SearchEngine.Custom,
+          customUrl: 'https://search.example/?q=%s',
+          suggestionsEnabled: true,
+        }),
       ),
       clipboard,
       commands,
-      searchUrl: 'https://search.example/?q=%s',
+      searchUrl: (): string => 'https://search.example/?q=%s',
       isPrivate: false,
       isPackaged: true,
       platform: 'darwin',

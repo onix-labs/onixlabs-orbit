@@ -41,4 +41,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The browser windows and tabs to restore after a restart',
     statements: ['CREATE TABLE browser_session (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
   },
+  {
+    version: 105,
+    description: 'How the browser searches: the engine, and whether to ask for suggestions',
+    statements: ['CREATE TABLE browser_search_settings (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
+  },
 ];

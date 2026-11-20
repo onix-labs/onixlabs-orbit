@@ -39,7 +39,7 @@ export class BrowserActions {
     private readonly target: BrowserActionTarget,
     private readonly reader: PageTextReader,
     private readonly bookmarks: BookmarkStore,
-    private readonly searchUrl: string,
+    private readonly searchUrl: () => string,
   ) {}
 
   public register(registry: ActionRegistry): void {
@@ -126,7 +126,7 @@ export class BrowserActions {
       effect: ActionEffect.Change,
       input: z.strictObject({ query: z.string().trim().min(1).max(500) }),
       run: async (input: SearchWebInput): Promise<OpenedTab> => {
-        const url: string = this.searchUrl.replace('%s', encodeURIComponent(input.query.trim()));
+        const url: string = this.searchUrl().replace('%s', encodeURIComponent(input.query.trim()));
         return { tabId: await this.target.openTab(url), url };
       },
     };

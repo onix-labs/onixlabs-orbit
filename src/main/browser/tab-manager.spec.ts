@@ -34,7 +34,7 @@ describe('TabManager', (): void => {
       views,
       ids: new TabIdSource(),
       homePage: (): string => home,
-      searchUrl: 'https://search.example/?q=%s',
+      searchUrl: (): string => 'https://search.example/?q=%s',
       events,
       history,
       zoom,

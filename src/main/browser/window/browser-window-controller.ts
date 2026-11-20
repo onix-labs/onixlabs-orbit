@@ -582,7 +582,7 @@ export class BrowserWindowController {
         return;
       case PageMenuCommand.SearchSelection:
         tabs.openUrl(
-          this.dependencies.searchUrl.replace('%s', encodeURIComponent(request.selectionText.trim())),
+          this.dependencies.searchUrl().replace('%s', encodeURIComponent(request.selectionText.trim())),
           false,
         );
         return;

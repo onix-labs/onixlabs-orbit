@@ -21,6 +21,7 @@ import { moveBookmarkContract } from '@shared/ipc/contracts/move-bookmark-contra
 import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
 import { navigateContract } from '@shared/ipc/contracts/navigate-contract';
 import { newTabContract } from '@shared/ipc/contracts/new-tab-contract';
+import { getSearchSettingsContract } from '@shared/ipc/contracts/get-search-settings-contract';
 import { openWindowContract } from '@shared/ipc/contracts/open-window-contract';
 import { removeBookmarkContract } from '@shared/ipc/contracts/remove-bookmark-contract';
 import { removeHistoryEntryContract } from '@shared/ipc/contracts/remove-history-entry-contract';
@@ -39,6 +40,7 @@ import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
 import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
+import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
 
 import { createEmptyInvoker } from './create-empty-invoker';
 import { createInvoker } from './create-invoker';
@@ -91,6 +93,8 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     setSitePermission: createInvoker(port, setSitePermissionContract),
     removeSitePermission: createInvoker(port, removeSitePermissionContract),
     clearBrowsingData: createEmptyInvoker(port, clearBrowsingDataContract),
+    getSearchSettings: createEmptyInvoker(port, getSearchSettingsContract),
+    updateSearchSettings: createInvoker(port, updateSearchSettingsContract),
     getSignInWindowState: createEmptyInvoker(port, getSignInWindowStateContract),
     onSignInWindowStateChanged: createSubscriber(port, signInWindowStateChangedContract),
   };

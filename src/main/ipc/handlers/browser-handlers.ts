@@ -14,6 +14,7 @@ import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { SearchSettings } from '@shared/browser/search-settings';
 import type { SitePermissionEntry } from '@shared/browser/site-permission-entry';
 import type { SitePermissionKey } from '@shared/browser/site-permission-key';
 import type { SuggestRequest } from '@shared/browser/suggest-request';
@@ -33,6 +34,7 @@ import { exportBookmarksContract } from '@shared/ipc/contracts/export-bookmarks-
 import { findContract } from '@shared/ipc/contracts/find-contract';
 import { getBookmarksContract } from '@shared/ipc/contracts/get-bookmarks-contract';
 import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state-contract';
+import { getSearchSettingsContract } from '@shared/ipc/contracts/get-search-settings-contract';
 import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
 import { importBookmarksContract } from '@shared/ipc/contracts/import-bookmarks-contract';
 import { listSitePermissionsContract } from '@shared/ipc/contracts/list-site-permissions-contract';
@@ -55,12 +57,14 @@ import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contrac
 import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
 import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
+import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 import type { BookmarkStore } from '../../browser/bookmarks/bookmark-store';
 import type { BrowserWindows } from '../../browser/browser-windows';
 import type { HistoryStore } from '../../browser/history/history-store';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
+import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
 import type { IpcInvocation } from '../ipc-invocation';
 import type { IpcRegistry } from '../ipc-registry';
@@ -75,12 +79,14 @@ export class BrowserHandlers {
     private readonly history: HistoryStore,
     private readonly bookmarks: BookmarkStore,
     private readonly permissions: SitePermissionStore,
+    private readonly search: SearchSettingsStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
     this.registerTabs(registry);
     this.registerPopups(registry);
     this.registerHistory(registry);
+    this.registerSearch(registry);
     this.registerBookmarks(registry);
     this.registerPermissions(registry);
   }
@@ -174,6 +180,15 @@ export class BrowserHandlers {
         await this.window(sender).clearBrowsingData();
         return undefined;
       },
+    );
+  }
+
+  private registerSearch(registry: IpcRegistry): void {
+    registry.handle(getSearchSettingsContract, async (): Promise<SearchSettings> =>
+      Promise.resolve(this.search.settings),
+    );
+    registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
+      this.search.update(settings),
     );
   }
 

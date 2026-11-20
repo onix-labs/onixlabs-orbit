@@ -19,7 +19,8 @@ export interface BrowserWindowDependencies {
   readonly suggestions: SuggestionService;
   readonly clipboard: ClipboardWriter;
   readonly commands: BrowserCommands;
-  readonly searchUrl: string;
+  /** The search page in use, with `%s` where the words go; the user can change it at any time. */
+  readonly searchUrl: () => string;
   readonly isPrivate: boolean;
   readonly isPackaged: boolean;
   readonly platform: string;

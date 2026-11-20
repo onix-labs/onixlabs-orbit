@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, type OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type OnInit,
+  type Signal,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import {
   type AbstractControl,
   FormGroup,
@@ -12,30 +20,52 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Card } from '@pebble/components/card/card';
 import { Icon } from '@pebble/components/icon/icon';
+import { Select } from '@pebble/components/select/select';
+import type { SelectOption } from '@pebble/components/select/select-option';
+import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { InternalPage } from '@shared/browser/internal-page';
 import { internalPageUrl } from '@shared/browser/internal-page-url';
+import { isSearchTemplate } from '@shared/browser/is-search-template';
+import { SearchEngine } from '@shared/browser/search-engine';
+import { searchEngineNames } from '@shared/browser/search-engine-names';
+import type { SearchSettings } from '@shared/browser/search-settings';
 
 import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
 import type { HomePageControls } from './home-page-controls';
+import type { CustomEngineControls } from './custom-engine-controls';
+
+const engineOptions: ReadonlyArray<SelectOption> = Object.values(SearchEngine).map(
+  (engine: SearchEngine): SelectOption => ({ value: engine, label: searchEngineNames[engine] }),
+);
+
+function isSearchEngine(value: string): value is SearchEngine {
+  return Object.values<string>(SearchEngine).includes(value);
+}
 
 /**
- * The browser's app-wide settings: the home page, the search engine, and the way to the browser's
- * own pages for site permissions and clearing data, which stay where the browser keeps them.
+ * The browser's settings: the home page (app-wide), the search engine and suggestions (kept by the
+ * browser), and the way to the browser's own pages for site permissions and clearing data. A chosen
+ * engine and the suggestions switch apply at once; a custom engine once its address is saved.
  */
 @Component({
   selector: 'app-browser-settings',
-  imports: [ReactiveFormsModule, Button, Card, Icon, TextField],
+  imports: [ReactiveFormsModule, Button, Card, Icon, Select, Switch, TextField],
   templateUrl: './browser-settings.html',
   styleUrl: './browser-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrowserSettings implements OnInit {
   protected readonly form: FormGroup<HomePageControls>;
+  protected readonly customEngine: FormGroup<CustomEngineControls>;
+  protected readonly engines: ReadonlyArray<SelectOption> = engineOptions;
+  protected readonly engine: WritableSignal<SearchEngine> = signal<SearchEngine>(SearchEngine.DuckDuckGo);
+  protected readonly suggestionsEnabled: WritableSignal<boolean> = signal<boolean>(true);
+  protected readonly isCustom: Signal<boolean>;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
 
   public constructor(
@@ -51,10 +81,44 @@ export class BrowserSettings implements OnInit {
         Validators.pattern(/^https?:\/\/\S+$/),
       ]),
     });
+    this.customEngine = formBuilder.group<CustomEngineControls>({
+      customUrl: formBuilder.control<string>('', [
+        (control: AbstractControl): ValidationErrors | null =>
+          isSearchTemplate(String(control.value)) ? null : { searchTemplate: true },
+      ]),
+    });
+    this.isCustom = computed<boolean>((): boolean => this.engine() === SearchEngine.Custom);
   }
 
   public ngOnInit(): void {
     this.form.controls.homePage.setValue(this.settings.settings().homePage);
+    void this.loadSearch();
+  }
+
+  protected async chooseEngine(value: string): Promise<void> {
+    if (!isSearchEngine(value)) {
+      return;
+    }
+    this.engine.set(value);
+    // A custom engine is kept once its address is saved.
+    if (value !== SearchEngine.Custom) {
+      await this.saveSearch();
+    }
+  }
+
+  protected async setSuggestions(isEnabled: boolean): Promise<void> {
+    this.suggestionsEnabled.set(isEnabled);
+    await this.saveSearch();
+  }
+
+  protected async saveCustomEngine(): Promise<void> {
+    if (this.customEngine.invalid) {
+      this.customEngine.markAllAsTouched();
+      return;
+    }
+    if (await this.saveSearch()) {
+      this.toasts.show('Search engine saved', Intent.Success);
+    }
   }
 
   protected async saveHomePage(): Promise<void> {
@@ -80,5 +144,33 @@ export class BrowserSettings implements OnInit {
   protected async clearBrowsingData(): Promise<void> {
     await this.router.navigate(['/', AppPath.Browser]);
     await this.bridge.browser.clearBrowsingData();
+  }
+
+  private async loadSearch(): Promise<void> {
+    const search: SearchSettings = await this.bridge.browser.getSearchSettings();
+    this.engine.set(search.engine);
+    this.suggestionsEnabled.set(search.suggestionsEnabled);
+    this.customEngine.controls.customUrl.setValue(search.customUrl);
+  }
+
+  // A custom engine without a usable address is not sent; the field says why.
+  private async saveSearch(): Promise<boolean> {
+    const customUrl: string = this.customEngine.controls.customUrl.value.trim();
+    if (this.engine() === SearchEngine.Custom && !isSearchTemplate(customUrl)) {
+      return false;
+    }
+    try {
+      await this.bridge.browser.updateSearchSettings({
+        engine: this.engine(),
+        // A custom address that isn't usable is not kept, even while another engine is chosen.
+        customUrl: isSearchTemplate(customUrl) ? customUrl : '',
+        suggestionsEnabled: this.suggestionsEnabled(),
+      });
+      this.customEngine.markAsPristine();
+      return true;
+    } catch {
+      this.toasts.show('Orbit could not keep the search settings.', Intent.Danger);
+      return false;
+    }
   }
 }

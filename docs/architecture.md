@@ -113,8 +113,10 @@ The cross-part flows:
   menu (Browser ⌃1, Mail ⌃2, Calendar ⌃3, To-dos ⌃4, Notes ⌃5, Assistant ⌃6, Downloads ⌥⌘L; ⌘1–9
   stay with tabs); mail adds File › New Message (⌥⌘N). A chosen item is sent to the focused
   window as `app:menu-command`, and the shell's `MenuCommandRouter` goes where it points
-  (`targetOfMenuCommand`; New Message is `/mail?compose=new`). ⌘N stays New Window: a menu
-  shortcut can't depend on the part showing.
+  (`targetOfMenuCommand`; New Message is `/mail?compose=new`). File › New (⌘N) is such an item
+  too: the window, which knows its part, turns it into a new message, event (`/calendar?new=1`),
+  to-do or note, and into a new window in the browser and anywhere with nothing to make
+  (`newItemTarget`). New Window stays in the menu without a shortcut; ⌘T and ⇧⌘N are unchanged.
 
 In the windows, features don't import each other either. The shell (`app.ts`) places the
 browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
@@ -153,7 +155,13 @@ window reports.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
-- **Storage** (100–104): history, the bookmark tree, permission answers, zoom per site, the session.
+- **Storage** (100–105): history, the bookmark tree, permission answers, zoom per site, the session,
+  and how to search (`SearchSettingsStore`).
+- **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
+  with `%s`) is read at each search by the address bar, the page menu's "Search for" and
+  `browser.search-web`. Suggestions come from DuckDuckGo's API in a cookie-less session, and only
+  while the user leaves them on; with them off (and in private windows) nothing typed leaves the
+  computer.
   Private windows keep nothing on disk, are never listed, read or touched by agents, and their
   session is unregistered when they close.
 

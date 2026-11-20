@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { BrowserState } from '@shared/browser/browser-state';
+import { SearchEngine } from '@shared/browser/search-engine';
 import type { TabState } from '@shared/browser/tab-state';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -30,7 +31,47 @@ describe('BrowserSettings', (): void => {
 
   it('shows the home page and the search engine', (): void => {
     expect(queryByTestId(fixture, 'home-page')?.querySelector('input')?.value).toBe('https://duckduckgo.com/');
-    expect(queryByTestId(fixture, 'search-engine')?.textContent).toContain('DuckDuckGo');
+    expect(queryByTestId(fixture, 'search-engine')?.querySelector('select')?.value).toBe(SearchEngine.DuckDuckGo);
+    expect(queryByTestId(fixture, 'custom-search-url')).toBeUndefined();
+  });
+
+  it('keeps a chosen engine at once, and a custom one once its address is saved', async (): Promise<void> => {
+    const select: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'search-engine')?.querySelector(
+      'select',
+    );
+    if (select === null || select === undefined) {
+      throw new Error('No search engine choice.');
+    }
+    select.value = SearchEngine.Brave;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect((await bridge.browser.getSearchSettings()).engine).toBe(SearchEngine.Brave);
+
+    select.value = SearchEngine.Custom;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect((await bridge.browser.getSearchSettings()).engine).toBe(SearchEngine.Brave);
+    const input: HTMLInputElement | null | undefined = queryByTestId(fixture, 'custom-search-url')?.querySelector(
+      'input',
+    );
+    if (input === null || input === undefined) {
+      throw new Error('No custom search address.');
+    }
+    input.value = 'https://find.example/?q=%s';
+    input.dispatchEvent(new Event('input'));
+    queryByTestId(fixture, 'save-custom-search')?.click();
+    await fixture.whenStable();
+    expect(await bridge.browser.getSearchSettings()).toEqual({
+      engine: SearchEngine.Custom,
+      customUrl: 'https://find.example/?q=%s',
+      suggestionsEnabled: true,
+    });
+  });
+
+  it('turns search suggestions off', async (): Promise<void> => {
+    queryByTestId(fixture, 'search-suggestions')?.querySelector('input')?.click();
+    await fixture.whenStable();
+    expect((await bridge.browser.getSearchSettings()).suggestionsEnabled).toBe(false);
   });
 
   it('opens the site permissions page in the browser', async (): Promise<void> => {
