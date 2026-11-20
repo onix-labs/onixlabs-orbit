@@ -180,6 +180,7 @@ class RecordingShellEvents extends ShellEvents {
 class RecordingCommands extends BrowserCommands {
   public readonly windows: Array<string> = [];
   public cleared: BrowsingDataChoice | undefined = undefined;
+  public readonly kept: Array<string> = [];
 
   public openWindow(isPrivate: boolean): void {
     this.windows.push(isPrivate ? 'private' : 'ordinary');
@@ -200,6 +201,16 @@ class RecordingCommands extends BrowserCommands {
   public async clearBrowsingData(choice: BrowsingDataChoice): Promise<void> {
     this.cleared = choice;
     await Promise.resolve();
+  }
+
+  public async savePageToNotes(title: string, url: string): Promise<string> {
+    this.kept.push(`note ${url}`);
+    return Promise.resolve(title);
+  }
+
+  public async addPageAsTodo(title: string, url: string): Promise<string> {
+    this.kept.push(`todo ${url}`);
+    return Promise.resolve(title);
   }
 }
 
@@ -301,6 +312,19 @@ describe('BrowserWindowController', (): void => {
     expect(shell.isOnTop).toBe(true);
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
     expect(shell.isOnTop).toBe(false);
+  });
+
+  it('keeps the page in notes and to-dos from the browser menu, and says so', async (): Promise<void> => {
+    const url: string = tabs.state.tabs.find((tab: TabState): boolean => tab.id === active())?.url ?? '';
+    popups.menuAnswer = 'save-page-to-notes';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    popups.menuAnswer = 'add-page-as-todo';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    expect(commands.kept).toEqual([`note ${url}`, `todo ${url}`]);
+    expect(popups.notices.map((notice: NoticeRequest): string | undefined => notice.title)).toEqual([
+      'Saved to notes',
+      'Added as a to-do',
+    ]);
   });
 
   it('opens a private window from the browser menu', async (): Promise<void> => {

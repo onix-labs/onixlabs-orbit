@@ -15,6 +15,8 @@ export enum BrowserMenuCommand {
   ZoomIn = 'zoom-in',
   Find = 'find',
   Print = 'print',
+  SavePageToNotes = 'save-page-to-notes',
+  AddPageAsTodo = 'add-page-as-todo',
   ClearBrowsingData = 'clear-browsing-data',
   KeepOnTop = 'keep-on-top',
   PinInPlace = 'pin-in-place',

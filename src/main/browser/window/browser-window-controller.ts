@@ -37,6 +37,7 @@ import type { BrowserWindowDependencies } from './browser-window-dependencies';
 
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
+const keptNoticeMs: number = 4000;
 
 /**
  * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
@@ -494,6 +495,12 @@ export class BrowserWindowController {
           tabs.run(active, TabCommand.Print);
         }
         return;
+      case BrowserMenuCommand.SavePageToNotes:
+      case BrowserMenuCommand.AddPageAsTodo:
+        if (active !== undefined) {
+          await this.keepPage(active, choice);
+        }
+        return;
       case BrowserMenuCommand.ClearBrowsingData:
         await this.clearBrowsingData();
         return;
@@ -512,6 +519,40 @@ export class BrowserWindowController {
       default:
         return;
     }
+  }
+
+  // The user chose this in the menu, which is their approval; the notes and to-dos parts are
+  // reached only through their actions, by the browser as a whole.
+  private async keepPage(
+    tabId: TabId,
+    choice: BrowserMenuCommand.SavePageToNotes | BrowserMenuCommand.AddPageAsTodo,
+  ): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.state.tabs.find(
+      (candidate: TabState): boolean => candidate.id === tabId,
+    );
+    if (tab === undefined) {
+      return;
+    }
+    const toNotes: boolean = choice === BrowserMenuCommand.SavePageToNotes;
+    let title: string;
+    let message: string;
+    try {
+      const kept: string = toNotes
+        ? await this.dependencies.commands.savePageToNotes(tab.title, tab.url)
+        : await this.dependencies.commands.addPageAsTodo(tab.title, tab.url);
+      title = toNotes ? 'Saved to notes' : 'Added as a to-do';
+      message = kept;
+    } catch {
+      title = toNotes ? 'Not saved to notes' : 'Not added as a to-do';
+      message = 'Orbit could not keep this page. Try again in a moment.';
+    }
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      title,
+      icon: toNotes ? 'notes' : 'list-check',
+      message,
+      buttons: [],
+      durationMs: keptNoticeMs,
+    });
   }
 
   private runPageMenu(tabId: TabId, request: PageContextMenuRequest, choice: string | undefined): void {

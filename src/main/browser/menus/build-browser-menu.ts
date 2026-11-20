@@ -7,7 +7,7 @@ import { formatShortcut } from './format-shortcut';
 import { MenuEntries } from './menu-entries';
 
 /**
- * The browser's menu: windows, Orbit's own pages, zoom, and the window lock (from Neo: keep on top,
+ * The browser's menu: windows, Orbit's own pages, zoom, keeping the page in notes or to-dos, and the window lock (from Neo: keep on top,
  * pin in place, lock tabs, lock layout).
  * @param state The window's tabs.
  * @param platform The platform, for the shortcuts.
@@ -64,6 +64,10 @@ export function buildBrowserMenu(state: BrowserState, platform: string): Readonl
       disabled: !isWebPage,
       shortcut: formatShortcut('CmdOrCtrl+P', platform),
     })
+    .separator()
+    .item(BrowserMenuCommand.SavePageToNotes, 'Save Page to Notes', { icon: 'notes', disabled: !isWebPage })
+    .item(BrowserMenuCommand.AddPageAsTodo, 'Add Page as To-do', { icon: 'list-check', disabled: !isWebPage })
+    .separator()
     .item(BrowserMenuCommand.ClearBrowsingData, 'Clear Browsing Data…', { icon: 'trash', disabled: state.isPrivate })
     .separator()
     .heading('Window Lock')

@@ -17,6 +17,7 @@ import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import { BrowserActions } from './actions/browser-actions';
+import { PageHandoff } from './actions/page-handoff';
 import { WindowsActionTarget } from './actions/windows-action-target';
 import { BookmarkFiles } from './bookmarks/bookmark-files';
 import { BookmarkStore } from './bookmarks/bookmark-store';
@@ -157,6 +158,7 @@ export class BrowserModule extends FeatureModule {
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
       cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, context.logger),
+      handoff: new PageHandoff(context.actions),
       homePage: (): string => context.settings.settings.homePage,
       searchUrl,
       isPackaged: context.appInfo.isPackaged,

@@ -16,4 +16,10 @@ export abstract class BrowserCommands {
   public abstract exportBookmarks(): Promise<boolean>;
 
   public abstract clearBrowsingData(choice: BrowsingDataChoice): Promise<void>;
+
+  /** Saves a page (its title and address) as a note; answers the note's title. */
+  public abstract savePageToNotes(title: string, url: string): Promise<string>;
+
+  /** Adds a page (its title and address) as a to-do; answers the to-do's title. */
+  public abstract addPageAsTodo(title: string, url: string): Promise<string>;
 }

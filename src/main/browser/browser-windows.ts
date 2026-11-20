@@ -163,6 +163,14 @@ export class BrowserWindows extends BrowserCommands {
     await this.dependencies.cleaner.clear(choice);
   }
 
+  public async savePageToNotes(title: string, url: string): Promise<string> {
+    return this.dependencies.handoff.toNotes(title, url);
+  }
+
+  public async addPageAsTodo(title: string, url: string): Promise<string> {
+    return this.dependencies.handoff.toTodo(title, url);
+  }
+
   private lastUsed(): BrowserWindowController | undefined {
     return this.lastFocusedId === undefined ? undefined : this.entries.get(this.lastFocusedId)?.controller;
   }

@@ -5,6 +5,7 @@ import type { AppLogger } from '../logging/app-logger';
 import type { PopupHosts } from '../popups/popup-hosts';
 import type { WebSessions } from '../web/web-sessions';
 import type { AppWindows } from '../windows/app-windows';
+import type { PageHandoff } from './actions/page-handoff';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -39,6 +40,8 @@ export interface BrowserWindowsDependencies {
   readonly zoom: ZoomLevels;
   readonly recorder: SessionRecorder;
   readonly cleaner: BrowsingDataCleaner;
+  /** Keeps pages in notes and to-dos, through those parts' actions. */
+  readonly handoff: PageHandoff;
   readonly homePage: () => string;
   readonly searchUrl: string;
   readonly isPackaged: boolean;
