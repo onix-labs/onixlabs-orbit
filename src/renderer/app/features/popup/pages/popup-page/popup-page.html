@@ -1,0 +1,17 @@
+@let shown = content();
+@if (shown) {
+  @switch (shown.kind) {
+    @case (kinds.Menu) {
+      <app-popup-menu [content]="shown" />
+    }
+    @case (kinds.Dialog) {
+      <app-popup-dialog [content]="shown" />
+    }
+    @case (kinds.Suggestions) {
+      <app-popup-suggestions [content]="shown" />
+    }
+    @case (kinds.Notice) {
+      <app-popup-notice [content]="shown" />
+    }
+  }
+}

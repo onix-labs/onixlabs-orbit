@@ -11,3 +11,9 @@ body {
 body {
   user-select: none;
 }
+
+// Pop-up windows are transparent: only their panel and its shadow are drawn.
+html.orbit-popup,
+html.orbit-popup body {
+  background: transparent;
+}

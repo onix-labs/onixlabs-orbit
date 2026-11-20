@@ -1,6 +1,10 @@
 <div class="shell">
   <header class="title-strip" data-testid="title-strip">
-    <span class="title-strip__name">Orbit</span>
+    @if (titleStrip.portal(); as portal) {
+      <ng-template [cdkPortalOutlet]="portal" />
+    } @else {
+      <span class="title-strip__name">Orbit</span>
+    }
   </header>
 
   <nav class="side-strip" aria-label="Parts of Orbit" data-testid="side-strip">

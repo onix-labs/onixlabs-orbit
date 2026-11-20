@@ -1,0 +1,20 @@
+@let notice = content();
+<pebble-notice class="popup-notice" [heading]="notice.title" [icon]="notice.icon">
+  {{ notice.message }}
+  @if (notice.buttons.length > 0) {
+    <span pebbleNoticeActions class="popup-notice__actions">
+      @for (button of notice.buttons; track button.id) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="variantOf(button)"
+          [attr.data-testid]="'notice-' + button.id"
+          (click)="choose(button)"
+        >
+          {{ button.label }}
+        </button>
+      }
+    </span>
+  }
+</pebble-notice>

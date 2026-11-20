@@ -1,0 +1,11 @@
+:host {
+  display: block;
+}
+
+.popup-menu {
+  --pebble-menu-min-width: 14rem;
+
+  max-height: calc(var(--orbit-popup-max-height, 600px) - 24px);
+  margin: 0;
+  overflow-y: auto;
+}

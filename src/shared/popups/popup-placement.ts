@@ -1,0 +1,14 @@
+/**
+ * Where a pop-up goes relative to what it opened from. Each flips to the other side when it would
+ * not fit on the screen.
+ */
+export enum PopupPlacement {
+  /** Under the anchor, starting at its left edge: menus from buttons, address suggestions. */
+  BelowStart = 'below-start',
+  /** Under the anchor, ending at its right edge: menus from buttons at the end of a strip. */
+  BelowEnd = 'below-end',
+  /** Centred under the anchor: prompts and notices about the page. */
+  BelowCenter = 'below-center',
+  /** Beside the pointer, as context menus open. */
+  Pointer = 'pointer',
+}

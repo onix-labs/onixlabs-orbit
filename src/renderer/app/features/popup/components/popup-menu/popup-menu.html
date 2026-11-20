@@ -1,0 +1,27 @@
+<pebble-menu class="popup-menu" [attr.aria-label]="content().label">
+  @for (entry of entries(); track entry.id) {
+    @switch (entry.kind) {
+      @case (kinds.Separator) {
+        <pebble-menu-divider />
+      }
+      @case (kinds.Heading) {
+        <pebble-menu-header>{{ entry.label }}</pebble-menu-header>
+      }
+      @default {
+        <button
+          type="button"
+          pebble-menu-item
+          [icon]="iconFor(entry)"
+          [shortcut]="entry.shortcut"
+          [destructive]="entry.destructive ?? false"
+          [disabled]="entry.disabled ?? false"
+          [attr.aria-checked]="entry.checked === undefined ? null : entry.checked"
+          [attr.data-testid]="'menu-item-' + entry.id"
+          (triggered)="choose(entry)"
+        >
+          {{ entry.label }}
+        </button>
+      }
+    }
+  }
+</pebble-menu>

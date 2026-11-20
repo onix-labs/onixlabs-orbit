@@ -1,0 +1,16 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  width: 22rem;
+}
+
+.popup-notice {
+  @include pebble.floating(lg);
+}
+
+.popup-notice__actions {
+  display: flex;
+  gap: var(--pebble-space-2);
+  margin-top: var(--pebble-space-2);
+}

@@ -87,3 +87,21 @@
   min-height: 0;
   padding: 0 var(--pebble-space-3) var(--pebble-space-3) 0;
 }
+
+// Pop-up and sign-in windows draw only their own page.
+:host(.app--bare) {
+  .shell {
+    display: block;
+    background: transparent;
+  }
+
+  .title-strip,
+  .side-strip {
+    display: none;
+  }
+
+  .content {
+    height: 100%;
+    padding: 0;
+  }
+}

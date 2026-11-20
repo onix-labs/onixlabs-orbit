@@ -1,0 +1,49 @@
+@let dialog = content();
+<form class="popup-dialog" (ngSubmit)="submit()">
+  <pebble-dialog [heading]="dialog.title" [hideClose]="cancel() === undefined" (closeRequested)="close()">
+    @if (dialog.message) {
+      <p class="popup-dialog__message">{{ dialog.message }}</p>
+    }
+    <div class="popup-dialog__fields">
+      @for (field of dialog.fields; track field.id) {
+        @switch (field.kind) {
+          @case (fieldKinds.Checkbox) {
+            <pebble-checkbox [formControl]="checkControl(field.id)" [attr.data-testid]="'field-' + field.id">
+              {{ field.label }}
+            </pebble-checkbox>
+          }
+          @case (fieldKinds.Select) {
+            <pebble-select
+              [label]="field.label"
+              [options]="optionsOf(field)"
+              [formControl]="textControl(field.id)"
+              [attr.data-testid]="'field-' + field.id"
+            />
+          }
+          @default {
+            <pebble-text-field
+              [label]="field.label"
+              [required]="field.required ?? false"
+              [formControl]="textControl(field.id)"
+              [attr.data-testid]="'field-' + field.id"
+            />
+          }
+        }
+      }
+    </div>
+    <div pebbleDialogActions class="popup-dialog__actions">
+      @for (button of dialog.buttons; track button.id) {
+        <button
+          type="button"
+          pebble-button
+          [variant]="variantOf(button)"
+          [disabled]="isDisabled(button)"
+          [attr.data-testid]="'dialog-' + button.id"
+          (click)="press(button)"
+        >
+          {{ button.label }}
+        </button>
+      }
+    </div>
+  </pebble-dialog>
+</form>
