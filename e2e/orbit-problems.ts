@@ -1,5 +1,16 @@
 import type { ConsoleMessage, ElectronApplication, Page } from '@playwright/test';
 
+// Chromium's own complaints about the machine it runs on, not about Orbit: a Linux container has no
+// desktop message bus and no GPU, so Chromium logs these at every start and carries on without them.
+const environmentNoise: ReadonlyArray<RegExp> = [
+  /ERROR:dbus\/bus\.cc.*Failed to connect to the bus/,
+  /ERROR:components\/viz\/service\/main\/viz_main_impl\.cc.*Exiting GPU process due to errors during initialization/,
+];
+
+function isEnvironmentNoise(line: string): boolean {
+  return environmentNoise.some((pattern: RegExp): boolean => pattern.test(line));
+}
+
 /**
  * Everything that went wrong in a running Orbit, from the moment it started: errors in the console
  * of, or uncaught in, any of Orbit's own pages (its windows and pop-ups, not the sites it shows), and
@@ -18,7 +29,7 @@ export class OrbitProblems {
     for (const stream of [application.process().stdout, application.process().stderr]) {
       stream?.on('data', (data: Buffer): void => {
         for (const line of data.toString().split('\n')) {
-          if (/\bERROR\b/.test(line)) {
+          if (/\bERROR\b/.test(line) && !isEnvironmentNoise(line)) {
             this.problems.push(`main: ${line.trim()}`);
           }
         }

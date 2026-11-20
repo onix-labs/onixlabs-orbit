@@ -66,7 +66,12 @@ export class Application {
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
-    app.enableSandbox();
+    // Every renderer is sandboxed. The one exception is an unpackaged run started with --no-sandbox:
+    // the end-to-end suite in a Linux container, where Chromium's sandbox cannot be set up and the
+    // forced sandbox stops every child process starting. A released app never honours the switch.
+    if (app.isPackaged || !process.argv.includes('--no-sandbox')) {
+      app.enableSandbox();
+    }
     AppProtocol.registerScheme();
     if (!app.requestSingleInstanceLock()) {
       app.quit();
