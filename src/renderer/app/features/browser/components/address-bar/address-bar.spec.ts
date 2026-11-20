@@ -120,4 +120,19 @@ describe('AddressBar', (): void => {
     queryByTestId(fixture, 'reload')?.click();
     expect(seen).toEqual([TabCommand.Reload]);
   });
+
+  it('shows only the site while the field is not being edited, keeping the full address', async (): Promise<void> => {
+    fixture.componentRef.setInput('tab', { ...tab(), url: 'https://www.onixlabs.io/Products/DotNet' });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'address-short')?.textContent.trim()).toBe('onixlabs.io');
+    expect(queryInputByTestId(fixture, 'address')?.value).toBe('https://www.onixlabs.io/Products/DotNet');
+  });
+
+  it('shows the full address once the field is focused', async (): Promise<void> => {
+    fixture.componentRef.setInput('tab', { ...tab(), url: 'https://www.onixlabs.io/Products/DotNet' });
+    await fixture.whenStable();
+    queryInputByTestId(fixture, 'address')?.dispatchEvent(new Event('focus'));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'address-short')).toBeUndefined();
+  });
 });

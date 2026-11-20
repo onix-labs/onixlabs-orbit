@@ -35,9 +35,45 @@
 .address__input {
   @include pebble.field;
 
+  // Recessed into the browser tile, the reverse of a raised surface: a dark edge along the top, a
+  // light one along the bottom, and a fill a step darker than the tile.
+  --pebble-edge-top: var(--pebble-edge-dark);
+  --pebble-edge-bottom: var(--pebble-edge-light);
+
   width: 100%;
   padding-block: var(--pebble-space-2);
   padding-left: calc(var(--pebble-space-3) * 2 + 0.9rem);
+  border: none;
+  border-radius: var(--pebble-radius-md);
+  background: var(--pebble-surface-alt);
+  box-shadow: var(--pebble-edge-shadow);
   font-size: var(--pebble-text-sm);
   user-select: text;
+
+  &:focus,
+  &:focus-visible {
+    box-shadow:
+      var(--pebble-edge-shadow),
+      0 0 0 3px var(--pebble-focus-ring);
+  }
+}
+
+// While the site's short form shows over it, the full address underneath is hidden.
+.address__input--short {
+  color: transparent;
+}
+
+// The short form sits exactly where the field's own text would.
+.address__short {
+  position: absolute;
+  top: 50%;
+  right: var(--pebble-space-3);
+  left: calc(var(--pebble-space-3) * 2 + 0.9rem);
+  overflow: hidden;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
 }

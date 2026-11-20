@@ -29,6 +29,7 @@ import type { Suggestion } from '@shared/popups/suggestion';
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { anchorOf } from '../../services/anchor-of';
 import { BrowserStore } from '../../services/browser-store';
+import { shortAddress } from '../../services/short-address';
 import type { AddressFormControls } from './address-form-controls';
 
 /**
@@ -70,6 +71,22 @@ export class AddressBar {
     return tab?.url.startsWith('https://') === true ? 'lock' : 'lock-open-off';
   });
   private readonly isEditing: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
+  /** Set between the field taking focus and the mouse's release, so the click keeps the selection. */
+  private isSelectingOnFocus: boolean = false;
+  /**
+   * While the field isn't being edited, a web page's address shows as its site alone; the field
+   * keeps the full address underneath (for copying, screen readers and editing). Undefined when the
+   * full text shows.
+   */
+  protected readonly shortForm: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const tab: TabState | undefined = this.tab();
+    if (this.isFocused() || this.isEditing() || tab === undefined || !this.isWebPage()) {
+      return undefined;
+    }
+    const short: string = shortAddress(tab.url);
+    return short === '' || short === tab.url ? undefined : short;
+  });
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> =
     viewChild<ElementRef<HTMLInputElement>>('field');
   private suggestions: ReadonlyArray<Suggestion> = [];
@@ -105,8 +122,18 @@ export class AddressBar {
   }
 
   protected startEditing(): void {
+    this.isFocused.set(true);
     this.isEditing.set(true);
+    this.isSelectingOnFocus = true;
     this.field()?.nativeElement.select();
+  }
+
+  // The click that focused the field would otherwise drop the whole-address selection on release.
+  protected onMouseUp(event: MouseEvent): void {
+    if (this.isSelectingOnFocus) {
+      event.preventDefault();
+      this.isSelectingOnFocus = false;
+    }
   }
 
   protected stopEditing(): void {
@@ -119,6 +146,12 @@ export class AddressBar {
 
   protected onBlur(): void {
     this.closeSuggestions();
+    this.isFocused.set(false);
+    this.isSelectingOnFocus = false;
+    // Left untouched, the field goes back to showing the site; typed text stays as typed.
+    if (this.form.controls.address.value === this.tab()?.url) {
+      this.isEditing.set(false);
+    }
   }
 
   protected async onInput(): Promise<void> {

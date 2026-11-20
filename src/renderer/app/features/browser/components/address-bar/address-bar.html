@@ -74,13 +74,18 @@
       spellcheck="false"
       placeholder="Search or enter an address"
       data-testid="address"
+      [class.address__input--short]="shortForm() !== undefined"
       (focus)="startEditing()"
+      (mouseup)="onMouseUp($event)"
       (blur)="onBlur()"
       (input)="onInput()"
       (keydown.arrowdown)="onArrow($event, 1)"
       (keydown.arrowup)="onArrow($event, -1)"
       (keydown.escape)="stopEditing()"
     />
+    @if (shortForm(); as short) {
+      <span class="address__short" aria-hidden="true" data-testid="address-short">{{ short }}</span>
+    }
   </label>
   <button
     type="button"
