@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 
+import { OrbitProblems } from './orbit-problems';
+
 // Variables from the shell that would change how Orbit runs under test: VS Code's terminal sets
 // ELECTRON_RUN_AS_NODE (Electron would start as plain Node), and the echo AI is only for the tests
 // that ask for it.
@@ -19,6 +21,8 @@ export class OrbitApp {
     public readonly application: ElectronApplication,
     public readonly window: Page,
     public readonly dataFolder: string,
+    /** What has gone wrong in it since it started, for tests that want none. */
+    public readonly problems: OrbitProblems,
   ) {}
 
   /**
@@ -39,9 +43,10 @@ export class OrbitApp {
       args,
       env: { ...inherited, ...env, ORBIT_USER_DATA_DIR: folder },
     });
+    const problems: OrbitProblems = new OrbitProblems(application);
     const window: Page = await OrbitApp.mainWindow(application);
     await window.waitForSelector('[data-testid="side-strip"]');
-    return new OrbitApp(application, window, folder);
+    return new OrbitApp(application, window, folder, problems);
   }
 
   /**
