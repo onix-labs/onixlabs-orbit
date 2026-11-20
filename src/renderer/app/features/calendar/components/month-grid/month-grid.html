@@ -1,0 +1,40 @@
+<div class="month" role="grid" aria-label="Month" data-testid="month-grid">
+  <div class="month__weekdays" role="row">
+    @for (weekday of weekdays(); track weekday.key) {
+      <span class="month__weekday" role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</span>
+    }
+  </div>
+  @for (week of weeks(); track $index) {
+    <div class="month__week" role="row">
+      @for (day of week; track day.key) {
+        <div
+          class="month__day"
+          role="gridcell"
+          [class.month__day--outside]="!day.isInMonth"
+          [class.month__day--today]="day.isToday"
+          [attr.data-testid]="'month-day-' + day.key"
+          (dblclick)="create.emit(day.date)"
+        >
+          <button type="button" class="month__date" [attr.aria-label]="day.ariaLabel" (click)="pickDay.emit(day.date)">
+            {{ day.label }}
+          </button>
+          @for (chip of day.chips; track chip.key) {
+            <button
+              type="button"
+              class="month-chip"
+              [class]="chip.colorClass"
+              [class.month-chip--tentative]="chip.isTentative"
+              [class.month-chip--all-day]="chip.occurrence.isAllDay"
+              (click)="open.emit(chip.occurrence)"
+            >
+              {{ chip.label }}
+            </button>
+          }
+          @if (day.more) {
+            <button type="button" class="month__more" (click)="pickDay.emit(day.date)">{{ day.more }}</button>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -8,6 +8,7 @@ import type { CivilDate } from '@shared/calendar/time/civil-date';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { Database } from '../../storage/database';
+import { fitEvent } from '../mapping/fit-event';
 import type { SqliteRow } from '../../storage/sqlite-row';
 import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
@@ -121,7 +122,7 @@ export class EventStore {
   }
 
   private saveStatement(record: EventRecord): SqliteStatement {
-    const { event } = record;
+    const event: CalendarEvent = fitEvent(record.event);
     const isRecurring: boolean = event.recurrence !== undefined;
     return {
       sql: `INSERT INTO calendar_events

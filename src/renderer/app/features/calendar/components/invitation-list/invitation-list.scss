@@ -1,0 +1,65 @@
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+}
+
+@include colors.color-classes('invitation');
+
+.invitations__title {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  margin: 0 0 var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}
+
+.invitations__list {
+  display: grid;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invitation {
+  padding: var(--pebble-space-2);
+  border-left: 3px solid var(--calendar-color);
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface-alt);
+}
+
+.invitation__open {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+  }
+}
+
+.invitation__title {
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+}
+
+.invitation__when {
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+}
+
+.invitation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-2);
+}

@@ -1,0 +1,571 @@
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { AccountId } from '@shared/accounts/account-id';
+import { isAccountId } from '@shared/accounts/is-account-id';
+import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
+import { calendarSettingsSchema } from '@shared/calendar/models/calendar-settings-schema';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventDraft } from '@shared/calendar/models/event-draft';
+import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
+import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
+import type { RecurrenceDay } from '@shared/calendar/models/recurrence-day';
+import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
+import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
+import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
+import type { IcsEventWrite } from '@shared/calendar/ical/ics-event-write';
+import { writeIcsCalendar } from '@shared/calendar/ical/write-ics-calendar';
+import { expandEvents } from '@shared/calendar/recurrence/expand-events';
+import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-occurrence';
+import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
+import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
+import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
+import type { EventRequest } from '@shared/calendar/requests/event-request';
+import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
+import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { RespondRequest } from '@shared/calendar/requests/respond-request';
+import { respondRequestSchema } from '@shared/calendar/requests/respond-request-schema';
+import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import { saveEventRequestSchema } from '@shared/calendar/requests/save-event-request-schema';
+import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
+import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
+import { addDays } from '@shared/calendar/time/add-days';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
+import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
+import { startOfWeek } from '@shared/calendar/time/start-of-week';
+import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
+import { Weekday } from '@shared/calendar/time/weekday';
+import type { CalendarApi } from '@shared/ipc/calendar-api';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+
+const me: string = 'you@outlook.com';
+
+function calendarId(value: string): CalendarId {
+  if (!isCalendarId(value)) {
+    throw new Error(`${value} is not a calendar id.`);
+  }
+  return value;
+}
+
+function accountId(value: string): AccountId {
+  if (!isAccountId(value)) {
+    throw new Error(`${value} is not an account id.`);
+  }
+  return value;
+}
+
+const orbitCalendar: CalendarId = calendarId('calendar-preview-orbit');
+const workCalendar: CalendarId = calendarId('calendar-preview-work');
+const familyCalendar: CalendarId = calendarId('calendar-preview-family');
+const holidayCalendar: CalendarId = calendarId('calendar-preview-holidays');
+
+/**
+ * An in-memory calendar for {@link PreviewOrbitBridge}: Orbit's own calendar, a pretend Outlook
+ * and iCloud calendar, and a holiday subscription, with a believable week of events around today,
+ * so the calendar's screens look real in tests and in a plain browser.
+ */
+export class PreviewCalendar implements CalendarApi {
+  public readonly snoozed: Array<SnoozeRequest> = [];
+
+  private calendars: Array<CalendarSummary>;
+  private events: Array<CalendarEvent> = [];
+  private settings: CalendarSettings = { ...defaultCalendarSettings, timeZone: '' };
+  private readonly listeners: Set<CalendarChangeListener> = new Set<CalendarChangeListener>();
+  private nextId: number = 1;
+  private readonly zone: string = systemTimeZone();
+
+  public constructor(private readonly now: number = Date.now()) {
+    this.calendars = [
+      this.summary(orbitCalendar, 'Orbit', CalendarColor.Blue, CalendarSourceKind.Local, ''),
+      {
+        ...this.summary(workCalendar, 'Calendar', CalendarColor.Teal, CalendarSourceKind.Microsoft, me),
+        accountId: accountId(`account-${AccountProvider.Microsoft}`),
+      },
+      {
+        ...this.summary(familyCalendar, 'Family', CalendarColor.Rose, CalendarSourceKind.ICloud, 'you@icloud.com'),
+        accountId: accountId(`account-${AccountProvider.ICloud}`),
+      },
+      {
+        ...this.summary(
+          holidayCalendar,
+          'UK holidays',
+          CalendarColor.Green,
+          CalendarSourceKind.Subscribed,
+          'www.gov.uk',
+        ),
+        isReadOnly: true,
+      },
+    ];
+    this.seed();
+  }
+
+  public async listCalendars(): Promise<ReadonlyArray<CalendarSummary>> {
+    return Promise.resolve([...this.calendars]);
+  }
+
+  public async listOccurrences(request: OccurrenceRangeRequest): Promise<ReadonlyArray<CalendarOccurrence>> {
+    return Promise.resolve(this.occurrences(Date.parse(request.start), Date.parse(request.end)));
+  }
+
+  public async listInvitations(): Promise<ReadonlyArray<CalendarOccurrence>> {
+    return Promise.resolve(
+      this.occurrences(this.now - 86_400_000, this.now + 180 * 86_400_000).filter(
+        (occurrence: CalendarOccurrence): boolean =>
+          occurrence.isInvitation && occurrence.myResponse === ResponseStatus.NeedsAction,
+      ),
+    );
+  }
+
+  public async getEvent(request: EventRequest): Promise<CalendarEvent> {
+    return Promise.resolve(this.find(request.eventId));
+  }
+
+  public async saveEvent(unchecked: SaveEventRequest): Promise<CalendarEvent> {
+    // Checked as the real bridge checks it, so the preview refuses what the app would refuse.
+    const request: SaveEventRequest = saveEventRequestSchema.parse(unchecked);
+    const { draft } = request;
+    const existing: CalendarEvent | undefined = request.eventId === undefined ? undefined : this.find(request.eventId);
+    if (existing === undefined) {
+      const created: CalendarEvent = this.eventOf(this.newId(), draft, `${this.newId()}@preview`);
+      this.events.push(created);
+      this.changed('event');
+      return Promise.resolve(created);
+    }
+    if (existing.isInvitation) {
+      return this.replace({ ...existing, reminderMinutes: draft.reminderMinutes });
+    }
+    if (request.scope === EditScope.Occurrence && existing.recurrence !== undefined) {
+      const override: CalendarEvent = {
+        ...this.eventOf(this.newId(), draft, existing.uid),
+        recurrence: undefined,
+        recurrenceId: request.occurrenceStart,
+      };
+      this.events.push(override);
+      this.changed('event');
+      return Promise.resolve(override);
+    }
+    return this.replace({
+      ...this.eventOf(existing.id, draft, existing.uid),
+      recurrenceId: existing.recurrenceId,
+      attendees: this.attendeesOf(draft, existing.attendees),
+      organizer: existing.organizer,
+    });
+  }
+
+  public async deleteEvent(unchecked: DeleteEventRequest): Promise<void> {
+    const request: DeleteEventRequest = deleteEventRequestSchema.parse(unchecked);
+    const event: CalendarEvent = this.find(request.eventId);
+    const occurrenceStart: string | undefined = request.occurrenceStart;
+    if (request.scope === EditScope.Occurrence && event.recurrence !== undefined && occurrenceStart !== undefined) {
+      this.events = this.events.map((item: CalendarEvent): CalendarEvent =>
+        item.id === event.id ? { ...item, exceptionDates: [...item.exceptionDates, occurrenceStart] } : item,
+      );
+    } else if (event.recurrenceId !== undefined && request.scope === EditScope.Occurrence) {
+      this.events = this.events.filter((item: CalendarEvent): boolean => item.id !== event.id);
+    } else {
+      this.events = this.events.filter(
+        (item: CalendarEvent): boolean => !(item.uid === event.uid && item.calendarId === event.calendarId),
+      );
+    }
+    this.changed('event');
+    await Promise.resolve();
+  }
+
+  public async respond(unchecked: RespondRequest): Promise<RespondResult> {
+    const request: RespondRequest = respondRequestSchema.parse(unchecked);
+    const status: ResponseStatus = responseStatusOfInvitation(request.response);
+    const event: CalendarEvent = this.find(request.eventId);
+    const answered: CalendarEvent = await this.replace({
+      ...event,
+      myResponse: status,
+      attendees: event.attendees.map((attendee: CalendarAttendee): CalendarAttendee =>
+        attendee.email === me ? { ...attendee, response: status } : attendee,
+      ),
+    });
+    return { event: answered };
+  }
+
+  public async createCalendar(request: CreateCalendarRequest): Promise<CalendarSummary> {
+    const created: CalendarSummary = this.summary(
+      calendarId(`calendar-preview-${String(this.nextId++)}`),
+      request.name,
+      request.color,
+      CalendarSourceKind.Local,
+      '',
+    );
+    this.calendars.push(created);
+    this.changed('calendars');
+    return Promise.resolve(created);
+  }
+
+  public async updateCalendar(request: UpdateCalendarRequest): Promise<CalendarSummary> {
+    let updated: CalendarSummary | undefined;
+    this.calendars = this.calendars.map((calendar: CalendarSummary): CalendarSummary => {
+      if (calendar.id !== request.calendarId) {
+        return calendar;
+      }
+      updated = {
+        ...calendar,
+        name: request.name ?? calendar.name,
+        color: request.color ?? calendar.color,
+        isVisible: request.isVisible ?? calendar.isVisible,
+      };
+      return updated;
+    });
+    if (updated === undefined) {
+      throw new Error('The calendar does not exist.');
+    }
+    this.changed('calendars');
+    return Promise.resolve(updated);
+  }
+
+  public async deleteCalendar(request: CalendarRequest): Promise<void> {
+    this.calendars = this.calendars.filter((calendar: CalendarSummary): boolean => calendar.id !== request.calendarId);
+    this.events = this.events.filter((event: CalendarEvent): boolean => event.calendarId !== request.calendarId);
+    this.changed('calendars');
+    await Promise.resolve();
+  }
+
+  public async subscribe(request: SubscribeRequest): Promise<CalendarSummary> {
+    const url: URL = new URL(request.url.replace(/^webcals?:/i, 'https:'));
+    const created: CalendarSummary = {
+      ...this.summary(
+        calendarId(`calendar-preview-${String(this.nextId++)}`),
+        request.name === '' ? url.host : request.name,
+        request.color,
+        CalendarSourceKind.Subscribed,
+        url.host,
+      ),
+      isReadOnly: true,
+    };
+    this.calendars.push(created);
+    this.changed('calendars');
+    return Promise.resolve(created);
+  }
+
+  public async importIcs(request: ImportIcsRequest): Promise<ImportResult> {
+    const events: ReadonlyArray<IcsEventData> = readIcsEvents(request.text, {
+      fallbackTimeZone: this.zone,
+      ownEmails: [me],
+    }).events;
+    for (const data of events) {
+      this.events.push({
+        ...this.eventOf(this.newId(), { ...data, calendarId: request.calendarId, attendees: [] }, data.uid),
+        recurrence: data.recurrence,
+        exceptionDates: data.exceptionDates,
+        recurrenceId: data.recurrenceId,
+      });
+    }
+    this.changed('import');
+    return Promise.resolve({ added: events.length, updated: 0, skipped: 0 });
+  }
+
+  public async exportIcs(request: CalendarRequest): Promise<ExportResult> {
+    const calendar: CalendarSummary | undefined = this.calendars.find(
+      (item: CalendarSummary): boolean => item.id === request.calendarId,
+    );
+    const writes: ReadonlyArray<IcsEventWrite> = this.events
+      .filter((event: CalendarEvent): boolean => event.calendarId === request.calendarId)
+      .map((event: CalendarEvent): IcsEventWrite => ({
+        event: { ...event, sequence: 0, isCancelled: false },
+      }));
+    return Promise.resolve({
+      fileName: `${calendar?.name ?? 'Calendar'}.ics`,
+      text: writeIcsCalendar(writes, { now: this.now, method: 'PUBLISH', calendarName: calendar?.name }),
+    });
+  }
+
+  public async syncNow(): Promise<CalendarSyncStatus> {
+    return this.getSyncStatus();
+  }
+
+  public async getSyncStatus(): Promise<CalendarSyncStatus> {
+    return Promise.resolve({
+      accountsAvailable: true,
+      connectedAccounts: 2,
+      isSyncing: false,
+      lastSyncedAt: new Date(this.now).toISOString(),
+    });
+  }
+
+  public async getSettings(): Promise<CalendarSettings> {
+    return Promise.resolve(this.settings);
+  }
+
+  public async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {
+    this.settings = calendarSettingsSchema.parse(settings);
+    this.changed('settings');
+    return Promise.resolve(settings);
+  }
+
+  public async snoozeReminder(request: SnoozeRequest): Promise<void> {
+    this.snoozed.push(request);
+    await Promise.resolve();
+  }
+
+  public onChanged(listener: CalendarChangeListener): Unsubscribe {
+    this.listeners.add(listener);
+    return (): void => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private occurrences(start: number, end: number): ReadonlyArray<CalendarOccurrence> {
+    const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
+      this.calendars.map((calendar: CalendarSummary): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
+    );
+    return expandEvents(
+      this.events,
+      start,
+      end,
+      this.settings.timeZone === '' ? this.zone : this.settings.timeZone,
+    ).map((item: ExpandedOccurrence): CalendarOccurrence => ({
+      eventId: item.event.id,
+      calendarId: item.event.calendarId,
+      uid: item.event.uid,
+      occurrenceStart: item.occurrenceStart,
+      title: item.event.title,
+      location: item.event.location,
+      onlineMeetingUrl: item.event.onlineMeetingUrl,
+      isAllDay: item.event.isAllDay,
+      start: item.start,
+      end: item.end,
+      timeZone: item.event.timeZone,
+      isRecurring: item.event.recurrence !== undefined || item.event.recurrenceId !== undefined,
+      isInvitation: item.event.isInvitation,
+      myResponse: item.event.myResponse,
+      hasAttendees: item.event.attendees.length > 0,
+      reminderMinutes: item.event.reminderMinutes,
+      color: colors.get(item.event.calendarId) ?? CalendarColor.Blue,
+      isReadOnly: item.event.isReadOnly,
+    }));
+  }
+
+  private summary(
+    id: CalendarId,
+    name: string,
+    color: CalendarColor,
+    source: CalendarSourceKind,
+    accountLabel: string,
+  ): CalendarSummary {
+    return {
+      id,
+      name,
+      color,
+      source,
+      accountLabel,
+      isVisible: true,
+      isReadOnly: false,
+      lastSyncedAt: new Date(this.now).toISOString(),
+    };
+  }
+
+  private find(id: CalendarEventId): CalendarEvent {
+    const event: CalendarEvent | undefined = this.events.find((item: CalendarEvent): boolean => item.id === id);
+    if (event === undefined) {
+      throw new Error('The event does not exist.');
+    }
+    return event;
+  }
+
+  private async replace(event: CalendarEvent): Promise<CalendarEvent> {
+    this.events = this.events.map((item: CalendarEvent): CalendarEvent => (item.id === event.id ? event : item));
+    this.changed('event');
+    return Promise.resolve(event);
+  }
+
+  private changed(reason: string): void {
+    const change: CalendarChange = { reason };
+    for (const listener of this.listeners) {
+      listener(change);
+    }
+  }
+
+  private newId(): CalendarEventId {
+    const id: string = `event-preview-${String(this.nextId++)}`;
+    if (!isCalendarEventId(id)) {
+      throw new Error('Could not make an event id.');
+    }
+    return id;
+  }
+
+  private attendeesOf(draft: EventDraft, previous: ReadonlyArray<CalendarAttendee>): ReadonlyArray<CalendarAttendee> {
+    return draft.attendees.map((attendee: EventDraft['attendees'][number]): CalendarAttendee => ({
+      ...attendee,
+      response:
+        previous.find((old: CalendarAttendee): boolean => old.email === attendee.email)?.response ??
+        ResponseStatus.NeedsAction,
+    }));
+  }
+
+  private eventOf(id: CalendarEventId, draft: EventDraft, uid: string): CalendarEvent {
+    const calendar: CalendarSummary | undefined = this.calendars.find(
+      (item: CalendarSummary): boolean => item.id === draft.calendarId,
+    );
+    return {
+      id,
+      calendarId: draft.calendarId,
+      uid,
+      title: draft.title === '' ? 'New event' : draft.title,
+      location: draft.location,
+      notes: draft.notes,
+      onlineMeetingUrl: draft.onlineMeetingUrl,
+      isAllDay: draft.isAllDay,
+      start: draft.start,
+      end: draft.end,
+      timeZone: draft.timeZone,
+      recurrence: draft.recurrence,
+      exceptionDates: [],
+      isSeriesInstance: false,
+      attendees: this.attendeesOf(draft, []),
+      reminderMinutes: draft.reminderMinutes,
+      myResponse: ResponseStatus.None,
+      isInvitation: false,
+      isReadOnly: calendar?.isReadOnly ?? false,
+      updatedAt: new Date(this.now).toISOString(),
+    };
+  }
+
+  private at(date: CivilDate, hour: number, minute: number): string {
+    return new Date(instantFromZoned({ ...date, hour, minute, second: 0 }, this.zone)).toISOString();
+  }
+
+  private add(
+    calendar: CalendarId,
+    title: string,
+    date: CivilDate,
+    from: readonly [number, number],
+    to: readonly [number, number],
+    extra: Partial<CalendarEvent> = {},
+  ): void {
+    this.events.push({
+      ...this.eventOf(
+        this.newId(),
+        {
+          calendarId: calendar,
+          title,
+          location: '',
+          notes: '',
+          onlineMeetingUrl: '',
+          isAllDay: false,
+          start: this.at(date, from[0], from[1]),
+          end: this.at(date, to[0], to[1]),
+          timeZone: this.zone,
+          attendees: [],
+          reminderMinutes: 15,
+        },
+        `${title.toLowerCase().replace(/\W+/g, '-')}@preview`,
+      ),
+      ...extra,
+    });
+  }
+
+  private seed(): void {
+    const today: CivilDate = civilDateOf(this.now, this.zone);
+    const monday: CivilDate = startOfWeek(today, Weekday.Monday);
+    const day: (offset: number) => CivilDate = (offset: number): CivilDate => addDays(monday, offset);
+    const alex: CalendarAttendee = {
+      email: 'alex@contoso.com',
+      name: 'Alex Price',
+      response: ResponseStatus.Accepted,
+      isOptional: false,
+    };
+    const you: CalendarAttendee = { email: me, name: 'You', response: ResponseStatus.Accepted, isOptional: false };
+    this.add(workCalendar, 'Standup', day(0), [9, 30], [9, 45], {
+      recurrence: {
+        frequency: RecurrenceFrequency.Weekly,
+        interval: 1,
+        byDay: [Weekday.Monday, Weekday.Tuesday, Weekday.Wednesday, Weekday.Thursday, Weekday.Friday].map(
+          (weekday: Weekday): RecurrenceDay => ({ weekday }),
+        ),
+        byMonthDay: [],
+        byMonth: [],
+        bySetPosition: [],
+        weekStart: Weekday.Monday,
+      },
+      onlineMeetingUrl: 'https://teams.microsoft.com/l/meetup-join/preview-standup',
+      attendees: [alex, you],
+      organizer: { email: me, name: 'You' },
+      reminderMinutes: 5,
+    });
+    this.add(workCalendar, '1:1 with Alex', day(1), [14, 0], [14, 30], { attendees: [alex, you], location: 'Room 4' });
+    this.add(workCalendar, 'Design review', day(1), [14, 15], [15, 30], { location: 'Atrium' });
+    this.add(orbitCalendar, 'Lunch with Priya', day(2), [12, 30], [13, 30], { location: 'Dishoom, King’s Cross' });
+    this.add(workCalendar, 'Quarterly review', day(3), [15, 0], [16, 0], {
+      isInvitation: true,
+      myResponse: ResponseStatus.NeedsAction,
+      organizer: { email: 'alex@contoso.com', name: 'Alex Price' },
+      attendees: [alex, { ...you, response: ResponseStatus.NeedsAction }],
+      onlineMeetingUrl: 'https://teams.microsoft.com/l/meetup-join/preview-review',
+      notes: 'Numbers for Q4 and the plan for next year.',
+    });
+    this.add(orbitCalendar, 'Dentist', day(4), [10, 0], [10, 45], { location: 'Smile Studio' });
+    this.add(orbitCalendar, 'Focus time', day(4), [13, 0], [16, 0], { reminderMinutes: undefined });
+    this.add(familyCalendar, 'Dinner at Mum and Dad’s', day(5), [19, 0], [21, 30]);
+    this.events.push({
+      ...this.eventOf(
+        this.newId(),
+        {
+          calendarId: familyCalendar,
+          title: 'Sam’s birthday',
+          location: '',
+          notes: '',
+          onlineMeetingUrl: '',
+          isAllDay: true,
+          start: formatCivilDate(day(6)),
+          end: formatCivilDate(day(7)),
+          timeZone: this.zone,
+          attendees: [],
+        },
+        'sams-birthday@preview',
+      ),
+      recurrence: {
+        frequency: RecurrenceFrequency.Yearly,
+        interval: 1,
+        byDay: [],
+        byMonthDay: [],
+        byMonth: [],
+        bySetPosition: [],
+        weekStart: Weekday.Monday,
+      },
+    });
+    this.events.push({
+      ...this.eventOf(
+        this.newId(),
+        {
+          calendarId: holidayCalendar,
+          title: 'Christmas Day',
+          location: '',
+          notes: '',
+          onlineMeetingUrl: '',
+          isAllDay: true,
+          start: `${String(today.year)}-12-25`,
+          end: `${String(today.year)}-12-26`,
+          timeZone: this.zone,
+          attendees: [],
+        },
+        'christmas@preview',
+      ),
+      isReadOnly: true,
+    });
+  }
+}

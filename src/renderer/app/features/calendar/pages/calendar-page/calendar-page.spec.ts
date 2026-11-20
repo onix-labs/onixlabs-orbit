@@ -1,0 +1,83 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { hostElement } from '../../../../../../testing/host-element';
+import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { wallMinute } from '../../layout/wall-minute';
+import { CalendarViewStore } from '../../services/calendar-view-store';
+import { CalendarPage } from './calendar-page';
+
+describe('CalendarPage', (): void => {
+  let fixture: ComponentFixture<CalendarPage>;
+  let store: CalendarViewStore;
+
+  beforeEach(async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }, CalendarViewStore],
+    });
+    store = TestBed.inject(CalendarViewStore);
+    fixture = TestBed.createComponent(CalendarPage);
+    await fixture.whenStable();
+    await store.start();
+    await fixture.whenStable();
+  });
+
+  it('shows the week with the sample events, calendars and invitations', (): void => {
+    expect(queryByTestId(fixture, 'time-grid')).toBeDefined();
+    expect(queryByTestId(fixture, 'calendar-list')?.textContent).toContain('UK holidays');
+    expect(queryByTestId(fixture, 'invitation-list')?.textContent).toContain('Quarterly review');
+    expect(hostElement(fixture).textContent).toContain('Standup');
+  });
+
+  it('switches views from the keyboard', async (): Promise<void> => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+    await fixture.whenStable();
+    expect(store.view()).toBe(CalendarViewKind.Month);
+    expect(queryByTestId(fixture, 'month-grid')).toBeDefined();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'agenda')).toBeDefined();
+    const before: string = store.title();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(store.title()).not.toBe(before);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 't' }));
+    expect(store.focus()).toEqual(store.today());
+  });
+
+  it('moves a meeting by dragging it, keeping who is invited', async (): Promise<void> => {
+    const surface: HTMLElement | undefined = queryByTestId(fixture, 'time-grid-surface');
+    const block: Element | undefined = [...hostElement(fixture).querySelectorAll('[data-block]')].find(
+      (element: Element): boolean => element.getAttribute('aria-label')?.startsWith('1:1 with Alex') === true,
+    );
+    if (surface === undefined || !(block instanceof HTMLElement)) {
+      throw new Error('No meeting to drag.');
+    }
+    // A pixel a minute, and a hundred pixels a day, Monday first.
+    surface.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 700, 1440);
+    const at: (type: string, y: number) => PointerEvent = (type: string, y: number): PointerEvent =>
+      new PointerEvent(type, { pointerId: 1, clientX: 150, clientY: y, bubbles: true, button: 0 });
+    block.dispatchEvent(at('pointerdown', 14 * 60 + 5));
+    surface.dispatchEvent(at('pointermove', 15 * 60 + 5));
+    surface.dispatchEvent(at('pointerup', 15 * 60 + 5));
+    await fixture.whenStable();
+    await store.refresh();
+    const moved: CalendarOccurrence | undefined = store
+      .visibleOccurrences()
+      .find((occurrence: CalendarOccurrence): boolean => occurrence.title === '1:1 with Alex');
+    expect(store.error()).toBeUndefined();
+    expect(moved === undefined ? undefined : wallMinute(Date.parse(moved.start), store.timeZone())).toBe(15 * 60);
+    expect(moved?.hasAttendees).toBe(true);
+  });
+
+  it('leaves keys typed into fields alone', (): void => {
+    const input: HTMLInputElement = document.createElement('input');
+    document.body.append(input);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+    expect(store.view()).toBe(CalendarViewKind.Week);
+    input.remove();
+  });
+});

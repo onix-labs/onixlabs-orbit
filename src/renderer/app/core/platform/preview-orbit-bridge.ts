@@ -11,6 +11,7 @@ import type { SettingsUpdate } from '@shared/models/settings-update';
 
 import { OrbitBridge } from './orbit-bridge';
 import { PreviewBrowser } from './preview-browser';
+import { PreviewCalendar } from './preview-calendar';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -32,6 +33,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
   };
 
   public readonly browser: PreviewBrowser = new PreviewBrowser();
+
+  public readonly calendar: PreviewCalendar = new PreviewCalendar();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),

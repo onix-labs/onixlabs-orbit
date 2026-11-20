@@ -1,0 +1,26 @@
+:host {
+  display: block;
+}
+
+.settings__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--pebble-space-3);
+}
+
+.settings__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings__legend {
+  width: 100%;
+  margin-bottom: var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+  color: var(--pebble-text);
+}

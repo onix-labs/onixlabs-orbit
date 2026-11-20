@@ -9,4 +9,6 @@ export enum TextFieldType {
   Url = 'url',
   Search = 'search',
   Number = 'number',
+  Date = 'date',
+  Time = 'time',
 }

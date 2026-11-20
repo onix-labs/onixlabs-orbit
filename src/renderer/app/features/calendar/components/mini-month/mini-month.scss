@@ -1,0 +1,67 @@
+:host {
+  display: block;
+}
+
+.mini__header {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin-bottom: var(--pebble-space-2);
+}
+
+.mini__heading {
+  flex: 1;
+  font-weight: var(--pebble-weight-semibold);
+  font-size: var(--pebble-text-sm);
+  color: var(--pebble-heading);
+}
+
+.mini__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.mini__weekday {
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+  text-decoration: none;
+}
+
+.mini__day {
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: var(--pebble-radius-pill);
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-xs);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--pebble-surface-alt);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+  }
+}
+
+.mini__day--outside {
+  color: var(--pebble-text-muted);
+}
+
+.mini__day--today {
+  font-weight: var(--pebble-weight-bold);
+  color: var(--pebble-label);
+}
+
+.mini__day--selected {
+  background: var(--pebble-primary);
+  color: var(--pebble-primary-contrast);
+
+  &:hover {
+    background: var(--pebble-primary);
+  }
+}

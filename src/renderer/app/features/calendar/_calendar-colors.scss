@@ -1,0 +1,33 @@
+// Each calendar colour is a stop of the ONIXLabs orb, so calendars stay within Pebble's palette.
+// Elements set `--calendar-color` with one of these classes and draw with it.
+@mixin color-classes($block) {
+  @each $name in 'amber', 'coral', 'rose', 'violet', 'blue', 'cyan', 'teal', 'green' {
+    .#{$block}--#{$name} {
+      --calendar-color: var(--pebble-brand-#{$name});
+    }
+  }
+}
+
+// An event drawn in its calendar's colour: a tinted surface with a solid edge.
+@mixin event-chip {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid var(--calendar-color, var(--pebble-primary));
+  border-radius: var(--pebble-radius-sm);
+  background: color-mix(in srgb, var(--calendar-color, var(--pebble-primary)) 22%, var(--pebble-surface));
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-xs);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
+}

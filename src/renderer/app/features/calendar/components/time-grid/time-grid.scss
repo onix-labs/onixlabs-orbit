@@ -1,0 +1,203 @@
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+@include colors.color-classes('grid-event');
+@include colors.color-classes('grid-chip');
+
+.grid {
+  --grid-gutter: 3.5rem;
+
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--pebble-radius-md);
+  background: var(--pebble-surface);
+}
+
+.grid__head,
+.grid__all-day {
+  display: grid;
+  grid-template-columns: var(--grid-gutter) repeat(var(--grid-days), minmax(0, 1fr));
+  border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid__gutter--label {
+  align-self: center;
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+  text-align: center;
+}
+
+.grid__day-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pebble-space-1);
+  padding: var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  color: var(--pebble-text-muted);
+}
+
+.grid__day-number {
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+
+  .grid__day-head--today & {
+    padding: 0 var(--pebble-space-2);
+    border-radius: var(--pebble-radius-pill);
+    background: var(--pebble-primary);
+    color: var(--pebble-primary-contrast);
+  }
+}
+
+.grid__all-day-cell {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 1.75rem;
+  padding: 2px;
+  border-left: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid-chip {
+  @include colors.event-chip;
+
+  padding: 2px var(--pebble-space-1);
+  background: var(--calendar-color);
+  color: var(--pebble-primary-contrast);
+}
+
+.grid__scroll {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.grid__body {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--grid-gutter) minmax(0, 1fr);
+  height: calc(24 * 3rem);
+}
+
+.grid__hours {
+  position: relative;
+}
+
+.grid__hour {
+  position: absolute;
+  right: var(--pebble-space-2);
+  transform: translateY(-50%);
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+}
+
+.grid__surface {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-days), minmax(0, 1fr));
+  background-image: linear-gradient(to bottom, var(--pebble-border) var(--pebble-border-width), transparent 0);
+  background-size: 100% 3rem;
+  touch-action: none;
+  user-select: none;
+}
+
+.grid__column {
+  position: relative;
+  border-left: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid__column--off {
+  background: color-mix(in srgb, var(--pebble-surface-alt) 60%, transparent);
+}
+
+.grid__working {
+  position: absolute;
+  inset-inline: 0;
+  background: color-mix(in srgb, var(--pebble-button-surface) 45%, transparent);
+  pointer-events: none;
+}
+
+.grid-event {
+  @include colors.event-chip;
+
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 2px var(--pebble-space-1);
+  white-space: normal;
+  box-shadow: var(--pebble-shadow-sm);
+  cursor: grab;
+}
+
+.grid-event--fixed {
+  cursor: pointer;
+}
+
+.grid-event--tentative {
+  border-left-style: dashed;
+  background: color-mix(in srgb, var(--calendar-color) 10%, var(--pebble-surface));
+}
+
+.grid-event--short {
+  flex-direction: row;
+  gap: var(--pebble-space-1);
+  white-space: nowrap;
+}
+
+.grid-event__title {
+  overflow: hidden;
+  font-weight: var(--pebble-weight-medium);
+  text-overflow: ellipsis;
+}
+
+.grid-event__time {
+  overflow: hidden;
+  color: var(--pebble-text-muted);
+  text-overflow: ellipsis;
+}
+
+.grid-event__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.grid__ghost {
+  position: absolute;
+  inset-inline: 2px;
+  z-index: 1;
+  padding: 2px var(--pebble-space-1);
+  border: 2px dashed var(--pebble-primary);
+  border-radius: var(--pebble-radius-sm);
+  background: color-mix(in srgb, var(--pebble-primary) 10%, transparent);
+  font-size: var(--pebble-text-xs);
+  pointer-events: none;
+}
+
+.grid__now {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  height: 2px;
+  background: var(--pebble-danger);
+  pointer-events: none;
+
+  &::before {
+    position: absolute;
+    top: -4px;
+    left: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--pebble-radius-pill);
+    background: var(--pebble-danger);
+    content: '';
+  }
+}

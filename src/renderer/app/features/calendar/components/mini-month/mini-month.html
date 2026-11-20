@@ -1,0 +1,38 @@
+<section class="mini" aria-label="Choose a date" data-testid="mini-month">
+  <header class="mini__header">
+    <span class="mini__heading" aria-live="polite">{{ heading() }}</span>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Previous month"
+      (click)="previous()"
+    >
+      <pebble-icon name="chevron-left" />
+    </button>
+    <button type="button" pebble-button [variant]="ghost" [size]="small" aria-label="Next month" (click)="next()">
+      <pebble-icon name="chevron-right" />
+    </button>
+  </header>
+  <div class="mini__grid" role="grid">
+    @for (weekday of weekdays(); track weekday.key) {
+      <abbr class="mini__weekday" [attr.title]="weekday.long">{{ weekday.short }}</abbr>
+    }
+    @for (cell of cells(); track cell.key) {
+      <button
+        type="button"
+        class="mini__day"
+        [class.mini__day--outside]="!cell.isInMonth"
+        [class.mini__day--today]="cell.isToday"
+        [class.mini__day--selected]="cell.isSelected"
+        [attr.aria-label]="cell.ariaLabel"
+        [attr.aria-current]="cell.isToday ? 'date' : null"
+        [attr.data-testid]="'mini-day-' + cell.key"
+        (click)="pick.emit(cell.date)"
+      >
+        {{ cell.label }}
+      </button>
+    }
+  </div>
+</section>

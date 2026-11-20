@@ -1,0 +1,62 @@
+@let current = mode();
+<form [formGroup]="form" (ngSubmit)="submit()" data-testid="add-calendar-dialog">
+  <pebble-dialog heading="Add a calendar">
+    <pebble-segmented-control
+      label="What to add"
+      [options]="modes"
+      [value]="current"
+      (valueChange)="chooseMode($event)"
+    />
+    @if (error(); as message) {
+      <pebble-notice [intent]="warning">{{ message }}</pebble-notice>
+    }
+    @switch (current) {
+      @case (modeKinds.Create) {
+        <p class="add__text">A calendar of Orbit's own, kept on this computer.</p>
+        <pebble-text-field label="Name" placeholder="Holidays" formControlName="name" />
+      }
+      @case (modeKinds.Subscribe) {
+        <p class="add__text">
+          A read-only calendar someone publishes: public holidays, fixtures, or a shared iCloud calendar's public link.
+        </p>
+        <pebble-text-field
+          label="Address"
+          placeholder="webcal://…"
+          [type]="urlType"
+          formControlName="url"
+          hint="Orbit checks it for changes every hour."
+        />
+        <pebble-text-field label="Name" placeholder="Use the calendar's own name" formControlName="name" />
+      }
+      @case (modeKinds.Import) {
+        <p class="add__text">Copies the events of an .ics file into one of your calendars.</p>
+        <label class="add__file">
+          <span class="add__file-label">Calendar file</span>
+          <input type="file" accept=".ics,text/calendar" data-testid="import-file" (change)="readFile($event)" />
+          @if (fileName()) {
+            <span class="add__file-name">{{ fileName() }}</span>
+          }
+        </label>
+        <pebble-select label="Import into" [options]="targets" formControlName="calendarId" />
+      }
+    }
+    @if (current !== modeKinds.Import) {
+      <fieldset class="add__colors">
+        <legend class="add__legend">Colour</legend>
+        @for (option of colors; track option.color) {
+          <button
+            type="button"
+            class="swatch"
+            [class]="option.className"
+            [class.swatch--chosen]="color() === option.color"
+            [attr.aria-label]="option.label"
+            [attr.aria-pressed]="color() === option.color"
+            (click)="chooseColor(option.color)"
+          ></button>
+        }
+      </fieldset>
+    }
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">{{ actionLabel() }}</button>
+  </pebble-dialog>
+</form>

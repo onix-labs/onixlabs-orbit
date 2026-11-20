@@ -1,0 +1,109 @@
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+}
+
+@include colors.color-classes('calendar-row');
+
+.calendars__header {
+  display: flex;
+  align-items: center;
+}
+
+.calendars__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}
+
+.calendars__heading {
+  margin: var(--pebble-space-3) 0 var(--pebble-space-1);
+  font-size: var(--pebble-text-xs);
+  font-weight: var(--pebble-weight-medium);
+  color: var(--pebble-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.calendars__error {
+  display: flex;
+  gap: var(--pebble-space-1);
+  margin: 0 0 var(--pebble-space-1);
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-danger);
+}
+
+.calendars__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-row {
+  display: flex;
+  align-items: center;
+}
+
+.calendar-row__action {
+  opacity: 0;
+
+  .calendar-row:hover &,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+.calendar-row__toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+  padding: var(--pebble-space-1);
+  border: 0;
+  border-radius: var(--pebble-radius-sm);
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--pebble-surface-alt);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+  }
+}
+
+.calendar-row__swatch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--calendar-color);
+  border-radius: var(--pebble-radius-sm);
+  color: var(--pebble-primary-contrast);
+  font-size: var(--pebble-text-xs);
+}
+
+.calendar-row__swatch--on {
+  background: var(--calendar-color);
+}
+
+.calendar-row__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-row__lock {
+  color: var(--pebble-text-muted);
+}

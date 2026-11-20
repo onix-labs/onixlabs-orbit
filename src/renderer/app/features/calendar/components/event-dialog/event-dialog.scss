@@ -1,0 +1,38 @@
+:host {
+  display: block;
+}
+
+.event-form__times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--pebble-space-3);
+}
+
+.event-form__row {
+  display: flex;
+  gap: var(--pebble-space-4);
+}
+
+.event-form__join {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.event-form__grow {
+  flex: 1;
+}
+
+.event-form__people {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.event-form__attendees {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -1,0 +1,45 @@
+<section class="invitations" aria-label="Invitations" data-testid="invitation-list">
+  <h2 class="invitations__title">
+    Invitations <pebble-badge pill [intent]="info">{{ count() }}</pebble-badge>
+  </h2>
+  <ul class="invitations__list">
+    @for (row of rows(); track row.occurrence.eventId + row.occurrence.start) {
+      <li class="invitation" [class]="row.colorClass">
+        <button type="button" class="invitation__open" (click)="open.emit(row.occurrence)">
+          <span class="invitation__title">{{ row.occurrence.title }}</span>
+          <span class="invitation__when">{{ row.when }}</span>
+        </button>
+        <div class="invitation__actions">
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="secondary"
+            [attr.data-testid]="'accept-' + row.occurrence.eventId"
+            (click)="reply(row.occurrence, responses.Accept)"
+          >
+            Accept
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            (click)="reply(row.occurrence, responses.Tentative)"
+          >
+            Maybe
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            (click)="reply(row.occurrence, responses.Decline)"
+          >
+            Decline
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+</section>
