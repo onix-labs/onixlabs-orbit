@@ -9,4 +9,10 @@ export enum TextFieldType {
   Url = 'url',
   Search = 'search',
   Number = 'number',
+  /** A day, as `YYYY-MM-DD`. */
+  Date = 'date',
+  /** A time of day, as `HH:MM`. */
+  Time = 'time',
+  /** A day and time on the computer's clock, as `YYYY-MM-DDTHH:MM`. */
+  DateTimeLocal = 'datetime-local',
 }

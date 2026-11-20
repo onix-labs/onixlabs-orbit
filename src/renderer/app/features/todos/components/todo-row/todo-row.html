@@ -1,0 +1,53 @@
+@let item = todo();
+<div class="row" [class.row--open]="isOpen()" [class.row--done]="isDone()" [attr.data-testid]="'todo-' + item.title">
+  @if (isDraggable()) {
+    <pebble-icon class="row__grip" name="grip-vertical" />
+  }
+  <pebble-checkbox
+    class="row__check"
+    [value]="isDone()"
+    [attr.data-testid]="'complete-' + item.title"
+    (valueChange)="toggled.emit($event)"
+  >
+    <span class="cdk-visually-hidden">{{ isDone() ? 'Reopen' : 'Complete' }} {{ item.title }}</span>
+  </pebble-checkbox>
+  <button
+    type="button"
+    class="row__main"
+    [attr.aria-current]="isOpen() ? 'true' : null"
+    [attr.data-testid]="'open-' + item.title"
+    (click)="opened.emit()"
+  >
+    <span class="row__title">{{ item.title }}</span>
+    <span class="row__meta">
+      @if (due(); as when) {
+        <span class="row__fact" [class.row__fact--overdue]="isOverdue()"
+          ><pebble-icon name="calendar" />{{ when }}</span
+        >
+      }
+      @if (repeat(); as every) {
+        <span class="row__fact"><pebble-icon name="repeat" [label]="every" /></span>
+      }
+      @if (item.reminderAt) {
+        <span class="row__fact"><pebble-icon name="bell" label="Has a reminder" /></span>
+      }
+      @if (steps(); as progress) {
+        <span class="row__fact"><pebble-icon name="list-check" />{{ progress }}</span>
+      }
+      @if (listName(); as name) {
+        <span class="row__fact">{{ name }}</span>
+      }
+      @for (tag of item.tags; track tag) {
+        <span class="row__tag">#{{ tag }}</span>
+      }
+    </span>
+  </button>
+  <span class="row__trailing">
+    @if (priorityIntent(); as intent) {
+      <pebble-badge [intent]="intent">{{ item.priority }}</pebble-badge>
+    }
+    @if (item.isFlagged) {
+      <pebble-icon class="row__flag" name="flag" filled label="Flagged" />
+    }
+  </span>
+</div>

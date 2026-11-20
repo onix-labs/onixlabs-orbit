@@ -1,0 +1,87 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  height: 100%;
+  min-width: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  height: 100%;
+  padding: var(--pebble-space-3);
+  box-sizing: border-box;
+}
+
+.pane__header {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.pane__icon {
+  --pebble-icon-size: 1.5rem;
+
+  color: var(--pebble-primary);
+}
+
+.pane__heading {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-xl);
+  font-weight: var(--pebble-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane__forms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+}
+
+.pane__preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-2);
+}
+
+.pane__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pane__list {
+  @include pebble.surface(md);
+
+  overflow: hidden;
+}
+
+.pane__done-toggle {
+  margin: var(--pebble-space-3) 0 var(--pebble-space-2);
+}
+
+.pane__hint {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.cdk-drag-preview {
+  box-shadow: var(--pebble-shadow-lg);
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.4;
+}
+
+.cdk-drag-animating,
+.pane__list.cdk-drop-list-dragging app-todo-row:not(.cdk-drag-placeholder) {
+  transition: transform var(--pebble-duration) var(--pebble-ease-out);
+}

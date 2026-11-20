@@ -2,6 +2,7 @@ import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { RendererApi } from '@shared/ipc/renderer-api';
 import type { SettingsApi } from '@shared/ipc/settings-api';
+import type { TodosApi } from '@shared/ipc/todos-api';
 
 /**
  * The window's only way to the operating system. Components and stores depend on this abstraction;
@@ -11,4 +12,5 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly app: AppApi;
   public abstract readonly browser: BrowserApi;
   public abstract readonly settings: SettingsApi;
+  public abstract readonly todos: TodosApi;
 }

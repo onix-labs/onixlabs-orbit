@@ -1,0 +1,27 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.todos {
+  height: 100%;
+}
+
+.todos__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.todos__keys {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: var(--pebble-space-2) var(--pebble-space-4);
+  margin: 0;
+  padding: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  list-style: none;
+  text-align: start;
+}

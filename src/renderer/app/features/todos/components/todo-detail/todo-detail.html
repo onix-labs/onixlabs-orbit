@@ -1,0 +1,170 @@
+@let item = todo();
+<section class="detail" aria-label="To-do details" data-testid="todo-detail">
+  <header class="detail__header">
+    <pebble-checkbox [value]="isDone()" data-testid="detail-complete" (valueChange)="completedChange.emit($event)">
+      {{ isDone() ? 'Done' : 'Mark done' }}
+    </pebble-checkbox>
+    <button
+      type="button"
+      pebble-close-button
+      aria-label="Close details"
+      data-testid="close-detail"
+      (click)="closed.emit()"
+    ></button>
+  </header>
+
+  @if (item.isArchived) {
+    <p class="detail__archived" data-testid="archived-note">
+      <pebble-icon name="archive" /> Deleted at the linked service. Orbit kept it, completed, so nothing is lost.
+    </p>
+  }
+
+  <form class="detail__form" [formGroup]="form">
+    <pebble-text-field label="Title" formControlName="title" data-testid="detail-title" />
+    <pebble-text-area label="Notes" [rows]="4" autoGrow formControlName="notes" data-testid="detail-notes" />
+
+    <fieldset class="detail__group">
+      <legend class="detail__legend">Due</legend>
+      <div class="detail__row">
+        <pebble-text-field
+          class="detail__grow"
+          label="Day"
+          [type]="dateType"
+          formControlName="dueDate"
+          data-testid="detail-due-date"
+        />
+        <pebble-text-field
+          class="detail__grow"
+          label="Time"
+          [type]="timeType"
+          formControlName="dueTime"
+          data-testid="detail-due-time"
+        />
+      </div>
+      @if (form.controls.dueTime.value) {
+        <pebble-select
+          label="Time zone"
+          [options]="timeZones"
+          formControlName="timeZone"
+          data-testid="detail-time-zone"
+        />
+      }
+    </fieldset>
+
+    <pebble-text-field
+      label="Remind me"
+      [type]="dateTimeType"
+      formControlName="reminder"
+      data-testid="detail-reminder"
+    />
+
+    <fieldset class="detail__group">
+      <legend class="detail__legend">Repeat</legend>
+      <div class="detail__row">
+        <pebble-select
+          class="detail__grow"
+          label="Repeats"
+          hideLabel
+          [options]="repeats"
+          formControlName="repeat"
+          data-testid="detail-repeat"
+          (valueChange)="setRepeat($event)"
+        />
+        @if (repeatChoice()) {
+          <pebble-text-field
+            class="detail__interval"
+            label="Every"
+            [type]="numberType"
+            formControlName="interval"
+            data-testid="detail-interval"
+          />
+        }
+      </div>
+      @if (repeatChoice() === 'weekly' && item.repeat) {
+        <div class="detail__chips" role="group" aria-label="On these days">
+          @for (day of weekdays; track day[0]) {
+            <pebble-chip selectable [selected]="hasWeekday(day[0])" (selectedChange)="toggleWeekday(day[0], $event)">
+              {{ day[1] }}
+            </pebble-chip>
+          }
+        </div>
+      }
+    </fieldset>
+
+    <pebble-segmented-control
+      label="Priority"
+      [options]="priorities"
+      [value]="item.priority"
+      (valueChange)="setPriority($event)"
+    />
+    <pebble-switch [value]="item.isFlagged" data-testid="detail-flag" (valueChange)="setFlagged($event)"
+      >Flagged</pebble-switch
+    >
+    <pebble-select label="List" [options]="listOptions()" formControlName="listId" data-testid="detail-list" />
+
+    <fieldset class="detail__group">
+      <legend class="detail__legend">Tags</legend>
+      @if (item.tags.length > 0) {
+        <div class="detail__chips">
+          @for (tag of item.tags; track tag) {
+            <pebble-chip removable [removeLabel]="'Remove ' + tag" (removed)="removeTag(tag)">#{{ tag }}</pebble-chip>
+          }
+        </div>
+      }
+      <div>
+        <pebble-text-field
+          (keydown.enter)="$event.preventDefault(); addTag()"
+          label="Add a tag"
+          hideLabel
+          icon="tag"
+          placeholder="Add a tag"
+          formControlName="newTag"
+          data-testid="detail-new-tag"
+        />
+      </div>
+    </fieldset>
+
+    <fieldset class="detail__group">
+      <legend class="detail__legend">Steps</legend>
+      <ul class="detail__steps" data-testid="detail-steps">
+        @for (step of item.steps; track step.id) {
+          <li class="detail__step">
+            <pebble-checkbox [value]="step.isCompleted" (valueChange)="toggleStep(step, $event)">{{
+              step.title
+            }}</pebble-checkbox>
+            <button
+              type="button"
+              pebble-close-button
+              [attr.aria-label]="'Remove step ' + step.title"
+              (click)="removeStep(step)"
+            ></button>
+          </li>
+        }
+      </ul>
+      <div>
+        <pebble-text-field
+          (keydown.enter)="$event.preventDefault(); addStep()"
+          label="Add a step"
+          hideLabel
+          icon="plus"
+          placeholder="Add a step"
+          formControlName="newStep"
+          data-testid="detail-new-step"
+        />
+      </div>
+    </fieldset>
+  </form>
+
+  <footer class="detail__footer">
+    <button
+      type="button"
+      pebble-button
+      [variant]="dangerButton"
+      [size]="small"
+      data-testid="detail-delete"
+      (click)="deleted.emit()"
+    >
+      <pebble-icon name="trash" /> Delete
+    </button>
+  </footer>
+</section>
