@@ -195,6 +195,13 @@ class FakeDockPage extends DockPage {
 
 class FakeDockRuntime extends DockRuntime {
   public readonly pages: Array<FakeDockPage> = [];
+  public readonly released: Array<string> = [];
+
+  public releaseSession(session: DockSession): void {
+    if (session instanceof FakeDockSession) {
+      this.released.push(session.partition);
+    }
+  }
 
   public createSession(partition: string, _label: string, userAgent: DockUserAgent): FakeDockSession {
     return new FakeDockSession(partition, userAgent);
@@ -504,6 +511,7 @@ describe('DockManager', (): void => {
     expect(state.apps).toEqual([]);
     expect(pageOf(0).isClosed).toBe(true);
     expect(pageOf(0).session.clears).toBe(1);
+    expect(runtime.released).toEqual([`persist:dock-${app.id}`]);
     expect(await new DockAppStore(database).list()).toEqual([]);
   });
 

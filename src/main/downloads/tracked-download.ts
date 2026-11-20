@@ -1,6 +1,7 @@
 import type { DownloadEntry } from '@shared/downloads/download-entry';
 import { DownloadState } from '@shared/downloads/download-state';
 
+import type { AttachedDownloadSession } from './attached-download-session';
 import type { DownloadHandle } from './download-handle';
 import type { StoredDownload } from './stored-download';
 import { TransferRate } from './transfer-rate';
@@ -24,6 +25,8 @@ export class TrackedDownload {
   public isDangerous: boolean = false;
   public isPrivate: boolean = false;
   public sessionLabel: string = '';
+  /** The session it came from this run, so it can be dropped when that session goes away. */
+  public source: AttachedDownloadSession | undefined = undefined;
   public startedAt: number = 0;
   public finishedAt: number | undefined = undefined;
   /** Whether an interrupted download can carry on rather than start again. */

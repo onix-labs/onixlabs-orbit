@@ -32,6 +32,12 @@ export class ElectronDockRuntime extends DockRuntime {
     return session;
   }
 
+  public releaseSession(session: DockSession): void {
+    if (session instanceof ElectronDockSession) {
+      this.webSessions.unregister(session.session);
+    }
+  }
+
   public createPage(session: DockSession): DockPage {
     if (!(session instanceof ElectronDockSession)) {
       throw new Error('A docked page needs an Electron session.');

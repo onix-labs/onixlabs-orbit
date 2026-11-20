@@ -14,6 +14,7 @@ import { Clock } from './clock';
 import type { DownloadDoneListener } from './download-done-listener';
 import { DownloadFiles } from './download-files';
 import { DownloadHandle } from './download-handle';
+import type { AttachedDownloadSession } from './attached-download-session';
 import { DownloadManager } from './download-manager';
 import { downloadMigrations } from './download-migrations';
 import { DownloadNotifier } from './download-notifier';
@@ -415,6 +416,26 @@ describe('DownloadManager', (): void => {
     expect(only().isPrivate).toBe(true);
     await settle();
     await expect(store.list()).resolves.toEqual([]);
+  });
+
+  it('drops a private window’s downloads when the window has gone, and keeps the rest', (): void => {
+    const privateSession: FakeSession = new FakeSession();
+    const privateWindow: AttachedDownloadSession = {
+      session: privateSession,
+      kind: WebSessionKind.Private,
+      label: 'Private window',
+    };
+    manager.attach(privateWindow);
+    privateSession.start(new FakeHandle('https://example.com/done.zip', 'done.zip')).finish(DownloadOutcome.Completed);
+    const running: FakeHandle = privateSession.start(new FakeHandle('https://example.com/running.zip', 'running.zip'));
+    session.start(new FakeHandle('https://example.com/kept.zip', 'kept.zip')).finish(DownloadOutcome.Completed);
+    expect(manager.list().entries).toHaveLength(3);
+
+    manager.detach(privateWindow);
+    expect(running.cancelled).toBe(true);
+    expect(manager.list().entries.map((entry: DownloadEntry): string => entry.fileName)).toEqual(['kept.zip']);
+    privateSession.start(new FakeHandle('https://example.com/late.zip', 'late.zip'));
+    expect(manager.list().entries).toHaveLength(1);
   });
 
   it('carries on after a restart from the partial file', async (): Promise<void> => {

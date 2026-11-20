@@ -152,6 +152,7 @@ export class DockManager implements DockPageReports {
     } catch (error: unknown) {
       this.services.logger.warn('dock', `Could not clear ${entry.record.name}'s storage: ${String(error)}`);
     }
+    this.services.runtime.releaseSession(entry.session);
     return this.changed();
   }
 

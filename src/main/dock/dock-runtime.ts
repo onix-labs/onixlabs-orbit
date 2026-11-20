@@ -16,6 +16,9 @@ export abstract class DockRuntime {
    */
   public abstract createSession(partition: string, label: string, userAgent: DockUserAgent): DockSession;
 
+  /** Says an app's session is no longer used (the app was removed), so other parts let go of it. */
+  public abstract releaseSession(session: DockSession): void;
+
   /** Creates an app's page, in no window, in its session. */
   public abstract createPage(session: DockSession): DockPage;
 }

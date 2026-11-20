@@ -43,6 +43,8 @@ export class DownloadManager {
   private readonly resuming: Map<string, TrackedDownload> = new Map<string, TrackedDownload>();
   /** Downloads asked to start again, by the address their session will report. */
   private readonly retrying: Map<string, TrackedDownload> = new Map<string, TrackedDownload>();
+  /** Sessions that are gone; Electron gives no way to stop listening to them. */
+  private readonly detached: WeakSet<AttachedDownloadSession> = new WeakSet<AttachedDownloadSession>();
   /** The names in the download folder, in lower case, so a new file never overwrites one. */
   private folderNames: ReadonlySet<string> = new Set<string>();
   private resumeOffer: ReadonlyArray<string> = [];
@@ -84,8 +86,33 @@ export class DownloadManager {
       this.sessions.set(attached.label, attached);
     }
     attached.session.onWillDownload((handle: DownloadHandle, pageUrl: string | undefined): void => {
-      this.track(attached, handle, pageUrl);
+      if (!this.detached.has(attached)) {
+        this.track(attached, handle, pageUrl);
+      }
     });
+  }
+
+  /**
+   * Stops handling a session that is gone. A private window's downloads go with it, running ones
+   * cancelled, as its history was only ever in memory; other sessions' history stays (a removed
+   * docked app's files are still the user's).
+   * @param attached The session, as it was attached.
+   */
+  public detach(attached: AttachedDownloadSession): void {
+    this.detached.add(attached);
+    if (this.sessions.get(attached.label) === attached) {
+      this.sessions.delete(attached.label);
+    }
+    const gone: Array<string> = [];
+    for (const tracked of this.downloads.values()) {
+      if (tracked.source === attached && tracked.isPrivate) {
+        const handle: DownloadHandle | undefined = tracked.handle;
+        tracked.handle = undefined;
+        handle?.cancel();
+        gone.push(tracked.id);
+      }
+    }
+    this.forget(gone);
   }
 
   public list(): DownloadList {
@@ -212,6 +239,7 @@ export class DownloadManager {
     tracked.resumable = false;
     tracked.isPrivate = attached.kind === WebSessionKind.Private;
     tracked.sessionLabel = attached.label;
+    tracked.source = attached;
     tracked.isDangerous = isDangerousDownload(tracked.fileName, tracked.mimeType, tracked.url);
     tracked.rate.reset();
     this.chooseSavePath(tracked, handle);

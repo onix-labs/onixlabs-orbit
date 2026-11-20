@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { app } from 'electron';
+import { app, type Session } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
+import type { AttachedDownloadSession } from './attached-download-session';
 import { downloadMigrations } from './download-migrations';
 import { DownloadManager } from './download-manager';
 import { DownloadSettingsStore } from './download-settings-store';
@@ -47,8 +48,23 @@ export class DownloadsModule extends FeatureModule {
     });
     await manager.restore();
     this.manager = manager;
+    const attached: Map<Session, AttachedDownloadSession> = new Map<Session, AttachedDownloadSession>();
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
-      manager.attach({ session: new ElectronDownloadSession(entry.session), kind: entry.kind, label: entry.label });
+      const session: AttachedDownloadSession = {
+        session: new ElectronDownloadSession(entry.session),
+        kind: entry.kind,
+        label: entry.label,
+      };
+      attached.set(entry.session, session);
+      manager.attach(session);
+    });
+    // A private window closed or a docked app removed: a private window's downloads go with it.
+    context.webSessions.onUnregistered((entry: WebSessionEntry): void => {
+      const session: AttachedDownloadSession | undefined = attached.get(entry.session);
+      attached.delete(entry.session);
+      if (session !== undefined) {
+        manager.detach(session);
+      }
     });
     new DownloadsHandlers(manager, settings, new ElectronFolderPicker(), context.events).register(context.ipc);
   }

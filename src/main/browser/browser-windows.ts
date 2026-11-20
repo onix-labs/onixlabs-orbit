@@ -309,6 +309,8 @@ export class BrowserWindows extends BrowserCommands {
         this.dependencies.recorder.closed(id);
       }
       if (privateSession !== undefined) {
+        // Downloads drop the window's in-memory history when they hear it has gone.
+        this.dependencies.webSessions.unregister(privateSession);
         void this.forget(privateSession);
       }
       if (this.lastFocusedId === id) {
