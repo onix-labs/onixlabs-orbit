@@ -1,0 +1,14 @@
+import { z, type ZodType } from 'zod';
+
+import { conversationIdSchema } from './conversation-id-schema';
+import { orbitPartNameSchema } from './orbit-part-name-schema';
+import type { SendMessageRequest } from './send-message-request';
+
+/**
+ * Checks a {@link SendMessageRequest}.
+ */
+export const sendMessageRequestSchema: ZodType<SendMessageRequest> = z.strictObject({
+  conversationId: z.union([conversationIdSchema, z.undefined()]),
+  agent: orbitPartNameSchema,
+  text: z.string().trim().min(1).max(20000),
+});

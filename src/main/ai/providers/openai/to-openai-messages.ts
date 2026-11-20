@@ -1,0 +1,46 @@
+import type { ChatMessage } from '@shared/ai/chat-message';
+import { ChatRole } from '@shared/ai/chat-role';
+import type { ChatToolCall } from '@shared/ai/chat-tool-call';
+import type { ChatToolResult } from '@shared/ai/chat-tool-result';
+
+import { toWireToolName } from '../to-wire-tool-name';
+
+type WireMessage = Readonly<Record<string, unknown>>;
+
+function messagesOf(message: ChatMessage): ReadonlyArray<WireMessage> {
+  switch (message.role) {
+    case ChatRole.User:
+      return [{ role: 'user', content: message.text }];
+    case ChatRole.Assistant:
+      if (message.toolCalls.length === 0) {
+        return message.text === '' ? [] : [{ role: 'assistant', content: message.text }];
+      }
+      return [
+        {
+          role: 'assistant',
+          content: message.text === '' ? null : message.text,
+          tool_calls: message.toolCalls.map((call: ChatToolCall): WireMessage => ({
+            id: call.id,
+            type: 'function',
+            function: { name: toWireToolName(call.name), arguments: JSON.stringify(call.input) },
+          })),
+        },
+      ];
+    case ChatRole.Tool:
+      return message.toolResults.map((result: ChatToolResult): WireMessage => ({
+        role: 'tool',
+        tool_call_id: result.callId,
+        content: result.content,
+      }));
+  }
+}
+
+/**
+ * Turns a conversation into Chat Completions messages, with the system prompt first.
+ * @param system The system prompt.
+ * @param messages The conversation.
+ * @returns Returns the API's messages.
+ */
+export function toOpenAiMessages(system: string, messages: ReadonlyArray<ChatMessage>): ReadonlyArray<WireMessage> {
+  return [{ role: 'system', content: system }, ...messages.flatMap(messagesOf)];
+}

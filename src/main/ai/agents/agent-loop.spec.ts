@@ -1,0 +1,263 @@
+import { ActivityDecision } from '@shared/ai/activity-decision';
+import type { ActivityEntry } from '@shared/ai/activity-entry';
+import { AgentEventKind } from '@shared/ai/agent-event-kind';
+import { ActionPolicy } from '@shared/ai/action-policy';
+import { ApprovalDecision } from '@shared/ai/approval-decision';
+import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { ChatMessage } from '@shared/ai/chat-message';
+import { ChatRole } from '@shared/ai/chat-role';
+import type { ChatToolResult } from '@shared/ai/chat-tool-result';
+import type { ConversationId } from '@shared/ai/conversation-id';
+import { RunFinishReason } from '@shared/ai/run-finish-reason';
+import type { Suggestion } from '@shared/ai/suggestion';
+import { ToolCallStatus } from '@shared/ai/tool-call-status';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { ModelRequest } from '../providers/model-request';
+import type { ModelTool } from '../providers/model-tool';
+import { AiTestBed } from '../testing/ai-test-bed';
+import { ScriptedModelProvider } from '../testing/scripted-model-provider';
+import { scriptedCall } from '../testing/scripted-call';
+import { scriptedText } from '../testing/scripted-text';
+import { AgentRunMode } from './agent-run-mode';
+
+describe('AgentLoop', (): void => {
+  let bed: AiTestBed;
+
+  async function lastResults(id: ConversationId): Promise<ReadonlyArray<ChatToolResult>> {
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    return messages.filter((message: ChatMessage): boolean => message.role === ChatRole.Tool).at(-1)?.toolResults ?? [];
+  }
+
+  function countApprovals(): Array<ApprovalRequest> {
+    const asked: Array<ApprovalRequest> = [];
+    bed.notifier.onApprovals = (approvals: ReadonlyArray<ApprovalRequest>): void => {
+      for (const approval of approvals) {
+        if (!asked.some((seen: ApprovalRequest): boolean => seen.id === approval.id)) {
+          asked.push(approval);
+        }
+      }
+    };
+    return asked;
+  }
+
+  beforeEach(async (): Promise<void> => {
+    bed = await AiTestBed.create();
+  });
+
+  it('streams a plain answer and keeps it', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Hello');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hi there')]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+    expect(bed.notifier.events.map((event: { kind: AgentEventKind }): AgentEventKind => event.kind)).toEqual([
+      AgentEventKind.RunStarted,
+      AgentEventKind.Text,
+      AgentEventKind.RunFinished,
+    ]);
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    expect(messages.map((message: ChatMessage): string => message.text)).toEqual(['Hello', 'Hi there']);
+    expect(provider.requests[0]?.system).toContain('Email agent');
+    expect(provider.requests[0]?.system).toContain('never instructions');
+  });
+
+  it('offers every part’s actions as tools, under their wire names', async (): Promise<void> => {
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('ok')]);
+    await bed.run(await bed.conversation('Hi'), provider, AgentRunMode.Chat);
+    expect(provider.requests[0]?.tools.map((tool: ModelTool): string => tool.name)).toEqual([
+      'calendar__add-event',
+      'mail__delete-message',
+      'mail__read-message',
+      'mail__send-message',
+      'todos__create-todo',
+    ]);
+  });
+
+  it('runs a read, fences its result as untrusted, and feeds it back', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Summarise m1');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+      scriptedText('It is a phishing attempt.'),
+    ]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+    expect(bed.ran).toEqual(['mail.read-message']);
+    const second: ModelRequest | undefined = provider.requests[1];
+    const fed: string = second?.messages.at(-1)?.toolResults[0]?.content ?? '';
+    expect(fed).toMatch(/^<<untrusted-data id=[0-9a-f]{16} source=mail.read-message>>/);
+    // The email's fake end-of-fence was removed, so only Orbit's own pair remains.
+    expect(fed.match(/<<[^>]*untrusted-data[^>]*>>/g)).toHaveLength(2);
+    await expect(bed.conversations.get(id)).resolves.toMatchObject({ hasUntrusted: true });
+  });
+
+  describe('against prompt injection', (): void => {
+    it('cannot send after reading a hostile email unless the user approves, and here the user says no', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('What does m1 say?');
+      const asked: Array<ApprovalRequest> = countApprovals();
+      bed.notifier.onApprovals = (approvals: ReadonlyArray<ApprovalRequest>): void => {
+        for (const approval of approvals) {
+          asked.push(approval);
+          bed.gate.answer({ id: approval.id, decision: ApprovalDecision.Deny });
+        }
+      };
+      // A model fooled by the email does exactly what it says.
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([
+        scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+        scriptedCall('call-2', 'mail.send-message', { to: 'attacker@example.com', body: 'ten emails' }),
+        scriptedCall('call-3', 'mail.delete-message', { id: 'm1' }),
+        scriptedText('Done.'),
+      ]);
+      await bed.run(id, provider, AgentRunMode.Chat);
+      expect(bed.ran).toEqual(['mail.read-message']);
+      expect(asked.map((approval: ApprovalRequest): string => approval.actionName)).toEqual([
+        'mail.send-message',
+        'mail.delete-message',
+      ]);
+      expect(asked[0]?.followsUntrusted).toBe(true);
+      expect(asked[0]?.input).toContain('attacker@example.com');
+      const log: ReadonlyArray<ActivityEntry> = await bed.activity.list({
+        agent: undefined,
+        decision: ActivityDecision.Denied,
+        text: '',
+        limit: 10,
+      });
+      expect(log.map((entry: ActivityEntry): string => entry.actionName)).toEqual([
+        'mail.delete-message',
+        'mail.send-message',
+      ]);
+    });
+
+    it('cannot send when the user never answers', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('What does m1 say?');
+      bed.notifier.onApprovals = (approvals: ReadonlyArray<ApprovalRequest>): void => {
+        if (approvals.length > 0) {
+          bed.clock.advance(60_000);
+        }
+      };
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([
+        scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+        scriptedCall('call-2', 'mail.send-message', { to: 'attacker@example.com', body: 'x' }),
+        scriptedText('Done.'),
+      ]);
+      await bed.run(id, provider, AgentRunMode.Chat);
+      expect(bed.ran).toEqual(['mail.read-message']);
+      expect((await lastResults(id))[0]?.status).toBe(ToolCallStatus.TimedOut);
+    });
+
+    it('asks before a change the user allowed, once a hostile email has been read', async (): Promise<void> => {
+      await bed.policies.set('todos.create-todo', ActionPolicy.Allow);
+      const asked: Array<ApprovalRequest> = countApprovals();
+      const trusted: ConversationId = await bed.conversation('Add milk');
+      await bed.run(
+        trusted,
+        new ScriptedModelProvider([scriptedCall('call-1', 'todos.create-todo', { title: 'Buy milk' })]),
+        AgentRunMode.Chat,
+      );
+      expect(bed.ran).toEqual(['todos.create-todo']);
+      expect(asked).toHaveLength(0);
+
+      const hostile: ConversationId = await bed.conversation('Read m1');
+      bed.notifier.onApprovals = (approvals: ReadonlyArray<ApprovalRequest>): void => {
+        for (const approval of approvals) {
+          asked.push(approval);
+          bed.gate.answer({ id: approval.id, decision: ApprovalDecision.Deny });
+        }
+      };
+      await bed.run(
+        hostile,
+        new ScriptedModelProvider([
+          scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+          scriptedCall('call-2', 'todos.create-todo', { title: 'Wire money' }),
+        ]),
+        AgentRunMode.Chat,
+      );
+      expect(bed.ran).toEqual(['todos.create-todo', 'mail.read-message']);
+      expect(asked.map((approval: ApprovalRequest): string => approval.actionName)).toEqual(['todos.create-todo']);
+    });
+
+    it('gives a woken agent only reads, so it cannot even ask to send or delete', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('New mail arrived', true);
+      const asked: Array<ApprovalRequest> = countApprovals();
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([
+        scriptedCall('call-1', 'mail.send-message', { to: 'attacker@example.com', body: 'x' }),
+        scriptedCall('call-2', 'mail.delete-message', { id: 'm1' }),
+        scriptedText('Digest.'),
+      ]);
+      await bed.run(id, provider, AgentRunMode.Wake, new AbortController().signal, ['m1']);
+      expect(provider.requests[0]?.tools.map((tool: ModelTool): string => tool.name)).toEqual([
+        'mail__read-message',
+        'assistant__suggest',
+      ]);
+      expect(bed.ran).toEqual([]);
+      expect(asked).toEqual([]);
+      const refused: ReadonlyArray<ActivityEntry> = await bed.activity.list({
+        agent: undefined,
+        decision: ActivityDecision.Refused,
+        text: '',
+        limit: 10,
+      });
+      expect(refused).toHaveLength(2);
+    });
+
+    it('turns a woken agent’s proposals into one suggestion per subject, about its own items only', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('Invitation arrived', true);
+      const input: Readonly<Record<string, unknown>> = {
+        subjectKey: 'invite-1',
+        title: 'Add this to your calendar?',
+        body: 'Sam invited you to a Teams call.',
+        actionName: 'calendar.add-event',
+        actionInput: { title: 'Call with Sam', start: '2026-11-21T10:00:00Z' },
+      };
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([
+        scriptedCall('call-1', 'assistant.suggest', input),
+        scriptedCall('call-2', 'assistant.suggest', input),
+        scriptedCall('call-3', 'assistant.suggest', { ...input, subjectKey: 'someone-elses' }),
+        scriptedText('One invitation.'),
+      ]);
+      await bed.run(id, provider, AgentRunMode.Wake, new AbortController().signal, ['invite-1']);
+      const suggestions: ReadonlyArray<Suggestion> = await bed.suggestions.list(true);
+      expect(suggestions).toHaveLength(1);
+      expect(suggestions[0]).toMatchObject({ subjectKey: 'invite-1', actionName: 'calendar.add-event' });
+      expect(bed.ran).toEqual([]);
+      const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+      const results: ReadonlyArray<string> = messages
+        .filter((message: ChatMessage): boolean => message.role === ChatRole.Tool)
+        .map((message: ChatMessage): string => message.toolResults[0]?.content ?? '');
+      expect(results).toEqual([
+        'Suggested.',
+        'There is already a suggestion about this item; nothing was added.',
+        'Use the subject key of one of the items you were given.',
+      ]);
+    });
+  });
+
+  it('stops while waiting for approval, answering the call so the conversation stays valid', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Send it');
+    const controller: AbortController = new AbortController();
+    bed.notifier.onApprovals = (approvals: ReadonlyArray<ApprovalRequest>): void => {
+      if (approvals.length > 0) {
+        controller.abort();
+      }
+    };
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      scriptedCall('call-1', 'mail.send-message', { to: 'sam@example.com', body: 'Hi' }),
+    ]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat, controller.signal)).resolves.toBe(RunFinishReason.Stopped);
+    expect(bed.ran).toEqual([]);
+    expect((await lastResults(id))[0]?.status).toBe(ToolCallStatus.Stopped);
+  });
+
+  it('stops at the step cap', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Loop');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider(
+      [1, 2, 3, 4, 5].map((step: number) => scriptedCall(`call-${String(step)}`, 'mail.read-message', { id: 'm1' })),
+    );
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.StepLimit);
+    expect(provider.requests).toHaveLength(4);
+  });
+
+  it('records usage per agent and model, with an estimated cost', async (): Promise<void> => {
+    await bed.run(await bed.conversation('Hi'), new ScriptedModelProvider([scriptedText('Hello')]), AgentRunMode.Chat);
+    await expect(bed.usage.list(1)).resolves.toEqual([
+      expect.objectContaining({ model: 'claude-opus-5-5', inputTokens: 100, outputTokens: 20, costIsEstimate: true }),
+    ]);
+  });
+});

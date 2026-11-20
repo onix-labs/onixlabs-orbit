@@ -1,0 +1,108 @@
+import type { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AgentSummary } from '@shared/ai/agent-summary';
+import type { AiConnectionId } from '@shared/ai/ai-connection-id';
+import type { UpdateAgentRequest } from '@shared/ai/update-agent-request';
+
+import { AiSetupError } from '../ai-setup-error';
+import type { ConnectionService } from '../connections/connection-service';
+import type { StoredConnection } from '../connections/stored-connection';
+import type { AgentDefinition } from './agent-definition';
+import { agentDefinitions } from './agent-definitions';
+import type { AgentSettings } from './agent-settings';
+import type { AgentSettingsStore } from './agent-settings-store';
+import { findAgentDefinition } from './find-agent-definition';
+import type { ResolvedAgent } from './resolved-agent';
+
+/**
+ * The agents and their settings. An agent runs only when the user has switched it on and it has a
+ * working connection; {@link resolve} is the one place that decides.
+ */
+export class AgentDirectory {
+  public constructor(
+    private readonly settings: AgentSettingsStore,
+    private readonly connections: ConnectionService,
+  ) {}
+
+  public async list(): Promise<ReadonlyArray<AgentSummary>> {
+    return Promise.all(
+      agentDefinitions.map(async (definition: AgentDefinition): Promise<AgentSummary> =>
+        this.summary(definition, await this.settings.get(definition.part)),
+      ),
+    );
+  }
+
+  public async update(request: UpdateAgentRequest): Promise<AgentSummary> {
+    if (request.connectionId !== undefined && (await this.connections.stored(request.connectionId)) === undefined) {
+      throw new AiSetupError('That connection no longer exists.');
+    }
+    const settings: AgentSettings = {
+      part: request.part,
+      enabled: request.enabled,
+      connectionId: request.connectionId,
+      model: request.model,
+    };
+    await this.settings.save(settings);
+    return this.summary(findAgentDefinition(request.part), settings);
+  }
+
+  public async isEnabled(part: OrbitPartName): Promise<boolean> {
+    const settings: AgentSettings = await this.settings.get(part);
+    return settings.enabled && settings.connectionId !== undefined;
+  }
+
+  /**
+   * Gives agents with no connection the first one the user adds, still switched off, so turning
+   * them on is a single click.
+   * @param connectionId The new connection.
+   */
+  public async offerConnection(connectionId: AiConnectionId): Promise<void> {
+    for (const definition of agentDefinitions) {
+      const settings: AgentSettings = await this.settings.get(definition.part);
+      if (settings.connectionId === undefined) {
+        await this.settings.save({ ...settings, connectionId });
+      }
+    }
+  }
+
+  /**
+   * Forgets a removed connection, switching off the agents that used it.
+   * @param connectionId The removed connection.
+   */
+  public async forgetConnection(connectionId: AiConnectionId): Promise<void> {
+    for (const definition of agentDefinitions) {
+      const settings: AgentSettings = await this.settings.get(definition.part);
+      if (settings.connectionId === connectionId) {
+        await this.settings.save({ ...settings, enabled: false, connectionId: undefined, model: undefined });
+      }
+    }
+  }
+
+  public async resolve(part: OrbitPartName): Promise<ResolvedAgent> {
+    const definition: AgentDefinition = findAgentDefinition(part);
+    const settings: AgentSettings = await this.settings.get(part);
+    if (!settings.enabled) {
+      throw new AiSetupError(`Switch the ${definition.name} on in Assistant settings first.`);
+    }
+    const connection: StoredConnection | undefined =
+      settings.connectionId === undefined ? undefined : await this.connections.stored(settings.connectionId);
+    if (connection === undefined) {
+      throw new AiSetupError(`Choose an AI connection for the ${definition.name} in Assistant settings.`);
+    }
+    const model: string = settings.model ?? connection.defaultModel;
+    if (model === '') {
+      throw new AiSetupError(`Choose a model for the ${definition.name} in Assistant settings.`);
+    }
+    return { definition, provider: await this.connections.provider(connection), preset: connection.preset, model };
+  }
+
+  private summary(definition: AgentDefinition, settings: AgentSettings): AgentSummary {
+    return {
+      part: definition.part,
+      name: definition.name,
+      job: definition.job,
+      enabled: settings.enabled,
+      connectionId: settings.connectionId,
+      model: settings.model,
+    };
+  }
+}

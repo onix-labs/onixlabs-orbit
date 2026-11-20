@@ -1,3 +1,4 @@
+import { AiModule } from '../ai/ai-module';
 import { BrowserModule } from '../browser/browser-module';
 import type { FeatureModule } from './feature-module';
 
@@ -6,5 +7,6 @@ import type { FeatureModule } from './feature-module';
  * after it.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
-  return [new BrowserModule()];
+  // The AI module stays last, so every part has registered its actions before agents are offered them.
+  return [new BrowserModule(), new AiModule()];
 }

@@ -1,0 +1,136 @@
+import type { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { ChatMessage } from '@shared/ai/chat-message';
+import { chatMessageSchema } from '@shared/ai/chat-message-schema';
+import type { ConversationId } from '@shared/ai/conversation-id';
+import { conversationIdSchema } from '@shared/ai/conversation-id-schema';
+import { ConversationOrigin } from '@shared/ai/conversation-origin';
+import { orbitPartNameSchema } from '@shared/ai/orbit-part-name-schema';
+import { z, type ZodType } from 'zod';
+
+import type { Database } from '../../storage/database';
+import type { SqliteRow } from '../../storage/sqlite-row';
+import { flagSchema } from '../storage/flag-schema';
+import type { Clock } from '../time/clock';
+import type { StoredConversation } from './stored-conversation';
+
+interface ConversationRow {
+  readonly id: ConversationId;
+  readonly agent: OrbitPartName;
+  readonly title: string;
+  readonly origin: ConversationOrigin;
+  readonly hasUntrusted: boolean;
+  readonly updatedAt: string;
+}
+
+const rowSchema: ZodType<ConversationRow> = z.object({
+  id: conversationIdSchema,
+  agent: orbitPartNameSchema,
+  title: z.string(),
+  origin: z.enum(ConversationOrigin),
+  hasUntrusted: flagSchema,
+  updatedAt: z.string(),
+});
+const columns: string = 'id, agent, title, origin, has_untrusted AS hasUntrusted, updated_at AS updatedAt';
+const bodySchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
+
+function toConversation(row: SqliteRow): StoredConversation {
+  const parsed: ConversationRow = rowSchema.parse(row);
+  return {
+    id: parsed.id,
+    agent: parsed.agent,
+    title: parsed.title,
+    origin: parsed.origin,
+    hasUntrusted: parsed.hasUntrusted,
+    updatedAt: parsed.updatedAt,
+  };
+}
+
+/**
+ * Conversations and their messages. Messages are only ever appended, so what the model read stays
+ * exactly as it was: providers cache on it, and Anthropic's thinking blocks are only valid in the
+ * conversation that produced them.
+ */
+export class ConversationStore {
+  public constructor(
+    private readonly database: Database,
+    private readonly clock: Clock,
+  ) {}
+
+  public async create(conversation: StoredConversation): Promise<void> {
+    const now: string = this.clock.now().toISOString();
+    await this.database.transaction([
+      {
+        sql: `INSERT INTO ai_conversations (id, agent, title, origin, has_untrusted, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        parameters: [
+          conversation.id,
+          conversation.agent,
+          conversation.title,
+          conversation.origin,
+          conversation.hasUntrusted ? 1 : 0,
+          now,
+          now,
+        ],
+      },
+    ]);
+  }
+
+  public async get(id: ConversationId): Promise<StoredConversation | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${columns} FROM ai_conversations WHERE id = ?`,
+      [id],
+    );
+    const row: SqliteRow | undefined = rows[0];
+    return row === undefined ? undefined : toConversation(row);
+  }
+
+  public async list(agent: OrbitPartName | undefined): Promise<ReadonlyArray<StoredConversation>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${columns} FROM ai_conversations WHERE (? IS NULL OR agent = ?) ORDER BY updated_at DESC LIMIT 200`,
+      [agent ?? null, agent ?? null],
+    );
+    return rows.map(toConversation);
+  }
+
+  public async messages(id: ConversationId): Promise<ReadonlyArray<ChatMessage>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT body FROM ai_messages WHERE conversation_id = ? ORDER BY position',
+      [id],
+    );
+    return rows.map((row: SqliteRow): ChatMessage => {
+      const body: unknown = row['body'];
+      // JSON drops keys whose value is undefined; they are put back before the check.
+      const stored: Readonly<Record<string, unknown>> = bodySchema.parse(
+        JSON.parse(typeof body === 'string' ? body : '{}'),
+      );
+      return chatMessageSchema.parse({ replay: undefined, ...stored });
+    });
+  }
+
+  public async append(id: ConversationId, message: ChatMessage): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: `INSERT INTO ai_messages (conversation_id, position, body)
+              SELECT ?, COALESCE(MAX(position) + 1, 0), ? FROM ai_messages WHERE conversation_id = ?`,
+        parameters: [id, JSON.stringify(message), id],
+      },
+      {
+        sql: 'UPDATE ai_conversations SET updated_at = ? WHERE id = ?',
+        parameters: [this.clock.now().toISOString(), id],
+      },
+    ]);
+  }
+
+  public async markUntrusted(id: ConversationId): Promise<void> {
+    await this.database.transaction([
+      { sql: 'UPDATE ai_conversations SET has_untrusted = 1 WHERE id = ?', parameters: [id] },
+    ]);
+  }
+
+  public async delete(id: ConversationId): Promise<void> {
+    await this.database.transaction([
+      { sql: 'DELETE FROM ai_messages WHERE conversation_id = ?', parameters: [id] },
+      { sql: 'DELETE FROM ai_conversations WHERE id = ?', parameters: [id] },
+    ]);
+  }
+}
