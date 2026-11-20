@@ -4,7 +4,9 @@ import { AiProviderKind } from './ai-provider-kind';
 
 /**
  * The presets, in the order the settings page offers them. The model lists are starting points:
- * "Discover models" replaces them with what the service really offers.
+ * "Discover models" replaces them with what the service really offers. They were checked against
+ * each service's model list in November 2026 (Gemini 2.5 is deprecated, DeepSeek's chat and
+ * reasoner names are retired, and OpenAI's current models call tools only through Responses).
  */
 export const aiPresets: ReadonlyArray<AiPresetInfo> = [
   {
@@ -24,8 +26,8 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://api.openai.com/v1',
     needsKey: true,
     keyHint: 'Create a key at platform.openai.com, under API keys.',
-    models: ['gpt-4.1', 'gpt-4.1-mini'],
-    defaultModel: 'gpt-4.1-mini',
+    models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+    defaultModel: 'gpt-6.2-sol',
   },
   {
     preset: AiPreset.Gemini,
@@ -34,8 +36,8 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     needsKey: true,
     keyHint: 'Create a key in Google AI Studio.',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
-    defaultModel: 'gemini-2.5-flash',
+    models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    defaultModel: 'gemini-3.8-flash',
   },
   {
     preset: AiPreset.Xai,
@@ -44,18 +46,18 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://api.x.ai/v1',
     needsKey: true,
     keyHint: 'Create a key at console.x.ai.',
-    models: ['grok-4'],
-    defaultModel: 'grok-4',
+    models: ['grok-4.7', 'grok-4.6'],
+    defaultModel: 'grok-4.7',
   },
   {
     preset: AiPreset.DeepSeek,
     kind: AiProviderKind.OpenAiCompatible,
     label: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
+    baseUrl: 'https://api.deepseek.com',
     needsKey: true,
     keyHint: 'Create a key at platform.deepseek.com.',
-    models: ['deepseek-chat'],
-    defaultModel: 'deepseek-chat',
+    models: ['deepseek-flash', 'deepseek-v4-pro'],
+    defaultModel: 'deepseek-flash',
   },
   {
     preset: AiPreset.Ollama,

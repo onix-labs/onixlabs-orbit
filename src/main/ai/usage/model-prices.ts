@@ -3,8 +3,8 @@ import type { ModelPrice } from './model-price';
 /**
  * List prices of well-known models, in US dollars per million tokens, for estimates only: they are
  * standard rates without caching or batch discounts, and change over time. The settings page marks
- * every cost worked out from this table as an estimate. Anthropic's rates were checked in
- * November 2026; the others were last checked in 2025 and are the most likely to have moved.
+ * every cost worked out from this table as an estimate. Anthropic's and OpenAI's GPT-6 rates were
+ * checked in November 2026; the others were last checked in 2025 and are the most likely to have moved.
  */
 export const modelPrices: ReadonlyMap<string, ModelPrice> = new Map<string, ModelPrice>([
   ['claude-fable-5-1', { inputPerMillion: 10, outputPerMillion: 50 }],
@@ -19,6 +19,10 @@ export const modelPrices: ReadonlyMap<string, ModelPrice> = new Map<string, Mode
   ['claude-sonnet-4-6', { inputPerMillion: 3, outputPerMillion: 15 }],
   ['claude-haiku-5-5', { inputPerMillion: 0.1, outputPerMillion: 0.5 }],
   ['claude-haiku-4-5', { inputPerMillion: 1, outputPerMillion: 5 }],
+  ['gpt-6.2-astra', { inputPerMillion: 8, outputPerMillion: 40 }],
+  ['gpt-6.2-sol', { inputPerMillion: 2, outputPerMillion: 10 }],
+  ['gpt-6.1-terra', { inputPerMillion: 1, outputPerMillion: 5 }],
+  ['gpt-6-luna', { inputPerMillion: 0.1, outputPerMillion: 0.5 }],
   ['gpt-4.1', { inputPerMillion: 2, outputPerMillion: 8 }],
   ['gpt-4.1-mini', { inputPerMillion: 0.4, outputPerMillion: 1.6 }],
   ['gpt-4o', { inputPerMillion: 2.5, outputPerMillion: 10 }],
