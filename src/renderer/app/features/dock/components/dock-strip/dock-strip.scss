@@ -7,10 +7,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--pebble-space-2);
+  gap: var(--orbit-tile-gap);
   width: 100%;
   min-height: 0;
-  padding-top: var(--pebble-space-3);
+  padding-top: var(--orbit-tile-gap);
   border-top: var(--pebble-border-width) solid var(--pebble-border);
 }
 
@@ -18,10 +18,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--pebble-space-2);
+  gap: var(--orbit-tile-gap);
   min-height: 0;
   margin: 0;
-  padding: var(--pebble-space-1) 0;
+  padding: 0;
   overflow-y: auto;
   list-style: none;
   scrollbar-width: none;
@@ -30,13 +30,16 @@
 // Matches the parts' links above it in the side strip.
 .dock__app,
 .dock__button {
+  --pebble-icon-size: 1.5rem;
+
   text-decoration: none;
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  // The side strip's button size, from the strip's own width less its gap.
+  width: var(--side-strip-button, 4rem);
+  height: var(--side-strip-button, 4rem);
   padding: 0;
   border: none;
   border-radius: var(--pebble-radius-md);

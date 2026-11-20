@@ -1,7 +1,17 @@
 :host {
+  // In the side strip it takes the strip's button size, as the parts' links do.
+  width: var(--side-strip-button, auto);
+  height: var(--side-strip-button, auto);
   display: inline-flex;
   // The title strip drags the window; the button must still take clicks.
   -webkit-app-region: no-drag;
+}
+
+.downloads-button {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  color: var(--pebble-text-muted);
 }
 
 .ring {
@@ -9,8 +19,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .ring__track {
@@ -44,12 +54,14 @@
 }
 
 .ring__icon {
-  font-size: var(--pebble-text-sm);
+  --pebble-icon-size: 1.5rem;
 }
 
+// While something downloads, the icon shrinks inside the progress ring.
 .ring--active .ring__icon {
+  --pebble-icon-size: 1rem;
+
   color: var(--pebble-primary);
-  font-size: var(--pebble-text-xs);
 }
 
 .panel {

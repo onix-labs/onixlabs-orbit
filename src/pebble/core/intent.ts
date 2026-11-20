@@ -8,4 +8,6 @@ export enum Intent {
   Warning = 'warning',
   Danger = 'danger',
   Info = 'info',
+  /** Unread counts: a red that is the same in both themes. */
+  Notification = 'notification',
 }

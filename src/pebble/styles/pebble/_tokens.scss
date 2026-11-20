@@ -19,6 +19,11 @@
 
 /// Tokens that do not change with the theme.
 @mixin pebble-constants {
+  // Unread counts and dots: Bootstrap's red, the same in both themes so a count reads at a glance.
+  // White on it is 4.5:1, AA for the small bold numbers.
+  --pebble-notification: #dc3545;
+  --pebble-notification-contrast: #ffffff;
+
   // Brand: the eight stops of the logo orb, for the rare marketing moment.
   --pebble-brand-amber: #f79533;
   --pebble-brand-coral: #f37055;

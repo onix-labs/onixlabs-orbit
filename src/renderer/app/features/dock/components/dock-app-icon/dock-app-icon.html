@@ -1,5 +1,10 @@
 @let current = app();
-<pebble-avatar [name]="current.name" [src]="current.iconUrl" [size]="size()" />
+@if (current.iconUrl && current.iconUrl !== failedIcon()) {
+  <!-- The site's own icon, drawn as it is: no circle or frame, which would cut its corners off. -->
+  <img class="icon__image" [src]="current.iconUrl" alt="" (error)="failedIcon.set(current.iconUrl)" />
+} @else {
+  <pebble-avatar [name]="current.name" [size]="size()" />
+}
 @if (current.unreadCount > 0) {
   <pebble-badge class="icon__count" pill [intent]="intent()" data-testid="dock-unread">{{ countLabel() }}</pebble-badge>
 } @else if (current.hasUnread) {

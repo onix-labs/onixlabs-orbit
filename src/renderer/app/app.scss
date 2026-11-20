@@ -62,18 +62,23 @@
 }
 
 .side-strip {
+  // Its padding and the gap between its buttons are the panels' gap, so the buttons fill the strip's
+  // width less that gap on each side.
+  --side-strip-button: calc(var(--orbit-side-strip-width) - 2 * var(--orbit-tile-gap));
+
   grid-area: side;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: var(--pebble-space-2) 0 var(--pebble-space-4);
+  gap: var(--orbit-tile-gap);
+  padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap);
 }
 
 .side-strip__list {
   display: flex;
   flex-direction: column;
-  gap: var(--pebble-space-2);
+  gap: var(--orbit-tile-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -82,17 +87,18 @@
 .side-strip__dock {
   flex: 1;
   width: 100%;
-  margin: var(--pebble-space-3) 0;
 }
 
 .side-strip__link {
+  --pebble-icon-size: 1.5rem;
+
   position: relative;
   text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--side-strip-button);
+  height: var(--side-strip-button);
   border-radius: var(--pebble-radius-md);
   corner-shape: var(--pebble-corner-shape);
   color: var(--pebble-text-muted);
@@ -115,7 +121,7 @@
 // so it reads as sitting on top of the icon rather than covering it.
 .side-strip__badge {
   position: absolute;
-  top: var(--pebble-space-1);
+  top: var(--pebble-space-2);
   left: calc(50% + var(--pebble-space-1));
   min-width: 1.125rem;
   height: 1.125rem;
@@ -178,10 +184,6 @@
   .content {
     padding-left: var(--orbit-tile-gap);
   }
-}
-
-.side-strip__downloads {
-  margin-bottom: var(--pebble-space-2);
 }
 
 // Pop-up and sign-in windows draw only their own page.

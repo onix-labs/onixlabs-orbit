@@ -1,6 +1,24 @@
 :host {
+  // The size the site's icon is drawn at; the initials stand-in follows Pebble's avatar sizes.
+  --dock-icon-size: 2rem;
+
   position: relative;
   display: inline-flex;
+}
+
+:host([data-size='md']) {
+  --dock-icon-size: 2.5rem;
+}
+
+:host([data-size='lg']) {
+  --dock-icon-size: 3rem;
+}
+
+.icon__image {
+  display: block;
+  width: var(--dock-icon-size);
+  height: var(--dock-icon-size);
+  object-fit: contain;
 }
 
 // The count sits on the icon's top-right corner, like a macOS dock badge, so it stays readable at
@@ -25,7 +43,7 @@
   width: 0.625rem;
   height: 0.625rem;
   border-radius: var(--pebble-radius-pill);
-  background: var(--pebble-danger);
+  background: var(--pebble-notification);
   box-shadow: 0 0 0 2px var(--pebble-bg);
 }
 

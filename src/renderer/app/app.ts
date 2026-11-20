@@ -50,7 +50,7 @@ export class App {
   /** Pop-ups and sign-in windows show only their page: no strips. */
   protected readonly isBare: boolean;
   protected readonly mailPath: AppPath = AppPath.Mail;
-  protected readonly badgeIntent: Intent = Intent.Primary;
+  protected readonly badgeIntent: Intent = Intent.Notification;
   protected readonly unreadMail: Signal<number>;
   protected readonly isSideStripShown: Signal<boolean>;
 

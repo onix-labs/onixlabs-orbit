@@ -4,7 +4,7 @@
   @include pebble.badge(neutral);
 }
 
-@each $intent in (primary, success, warning, danger, info) {
+@each $intent in (primary, success, warning, danger, info, notification) {
   :host([data-intent='#{$intent}']) {
     background: var(--pebble-#{$intent});
     color: var(--pebble-#{$intent}-contrast);

@@ -1,7 +1,7 @@
 import { Intent } from './intent';
 
 /**
- * The Tabler icon that goes with an intent in notices and toasts.
+ * The icon that goes with an intent in notices and toasts.
  * @param intent The intent.
  * @returns Returns the icon's name.
  */
@@ -17,6 +17,7 @@ export function intentIcon(intent: Intent): string {
       return 'info-circle';
     case Intent.Primary:
     case Intent.Neutral:
+    case Intent.Notification:
       return 'bell';
   }
 }
