@@ -5,7 +5,8 @@ import type { SqliteStatement } from './sqlite-statement';
 
 /**
  * Brings the database up to the latest layout, applying each pending migration in its own
- * transaction together with the record that it was applied.
+ * transaction together with the record that it was applied. Answers how many migrations have been
+ * applied in all.
  */
 export class Migrator {
   public constructor(
@@ -20,13 +21,12 @@ export class Migrator {
         parameters: [],
       },
     ]);
-    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations',
-      [],
-    );
-    let current: number = Number(rows[0]?.['version'] ?? 0);
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT version FROM schema_migrations', []);
+    const applied: Set<number> = new Set<number>(rows.map((row: SqliteRow): number => Number(row['version'])));
+    // Each part owns a range of versions, so a pending migration is any one not yet applied, not
+    // only those above the highest applied.
     const pending: ReadonlyArray<Migration> = [...this.migrations]
-      .filter((migration: Migration): boolean => migration.version > current)
+      .filter((migration: Migration): boolean => !applied.has(migration.version))
       .sort((left: Migration, right: Migration): number => left.version - right.version);
     for (const migration of pending) {
       await this.database.transaction([
@@ -36,8 +36,8 @@ export class Migrator {
           parameters: [migration.version, new Date().toISOString()],
         },
       ]);
-      current = migration.version;
+      applied.add(migration.version);
     }
-    return current;
+    return applied.size;
   }
 }

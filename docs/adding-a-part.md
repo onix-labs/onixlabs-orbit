@@ -1,0 +1,48 @@
+# Adding to a part of Orbit
+
+Each part (browser, mail, calendar, to-dos, notes, assistant, downloads) is built the same way, so
+parts can be worked on side by side without touching each other.
+
+## Main process: `src/main/<part>/`
+
+1. **A module.** `<part>-module.ts` exports a class extending `FeatureModule`
+   (`src/main/app/feature-module.ts`): a `name`, its `migrations`, and `start(context)`. Add one
+   line to `src/main/app/feature-modules.ts`.
+2. **Migrations** use the part's own range of versions (see `storage/migrations/orbit-migrations.ts`):
+   browser and dock 100–199, mail 200–299, calendar 300–399, to-dos 400–499, notes 500–599,
+   assistant 600–699, downloads 700–799. A released migration is never edited.
+3. **Storage** goes through `context.database` (asynchronous, on its own thread). Write a store
+   class per table group, tested with `InProcessDatabase`.
+4. **Secrets** (tokens, passwords, API keys) go through `context.secrets`, never the database in
+   the clear and never to a window.
+5. **Messages**: handler classes register contracts with `context.ipc`; events go out through
+   `context.events` (`publish` to every window, `publishTo` to one).
+6. **Actions**: register the part's short list of actions with `context.actions` (see
+   `src/main/actions/action-definition.ts`). Names are `<part>.<verb-noun>`. Pick the effect
+   honestly: anything that sends, deletes, books, pays or shares always needs the user's approval.
+   Parts use each other only through actions, never by importing each other.
+7. **Web sessions** a part creates are registered with `context.webSessions`, so downloads and
+   permissions reach them.
+8. **Electron behind abstractions.** Anything that touches Electron or the network sits behind an
+   abstract class, so the logic is tested in plain Node with fakes.
+9. **Part-specific settings** live in the part's own tables, not in `OrbitSettings`.
+
+## Shared: `src/shared/<part>/` and `src/shared/ipc/`
+
+- Models (interfaces), their zod schemas (`*-schema.ts`), and pure functions. No Electron, no Node.
+- Channels go in `IpcChannel` under the part's prefix (`mail:list-messages`).
+- One contract per channel in `src/shared/ipc/contracts/`.
+- One `<Part>Api` interface in `src/shared/ipc/<part>-api.ts`, added to `RendererApi`.
+
+## Preload: `src/preload/create-<part>-api.ts`
+
+One function building the part's API from its contracts; one line in `create-renderer-api.ts`.
+
+## Screens: `src/renderer/app/features/<part>/`
+
+- `<part>.routes.ts` (already exists for every part) with `Page` components in `pages/`,
+  presentational components in `components/`, stores and repositories in `services/`.
+- The bridge: add the part to `OrbitBridge`, `PreloadOrbitBridge` and `isRendererApi`, and an
+  in-memory `Preview<Part>` class in `core/platform/` used by `PreviewOrbitBridge`, so the part
+  works in tests and in a plain browser.
+- Use Pebble's building blocks from `src/pebble/components/`; add to Pebble rather than styling one-offs.

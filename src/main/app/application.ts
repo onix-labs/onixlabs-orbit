@@ -2,22 +2,16 @@ import { join } from 'node:path';
 
 import { ColorScheme } from '@shared/models/color-scheme';
 import type { AppInfo } from '@shared/models/app-info';
-import type { OrbitSettings } from '@shared/models/orbit-settings';
 import { isPlatformName } from '@shared/models/is-platform-name';
+import type { OrbitSettings } from '@shared/models/orbit-settings';
 import { PlatformName } from '@shared/models/platform-name';
-import { app, type BrowserWindow, nativeTheme, session } from 'electron';
+import { app, BrowserWindow, nativeTheme, session } from 'electron';
 
-import { BrowserSession } from '../browser/browser-session';
-import { BrowserWindows } from '../browser/browser-windows';
-import { composeClientHints } from '../browser/compose-client-hints';
-import { composeUserAgent } from '../browser/compose-user-agent';
-import { TabIdSource } from '../browser/tab-id-source';
-import type { UserAgentParts } from '../browser/user-agent-parts';
+import { ActionRegistry } from '../actions/action-registry';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
 import { EventPublisher } from '../ipc/event-publisher';
 import { AppHandlers } from '../ipc/handlers/app-handlers';
-import { BrowserHandlers } from '../ipc/handlers/browser-handlers';
 import { SettingsHandlers } from '../ipc/handlers/settings-handlers';
 import { IpcRegistry } from '../ipc/ipc-registry';
 import { TrustedSenderPolicy } from '../ipc/trusted-sender-policy';
@@ -27,6 +21,8 @@ import { FileLogSink } from '../logging/file-log-sink';
 import { LogLevel } from '../logging/log-level';
 import type { LogSink } from '../logging/log-sink';
 import { AppProtocol } from '../protocol/app-protocol';
+import { SafeStorageEncryption } from '../secrets/safe-storage-encryption';
+import { SecretStore } from '../secrets/secret-store';
 import { appOrigin } from '../security/app-origin';
 import { AppSecurity } from '../security/app-security';
 import { buildContentSecurityPolicy } from '../security/build-content-security-policy';
@@ -35,12 +31,16 @@ import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import { SettingsStore } from '../settings/settings-store';
 import type { Database } from '../storage/database';
+import type { Migration } from '../storage/migration';
 import { orbitMigrations } from '../storage/migrations/orbit-migrations';
 import { Migrator } from '../storage/migrator';
 import { WorkerDatabase } from '../storage/worker-database';
+import { WebSessions } from '../web/web-sessions';
+import { AppWindows } from '../windows/app-windows';
 import { WindowFactory } from '../windows/window-factory';
-
-const searchUrl: string = 'https://duckduckgo.com/?q=%s';
+import type { FeatureContext } from './feature-context';
+import type { FeatureModule } from './feature-module';
+import { createFeatureModules } from './feature-modules';
 
 /**
  * Orbit's composition root: builds every main-process service in order and opens the first window.
@@ -49,7 +49,8 @@ export class Application {
   private readonly usesDevServer: boolean = !app.isPackaged && process.argv.includes('--dev-server');
   private readonly logger: AppLogger = this.createLogger();
   private database: Database | undefined = undefined;
-  private windows: WindowFactory | undefined = undefined;
+  private windows: AppWindows | undefined = undefined;
+  private readonly modules: ReadonlyArray<FeatureModule> = createFeatureModules();
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
@@ -67,8 +68,12 @@ export class Application {
       join(app.getPath('userData'), 'orbit.sqlite'),
     );
     this.database = database;
-    const version: number = await new Migrator(database, orbitMigrations).migrate();
-    this.logger.info('storage', `Database is at version ${String(version)}.`);
+    const migrations: ReadonlyArray<Migration> = [
+      ...orbitMigrations,
+      ...this.modules.flatMap((module: FeatureModule): ReadonlyArray<Migration> => module.migrations),
+    ];
+    const applied: number = await new Migrator(database, migrations).migrate();
+    this.logger.info('storage', `The database has ${String(applied)} migrations applied.`);
 
     const settings: SettingsStore = new SettingsStore(database);
     this.applyColorScheme(await settings.load());
@@ -78,15 +83,48 @@ export class Application {
     const trustedOrigins: ReadonlyArray<string> = this.usesDevServer ? [appOrigin, devServerOrigin] : [appOrigin];
     new AppSecurity(trustedOrigins, this.logger).install(session.defaultSession);
     new AppProtocol(join(__dirname, '..', 'renderer', 'browser'), buildContentSecurityPolicy([])).handle();
-    this.registerIpc(trustedOrigins, settings);
 
-    this.windows = new WindowFactory(join(__dirname, 'preload.js'));
-    await this.openMainWindow();
+    const ipc: IpcRegistry = new IpcRegistry(
+      new ElectronIpcMainPort(),
+      new TrustedSenderPolicy(trustedOrigins),
+      this.logger,
+    );
+    const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
+    const appInfo: AppInfo = this.appInfo();
+    new AppHandlers(appInfo, new ExternalUrlPolicy(), new ShellExternalOpener()).register(ipc);
+    new SettingsHandlers(settings, events).register(ipc);
+
+    const windows: AppWindows = new AppWindows(
+      new WindowFactory(join(__dirname, 'preload.js')),
+      this.usesDevServer ? `${devServerOrigin}/` : `${appOrigin}/`,
+    );
+    this.windows = windows;
+    const context: FeatureContext = {
+      appInfo,
+      userDataPath: app.getPath('userData'),
+      database,
+      settings,
+      secrets: new SecretStore(database, new SafeStorageEncryption()),
+      ipc,
+      events,
+      actions: new ActionRegistry(),
+      webSessions: new WebSessions(),
+      windows,
+      logger: this.logger,
+    };
+    for (const module of this.modules) {
+      await module.start(context);
+      this.logger.debug('app', `Started ${module.name}.`);
+    }
+
+    await windows.open();
     app.on('second-instance', (): void => {
-      void this.openMainWindow();
+      void this.openWindow();
     });
     app.on('activate', (): void => {
-      void this.openMainWindow();
+      if (BrowserWindow.getAllWindows().length === 0) {
+        void this.openWindow();
+      }
     });
     app.on('window-all-closed', (): void => {
       if (process.platform !== 'darwin') {
@@ -98,51 +136,8 @@ export class Application {
     });
   }
 
-  private registerIpc(trustedOrigins: ReadonlyArray<string>, settings: SettingsStore): void {
-    const registry: IpcRegistry = new IpcRegistry(
-      new ElectronIpcMainPort(),
-      new TrustedSenderPolicy(trustedOrigins),
-      this.logger,
-    );
-    const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
-    new AppHandlers(this.appInfo(), new ExternalUrlPolicy(), new ShellExternalOpener()).register(registry);
-    new SettingsHandlers(settings, events).register(registry);
-    const identity: UserAgentParts = {
-      chromiumVersion: process.versions.chrome,
-      platform: process.platform,
-      brandName: 'Orbit',
-      brandVersion: app.getVersion(),
-    };
-    const browser: BrowserSession = new BrowserSession(
-      composeUserAgent(identity),
-      composeClientHints(identity),
-      this.logger,
-    );
-    new BrowserHandlers(
-      new BrowserWindows(
-        browser.session,
-        new TabIdSource(),
-        (): string => settings.settings.homePage,
-        searchUrl,
-        events,
-        this.logger,
-      ),
-    ).register(registry);
-  }
-
-  private async openMainWindow(): Promise<void> {
-    if (this.windows === undefined) {
-      return;
-    }
-    const window: BrowserWindow = this.windows.create({
-      width: 1280,
-      height: 820,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#212529' : '#d8dde2',
-    });
-    window.once('ready-to-show', (): void => {
-      window.show();
-    });
-    await window.loadURL(this.usesDevServer ? `${devServerOrigin}/` : `${appOrigin}/`);
+  private async openWindow(): Promise<void> {
+    await this.windows?.open();
   }
 
   private applyColorScheme(settings: OrbitSettings): void {
@@ -181,6 +176,7 @@ export class Application {
   }
 
   private async stop(): Promise<void> {
+    await Promise.all(this.modules.map(async (module: FeatureModule): Promise<void> => module.stop()));
     await this.logger.flush();
     await this.database?.close();
     this.database = undefined;

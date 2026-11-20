@@ -10,3 +10,4 @@ playwright-report/
 .DS_Store
 release/
 .studio/*.user.json
+.claude/worktrees/

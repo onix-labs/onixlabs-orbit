@@ -7,5 +7,6 @@ export enum AppPath {
   Calendar = 'calendar',
   Todos = 'todos',
   Notes = 'notes',
+  Assistant = 'assistant',
   Settings = 'settings',
 }

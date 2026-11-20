@@ -10,4 +10,5 @@ export const orbitParts: ReadonlyArray<OrbitPart> = [
   { path: AppPath.Calendar, label: 'Calendar', icon: 'calendar' },
   { path: AppPath.Todos, label: 'To-dos', icon: 'checkbox' },
   { path: AppPath.Notes, label: 'Notes', icon: 'notes' },
+  { path: AppPath.Assistant, label: 'Assistant', icon: 'sparkles' },
 ];

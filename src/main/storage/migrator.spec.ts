@@ -24,4 +24,16 @@ describe('Migrator', (): void => {
     await first.migrate();
     await expect(first.migrate()).resolves.toBe(1);
   });
+
+  it('applies a migration added below one already applied', async (): Promise<void> => {
+    const database: InProcessDatabase = new InProcessDatabase();
+    await new Migrator(database, [
+      { version: 200, description: 'mail', statements: ['CREATE TABLE mail (id INTEGER PRIMARY KEY)'] },
+    ]).migrate();
+    await new Migrator(database, [
+      { version: 200, description: 'mail', statements: ['CREATE TABLE mail (id INTEGER PRIMARY KEY)'] },
+      { version: 100, description: 'browser', statements: ['CREATE TABLE history (id INTEGER PRIMARY KEY)'] },
+    ]).migrate();
+    await expect(database.query('SELECT COUNT(*) AS count FROM history', [])).resolves.toEqual([{ count: 0 }]);
+  });
 });
