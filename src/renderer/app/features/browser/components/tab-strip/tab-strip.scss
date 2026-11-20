@@ -16,7 +16,7 @@
 
   display: flex;
   align-items: stretch;
-  gap: var(--pebble-space-2);
+  gap: var(--pebble-space-1);
   height: 100%;
   // The strip starts just after the sidebar toggle: the new-tab button, then the tabs. The tabs
   // clear the browser tile's rounded corner on their own, being well past it.
@@ -37,11 +37,13 @@
   align-items: flex-end;
   min-width: 0;
   margin: 0;
-  // Room for the flares, which the sideways clipping would otherwise cut off.
-  padding: 0 var(--tab-flare);
-  // Clip sideways only, so the active tab can still reach down over the tile's top edge.
+  padding: 0;
+  // Clip sideways only, so the active tab can still reach down over the tile's top edge, and let the
+  // flares draw just past the clip rather than reserving room for them, so the first tab sits close
+  // to the new-tab button.
   overflow-x: clip;
   overflow-y: visible;
+  overflow-clip-margin: var(--tab-flare);
   list-style: none;
 }
 
