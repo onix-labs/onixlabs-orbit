@@ -460,3 +460,41 @@ These are kept here and asked when the epic they belong to starts:
 - **Pebble:**
   - The reference components are in `onixlabs-stride` (`OnixLabs.Stride.Applications.DesignSystem`).
   - The tokens to copy are onixplayer's `src/styles/pebble/` in `onixlabs-media-player`.
+
+---
+
+## 9. Progress
+
+### First overnight build (20–21 November 2026)
+
+**Done and committed (nothing pushed):**
+
+- **1.1 Project set-up.** Electron 45, Angular 22, esbuild, strict TypeScript and ESLint, Prettier.
+- **1.2 Secure window baseline.** Sandbox, one window factory, `app://orbit` with a content security
+  policy, refused permissions and navigation, HTTPS-only external links.
+- **1.3 Checked messaging bridge.** zod contracts checked on both sides, sender checks, typed
+  `window.orbit`.
+- **1.4 Storage.** SQLite on its own thread with migrations; settings; encrypted secrets.
+- **1.5 Logging.** Secrets hidden in every line; batched, rotated log file when packaged.
+- **1.6 Tests and CI.** Vitest for both sides (105 unit tests), Playwright tests that drive the real
+  app, and a GitHub Actions workflow. The Playwright tests are written but not yet run (see below).
+- **1.7 (part).** electron-builder settings for an unsigned `.dmg`. Signing and updates wait for the
+  Apple developer identity.
+- **2.1 Pebble foundations.** Tokens, fonts and mixins from onixplayer; Tabler icons.
+- **2.2 (start).** Button, Icon, Card and SegmentedControl.
+- **2.5 (first pass).** The shell: drag strip, side strip of parts, placeholders for the parts not
+  built yet, and a settings page with the colour scheme.
+- **3.1 (start).** Tabs, the address bar, back, forward, reload and stop, with pages drawn by the main
+  process.
+
+**Not yet checked in the running app.** The AI's sandbox can't start Electron, so everything above
+passes its tests but hasn't been seen running. Morning checklist:
+
+1. `npm install` (or `npx install-electron` if Electron didn't download), then `npm start`.
+2. The window opens on the browser with DuckDuckGo loaded in a rounded page area.
+3. Type an address and a search; open, switch and close tabs; back, forward and reload.
+4. Settings: switch between light, dark and match system; restart and check it's kept.
+5. `npm run test:e2e` runs the Playwright tests in the real app.
+
+**Next:** 2.3 over-the-page pop-ups (needed before any menu can show over a page), then 3.2 browser
+identity (`Sec-CH-UA`), 3.3 sign-in pop-ups with an address bar, and the rest of 2.2.

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "runConfigurations": [
+    {
+      "id": "orbit-dev",
+      "name": "Orbit (live reload)",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "start"
+      ],
+      "mode": "run",
+      "default": true
+    },
+    {
+      "id": "orbit-built",
+      "name": "Orbit (built app)",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "run",
+        "start:prod"
+      ],
+      "mode": "run"
+    },
+    {
+      "id": "orbit-checks",
+      "name": "All checks",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "run",
+        "check"
+      ],
+      "mode": "run"
+    },
+    {
+      "id": "orbit-e2e",
+      "name": "End-to-end tests",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "run",
+        "test:e2e"
+      ],
+      "mode": "run"
+    }
+  ]
+}

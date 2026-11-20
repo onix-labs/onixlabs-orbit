@@ -11,7 +11,7 @@
   },
   "scripts": {
     "ng": "ng",
-    "start": "npm run build:electron && concurrently --kill-others \"ng serve\" \"wait-on http://localhost:4400 && electron .\"",
+    "start": "npm run build:electron && concurrently --kill-others \"ng serve\" \"wait-on http://localhost:4400 && electron . --dev-server\"",
     "start:prod": "npm run build && electron .",
     "build": "ng build && npm run build:electron",
     "build:renderer": "ng build",
