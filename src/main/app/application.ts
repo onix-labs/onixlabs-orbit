@@ -48,6 +48,9 @@ import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
 
+// How long quitting waits for the parts to stop.
+const stopTimeout: number = 5000;
+
 /**
  * Orbit's composition root: builds every main-process service in order and opens the first window.
  */
@@ -57,6 +60,9 @@ export class Application {
   private database: Database | undefined = undefined;
   private windows: AppWindows | undefined = undefined;
   private readonly modules: ReadonlyArray<FeatureModule> = createFeatureModules();
+  /** Set once the parts have stopped, after which quitting goes ahead. */
+  private hasStopped: boolean = false;
+  private stopping: Promise<void> | undefined = undefined;
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
@@ -144,8 +150,17 @@ export class Application {
         app.quit();
       }
     });
-    app.on('before-quit', (): void => {
-      void this.stop();
+    // Quitting waits for the parts to stop (to write what they hold and close the database), but
+    // no longer than a few seconds: a stuck part must not keep Orbit from quitting.
+    app.on('before-quit', (event: Electron.Event): void => {
+      if (this.hasStopped) {
+        return;
+      }
+      event.preventDefault();
+      this.stopping ??= this.stopWithin(stopTimeout).finally((): void => {
+        this.hasStopped = true;
+        app.quit();
+      });
     });
   }
 
@@ -215,6 +230,26 @@ export class Application {
     process.on('uncaughtException', (error: Error): void => {
       this.logger.error('process', 'An exception was thrown and nothing caught it.', error);
     });
+  }
+
+  private async stopWithin(milliseconds: number): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+    const timeout: Promise<void> = new Promise<void>((resolve: () => void): void => {
+      timer = setTimeout((): void => {
+        this.logger.warn('app', `Quit before every part had stopped (after ${String(milliseconds)} ms).`);
+        resolve();
+      }, milliseconds);
+    });
+    try {
+      await Promise.race([
+        this.stop().catch((error: unknown): void => {
+          this.logger.error('app', 'A part failed to stop.', error);
+        }),
+        timeout,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async stop(): Promise<void> {
