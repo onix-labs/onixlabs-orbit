@@ -9,8 +9,8 @@
       [resizeLabels]="['Resize the notebooks', 'Resize the note list']"
       [(sizes)]="paneSizes"
     >
-      <app-notes-sidebar pebbleSplitFirst />
-      <app-note-list pebbleSplitSecond />
+      <app-notes-sidebar class="notes__tile" pebbleSplitFirst />
+      <app-note-list class="notes__tile" pebbleSplitSecond />
       <app-note-editor />
     </pebble-split-pane>
   }

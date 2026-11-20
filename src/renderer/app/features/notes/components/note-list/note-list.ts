@@ -53,8 +53,8 @@ export class NoteList {
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
   protected readonly sizes: typeof ButtonSize = ButtonSize;
   protected readonly sortOptions: ReadonlyArray<SelectOption> = [
-    { value: NoteSort.Updated, label: 'Last changed' },
-    { value: NoteSort.Created, label: 'Newest' },
+    { value: NoteSort.Updated, label: 'Edited' },
+    { value: NoteSort.Created, label: 'Created' },
     { value: NoteSort.Title, label: 'Title' },
   ];
   protected readonly notes: Signal<ReadonlyArray<NoteSummary>>;

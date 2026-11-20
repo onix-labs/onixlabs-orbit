@@ -37,7 +37,7 @@
 
 .list__tools {
   display: grid;
-  grid-template-columns: 1fr 8.5rem;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
   gap: var(--pebble-space-2);
 }
 

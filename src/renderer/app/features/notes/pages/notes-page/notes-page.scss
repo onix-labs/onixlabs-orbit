@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
   height: 100%;
@@ -7,8 +9,19 @@
   height: 100%;
 }
 
+// Notebooks, the note list and the editor each sit on their own raised surface (the editor
+// draws its own), with the page showing between them.
 .notes__panes {
+  --pebble-split-pane-overflow: visible;
+
   height: 100%;
+}
+
+.notes__tile {
+  @include pebble.surface;
+
+  height: 100%;
+  min-height: 0;
 }
 
 .notes--focused {
