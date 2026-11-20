@@ -13,6 +13,10 @@
 // corners flaring out into the tile's top edge.
 .strip {
   --tab-flare: var(--pebble-radius-sm);
+  // The gap kept between the active tab and anything highlighted beside it (a hovered tab, the
+  // new-tab button): the same at the side, along the bottom, and round the flare, whose curve a
+  // neighbour follows with a corner of the flare's radius less this gap, on the same centre.
+  --tab-gap: var(--pebble-space-1);
 
   display: flex;
   align-items: stretch;
@@ -68,9 +72,38 @@
   -webkit-app-region: no-drag;
 
   &:hover:not(.tab--active) {
-    background: color-mix(in srgb, var(--pebble-heading) 7%, transparent);
     color: var(--pebble-text);
   }
+}
+
+// An inactive tab's hover highlight is its own layer, so it can step back from the active tab beside
+// it without moving the tab. Its foot is already the gap above the tile (the tab's bottom margin).
+.tab:not(.tab--active)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  pointer-events: none;
+}
+
+.tab:not(.tab--active):hover::before {
+  background: color-mix(in srgb, var(--pebble-heading) 7%, transparent);
+}
+
+// Beside the active tab, the highlight keeps the gap from its side, and its corner by the flare is
+// the flare's curve less the gap, on the same centre (plain round, as the flare is).
+.tab--active + .tab::before {
+  left: var(--tab-gap);
+  border-bottom-left-radius: calc(var(--tab-flare) - var(--tab-gap));
+  corner-shape: round;
+}
+
+.tab:has(+ .tab--active)::before {
+  right: var(--tab-gap);
+  border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
+  corner-shape: round;
 }
 
 // A thin line between neighbouring inactive tabs, as in Chrome; hovering a tab hides its own.
@@ -211,9 +244,10 @@
 
   --pebble-icon-size: 1.25rem;
 
-  // Centred on the macOS window buttons' line, as the sidebar toggle is.
-  align-self: flex-start;
-  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - 1rem);
+  // Its foot is the gap above the tile, as an inactive tab's is, so its highlight keeps the same gap
+  // from the active tab's flare beside it (and it sits on the window buttons' line, give or take 1px).
+  align-self: flex-end;
+  margin-bottom: var(--tab-gap);
   -webkit-app-region: no-drag;
 
   &:focus-visible {
@@ -226,4 +260,10 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+// Beside an active first tab, the new-tab button's corner by the flare follows it, as a tab's does.
+.strip:has(.tab--active:first-child) .strip__new {
+  border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
+  corner-shape: round;
 }
