@@ -5,11 +5,16 @@
   height: 100%;
 }
 
+// The whole browser sits on one raised tile; the active tab in the title strip joins its top edge.
 .browser {
+  @include pebble.surface(lg);
+
   display: grid;
   grid-template-rows: auto auto auto 1fr;
   gap: var(--pebble-space-2);
   height: 100%;
+  padding: var(--pebble-space-2);
+  box-sizing: border-box;
 }
 
 .browser__body {

@@ -1,4 +1,4 @@
-<div class="mail" data-testid="mail">
+<div class="mail" [class.mail--empty]="store.mailAccounts().length === 0 && !store.isLoading()" data-testid="mail">
   @if (store.mailAccounts().length === 0 && !store.isLoading()) {
     <pebble-empty-state
       class="mail__empty"
@@ -17,6 +17,7 @@
       [resizeLabels]="['Resize mailboxes', 'Resize message list']"
     >
       <app-mail-sidebar
+        class="mail__tile"
         pebbleSplitFirst
         [accounts]="store.mailAccounts()"
         [folders]="store.folders()"
@@ -27,7 +28,7 @@
         (compose)="compose(modes.New)"
       />
 
-      <section pebbleSplitSecond class="mail__list" aria-label="Message list">
+      <section pebbleSplitSecond class="mail__tile mail__list" aria-label="Message list">
         <div class="mail__list-header">
           <form role="search" class="mail__search" [formGroup]="searchForm" (ngSubmit)="search()">
             <pebble-text-field
@@ -100,7 +101,7 @@
         </pebble-scroll-area>
       </section>
 
-      <section class="mail__reading" aria-label="Reading pane">
+      <section class="mail__tile mail__reading" aria-label="Reading pane">
         @if (store.message(); as message) {
           <app-reading-pane
             [message]="message"

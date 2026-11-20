@@ -16,7 +16,8 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  // Hidden by default; a page whose panes are raised tiles sets it to visible so their shadows show.
+  overflow: var(--pebble-split-pane-overflow, hidden);
 }
 
 .split__pane--fill {

@@ -19,6 +19,8 @@
 .title-strip {
   grid-area: title;
   position: relative;
+  // Above the content, so the active browser tab can reach down over the browser tile's top edge.
+  z-index: 1;
   display: flex;
   align-items: center;
   -webkit-app-region: drag;
