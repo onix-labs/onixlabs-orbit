@@ -1,0 +1,110 @@
+import { PageView } from '../page-view';
+import type { PageViewObserver } from '../page-view-observer';
+import type { PageViewState } from '../page-view-state';
+import type { ViewBounds } from '../view-bounds';
+
+/**
+ * A {@link PageView} that records what it was asked to do, for tests.
+ */
+export class FakePageView extends PageView {
+  public readonly loaded: Array<string> = [];
+  public readonly commands: Array<string> = [];
+  public visibleAt: ViewBounds | undefined = undefined;
+  public isClosed: boolean = false;
+  public isMuted: boolean = false;
+  public zoomFactor: number = 1;
+  public observer: PageViewObserver | undefined = undefined;
+
+  public constructor(public readonly contentsId: number) {
+    super();
+  }
+
+  public load(url: string): void {
+    this.loaded.push(url);
+  }
+
+  public goBack(): void {
+    this.commands.push('back');
+  }
+
+  public goForward(): void {
+    this.commands.push('forward');
+  }
+
+  public reload(ignoreCache: boolean): void {
+    this.commands.push(ignoreCache ? 'reload-ignoring-cache' : 'reload');
+  }
+
+  public stop(): void {
+    this.commands.push('stop');
+  }
+
+  public show(bounds: ViewBounds): void {
+    this.visibleAt = bounds;
+  }
+
+  public hide(): void {
+    this.visibleAt = undefined;
+  }
+
+  public focus(): void {
+    this.commands.push('focus');
+  }
+
+  public close(): void {
+    this.isClosed = true;
+  }
+
+  public setMuted(isMuted: boolean): void {
+    this.isMuted = isMuted;
+  }
+
+  public setZoomFactor(factor: number): void {
+    this.zoomFactor = factor;
+  }
+
+  public find(text: string, forward: boolean, findNext: boolean): void {
+    this.commands.push(`find:${text}:${forward ? 'forward' : 'back'}:${findNext ? 'next' : 'new'}`);
+  }
+
+  public stopFinding(): void {
+    this.commands.push('stop-finding');
+  }
+
+  public print(): void {
+    this.commands.push('print');
+  }
+
+  public copy(): void {
+    this.commands.push('copy');
+  }
+
+  public paste(): void {
+    this.commands.push('paste');
+  }
+
+  public download(url: string): void {
+    this.commands.push(`download:${url}`);
+  }
+
+  public inspect(): void {
+    this.commands.push('inspect');
+  }
+
+  public observe(observer: PageViewObserver): void {
+    this.observer = observer;
+  }
+
+  /** Reports a finished load, as Electron does. */
+  public report(state: Partial<PageViewState> & Pick<PageViewState, 'url'>): void {
+    this.observer?.changed({
+      title: state.url,
+      faviconUrl: undefined,
+      isLoading: false,
+      canGoBack: false,
+      canGoForward: false,
+      isAudible: false,
+      ...state,
+    });
+  }
+}

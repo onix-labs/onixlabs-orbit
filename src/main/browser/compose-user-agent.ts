@@ -7,14 +7,15 @@ import type { UserAgentParts } from './user-agent-parts';
  * Google rejects sign-in from browsers whose User-Agent claims to be Chrome while their other
  * signals say otherwise, so Orbit names itself honestly rather than borrowing Chrome's identity.
  * @param parts What the User-Agent is built from.
+ * @param withBrand Whether to add Orbit's brand; the few sites that refuse unknown brands get none.
  * @returns Returns the User-Agent.
  */
-export function composeUserAgent(parts: UserAgentParts): string {
+export function composeUserAgent(parts: UserAgentParts, withBrand: boolean = true): string {
   const majorVersion: string = parts.chromiumVersion.split('.')[0] ?? parts.chromiumVersion;
-  return (
+  const chrome: string =
     `Mozilla/5.0 (${platformToken(parts.platform)}) AppleWebKit/537.36 (KHTML, like Gecko) ` +
-    `Chrome/${majorVersion}.0.0.0 Safari/537.36 ${parts.brandName}/${parts.brandVersion}`
-  );
+    `Chrome/${majorVersion}.0.0.0 Safari/537.36`;
+  return withBrand ? `${chrome} ${parts.brandName}/${parts.brandVersion}` : chrome;
 }
 
 // The frozen platform tokens Chrome has sent since User-Agent reduction.

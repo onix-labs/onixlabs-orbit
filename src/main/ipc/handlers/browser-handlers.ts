@@ -1,52 +1,234 @@
+import type { AnchorRequest } from '@shared/browser/anchor-request';
+import type { BookmarkRequest } from '@shared/browser/bookmark-request';
+import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { FindRequest } from '@shared/browser/find-request';
+import type { HistoryEntry } from '@shared/browser/history-entry';
+import type { HistoryEntryRequest } from '@shared/browser/history-entry-request';
+import type { HistoryQuery } from '@shared/browser/history-query';
+import type { MoveBookmarkRequest } from '@shared/browser/move-bookmark-request';
+import type { MoveTabRequest } from '@shared/browser/move-tab-request';
 import type { NavigateRequest } from '@shared/browser/navigate-request';
+import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-folder-request';
+import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
+import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { SitePermissionEntry } from '@shared/browser/site-permission-entry';
+import type { SitePermissionKey } from '@shared/browser/site-permission-key';
+import type { SuggestRequest } from '@shared/browser/suggest-request';
+import type { TabAnchorRequest } from '@shared/browser/tab-anchor-request';
 import type { TabCommandRequest } from '@shared/browser/tab-command-request';
 import type { TabRequest } from '@shared/browser/tab-request';
+import type { UpdateBookmarkRequest } from '@shared/browser/update-bookmark-request';
+import type { WindowLock } from '@shared/browser/window-lock';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
+import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
+import { clearBrowsingDataContract } from '@shared/ipc/contracts/clear-browsing-data-contract';
+import { clearHistoryContract } from '@shared/ipc/contracts/clear-history-contract';
 import { closeTabContract } from '@shared/ipc/contracts/close-tab-contract';
+import { editTabBookmarkContract } from '@shared/ipc/contracts/edit-tab-bookmark-contract';
+import { exportBookmarksContract } from '@shared/ipc/contracts/export-bookmarks-contract';
+import { findContract } from '@shared/ipc/contracts/find-contract';
+import { getBookmarksContract } from '@shared/ipc/contracts/get-bookmarks-contract';
 import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state-contract';
+import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
+import { importBookmarksContract } from '@shared/ipc/contracts/import-bookmarks-contract';
+import { listSitePermissionsContract } from '@shared/ipc/contracts/list-site-permissions-contract';
+import { moveBookmarkContract } from '@shared/ipc/contracts/move-bookmark-contract';
+import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
 import { navigateContract } from '@shared/ipc/contracts/navigate-contract';
 import { newTabContract } from '@shared/ipc/contracts/new-tab-contract';
+import { openWindowContract } from '@shared/ipc/contracts/open-window-contract';
+import { removeBookmarkContract } from '@shared/ipc/contracts/remove-bookmark-contract';
+import { removeHistoryEntryContract } from '@shared/ipc/contracts/remove-history-entry-contract';
+import { removeSitePermissionContract } from '@shared/ipc/contracts/remove-site-permission-contract';
+import { reopenClosedTabContract } from '@shared/ipc/contracts/reopen-closed-tab-contract';
 import { runTabCommandContract } from '@shared/ipc/contracts/run-tab-command-contract';
+import { searchHistoryContract } from '@shared/ipc/contracts/search-history-contract';
 import { setPageBoundsContract } from '@shared/ipc/contracts/set-page-bounds-contract';
+import { setSitePermissionContract } from '@shared/ipc/contracts/set-site-permission-contract';
+import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-contract';
+import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
+import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
+import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
+import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
+import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
+import type { Suggestion } from '@shared/popups/suggestion';
 
+import type { BookmarkStore } from '../../browser/bookmarks/bookmark-store';
 import type { BrowserWindows } from '../../browser/browser-windows';
+import type { HistoryStore } from '../../browser/history/history-store';
+import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
+import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
 import type { IpcInvocation } from '../ipc-invocation';
 import type { IpcRegistry } from '../ipc-registry';
 
 /**
- * Answers the browser requests, each for the window that sent it.
+ * Answers the browser requests: tab requests for the window that sent them, and the history,
+ * bookmarks and site permissions every window shares.
  */
 export class BrowserHandlers {
-  public constructor(private readonly windows: BrowserWindows) {}
+  public constructor(
+    private readonly windows: BrowserWindows,
+    private readonly history: HistoryStore,
+    private readonly bookmarks: BookmarkStore,
+    private readonly permissions: SitePermissionStore,
+  ) {}
 
   public register(registry: IpcRegistry): void {
+    this.registerTabs(registry);
+    this.registerPopups(registry);
+    this.registerHistory(registry);
+    this.registerBookmarks(registry);
+    this.registerPermissions(registry);
+  }
+
+  private window(sender: IpcInvocation): BrowserWindowController {
+    return this.windows.forSender(sender.senderId);
+  }
+
+  private registerTabs(registry: IpcRegistry): void {
     registry.handle(
       getBrowserStateContract,
       async (_request: undefined, sender: IpcInvocation): Promise<BrowserState> =>
-        Promise.resolve(this.windows.forSender(sender.senderId).ensureTab()),
+        Promise.resolve(this.window(sender).tabs.ensureTab()),
     );
     registry.handle(newTabContract, async (request: NewTabRequest, sender: IpcInvocation): Promise<BrowserState> =>
-      Promise.resolve(this.windows.forSender(sender.senderId).newTab(request.input)),
+      Promise.resolve(this.window(sender).tabs.newTab(request.input)),
     );
     registry.handle(closeTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
-      Promise.resolve(this.windows.forSender(sender.senderId).close(request.tabId)),
+      Promise.resolve(this.window(sender).tabs.close(request.tabId)),
     );
     registry.handle(activateTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
-      Promise.resolve(this.windows.forSender(sender.senderId).activate(request.tabId)),
+      Promise.resolve(this.window(sender).tabs.activate(request.tabId)),
     );
     registry.handle(navigateContract, async (request: NavigateRequest, sender: IpcInvocation): Promise<BrowserState> =>
-      Promise.resolve(this.windows.forSender(sender.senderId).navigate(request.tabId, request.input)),
+      Promise.resolve(this.window(sender).tabs.navigate(request.tabId, request.input)),
     );
     registry.handle(
       runTabCommandContract,
       async (request: TabCommandRequest, sender: IpcInvocation): Promise<BrowserState> =>
-        Promise.resolve(this.windows.forSender(sender.senderId).run(request.tabId, request.command)),
+        this.window(sender).runTabCommand(request.tabId, request.command),
     );
     registry.handle(setPageBoundsContract, async (bounds: PageBounds, sender: IpcInvocation): Promise<BrowserState> =>
-      Promise.resolve(this.windows.forSender(sender.senderId).setBounds(bounds)),
+      Promise.resolve(this.window(sender).setBounds(bounds)),
+    );
+    registry.handle(moveTabContract, async (request: MoveTabRequest, sender: IpcInvocation): Promise<BrowserState> =>
+      Promise.resolve(this.window(sender).tabs.move(request.tabId, request.index)),
+    );
+    registry.handle(
+      reopenClosedTabContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<BrowserState> =>
+        Promise.resolve(this.window(sender).tabs.reopenClosed()),
+    );
+    registry.handle(findContract, async (request: FindRequest, sender: IpcInvocation): Promise<undefined> => {
+      this.window(sender).tabs.find(request.tabId, request.text, request.forward, request.findNext);
+      return Promise.resolve(undefined);
+    });
+    registry.handle(stopFindContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {
+      this.window(sender).tabs.stopFinding(request.tabId);
+      return Promise.resolve(undefined);
+    });
+    registry.handle(openWindowContract, async (request: OpenWindowRequest): Promise<undefined> => {
+      this.windows.openWindow(request.isPrivate);
+      return Promise.resolve(undefined);
+    });
+    registry.handle(setWindowLockContract, async (lock: WindowLock, sender: IpcInvocation): Promise<BrowserState> =>
+      Promise.resolve(this.window(sender).setLock(lock)),
+    );
+  }
+
+  private registerPopups(registry: IpcRegistry): void {
+    registry.handle(showTabMenuContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {
+      await this.window(sender).showTabMenu(request.tabId);
+      return undefined;
+    });
+    registry.handle(
+      showBrowserMenuContract,
+      async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).showBrowserMenu(request.anchor);
+        return undefined;
+      },
+    );
+    registry.handle(
+      suggestContract,
+      async (request: SuggestRequest, sender: IpcInvocation): Promise<ReadonlyArray<Suggestion>> =>
+        this.window(sender).suggest(request.input, request.anchor, request.selectedIndex),
+    );
+    registry.handle(hideSuggestionsContract, async (_request: undefined, sender: IpcInvocation): Promise<undefined> => {
+      this.window(sender).hideSuggestions();
+      return Promise.resolve(undefined);
+    });
+    registry.handle(
+      editTabBookmarkContract,
+      async (request: TabAnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).editBookmark(request.tabId, request.anchor);
+        return undefined;
+      },
+    );
+    registry.handle(
+      clearBrowsingDataContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).clearBrowsingData();
+        return undefined;
+      },
+    );
+  }
+
+  private registerHistory(registry: IpcRegistry): void {
+    registry.handle(searchHistoryContract, async (query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>> =>
+      this.history.search(query),
+    );
+    registry.handle(removeHistoryEntryContract, async (request: HistoryEntryRequest): Promise<undefined> => {
+      await this.history.remove(request.id);
+      return undefined;
+    });
+    registry.handle(clearHistoryContract, async (): Promise<undefined> => {
+      await this.history.clear();
+      return undefined;
+    });
+  }
+
+  private registerBookmarks(registry: IpcRegistry): void {
+    registry.handle(getBookmarksContract, async (): Promise<Bookmarks> => Promise.resolve(this.bookmarks.bookmarks));
+    registry.handle(addBookmarkContract, async (request: NewBookmarkRequest): Promise<Bookmarks> =>
+      this.bookmarks.add(request),
+    );
+    registry.handle(addBookmarkFolderContract, async (request: NewBookmarkFolderRequest): Promise<Bookmarks> =>
+      this.bookmarks.addFolder(request),
+    );
+    registry.handle(updateBookmarkContract, async (request: UpdateBookmarkRequest): Promise<Bookmarks> =>
+      this.bookmarks.update(request),
+    );
+    registry.handle(moveBookmarkContract, async (request: MoveBookmarkRequest): Promise<Bookmarks> =>
+      this.bookmarks.move(request),
+    );
+    registry.handle(removeBookmarkContract, async (request: BookmarkRequest): Promise<Bookmarks> =>
+      this.bookmarks.remove(request.id),
+    );
+    registry.handle(importBookmarksContract, async (): Promise<number> => this.windows.importBookmarks());
+    registry.handle(exportBookmarksContract, async (): Promise<boolean> => this.windows.exportBookmarks());
+  }
+
+  private registerPermissions(registry: IpcRegistry): void {
+    registry.handle(listSitePermissionsContract, async (): Promise<ReadonlyArray<SitePermissionEntry>> =>
+      Promise.resolve(this.permissions.list()),
+    );
+    registry.handle(
+      setSitePermissionContract,
+      async (entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>> => {
+        await this.permissions.remember(entry);
+        return this.permissions.list();
+      },
+    );
+    registry.handle(
+      removeSitePermissionContract,
+      async (key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>> => {
+        await this.permissions.forget(key.origin, key.permission);
+        return this.permissions.list();
+      },
     );
   }
 }

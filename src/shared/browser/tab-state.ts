@@ -1,3 +1,5 @@
+import type { InternalPage } from './internal-page';
+import type { PageError } from './page-error';
 import type { TabId } from './tab-id';
 
 /**
@@ -11,4 +13,14 @@ export interface TabState {
   readonly isLoading: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  readonly isPinned: boolean;
+  /** Whether the tab is playing sound right now. */
+  readonly isAudible: boolean;
+  readonly isMuted: boolean;
+  /** The page's zoom, where 1 is actual size. */
+  readonly zoomFactor: number;
+  /** Set when the tab shows one of Orbit's own pages instead of a website. */
+  readonly internalPage: InternalPage | undefined;
+  /** Set when the page failed to load; Orbit shows why in its place. */
+  readonly error: PageError | undefined;
 }

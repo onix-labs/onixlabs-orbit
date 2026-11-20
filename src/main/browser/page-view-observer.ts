@@ -1,0 +1,25 @@
+import type { FoundInPage } from './found-in-page';
+import type { LoadFailure } from './load-failure';
+import type { OpenRequest } from './open-request';
+import type { PageContextMenuRequest } from './page-context-menu-request';
+import type { PageViewState } from './page-view-state';
+
+/**
+ * Receives what a page reports about itself.
+ */
+export abstract class PageViewObserver {
+  public abstract changed(state: PageViewState): void;
+
+  /** The page asked for a link to open in a new tab. */
+  public abstract openRequested(request: OpenRequest): void;
+
+  /** The page's own document failed to load. */
+  public abstract loadFailed(failure: LoadFailure): void;
+
+  /** The page started loading another document. */
+  public abstract navigationStarted(url: string): void;
+
+  public abstract found(result: FoundInPage): void;
+
+  public abstract contextMenuRequested(request: PageContextMenuRequest): void;
+}

@@ -1,0 +1,42 @@
+import type { Session } from 'electron';
+
+import type { AppLogger } from '../../logging/app-logger';
+import type { HistoryStore } from '../history/history-store';
+import type { SitePermissionStore } from '../permissions/site-permission-store';
+import type { BrowsingDataChoice } from '../window/browsing-data-choice';
+import type { StoredZoomLevels } from '../zoom/stored-zoom-levels';
+
+/**
+ * Clears what the browser keeps: history, cookies and site data, the cache, permission answers and
+ * zoom levels, as the user chose.
+ */
+export class BrowsingDataCleaner {
+  public constructor(
+    private readonly session: Session,
+    private readonly history: HistoryStore,
+    private readonly permissions: SitePermissionStore,
+    private readonly zoom: StoredZoomLevels,
+    private readonly logger: AppLogger,
+  ) {}
+
+  public async clear(choice: BrowsingDataChoice): Promise<void> {
+    const work: Array<Promise<void>> = [];
+    if (choice.history) {
+      work.push(this.history.clear());
+    }
+    if (choice.siteData) {
+      work.push(this.session.clearStorageData());
+    }
+    if (choice.cache) {
+      work.push(this.session.clearCache());
+    }
+    if (choice.permissions) {
+      work.push(this.permissions.clear());
+    }
+    if (choice.zoom) {
+      work.push(this.zoom.clear());
+    }
+    await Promise.all(work);
+    this.logger.info('browser', 'Cleared browsing data.');
+  }
+}

@@ -1,0 +1,613 @@
+import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
+import type { BookmarkNode } from '@shared/browser/bookmark-node';
+import type { BrowserState } from '@shared/browser/browser-state';
+import { describeSitePermission } from '@shared/browser/describe-site-permission';
+import { InternalPage } from '@shared/browser/internal-page';
+import type { PageBounds } from '@shared/browser/page-bounds';
+import { PermissionDecision } from '@shared/browser/permission-decision';
+import { ShellCommand } from '@shared/browser/shell-command';
+import type { SitePermission } from '@shared/browser/site-permission';
+import { TabCommand } from '@shared/browser/tab-command';
+import type { TabId } from '@shared/browser/tab-id';
+import type { TabState } from '@shared/browser/tab-state';
+import type { WindowLock } from '@shared/browser/window-lock';
+import { DialogButtonRole } from '@shared/popups/dialog-button-role';
+import { DialogFieldKind } from '@shared/popups/dialog-field-kind';
+import type { DialogOption } from '@shared/popups/dialog-option';
+import type { DialogResult } from '@shared/popups/dialog-result';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import { PopupPlacement } from '@shared/popups/popup-placement';
+import type { Suggestion } from '@shared/popups/suggestion';
+
+import type { BookmarkFolderOption } from '../bookmarks/bookmark-folder-option';
+import { findBookmarkByUrl } from '../bookmarks/find-bookmark-by-url';
+import { flattenBookmarkFolders } from '../bookmarks/flatten-bookmark-folders';
+import { hostOf } from '../host-of';
+import { AppCommand } from '../menus/app-command';
+import { BrowserMenuCommand } from '../menus/browser-menu-command';
+import { buildBrowserMenu } from '../menus/build-browser-menu';
+import { buildPageMenu } from '../menus/build-page-menu';
+import { buildTabMenu } from '../menus/build-tab-menu';
+import { PageMenuCommand } from '../menus/page-menu-command';
+import { TabMenuCommand } from '../menus/tab-menu-command';
+import type { PageContextMenuRequest } from '../page-context-menu-request';
+import type { PageView } from '../page-view';
+import type { SavedTabs } from '../saved-tabs';
+import type { BrowserWindowDependencies } from './browser-window-dependencies';
+
+const zoomNoticeMs: number = 2500;
+const passkeyNoticeMs: number = 12_000;
+
+/**
+ * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
+ * its pages. The tabs themselves are the tab manager's; this is where the window's buttons, menus
+ * and shortcuts turn into what they do.
+ */
+export class BrowserWindowController {
+  private lock: WindowLock;
+  private pageBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
+
+  public constructor(private readonly dependencies: BrowserWindowDependencies) {
+    this.lock = dependencies.tabs.state.lock;
+  }
+
+  public get shellContentsId(): number {
+    return this.dependencies.shell.contentsId;
+  }
+
+  public get isPrivate(): boolean {
+    return this.dependencies.isPrivate;
+  }
+
+  public get tabs(): BrowserWindowDependencies['tabs'] {
+    return this.dependencies.tabs;
+  }
+
+  public get popups(): BrowserWindowDependencies['popups'] {
+    return this.dependencies.popups;
+  }
+
+  public get state(): BrowserState {
+    return this.dependencies.tabs.state;
+  }
+
+  /** The window's tabs as a session keeps them. */
+  public snapshot(): SavedTabs {
+    return this.dependencies.tabs.snapshot();
+  }
+
+  public setBounds(bounds: PageBounds): BrowserState {
+    this.pageBounds = bounds;
+    if (!bounds.isVisible) {
+      this.dependencies.popups.hideSuggestions();
+    }
+    return this.dependencies.tabs.setBounds(bounds);
+  }
+
+  public setLock(lock: WindowLock): BrowserState {
+    this.lock = lock;
+    this.dependencies.shell.setKeepOnTop(lock.keepOnTop);
+    this.dependencies.shell.setPinnedInPlace(lock.pinInPlace);
+    return this.dependencies.tabs.setLock(lock);
+  }
+
+  public async showTabMenu(tabId: TabId): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.tab(tabId);
+    if (tab === undefined) {
+      return;
+    }
+    const choice: string | undefined = await this.dependencies.popups.showMenuAtPointer(
+      'Tab',
+      buildTabMenu(tab, this.state, this.dependencies.platform),
+    );
+    await this.runTabMenu(tabId, choice);
+  }
+
+  public async showBrowserMenu(anchor: PopupAnchor): Promise<void> {
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowEnd,
+      'Browser',
+      buildBrowserMenu(this.state, this.dependencies.platform),
+    );
+    await this.runBrowserMenu(choice);
+  }
+
+  public async showPageMenu(tabId: TabId, request: PageContextMenuRequest): Promise<void> {
+    const anchor: PopupAnchor = {
+      x: this.pageBounds.x + request.x,
+      y: this.pageBounds.y + request.y,
+      width: 0,
+      height: 0,
+    };
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.Pointer,
+      'Page',
+      buildPageMenu(request, this.dependencies.isPackaged, this.dependencies.platform),
+    );
+    this.runPageMenu(tabId, request, choice);
+  }
+
+  public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {
+    const suggestions: ReadonlyArray<Suggestion> = await this.dependencies.suggestions.suggest(
+      input,
+      this.dependencies.isPrivate,
+    );
+    this.dependencies.popups.showSuggestions(anchor, suggestions, selectedIndex, (index: number): void => {
+      const chosen: Suggestion | undefined = suggestions[index];
+      if (chosen !== undefined) {
+        this.dependencies.popups.hideSuggestions();
+        this.dependencies.events.suggestionChosen(chosen);
+      }
+    });
+    return suggestions;
+  }
+
+  public hideSuggestions(): void {
+    this.dependencies.popups.hideSuggestions();
+  }
+
+  /**
+   * Bookmarks a tab's page (if it is not bookmarked yet) and shows its details, to rename it, file
+   * it in a folder or remove it.
+   * @param tabId The tab.
+   * @param anchor The star the details open under.
+   */
+  public async editBookmark(tabId: TabId, anchor: PopupAnchor): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.tab(tabId);
+    if (tab === undefined || tab.internalPage !== undefined || tab.error !== undefined) {
+      return;
+    }
+    const store: BrowserWindowDependencies['bookmarks'] = this.dependencies.bookmarks;
+    let bookmark: BookmarkNode | undefined = findBookmarkByUrl(store.bookmarks, tab.url);
+    bookmark ??= findBookmarkByUrl(await store.add({ title: tab.title, url: tab.url }), tab.url);
+    if (bookmark === undefined) {
+      return;
+    }
+    const parent: string = this.parentOf(bookmark.id) ?? BookmarkFolderId.Bar;
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      anchor,
+      PopupPlacement.BelowEnd,
+      {
+        title: 'Bookmark',
+        icon: 'star',
+        fields: [
+          { id: 'title', kind: DialogFieldKind.Text, label: 'Name', value: bookmark.title },
+          {
+            id: 'folder',
+            kind: DialogFieldKind.Select,
+            label: 'Folder',
+            value: parent,
+            options: flattenBookmarkFolders(store.bookmarks).map((folder: BookmarkFolderOption): DialogOption => ({
+              value: folder.id,
+              label: folder.label,
+            })),
+          },
+        ],
+        buttons: [
+          { id: 'remove', label: 'Remove', role: DialogButtonRole.Destructive },
+          { id: 'done', label: 'Done', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    if (result?.buttonId === 'remove') {
+      await store.remove(bookmark.id);
+      return;
+    }
+    if (result?.buttonId === 'done') {
+      const title: string = result.values['title'] ?? bookmark.title;
+      if (title !== bookmark.title) {
+        await store.update({ id: bookmark.id, title });
+      }
+      const folder: string | undefined = result.values['folder'];
+      if (folder !== undefined && folder !== parent) {
+        await store.move({ id: bookmark.id, parentId: folder, index: Number.MAX_SAFE_INTEGER });
+      }
+    }
+  }
+
+  /**
+   * Asks whether a site may have permissions, over its page.
+   * @param origin The site.
+   * @param permissions What it asked for.
+   * @returns Returns the answer, or `undefined` when the prompt was dismissed.
+   */
+  public async askPermission(
+    origin: string,
+    permissions: ReadonlyArray<SitePermission>,
+  ): Promise<PermissionDecision | undefined> {
+    const site: string = hostOf(origin) ?? origin;
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `${site} wants to`,
+        icon: 'shield-lock',
+        message: permissions.map((permission: SitePermission): string => describeSitePermission(permission)).join('\n'),
+        fields: [],
+        buttons: [
+          { id: PermissionDecision.Block, label: 'Block', role: DialogButtonRole.Secondary },
+          { id: PermissionDecision.Allow, label: 'Allow', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    switch (result?.buttonId) {
+      case PermissionDecision.Allow:
+        return PermissionDecision.Allow;
+      case PermissionDecision.Block:
+        return PermissionDecision.Block;
+      default:
+        return undefined;
+    }
+  }
+
+  /** Explains, over the page, why a passkey request was declined. */
+  public async explainPasskey(site: string): Promise<void> {
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      title: 'Orbit can’t use passkeys yet',
+      icon: 'key',
+      message:
+        `${site} asked for a passkey or security key. Orbit can’t use them yet, so it declined. ` +
+        'Choose another way to sign in on the page, such as your password, a code or an authenticator app.',
+      buttons: [],
+      durationMs: passkeyNoticeMs,
+    });
+  }
+
+  public async clearBrowsingData(): Promise<void> {
+    if (this.dependencies.isPrivate) {
+      return;
+    }
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'Clear browsing data',
+        icon: 'trash',
+        message: 'This clears it from every window. Bookmarks and passwords saved by sites are kept.',
+        fields: [
+          { id: 'history', kind: DialogFieldKind.Checkbox, label: 'Browsing history', value: 'true' },
+          {
+            id: 'siteData',
+            kind: DialogFieldKind.Checkbox,
+            label: 'Cookies and site data (signs you out)',
+            value: 'true',
+          },
+          { id: 'cache', kind: DialogFieldKind.Checkbox, label: 'Cached images and files', value: 'true' },
+          { id: 'permissions', kind: DialogFieldKind.Checkbox, label: 'Site permissions', value: 'false' },
+          { id: 'zoom', kind: DialogFieldKind.Checkbox, label: 'Zoom levels', value: 'false' },
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'clear', label: 'Clear', role: DialogButtonRole.Destructive },
+        ],
+      },
+    );
+    if (result?.buttonId !== 'clear') {
+      return;
+    }
+    const isChosen: (id: string) => boolean = (id: string): boolean => result.values[id] === 'true';
+    await this.dependencies.commands.clearBrowsingData({
+      history: isChosen('history'),
+      siteData: isChosen('siteData'),
+      cache: isChosen('cache'),
+      permissions: isChosen('permissions'),
+      zoom: isChosen('zoom'),
+    });
+  }
+
+  /**
+   * Carries out an application menu command in this window.
+   * @param command The command.
+   * @param position The tab, for `ShowTab`.
+   */
+  public async runAppCommand(command: AppCommand, position: number): Promise<void> {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const active: TabId | undefined = tabs.state.activeTabId;
+    switch (command) {
+      case AppCommand.NewTab:
+        tabs.newTab(undefined);
+        this.dependencies.events.command(ShellCommand.FocusAddress);
+        return;
+      case AppCommand.NewWindow:
+      case AppCommand.NewPrivateWindow:
+        this.dependencies.commands.openWindow(command === AppCommand.NewPrivateWindow);
+        return;
+      case AppCommand.CloseTab:
+        // Without the browser showing, there is no tab to close: close the window, as on macOS.
+        if (!tabs.isVisible || active === undefined) {
+          this.dependencies.shell.close();
+        } else if (!this.lock.lockTabs) {
+          tabs.close(active);
+        }
+        return;
+      case AppCommand.CloseWindow:
+        this.dependencies.shell.close();
+        return;
+      case AppCommand.ReopenClosedTab:
+        tabs.reopenClosed();
+        return;
+      case AppCommand.FocusAddress:
+        this.dependencies.events.command(ShellCommand.FocusAddress);
+        return;
+      case AppCommand.Find:
+        this.dependencies.events.command(ShellCommand.Find);
+        return;
+      case AppCommand.FindNext:
+        this.dependencies.events.command(ShellCommand.FindNext);
+        return;
+      case AppCommand.FindPrevious:
+        this.dependencies.events.command(ShellCommand.FindPrevious);
+        return;
+      case AppCommand.ToggleSidePanel:
+        this.dependencies.events.command(ShellCommand.ToggleSidePanel);
+        return;
+      case AppCommand.ShowHistory:
+        tabs.showInternal(InternalPage.History);
+        return;
+      case AppCommand.ShowBookmarks:
+        tabs.showInternal(InternalPage.Bookmarks);
+        return;
+      case AppCommand.NextTab:
+        tabs.activateNeighbour(1);
+        return;
+      case AppCommand.PreviousTab:
+        tabs.activateNeighbour(-1);
+        return;
+      case AppCommand.ShowTab:
+        tabs.activateAt(position);
+        return;
+      case AppCommand.BookmarkPage:
+        if (active !== undefined) {
+          await this.editBookmark(active, this.pageTopRight());
+        }
+        return;
+      case AppCommand.Print:
+      case AppCommand.Reload:
+      case AppCommand.ReloadIgnoringCache:
+      case AppCommand.Back:
+      case AppCommand.Forward:
+      case AppCommand.ZoomIn:
+      case AppCommand.ZoomOut:
+      case AppCommand.ZoomReset:
+      case AppCommand.InspectPage:
+        if (active !== undefined) {
+          await this.runTabCommand(active, tabCommandFor(command));
+        }
+        return;
+    }
+  }
+
+  /**
+   * Runs a tab command, telling the user the new zoom when it changes.
+   * @param tabId The tab.
+   * @param command The command.
+   * @returns Returns the window's tabs.
+   */
+  public async runTabCommand(tabId: TabId, command: TabCommand): Promise<BrowserState> {
+    if (command === TabCommand.Inspect && this.dependencies.isPackaged) {
+      return this.state;
+    }
+    const state: BrowserState = this.dependencies.tabs.run(tabId, command);
+    if (command === TabCommand.ZoomIn || command === TabCommand.ZoomOut || command === TabCommand.ZoomReset) {
+      await this.showZoom(tabId);
+    }
+    return state;
+  }
+
+  private async showZoom(tabId: TabId): Promise<void> {
+    const zoom: number = Math.round((this.dependencies.tabs.tab(tabId)?.zoomFactor ?? 1) * 100);
+    const choice: string | undefined = await this.dependencies.popups.showNotice(
+      this.pageTopRight(),
+      PopupPlacement.BelowEnd,
+      {
+        message: `Zoom ${String(zoom)}%`,
+        icon: 'zoom-in',
+        buttons: zoom === 100 ? [] : [{ id: 'reset', label: 'Reset', role: DialogButtonRole.Secondary }],
+        durationMs: zoomNoticeMs,
+      },
+    );
+    if (choice === 'reset') {
+      this.dependencies.tabs.run(tabId, TabCommand.ZoomReset);
+    }
+  }
+
+  private async runTabMenu(tabId: TabId, choice: string | undefined): Promise<void> {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    switch (choice) {
+      case TabMenuCommand.Reload:
+        tabs.run(tabId, TabCommand.Reload);
+        return;
+      case TabMenuCommand.Duplicate:
+        tabs.duplicate(tabId);
+        return;
+      case TabMenuCommand.Pin:
+      case TabMenuCommand.Unpin:
+        tabs.setPinned(tabId, choice === TabMenuCommand.Pin);
+        return;
+      case TabMenuCommand.Mute:
+      case TabMenuCommand.Unmute:
+        tabs.setMuted(tabId, choice === TabMenuCommand.Mute);
+        return;
+      case TabMenuCommand.Bookmark:
+        await this.editBookmark(tabId, this.pageTopRight());
+        return;
+      case TabMenuCommand.Close:
+        tabs.close(tabId);
+        return;
+      case TabMenuCommand.CloseOthers:
+        tabs.closeOthers(tabId);
+        return;
+      case TabMenuCommand.ReopenClosed:
+        tabs.reopenClosed();
+        return;
+      default:
+        return;
+    }
+  }
+
+  private async runBrowserMenu(choice: string | undefined): Promise<void> {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const active: TabId | undefined = tabs.state.activeTabId;
+    switch (choice) {
+      case BrowserMenuCommand.NewTab:
+        await this.runAppCommand(AppCommand.NewTab, 0);
+        return;
+      case BrowserMenuCommand.NewWindow:
+      case BrowserMenuCommand.NewPrivateWindow:
+        this.dependencies.commands.openWindow(choice === BrowserMenuCommand.NewPrivateWindow);
+        return;
+      case BrowserMenuCommand.History:
+        tabs.showInternal(InternalPage.History);
+        return;
+      case BrowserMenuCommand.Bookmarks:
+        tabs.showInternal(InternalPage.Bookmarks);
+        return;
+      case BrowserMenuCommand.SitePermissions:
+        tabs.showInternal(InternalPage.Permissions);
+        return;
+      case BrowserMenuCommand.ImportBookmarks:
+        await this.dependencies.commands.importBookmarks();
+        return;
+      case BrowserMenuCommand.ExportBookmarks:
+        await this.dependencies.commands.exportBookmarks();
+        return;
+      case BrowserMenuCommand.ZoomIn:
+      case BrowserMenuCommand.ZoomOut:
+      case BrowserMenuCommand.ZoomReset:
+        if (active !== undefined) {
+          await this.runTabCommand(active, zoomCommandFor(choice));
+        }
+        return;
+      case BrowserMenuCommand.Find:
+        this.dependencies.events.command(ShellCommand.Find);
+        return;
+      case BrowserMenuCommand.Print:
+        if (active !== undefined) {
+          tabs.run(active, TabCommand.Print);
+        }
+        return;
+      case BrowserMenuCommand.ClearBrowsingData:
+        await this.clearBrowsingData();
+        return;
+      case BrowserMenuCommand.KeepOnTop:
+        this.setLock({ ...this.lock, keepOnTop: !this.lock.keepOnTop });
+        return;
+      case BrowserMenuCommand.PinInPlace:
+        this.setLock({ ...this.lock, pinInPlace: !this.lock.pinInPlace });
+        return;
+      case BrowserMenuCommand.LockTabs:
+        this.setLock({ ...this.lock, lockTabs: !this.lock.lockTabs });
+        return;
+      case BrowserMenuCommand.LockLayout:
+        this.setLock({ ...this.lock, lockLayout: !this.lock.lockLayout });
+        return;
+      default:
+        return;
+    }
+  }
+
+  private runPageMenu(tabId: TabId, request: PageContextMenuRequest, choice: string | undefined): void {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const view: PageView | undefined = tabs.view(tabId);
+    switch (choice) {
+      case PageMenuCommand.OpenLinkInNewTab:
+        tabs.openUrl(request.linkUrl, true);
+        return;
+      case PageMenuCommand.OpenLinkInNewWindow:
+        this.dependencies.commands.openUrlInNewWindow(request.linkUrl, this.dependencies.isPrivate);
+        return;
+      case PageMenuCommand.CopyLink:
+        this.dependencies.clipboard.writeText(request.linkUrl);
+        return;
+      case PageMenuCommand.SaveImage:
+        view?.download(request.imageUrl);
+        return;
+      case PageMenuCommand.CopyImageAddress:
+        this.dependencies.clipboard.writeText(request.imageUrl);
+        return;
+      case PageMenuCommand.Copy:
+        view?.copy();
+        return;
+      case PageMenuCommand.Paste:
+        view?.paste();
+        return;
+      case PageMenuCommand.SearchSelection:
+        tabs.openUrl(
+          this.dependencies.searchUrl.replace('%s', encodeURIComponent(request.selectionText.trim())),
+          false,
+        );
+        return;
+      case PageMenuCommand.Back:
+        tabs.run(tabId, TabCommand.Back);
+        return;
+      case PageMenuCommand.Forward:
+        tabs.run(tabId, TabCommand.Forward);
+        return;
+      case PageMenuCommand.Reload:
+        tabs.run(tabId, TabCommand.Reload);
+        return;
+      case PageMenuCommand.Inspect:
+        if (!this.dependencies.isPackaged) {
+          tabs.run(tabId, TabCommand.Inspect);
+        }
+        return;
+      default:
+        return;
+    }
+  }
+
+  private parentOf(id: string): string | undefined {
+    const store: BrowserWindowDependencies['bookmarks'] = this.dependencies.bookmarks;
+    for (const folder of flattenBookmarkFolders(store.bookmarks)) {
+      if (store.node(folder.id)?.children.some((child: BookmarkNode): boolean => child.id === id) === true) {
+        return folder.id;
+      }
+    }
+    return undefined;
+  }
+
+  // Prompts about the page open from the top of the page, centred.
+  private pageTop(): PopupAnchor {
+    return { x: this.pageBounds.x, y: this.pageBounds.y, width: this.pageBounds.width, height: 0 };
+  }
+
+  private pageTopRight(): PopupAnchor {
+    return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
+  }
+}
+
+function tabCommandFor(command: AppCommand): TabCommand {
+  switch (command) {
+    case AppCommand.Print:
+      return TabCommand.Print;
+    case AppCommand.ReloadIgnoringCache:
+      return TabCommand.ReloadIgnoringCache;
+    case AppCommand.Back:
+      return TabCommand.Back;
+    case AppCommand.Forward:
+      return TabCommand.Forward;
+    case AppCommand.ZoomIn:
+      return TabCommand.ZoomIn;
+    case AppCommand.ZoomOut:
+      return TabCommand.ZoomOut;
+    case AppCommand.ZoomReset:
+      return TabCommand.ZoomReset;
+    case AppCommand.InspectPage:
+      return TabCommand.Inspect;
+    default:
+      return TabCommand.Reload;
+  }
+}
+
+function zoomCommandFor(choice: BrowserMenuCommand): TabCommand {
+  switch (choice) {
+    case BrowserMenuCommand.ZoomIn:
+      return TabCommand.ZoomIn;
+    case BrowserMenuCommand.ZoomOut:
+      return TabCommand.ZoomOut;
+    default:
+      return TabCommand.ZoomReset;
+  }
+}

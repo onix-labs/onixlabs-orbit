@@ -2,12 +2,16 @@ import { IpcErrorCode } from '@shared/ipc/ipc-error-code';
 import type { InvokeContract } from '@shared/ipc/invoke-contract';
 import type { IpcChannel } from '@shared/ipc/ipc-channel';
 import type { IpcResult } from '@shared/ipc/ipc-result';
+import type { PageChannel } from '@shared/ipc/page-channel';
+import type { PageMessageContract } from '@shared/ipc/page-message-contract';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { AppLogger } from '../logging/app-logger';
 import type { InvokeHandler } from './invoke-handler';
 import type { IpcInvocation } from './ipc-invocation';
 import type { IpcMainPort } from './ipc-main-port';
+import type { PageMessage } from './page-message';
+import type { PageMessageHandler } from './page-message-handler';
 import type { TrustedSenderPolicy } from './trusted-sender-policy';
 
 /**
@@ -16,7 +20,7 @@ import type { TrustedSenderPolicy } from './trusted-sender-policy';
  * so a main-process bug cannot send the renderer something it does not expect.
  */
 export class IpcRegistry {
-  private readonly channels: Set<IpcChannel> = new Set<IpcChannel>();
+  private readonly channels: Set<IpcChannel | PageChannel> = new Set<IpcChannel | PageChannel>();
 
   public constructor(
     private readonly ipcMain: IpcMainPort,
@@ -28,15 +32,42 @@ export class IpcRegistry {
     contract: InvokeContract<TRequest, TResponse>,
     handler: InvokeHandler<TRequest, TResponse>,
   ): void {
-    if (this.channels.has(contract.channel)) {
-      throw new Error(`${contract.channel} is already registered.`);
-    }
-    this.channels.add(contract.channel);
+    this.claim(contract.channel);
     this.ipcMain.handle(
       contract.channel,
       async (invocation: IpcInvocation, payload: unknown): Promise<IpcResult<TResponse>> =>
         this.answer(contract, handler, invocation, payload),
     );
+  }
+
+  /**
+   * Listens to one-way messages from web pages' preloads. Web pages are never trusted senders: a
+   * message is dropped unless its payload matches the contract, and the handler is told only which
+   * page and frame sent it, to check against what it expects.
+   * @param contract The message's contract.
+   * @param handler Receives each checked message.
+   */
+  public listenToPages<TPayload>(contract: PageMessageContract<TPayload>, handler: PageMessageHandler<TPayload>): void {
+    this.claim(contract.channel);
+    this.ipcMain.listen(contract.channel, (message: PageMessage, payload: unknown): void => {
+      const checked: ZodSafeParseResult<TPayload> = contract.payload.safeParse(payload);
+      if (!checked.success) {
+        this.logger.warn('ipc', `Dropped ${contract.channel} from page ${String(message.senderId)}: it did not match.`);
+        return;
+      }
+      try {
+        handler(checked.data, message);
+      } catch (error: unknown) {
+        this.logger.error('ipc', `${contract.channel} failed.`, error);
+      }
+    });
+  }
+
+  private claim(channel: IpcChannel | PageChannel): void {
+    if (this.channels.has(channel)) {
+      throw new Error(`${channel} is already registered.`);
+    }
+    this.channels.add(channel);
   }
 
   private async answer<TRequest, TResponse>(

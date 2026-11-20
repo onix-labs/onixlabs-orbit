@@ -1,15 +1,40 @@
+import type { AnchorRequest } from '../browser/anchor-request';
+import type { BookmarkRequest } from '../browser/bookmark-request';
+import type { Bookmarks } from '../browser/bookmarks';
+import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { BrowserStateListener } from '../browser/browser-state-listener';
+import type { FindRequest } from '../browser/find-request';
+import type { FindResultListener } from '../browser/find-result-listener';
+import type { HistoryEntry } from '../browser/history-entry';
+import type { HistoryEntryRequest } from '../browser/history-entry-request';
+import type { HistoryQuery } from '../browser/history-query';
+import type { MoveBookmarkRequest } from '../browser/move-bookmark-request';
+import type { MoveTabRequest } from '../browser/move-tab-request';
 import type { NavigateRequest } from '../browser/navigate-request';
+import type { NewBookmarkFolderRequest } from '../browser/new-bookmark-folder-request';
+import type { NewBookmarkRequest } from '../browser/new-bookmark-request';
 import type { NewTabRequest } from '../browser/new-tab-request';
+import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
+import type { ShellCommandListener } from '../browser/shell-command-listener';
+import type { SignInWindowState } from '../browser/sign-in-window-state';
+import type { SignInWindowStateListener } from '../browser/sign-in-window-state-listener';
+import type { SitePermissionEntry } from '../browser/site-permission-entry';
+import type { SitePermissionKey } from '../browser/site-permission-key';
+import type { SuggestRequest } from '../browser/suggest-request';
+import type { SuggestionListener } from '../browser/suggestion-listener';
+import type { TabAnchorRequest } from '../browser/tab-anchor-request';
 import type { TabCommandRequest } from '../browser/tab-command-request';
 import type { TabRequest } from '../browser/tab-request';
+import type { UpdateBookmarkRequest } from '../browser/update-bookmark-request';
+import type { WindowLock } from '../browser/window-lock';
+import type { Suggestion } from '../popups/suggestion';
 import type { Unsubscribe } from './unsubscribe';
 
 /**
- * The browser tabs of the window that asks. Every method answers with the window's tabs as they
- * now stand.
+ * The browser of the window that asks: its tabs, and the history, bookmarks and site permissions
+ * every window shares. Tab methods answer with the window's tabs as they now stand.
  */
 export interface BrowserApi {
   getState(): Promise<BrowserState>;
@@ -20,4 +45,36 @@ export interface BrowserApi {
   runCommand(request: TabCommandRequest): Promise<BrowserState>;
   setPageBounds(bounds: PageBounds): Promise<BrowserState>;
   onStateChanged(listener: BrowserStateListener): Unsubscribe;
+  moveTab(request: MoveTabRequest): Promise<BrowserState>;
+  reopenClosedTab(): Promise<BrowserState>;
+  showTabMenu(request: TabRequest): Promise<void>;
+  showBrowserMenu(request: AnchorRequest): Promise<void>;
+  find(request: FindRequest): Promise<void>;
+  stopFind(request: TabRequest): Promise<void>;
+  onFindResult(listener: FindResultListener): Unsubscribe;
+  onShellCommand(listener: ShellCommandListener): Unsubscribe;
+  suggest(request: SuggestRequest): Promise<ReadonlyArray<Suggestion>>;
+  hideSuggestions(): Promise<void>;
+  onSuggestionChosen(listener: SuggestionListener): Unsubscribe;
+  openWindow(request: OpenWindowRequest): Promise<void>;
+  setWindowLock(lock: WindowLock): Promise<BrowserState>;
+  searchHistory(query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>>;
+  removeHistoryEntry(request: HistoryEntryRequest): Promise<void>;
+  clearHistory(): Promise<void>;
+  getBookmarks(): Promise<Bookmarks>;
+  addBookmark(request: NewBookmarkRequest): Promise<Bookmarks>;
+  addBookmarkFolder(request: NewBookmarkFolderRequest): Promise<Bookmarks>;
+  updateBookmark(request: UpdateBookmarkRequest): Promise<Bookmarks>;
+  moveBookmark(request: MoveBookmarkRequest): Promise<Bookmarks>;
+  removeBookmark(request: BookmarkRequest): Promise<Bookmarks>;
+  importBookmarks(): Promise<number>;
+  exportBookmarks(): Promise<boolean>;
+  editTabBookmark(request: TabAnchorRequest): Promise<void>;
+  onBookmarksChanged(listener: BookmarksListener): Unsubscribe;
+  listSitePermissions(): Promise<ReadonlyArray<SitePermissionEntry>>;
+  setSitePermission(entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>>;
+  removeSitePermission(key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>>;
+  clearBrowsingData(): Promise<void>;
+  getSignInWindowState(): Promise<SignInWindowState>;
+  onSignInWindowStateChanged(listener: SignInWindowStateListener): Unsubscribe;
 }

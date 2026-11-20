@@ -1,53 +1,343 @@
-import { browserStateChangedContract } from '@shared/ipc/contracts/browser-state-changed-contract';
-import type { BrowserState } from '@shared/browser/browser-state';
-import { BrowserWindow, type Session } from 'electron';
+import { randomUUID } from 'node:crypto';
 
-import type { EventPublisher } from '../ipc/event-publisher';
-import type { AppLogger } from '../logging/app-logger';
+import type { BrowserState } from '@shared/browser/browser-state';
+import { unlockedWindow } from '@shared/browser/unlocked-window';
+import { BrowserWindow, type Session, session as sessions } from 'electron';
+
+import { ElectronPopupParent } from '../popups/electron-popup-parent';
+import { ElectronPopupSurfaceFactory } from '../popups/electron-popup-surface-factory';
+import { PopupHost } from '../popups/popup-host';
+import { WebSessionKind } from '../web/web-session-kind';
+import type { BrowserWindowEntry } from './browser-window-entry';
+import type { BrowserWindowsDependencies } from './browser-windows-dependencies';
 import { ElectronPageViewFactory } from './electron-page-view-factory';
-import type { TabIdSource } from './tab-id-source';
+import { StoredHistoryRecorder } from './history/stored-history-recorder';
+import { AppCommand } from './menus/app-command';
+import { MemoryZoomLevels } from './memory-zoom-levels';
+import { NoHistoryRecorder } from './no-history-recorder';
+import { MemorySitePermissionAnswers } from './permissions/memory-site-permission-answers';
+import { PermissionGate } from './permissions/permission-gate';
+import type { SavedTabs } from './saved-tabs';
+import type { BrowserSessionState } from './session/browser-session-state';
+import type { SavedWindow } from './session/saved-window';
 import { TabManager } from './tab-manager';
+import { BrowserCommands } from './window/browser-commands';
+import { BrowserWindowController } from './window/browser-window-controller';
+import type { BrowsingDataChoice } from './window/browsing-data-choice';
+import { ControllerTabEvents } from './window/controller-tab-events';
+import { ElectronClipboardWriter } from './window/electron-clipboard-writer';
+import { ElectronWindowShell } from './window/electron-window-shell';
+import { PublishedShellEvents } from './window/published-shell-events';
 
 /**
- * Finds the tabs of the window a request came from, creating them the first time that window asks.
+ * Every browser window: makes each one's tabs, pop-ups and (for private windows) session the
+ * first time the window asks for its tabs, restores the last session into the windows opened at
+ * start-up, and keeps the session up to date.
  */
-export class BrowserWindows {
-  private readonly managers: Map<number, TabManager> = new Map<number, TabManager>();
+export class BrowserWindows extends BrowserCommands {
+  private readonly entries: Map<number, BrowserWindowEntry> = new Map<number, BrowserWindowEntry>();
+  private readonly privateWindows: Set<number> = new Set<number>();
+  private readonly pendingRestore: Map<number, SavedWindow> = new Map<number, SavedWindow>();
+  private readonly pendingUrls: Map<number, string> = new Map<number, string>();
+  private restoreQueue: Array<SavedWindow> = [];
+  private nextIsPrivate: boolean = false;
+  private nextUrl: string | undefined = undefined;
+  private lastFocusedId: number | undefined = undefined;
 
-  public constructor(
-    private readonly session: Session,
-    private readonly ids: TabIdSource,
-    private readonly homePage: () => string,
-    private readonly searchUrl: string,
-    private readonly events: EventPublisher,
-    private readonly logger: AppLogger,
-  ) {}
+  public constructor(private readonly dependencies: BrowserWindowsDependencies) {
+    super();
+  }
 
-  public forSender(senderId: number): TabManager {
-    const existing: TabManager | undefined = this.managers.get(senderId);
+  /** Starts adopting the windows the app opens. */
+  public start(saved: BrowserSessionState | undefined): void {
+    this.restoreQueue = [...(saved?.windows ?? [])];
+    this.dependencies.windows.onOpened((window: BrowserWindow): void => {
+      this.adopt(window);
+    });
+  }
+
+  /** Writes the session and stops following changes, as the app quits. */
+  public async quit(): Promise<void> {
+    await this.dependencies.recorder.quit();
+  }
+
+  /**
+   * The window a request came from, making its tabs the first time it asks.
+   * @param senderId The id of the window's page.
+   * @returns Returns the window's controller.
+   */
+  public forSender(senderId: number): BrowserWindowController {
+    const existing: BrowserWindowEntry | undefined = this.entries.get(senderId);
     if (existing !== undefined) {
-      return existing;
+      return existing.controller;
     }
     const window: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
       (candidate: BrowserWindow): boolean => candidate.webContents.id === senderId,
     );
-    if (window === undefined) {
-      throw new Error('The request did not come from a window.');
+    // Pop-ups and sign-in windows belong to another window and have no tabs of their own.
+    if (window?.getParentWindow() !== null) {
+      throw new Error('The request did not come from a browser window.');
     }
-    const manager: TabManager = new TabManager(
-      new ElectronPageViewFactory(window, this.session, this.logger),
-      this.ids,
-      this.homePage,
-      this.searchUrl,
-      (state: BrowserState): void => {
-        this.events.publishTo(browserStateChangedContract, senderId, state);
-      },
+    return this.create(window).controller;
+  }
+
+  /** The window whose tab (or sign-in window) shows a page. */
+  public controllerForPage(contentsId: number): BrowserWindowController | undefined {
+    for (const entry of this.entries.values()) {
+      if (entry.controller.tabs.tabForContents(contentsId) !== undefined) {
+        return entry.controller;
+      }
+    }
+    return undefined;
+  }
+
+  public controllerForWindow(window: BrowserWindow): BrowserWindowController | undefined {
+    return this.entries.get(window.webContents.id)?.controller;
+  }
+
+  /** Every ordinary window. Private windows are left out: agents never see them. */
+  public ordinary(): ReadonlyArray<BrowserWindowController> {
+    return [...this.entries.values()]
+      .map((entry: BrowserWindowEntry): BrowserWindowController => entry.controller)
+      .filter((controller: BrowserWindowController): boolean => !controller.isPrivate);
+  }
+
+  /** The ordinary window used last, if any. */
+  public lastUsedOrdinary(): BrowserWindowController | undefined {
+    const last: BrowserWindowEntry | undefined =
+      this.lastFocusedId === undefined ? undefined : this.entries.get(this.lastFocusedId);
+    if (last !== undefined && !last.controller.isPrivate) {
+      return last.controller;
+    }
+    return this.ordinary().at(-1);
+  }
+
+  /** Opens an ordinary window and answers with its controller once its page has asked for tabs. */
+  public async openOrdinary(): Promise<BrowserWindowController> {
+    const window: BrowserWindow = await this.dependencies.windows.open('browser');
+    return this.forSender(window.webContents.id);
+  }
+
+  /**
+   * Carries out an application menu command in the window in use, opening one when there is none
+   * and the command needs one.
+   * @param command The command.
+   * @param position The tab, for `ShowTab`.
+   */
+  public async runAppCommand(command: AppCommand, position: number): Promise<void> {
+    const focused: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const window: BrowserWindow | null = focused?.getParentWindow() ?? focused;
+    const controller: BrowserWindowController | undefined =
+      window === null ? this.lastUsed() : (this.controllerForWindow(window) ?? undefined);
+    if (controller !== undefined) {
+      await controller.runAppCommand(command, position);
+      return;
+    }
+    if (command === AppCommand.NewTab || command === AppCommand.NewWindow) {
+      this.openWindow(false);
+    } else if (command === AppCommand.NewPrivateWindow) {
+      this.openWindow(true);
+    }
+  }
+
+  public openWindow(isPrivate: boolean): void {
+    this.nextIsPrivate = isPrivate;
+    // The window is announced to `adopt` before `open` first waits, so the flag reaches it.
+    void this.openQuietly(isPrivate);
+  }
+
+  public openUrlInNewWindow(url: string, isPrivate: boolean): void {
+    this.nextUrl = url;
+    this.openWindow(isPrivate);
+  }
+
+  public async importBookmarks(): Promise<number> {
+    return this.dependencies.bookmarkFiles.import();
+  }
+
+  public async exportBookmarks(): Promise<boolean> {
+    return this.dependencies.bookmarkFiles.export();
+  }
+
+  public async clearBrowsingData(choice: BrowsingDataChoice): Promise<void> {
+    await this.dependencies.cleaner.clear(choice);
+  }
+
+  private lastUsed(): BrowserWindowController | undefined {
+    return this.lastFocusedId === undefined ? undefined : this.entries.get(this.lastFocusedId)?.controller;
+  }
+
+  private async openQuietly(isPrivate: boolean): Promise<void> {
+    try {
+      await this.dependencies.windows.open('browser', isPrivate ? { private: '1' } : {});
+    } catch (error: unknown) {
+      this.dependencies.logger.warn('browser', 'Could not open a window.', error);
+    }
+  }
+
+  // Called for every window the app opens, before its page loads.
+  private adopt(window: BrowserWindow): void {
+    const id: number = window.webContents.id;
+    const isPrivate: boolean = this.nextIsPrivate;
+    this.nextIsPrivate = false;
+    if (this.nextUrl !== undefined) {
+      this.pendingUrls.set(id, this.nextUrl);
+      this.nextUrl = undefined;
+    }
+    if (isPrivate) {
+      this.privateWindows.add(id);
+      return;
+    }
+    const saved: SavedWindow | undefined = this.restoreQueue.shift();
+    if (saved === undefined) {
+      return;
+    }
+    this.pendingRestore.set(id, saved);
+    if (saved.placement !== undefined) {
+      window.setBounds(saved.placement);
+      if (saved.placement.isMaximized) {
+        window.maximize();
+      }
+    }
+    // The app opens one window; the rest of the last session's windows open after it.
+    if (this.restoreQueue.length > 0) {
+      queueMicrotask((): void => {
+        void this.openRestored();
+      });
+    }
+  }
+
+  private async openRestored(): Promise<void> {
+    while (this.restoreQueue.length > 0) {
+      await this.openQuietly(false);
+    }
+  }
+
+  private create(window: BrowserWindow): BrowserWindowEntry {
+    const id: number = window.webContents.id;
+    const isPrivate: boolean = this.privateWindows.has(id);
+    const privateSession: Session | undefined = isPrivate ? this.makePrivateSession() : undefined;
+    const session: Session = privateSession ?? this.dependencies.session;
+    const shellEvents: PublishedShellEvents = new PublishedShellEvents(this.dependencies.events, id);
+    const shell: ElectronWindowShell = new ElectronWindowShell(window);
+    const popups: PopupHost = new PopupHost(
+      new ElectronPopupSurfaceFactory(window, this.dependencies.windows, this.dependencies.events),
+      new ElectronPopupParent(window),
     );
-    this.managers.set(senderId, manager);
-    window.once('closed', (): void => {
-      manager.dispose();
-      this.managers.delete(senderId);
+    this.dependencies.popupHosts.add(popups);
+    const tabEvents: ControllerTabEvents = new ControllerTabEvents(shellEvents, (state: BrowserState): void => {
+      this.record(id, state);
     });
-    return manager;
+    const tabs: TabManager = new TabManager({
+      views: new ElectronPageViewFactory(
+        window,
+        session,
+        this.dependencies.userAgents,
+        this.dependencies.signInWindows,
+        this.dependencies.logger,
+      ),
+      ids: this.dependencies.ids,
+      homePage: this.dependencies.homePage,
+      searchUrl: this.dependencies.searchUrl,
+      events: tabEvents,
+      history: isPrivate
+        ? new NoHistoryRecorder()
+        : new StoredHistoryRecorder(this.dependencies.history, this.dependencies.logger),
+      zoom: isPrivate ? new MemoryZoomLevels() : this.dependencies.zoom,
+      isPrivate,
+    });
+    const controller: BrowserWindowController = new BrowserWindowController({
+      shell,
+      tabs,
+      popups,
+      events: shellEvents,
+      bookmarks: this.dependencies.bookmarks,
+      suggestions: this.dependencies.suggestions,
+      clipboard: new ElectronClipboardWriter(),
+      commands: this,
+      searchUrl: this.dependencies.searchUrl,
+      isPrivate,
+      isPackaged: this.dependencies.isPackaged,
+      platform: this.dependencies.platform,
+    });
+    tabEvents.controller = controller;
+    const entry: BrowserWindowEntry = { window, controller, popups, privateSession };
+    this.entries.set(id, entry);
+    this.lastFocusedId = id;
+    const saved: SavedWindow | undefined = this.pendingRestore.get(id);
+    this.pendingRestore.delete(id);
+    if (saved !== undefined) {
+      tabs.restoreOnStart({ tabs: saved.tabs, activeIndex: saved.activeIndex });
+      controller.setLock(saved.lock ?? unlockedWindow);
+    }
+    const url: string | undefined = this.pendingUrls.get(id);
+    this.pendingUrls.delete(id);
+    if (url !== undefined) {
+      tabs.restoreOnStart({ tabs: [{ url, title: url, isPinned: false }], activeIndex: 0 });
+    }
+    this.watch(entry, id);
+    return entry;
+  }
+
+  private watch(entry: BrowserWindowEntry, id: number): void {
+    const { window, controller, popups, privateSession } = entry;
+    window.on('focus', (): void => {
+      this.lastFocusedId = id;
+    });
+    const placed: () => void = (): void => {
+      this.record(id, controller.state);
+    };
+    window.on('resize', placed);
+    window.on('move', placed);
+    window.once('closed', (): void => {
+      this.entries.delete(id);
+      this.privateWindows.delete(id);
+      popups.dispose();
+      this.dependencies.popupHosts.remove(popups);
+      controller.tabs.dispose();
+      if (!controller.isPrivate) {
+        this.dependencies.recorder.closed(id);
+      }
+      if (privateSession !== undefined) {
+        void this.forget(privateSession);
+      }
+      if (this.lastFocusedId === id) {
+        this.lastFocusedId = undefined;
+      }
+    });
+  }
+
+  private record(id: number, state: BrowserState): void {
+    const entry: BrowserWindowEntry | undefined = this.entries.get(id);
+    if (entry === undefined || entry.controller.isPrivate || state.tabs.length === 0) {
+      return;
+    }
+    const snapshot: SavedTabs = entry.controller.snapshot();
+    this.dependencies.recorder.update(id, {
+      placement: new ElectronWindowShell(entry.window).placement(),
+      tabs: snapshot.tabs,
+      activeIndex: snapshot.activeIndex,
+      lock: state.lock,
+    });
+  }
+
+  // A private window's session lives in memory only (no `persist:` prefix), and is cleared when the
+  // window closes in case Chromium keeps anything until the app quits.
+  private makePrivateSession(): Session {
+    const session: Session = sessions.fromPartition(`orbit-private-${randomUUID()}`);
+    this.dependencies.sessionSetup.apply(
+      session,
+      new PermissionGate(new MemorySitePermissionAnswers(), this.dependencies.prompter),
+    );
+    this.dependencies.webSessions.register({ session, kind: WebSessionKind.Private, label: 'Private window' });
+    return session;
+  }
+
+  private async forget(session: Session): Promise<void> {
+    try {
+      await Promise.all([session.clearStorageData(), session.clearCache()]);
+    } catch (error: unknown) {
+      this.dependencies.logger.warn('browser', 'Could not clear a private window’s data.', error);
+    }
   }
 }

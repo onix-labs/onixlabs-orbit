@@ -1,49 +1,97 @@
-import type { BrowserState } from '@shared/browser/browser-state';
-import type { BrowserStateListener } from '@shared/browser/browser-state-listener';
-import type { NavigateRequest } from '@shared/browser/navigate-request';
-import type { NewTabRequest } from '@shared/browser/new-tab-request';
-import type { PageBounds } from '@shared/browser/page-bounds';
-import type { TabCommandRequest } from '@shared/browser/tab-command-request';
-import type { TabRequest } from '@shared/browser/tab-request';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
+import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
+import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
 import { browserStateChangedContract } from '@shared/ipc/contracts/browser-state-changed-contract';
+import { clearBrowsingDataContract } from '@shared/ipc/contracts/clear-browsing-data-contract';
+import { clearHistoryContract } from '@shared/ipc/contracts/clear-history-contract';
 import { closeTabContract } from '@shared/ipc/contracts/close-tab-contract';
+import { editTabBookmarkContract } from '@shared/ipc/contracts/edit-tab-bookmark-contract';
+import { exportBookmarksContract } from '@shared/ipc/contracts/export-bookmarks-contract';
+import { findContract } from '@shared/ipc/contracts/find-contract';
+import { findResultContract } from '@shared/ipc/contracts/find-result-contract';
+import { getBookmarksContract } from '@shared/ipc/contracts/get-bookmarks-contract';
 import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state-contract';
+import { getSignInWindowStateContract } from '@shared/ipc/contracts/get-sign-in-window-state-contract';
+import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
+import { importBookmarksContract } from '@shared/ipc/contracts/import-bookmarks-contract';
+import { listSitePermissionsContract } from '@shared/ipc/contracts/list-site-permissions-contract';
+import { moveBookmarkContract } from '@shared/ipc/contracts/move-bookmark-contract';
+import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
 import { navigateContract } from '@shared/ipc/contracts/navigate-contract';
 import { newTabContract } from '@shared/ipc/contracts/new-tab-contract';
+import { openWindowContract } from '@shared/ipc/contracts/open-window-contract';
+import { removeBookmarkContract } from '@shared/ipc/contracts/remove-bookmark-contract';
+import { removeHistoryEntryContract } from '@shared/ipc/contracts/remove-history-entry-contract';
+import { removeSitePermissionContract } from '@shared/ipc/contracts/remove-site-permission-contract';
+import { reopenClosedTabContract } from '@shared/ipc/contracts/reopen-closed-tab-contract';
 import { runTabCommandContract } from '@shared/ipc/contracts/run-tab-command-contract';
+import { searchHistoryContract } from '@shared/ipc/contracts/search-history-contract';
 import { setPageBoundsContract } from '@shared/ipc/contracts/set-page-bounds-contract';
-import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import { setSitePermissionContract } from '@shared/ipc/contracts/set-site-permission-contract';
+import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-contract';
+import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
+import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
+import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
+import { signInWindowStateChangedContract } from '@shared/ipc/contracts/sign-in-window-state-changed-contract';
+import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
+import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
+import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
+import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 
+import { createEmptyInvoker } from './create-empty-invoker';
 import { createInvoker } from './create-invoker';
 import { createSubscriber } from './create-subscriber';
-import type { Invoker } from './invoker';
 import type { IpcRendererPort } from './ipc-renderer-port';
-import type { Subscriber } from './subscriber';
 
 /**
- * Builds the browser part of `window.orbit`.
+ * Builds the browser part of `window.orbit`: one method per contract, each checked on the way out
+ * and on the way back.
  * @param port The channel to the main process.
  * @returns Returns the API.
  */
 export function createBrowserApi(port: IpcRendererPort): BrowserApi {
-  const getBrowserState: Invoker<undefined, BrowserState> = createInvoker(port, getBrowserStateContract);
-  const newTab: Invoker<NewTabRequest, BrowserState> = createInvoker(port, newTabContract);
-  const closeTab: Invoker<TabRequest, BrowserState> = createInvoker(port, closeTabContract);
-  const activateTab: Invoker<TabRequest, BrowserState> = createInvoker(port, activateTabContract);
-  const navigate: Invoker<NavigateRequest, BrowserState> = createInvoker(port, navigateContract);
-  const runCommand: Invoker<TabCommandRequest, BrowserState> = createInvoker(port, runTabCommandContract);
-  const setPageBounds: Invoker<PageBounds, BrowserState> = createInvoker(port, setPageBoundsContract);
-  const onBrowserStateChanged: Subscriber<BrowserState> = createSubscriber(port, browserStateChangedContract);
   return {
-    getState: async (): Promise<BrowserState> => getBrowserState(undefined),
-    newTab: async (request: NewTabRequest): Promise<BrowserState> => newTab(request),
-    closeTab: async (request: TabRequest): Promise<BrowserState> => closeTab(request),
-    activateTab: async (request: TabRequest): Promise<BrowserState> => activateTab(request),
-    navigate: async (request: NavigateRequest): Promise<BrowserState> => navigate(request),
-    runCommand: async (request: TabCommandRequest): Promise<BrowserState> => runCommand(request),
-    setPageBounds: async (bounds: PageBounds): Promise<BrowserState> => setPageBounds(bounds),
-    onStateChanged: (listener: BrowserStateListener): Unsubscribe => onBrowserStateChanged(listener),
+    getState: createEmptyInvoker(port, getBrowserStateContract),
+    newTab: createInvoker(port, newTabContract),
+    closeTab: createInvoker(port, closeTabContract),
+    activateTab: createInvoker(port, activateTabContract),
+    navigate: createInvoker(port, navigateContract),
+    runCommand: createInvoker(port, runTabCommandContract),
+    setPageBounds: createInvoker(port, setPageBoundsContract),
+    onStateChanged: createSubscriber(port, browserStateChangedContract),
+    moveTab: createInvoker(port, moveTabContract),
+    reopenClosedTab: createEmptyInvoker(port, reopenClosedTabContract),
+    showTabMenu: createInvoker(port, showTabMenuContract),
+    showBrowserMenu: createInvoker(port, showBrowserMenuContract),
+    find: createInvoker(port, findContract),
+    stopFind: createInvoker(port, stopFindContract),
+    onFindResult: createSubscriber(port, findResultContract),
+    onShellCommand: createSubscriber(port, shellCommandContract),
+    suggest: createInvoker(port, suggestContract),
+    hideSuggestions: createEmptyInvoker(port, hideSuggestionsContract),
+    onSuggestionChosen: createSubscriber(port, suggestionChosenContract),
+    openWindow: createInvoker(port, openWindowContract),
+    setWindowLock: createInvoker(port, setWindowLockContract),
+    searchHistory: createInvoker(port, searchHistoryContract),
+    removeHistoryEntry: createInvoker(port, removeHistoryEntryContract),
+    clearHistory: createEmptyInvoker(port, clearHistoryContract),
+    getBookmarks: createEmptyInvoker(port, getBookmarksContract),
+    addBookmark: createInvoker(port, addBookmarkContract),
+    addBookmarkFolder: createInvoker(port, addBookmarkFolderContract),
+    updateBookmark: createInvoker(port, updateBookmarkContract),
+    moveBookmark: createInvoker(port, moveBookmarkContract),
+    removeBookmark: createInvoker(port, removeBookmarkContract),
+    importBookmarks: createEmptyInvoker(port, importBookmarksContract),
+    exportBookmarks: createEmptyInvoker(port, exportBookmarksContract),
+    editTabBookmark: createInvoker(port, editTabBookmarkContract),
+    onBookmarksChanged: createSubscriber(port, bookmarksChangedContract),
+    listSitePermissions: createEmptyInvoker(port, listSitePermissionsContract),
+    setSitePermission: createInvoker(port, setSitePermissionContract),
+    removeSitePermission: createInvoker(port, removeSitePermissionContract),
+    clearBrowsingData: createEmptyInvoker(port, clearBrowsingDataContract),
+    getSignInWindowState: createEmptyInvoker(port, getSignInWindowStateContract),
+    onSignInWindowStateChanged: createSubscriber(port, signInWindowStateChangedContract),
   };
 }

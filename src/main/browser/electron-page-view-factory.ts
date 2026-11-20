@@ -2,22 +2,26 @@ import type { BrowserWindow, Session } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
 import { ElectronPageView } from './electron-page-view';
+import type { UserAgentPolicy } from './identity/user-agent-policy';
 import type { PageView } from './page-view';
 import { PageViewFactory } from './page-view-factory';
+import type { SignInWindowOpener } from './sign-in-window-opener';
 
 /**
- * Creates one window's pages, in the browser's session.
+ * Creates one window's pages, in that window's browser session.
  */
 export class ElectronPageViewFactory extends PageViewFactory {
   public constructor(
     private readonly window: BrowserWindow,
     private readonly session: Session,
+    private readonly userAgents: UserAgentPolicy,
+    private readonly signInWindows: SignInWindowOpener,
     private readonly logger: AppLogger,
   ) {
     super();
   }
 
   public create(): PageView {
-    return new ElectronPageView(this.window, this.session, this.logger);
+    return new ElectronPageView(this.window, this.session, this.userAgents, this.signInWindows, this.logger);
   }
 }

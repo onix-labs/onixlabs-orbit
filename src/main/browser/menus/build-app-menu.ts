@@ -1,0 +1,129 @@
+import { AppCommand } from './app-command';
+import type { AppMenuItem } from './app-menu-item';
+
+const separator: AppMenuItem = { isSeparator: true };
+
+/**
+ * The application menu: the macOS menu bar, and the keyboard shortcuts on every platform. Built as
+ * plain data so it can be tested; Electron's menu is made from it at start-up.
+ * @param appName The app's name, for the macOS app menu.
+ * @param platform The platform, as `process.platform` names it.
+ * @param isPackaged Whether Orbit is a released build; the developer tools are only offered when not.
+ * @returns Returns the menu.
+ */
+export function buildAppMenu(appName: string, platform: string, isPackaged: boolean): ReadonlyArray<AppMenuItem> {
+  const isMac: boolean = platform === 'darwin';
+  const tabs: ReadonlyArray<AppMenuItem> = Array.from(
+    { length: 9 },
+    (_unused: unknown, index: number): AppMenuItem => ({
+      label: index === 8 ? 'Last Tab' : `Tab ${String(index + 1)}`,
+      command: AppCommand.ShowTab,
+      position: index + 1,
+      accelerator: `CmdOrCtrl+${String(index + 1)}`,
+    }),
+  );
+  const menu: Array<AppMenuItem> = [];
+  if (isMac) {
+    menu.push({
+      label: appName,
+      submenu: [
+        { role: 'about' },
+        separator,
+        { role: 'services' },
+        separator,
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        separator,
+        { role: 'quit' },
+      ],
+    });
+  }
+  menu.push(
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Tab', command: AppCommand.NewTab, accelerator: 'CmdOrCtrl+T' },
+        { label: 'New Window', command: AppCommand.NewWindow, accelerator: 'CmdOrCtrl+N' },
+        { label: 'New Private Window', command: AppCommand.NewPrivateWindow, accelerator: 'CmdOrCtrl+Shift+N' },
+        { label: 'Reopen Closed Tab', command: AppCommand.ReopenClosedTab, accelerator: 'CmdOrCtrl+Shift+T' },
+        separator,
+        { label: 'Open Location…', command: AppCommand.FocusAddress, accelerator: 'CmdOrCtrl+L' },
+        separator,
+        { label: 'Close Tab', command: AppCommand.CloseTab, accelerator: 'CmdOrCtrl+W' },
+        { label: 'Close Window', command: AppCommand.CloseWindow, accelerator: 'CmdOrCtrl+Shift+W' },
+        separator,
+        { label: 'Print…', command: AppCommand.Print, accelerator: 'CmdOrCtrl+P' },
+        ...(isMac ? [] : [separator, { role: 'quit' }]),
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        separator,
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'selectAll' },
+        separator,
+        { label: 'Find…', command: AppCommand.Find, accelerator: 'CmdOrCtrl+F' },
+        { label: 'Find Next', command: AppCommand.FindNext, accelerator: 'CmdOrCtrl+G' },
+        { label: 'Find Previous', command: AppCommand.FindPrevious, accelerator: 'CmdOrCtrl+Shift+G' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Reload', command: AppCommand.Reload, accelerator: 'CmdOrCtrl+R' },
+        { label: 'Reload Ignoring Cache', command: AppCommand.ReloadIgnoringCache, accelerator: 'CmdOrCtrl+Shift+R' },
+        separator,
+        { label: 'Actual Size', command: AppCommand.ZoomReset, accelerator: 'CmdOrCtrl+0' },
+        { label: 'Zoom In', command: AppCommand.ZoomIn, accelerator: 'CmdOrCtrl+Plus' },
+        { label: 'Zoom Out', command: AppCommand.ZoomOut, accelerator: 'CmdOrCtrl+-' },
+        separator,
+        { label: 'Show Side Panel', command: AppCommand.ToggleSidePanel, accelerator: 'CmdOrCtrl+S' },
+        { role: 'togglefullscreen' },
+        ...(isPackaged
+          ? []
+          : [
+              separator,
+              { label: 'Developer Tools for Page', command: AppCommand.InspectPage, accelerator: 'Alt+CmdOrCtrl+I' },
+              { role: 'toggleDevTools', label: 'Developer Tools for Orbit', accelerator: 'Alt+Shift+CmdOrCtrl+I' },
+            ]),
+      ],
+    },
+    {
+      label: 'History',
+      submenu: [
+        { label: 'Back', command: AppCommand.Back, accelerator: 'CmdOrCtrl+[' },
+        { label: 'Forward', command: AppCommand.Forward, accelerator: 'CmdOrCtrl+]' },
+        separator,
+        { label: 'Show All History', command: AppCommand.ShowHistory, accelerator: 'CmdOrCtrl+Y' },
+      ],
+    },
+    {
+      label: 'Bookmarks',
+      submenu: [
+        { label: 'Bookmark This Page…', command: AppCommand.BookmarkPage, accelerator: 'CmdOrCtrl+D' },
+        { label: 'Show All Bookmarks', command: AppCommand.ShowBookmarks, accelerator: 'Alt+CmdOrCtrl+B' },
+      ],
+    },
+    {
+      label: 'Tab',
+      submenu: [
+        { label: 'Next Tab', command: AppCommand.NextTab, accelerator: 'Ctrl+Tab' },
+        { label: 'Previous Tab', command: AppCommand.PreviousTab, accelerator: 'Ctrl+Shift+Tab' },
+        separator,
+        ...tabs,
+      ],
+    },
+    {
+      label: 'Window',
+      role: 'windowMenu',
+    },
+  );
+  return menu;
+}

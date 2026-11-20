@@ -8,4 +8,8 @@ import type { PageView } from './page-view';
 export interface TabEntry {
   readonly view: PageView;
   state: TabState;
+  /** An address restored from the last session, loaded the first time the tab is shown. */
+  pendingUrl: string | undefined;
+  /** The address last written to the history, so a page is recorded once per visit. */
+  recordedUrl: string | undefined;
 }

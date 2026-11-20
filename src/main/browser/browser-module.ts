@@ -1,49 +1,183 @@
-import { app } from 'electron';
+import { join } from 'node:path';
+
+import { app, session as sessions, type Session } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import type { PageMessage } from '../ipc/page-message';
 import { BrowserHandlers } from '../ipc/handlers/browser-handlers';
+import { PopupHandlers } from '../ipc/handlers/popup-handlers';
+import { PopupHosts } from '../popups/popup-hosts';
 import type { Migration } from '../storage/migration';
 import { WebSessionKind } from '../web/web-session-kind';
-import { BrowserSession } from './browser-session';
+import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
+import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-declined-contract';
+import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
+import type { Bookmarks } from '@shared/browser/bookmarks';
+import type { PageText } from '@shared/browser/page-text';
+import { BrowserActions } from './actions/browser-actions';
+import { WindowsActionTarget } from './actions/windows-action-target';
+import { BookmarkFiles } from './bookmarks/bookmark-files';
+import { BookmarkStore } from './bookmarks/bookmark-store';
+import { ElectronFileChooser } from './bookmarks/electron-file-chooser';
 import { BrowserWindows } from './browser-windows';
 import { composeClientHints } from './compose-client-hints';
 import { composeUserAgent } from './compose-user-agent';
+import { BrowsingDataCleaner } from './data/browsing-data-cleaner';
+import { HistoryStore } from './history/history-store';
+import { defaultUserAgentOverrides } from './identity/default-user-agent-overrides';
+import { UserAgentPolicy } from './identity/user-agent-policy';
+import { UserAgentPreset } from './identity/user-agent-preset';
+import type { AppCommand } from './menus/app-command';
+import { buildAppMenu } from './menus/build-app-menu';
+import { ElectronAppMenu } from './menus/electron-app-menu';
+import { ElectronPageTextSender } from './page-text/electron-page-text-sender';
+import { PageTextReader } from './page-text/page-text-reader';
+import { PasskeyNotices } from './passkeys/passkey-notices';
+import { UnavailablePasskeySupport } from './passkeys/unavailable-passkey-support';
+import { PermissionGate } from './permissions/permission-gate';
+import { SitePermissionStore } from './permissions/site-permission-store';
+import { WindowPermissionPrompter } from './permissions/window-permission-prompter';
+import { BrowserSessionSetup } from './session/browser-session-setup';
+import { SessionRecorder } from './session/session-recorder';
+import { SessionStore } from './session/session-store';
+import { SignInWindows } from './sign-in/sign-in-windows';
+import { browserMigrations } from './storage/browser-migrations';
+import { DuckDuckGoSuggestions } from './suggestions/duck-duck-go-suggestions';
+import { ElectronHttpFetcher } from './suggestions/electron-http-fetcher';
+import { SuggestionService } from './suggestions/suggestion-service';
 import { TabIdSource } from './tab-id-source';
 import type { UserAgentParts } from './user-agent-parts';
+import type { BrowserWindowController } from './window/browser-window-controller';
+import { StoredZoomLevels } from './zoom/stored-zoom-levels';
 
 const searchUrl: string = 'https://duckduckgo.com/?q=%s';
 
 /**
- * The browser part: its session, its tabs and its messages.
+ * The browser part: its sessions, windows, tabs, pop-ups, history, bookmarks, permissions,
+ * application menu, messages and actions.
  */
 export class BrowserModule extends FeatureModule {
   public readonly name: string = 'browser';
-  public readonly migrations: ReadonlyArray<Migration> = [];
+  public readonly migrations: ReadonlyArray<Migration> = browserMigrations;
+  private windows: BrowserWindows | undefined = undefined;
 
   public async start(context: FeatureContext): Promise<void> {
-    const identity: UserAgentParts = {
+    const parts: UserAgentParts = {
       chromiumVersion: process.versions.chrome,
       platform: process.platform,
       brandName: 'Orbit',
       brandVersion: app.getVersion(),
     };
-    const browser: BrowserSession = new BrowserSession(
-      composeUserAgent(identity),
-      composeClientHints(identity),
+    const userAgents: UserAgentPolicy = new UserAgentPolicy(
+      {
+        [UserAgentPreset.Orbit]: { userAgent: composeUserAgent(parts), clientHints: composeClientHints(parts) },
+        [UserAgentPreset.Chromium]: {
+          userAgent: composeUserAgent(parts, false),
+          clientHints: composeClientHints(parts, false),
+        },
+      },
+      defaultUserAgentOverrides,
+    );
+
+    const history: HistoryStore = new HistoryStore(context.database);
+    const bookmarks: BookmarkStore = new BookmarkStore(context.database);
+    const permissions: SitePermissionStore = new SitePermissionStore(context.database);
+    const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
+    const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
+    await Promise.all([bookmarks.load(), permissions.load(), zoom.load()]);
+    bookmarks.onChanged((tree: Bookmarks): void => {
+      context.events.publish(bookmarksChangedContract, tree);
+    });
+
+    const browserSession: Session = sessions.fromPartition('persist:browser');
+    const signInWindows: SignInWindows = new SignInWindows(
+      context.windows,
+      context.events,
+      (parent: Electron.BrowserWindow, url: string): void => {
+        this.windows?.controllerForWindow(parent)?.tabs.openUrl(url, false);
+      },
       context.logger,
     );
-    context.webSessions.register({ session: browser.session, kind: WebSessionKind.Browser, label: 'Browser' });
-    new BrowserHandlers(
-      new BrowserWindows(
-        browser.session,
-        new TabIdSource(),
-        (): string => context.settings.settings.homePage,
+    const prompter: WindowPermissionPrompter = new WindowPermissionPrompter(
+      (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+    );
+    const sessionSetup: BrowserSessionSetup = new BrowserSessionSetup(
+      userAgents,
+      { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
+      new UnavailablePasskeySupport(),
+      context.logger,
+    );
+    sessionSetup.apply(browserSession, new PermissionGate(permissions, prompter));
+    context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
+
+    const popupHosts: PopupHosts = new PopupHosts();
+    const windows: BrowserWindows = new BrowserWindows({
+      windows: context.windows,
+      session: browserSession,
+      sessionSetup,
+      webSessions: context.webSessions,
+      prompter,
+      popupHosts,
+      events: context.events,
+      ids: new TabIdSource(),
+      userAgents,
+      signInWindows,
+      history,
+      bookmarks,
+      bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
+      suggestions: new SuggestionService(
+        history,
+        bookmarks,
+        // Suggestions are fetched in a session of their own: no cookies, nothing shared with pages.
+        new DuckDuckGoSuggestions(new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')), context.logger),
         searchUrl,
-        context.events,
-        context.logger,
       ),
-    ).register(context.ipc);
-    await Promise.resolve();
+      zoom,
+      recorder: new SessionRecorder(sessionStore, context.logger),
+      cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, context.logger),
+      homePage: (): string => context.settings.settings.homePage,
+      searchUrl,
+      isPackaged: context.appInfo.isPackaged,
+      platform: process.platform,
+      logger: context.logger,
+    });
+    this.windows = windows;
+    windows.start(await sessionStore.load());
+
+    new PopupHandlers(popupHosts).register(context.ipc);
+    new BrowserHandlers(windows, history, bookmarks, permissions).register(context.ipc);
+    signInWindows.register(context.ipc);
+
+    const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());
+    context.ipc.listenToPages(pageTextContract, (text: PageText, message: PageMessage): void => {
+      reader.receive(text, message);
+    });
+    const passkeyNotices: PasskeyNotices = new PasskeyNotices();
+    context.ipc.listenToPages(pagePasskeyDeclinedContract, (_payload: undefined, message: PageMessage): void => {
+      const site: string | undefined = passkeyNotices.shouldExplain(message.frameUrl);
+      if (site !== undefined) {
+        void this.windowOf(message.senderId, signInWindows)?.explainPasskey(site);
+      }
+    });
+    new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
+
+    new ElectronAppMenu((command: AppCommand, position: number): void => {
+      void windows.runAppCommand(command, position);
+    }).install(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged));
+  }
+
+  public override async stop(): Promise<void> {
+    await this.windows?.quit();
+  }
+
+  // The browser window a page is in: one of its tabs, or a sign-in window it opened.
+  private windowOf(contentsId: number, signInWindows: SignInWindows): BrowserWindowController | undefined {
+    const tabWindow: BrowserWindowController | undefined = this.windows?.controllerForPage(contentsId);
+    if (tabWindow !== undefined) {
+      return tabWindow;
+    }
+    const parent: Electron.BrowserWindow | undefined = signInWindows.parentOf(contentsId);
+    return parent === undefined ? undefined : this.windows?.controllerForWindow(parent);
   }
 }
