@@ -25,7 +25,8 @@
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run build && npm test && npm run test:main",
     "package": "npm run build && electron-builder --mac",
-    "postinstall": "install-electron"
+    "postinstall": "install-electron",
+    "test:packaged": "npm run build && electron-builder --mac --dir -c.electronDist=node_modules/electron/dist -c.mac.identity=null && playwright test -c e2e/capture.config.ts e2e/packaged.capture.ts"
   },
   "prettier": {
     "printWidth": 120,
