@@ -35,5 +35,9 @@ export const appRoutes: Routes = [
     path: AppPath.Settings,
     loadChildren: async (): Promise<Routes> => (await import('./features/settings/settings.routes')).settingsRoutes,
   },
+  {
+    path: AppPath.Catalog,
+    loadChildren: async (): Promise<Routes> => (await import('./features/catalog/catalog.routes')).catalogRoutes,
+  },
   { path: '**', redirectTo: AppPath.Browser },
 ];

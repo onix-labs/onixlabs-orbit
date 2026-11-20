@@ -9,4 +9,5 @@ export enum AppPath {
   Notes = 'notes',
   Assistant = 'assistant',
   Settings = 'settings',
+  Catalog = 'catalog',
 }
