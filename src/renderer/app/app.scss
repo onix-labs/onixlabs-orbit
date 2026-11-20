@@ -101,11 +101,18 @@
   }
 }
 
+// A small count on the icon's top-right corner, like a macOS dock badge, ringed in the page colour
+// so it reads as sitting on top of the icon rather than covering it.
 .side-strip__badge {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: var(--pebble-space-1);
+  left: calc(50% + var(--pebble-space-1));
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 var(--pebble-space-1);
+  box-sizing: border-box;
   font-size: var(--pebble-text-xs);
+  box-shadow: 0 0 0 2px var(--pebble-bg);
 }
 
 .side-strip__link--active {

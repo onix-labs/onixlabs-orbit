@@ -1,10 +1,7 @@
 @let current = app();
-<pebble-avatar [name]="current.name" [src]="current.iconUrl" [size]="size()">
-  @if (current.unreadCount > 0) {
-    <pebble-badge class="icon__count" pill [intent]="intent()" data-testid="dock-unread">{{
-      countLabel()
-    }}</pebble-badge>
-  } @else if (current.hasUnread) {
-    <span class="icon__dot" [class.icon__dot--muted]="current.isMuted" data-testid="dock-unread-dot"></span>
-  }
-</pebble-avatar>
+<pebble-avatar [name]="current.name" [src]="current.iconUrl" [size]="size()" />
+@if (current.unreadCount > 0) {
+  <pebble-badge class="icon__count" pill [intent]="intent()" data-testid="dock-unread">{{ countLabel() }}</pebble-badge>
+} @else if (current.hasUnread) {
+  <span class="icon__dot" [class.icon__dot--muted]="current.isMuted" data-testid="dock-unread-dot"></span>
+}

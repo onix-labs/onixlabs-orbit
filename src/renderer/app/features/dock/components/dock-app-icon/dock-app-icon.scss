@@ -1,11 +1,22 @@
 :host {
+  position: relative;
   display: inline-flex;
 }
 
-// The count sits over the icon's corner, so it stays readable at the side strip's size.
+// The count sits on the icon's top-right corner, like a macOS dock badge, so it stays readable at
+// the side strip's size.
+.icon__count,
+.icon__dot {
+  position: absolute;
+  top: calc(-1 * var(--pebble-space-1));
+  right: calc(-1 * var(--pebble-space-1));
+}
+
 .icon__count {
   min-width: 1.125rem;
-  padding-inline: var(--pebble-space-1);
+  height: 1.125rem;
+  padding: 0 var(--pebble-space-1);
+  box-sizing: border-box;
   font-size: var(--pebble-text-xs);
   box-shadow: 0 0 0 2px var(--pebble-bg);
 }
