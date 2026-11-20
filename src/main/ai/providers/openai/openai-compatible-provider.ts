@@ -10,6 +10,7 @@ import { readErrorMessage } from '../read-error-message';
 import { readServerSentEvents } from '../read-server-sent-events';
 import { withoutSchemaKeyword } from '../without-schema-keyword';
 import { OpenAiStreamReader } from './openai-stream-reader';
+import { toGeminiSchema } from './to-gemini-schema';
 import { toOpenAiMessages } from './to-openai-messages';
 
 interface ModelEntry {
@@ -53,7 +54,7 @@ export class OpenAiCompatibleProvider extends ModelProvider {
               function: {
                 name: tool.name,
                 description: tool.description,
-                parameters: withoutSchemaKeyword(tool.inputSchema),
+                parameters: this.isGemini() ? toGeminiSchema(tool.inputSchema) : withoutSchemaKeyword(tool.inputSchema),
               },
             })),
           }),
@@ -91,6 +92,15 @@ export class OpenAiCompatibleProvider extends ModelProvider {
       throw new ProviderError('The service sent a model list Orbit could not read.', undefined);
     }
     return list.data.data.map((entry: ModelEntry): string => entry.id.replace(/^models\//, ''));
+  }
+
+  // Gemini's OpenAI-compatible endpoint takes only its OpenAPI subset in function parameters.
+  private isGemini(): boolean {
+    try {
+      return new URL(this.baseUrl).hostname === 'generativelanguage.googleapis.com';
+    } catch {
+      return false;
+    }
   }
 
   private headers(): Readonly<Record<string, string>> {

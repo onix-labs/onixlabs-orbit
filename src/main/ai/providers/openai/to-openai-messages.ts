@@ -1,17 +1,40 @@
+import { AiProviderKind } from '@shared/ai/ai-provider-kind';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 
+import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+
 import { toWireToolName } from '../to-wire-tool-name';
 
 type WireMessage = Readonly<Record<string, unknown>>;
+
+const replaySchema: ZodType<WireMessage> = z.record(z.string(), z.unknown());
+
+// An answer that carried the service's own data (Gemini's thought signatures) goes back exactly as
+// it came, or Gemini refuses the next request.
+function replayed(message: ChatMessage): WireMessage | undefined {
+  if (message.replay?.kind !== AiProviderKind.OpenAiCompatible) {
+    return undefined;
+  }
+  try {
+    const parsed: ZodSafeParseResult<WireMessage> = replaySchema.safeParse(JSON.parse(message.replay.content));
+    return parsed.success && parsed.data['role'] === 'assistant' ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function messagesOf(message: ChatMessage): ReadonlyArray<WireMessage> {
   switch (message.role) {
     case ChatRole.User:
       return [{ role: 'user', content: message.text }];
-    case ChatRole.Assistant:
+    case ChatRole.Assistant: {
+      const replay: WireMessage | undefined = replayed(message);
+      if (replay !== undefined) {
+        return [replay];
+      }
       if (message.toolCalls.length === 0) {
         return message.text === '' ? [] : [{ role: 'assistant', content: message.text }];
       }
@@ -26,6 +49,7 @@ function messagesOf(message: ChatMessage): ReadonlyArray<WireMessage> {
           })),
         },
       ];
+    }
     case ChatRole.Tool:
       return message.toolResults.map((result: ChatToolResult): WireMessage => ({
         role: 'tool',
