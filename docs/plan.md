@@ -476,7 +476,7 @@ These are kept here and asked when the epic they belong to starts:
   `window.orbit`.
 - **1.4 Storage.** SQLite on its own thread with migrations; settings; encrypted secrets.
 - **1.5 Logging.** Secrets hidden in every line; batched, rotated log file when packaged.
-- **1.6 Tests and CI.** Vitest for both sides (109 unit tests), Playwright tests that drive the real
+- **1.6 Tests and CI.** Vitest for both sides (31 screen and 78 main-process unit tests), Playwright tests that drive the real
   app, and a GitHub Actions workflow. The Playwright tests are written but not yet run (see below).
 - **1.7 (part).** electron-builder settings for an unsigned `.dmg`. Signing and updates wait for the
   Apple developer identity.
