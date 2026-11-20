@@ -37,9 +37,11 @@
           Choose the folder, whether Orbit asks where to save each file, and whether safe files open when done, on the
           downloads page.
         </p>
-        <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
-          <pebble-icon name="download" /> Open downloads
-        </a>
+        <div class="settings__links">
+          <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
+            <pebble-icon name="download" /> Open downloads
+          </a>
+        </div>
       </pebble-card>
     </pebble-tab>
 

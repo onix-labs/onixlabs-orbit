@@ -7,16 +7,18 @@
 }
 
 // Pebble draws in-page tabs as a recessed track with the selected tab raised out of it, matching
-// the segmented control.
+// the segmented control. Tabs that don't fit on one line wrap onto the next rather than hiding
+// behind a scroll.
 .tabs__list {
   @include pebble.recessed(md);
 
   display: inline-flex;
+  flex-wrap: wrap;
   align-self: flex-start;
   gap: var(--pebble-space-1);
   max-width: 100%;
   padding: var(--pebble-space-1);
-  overflow-x: auto;
+  box-sizing: border-box;
 }
 
 .tabs__tab {
