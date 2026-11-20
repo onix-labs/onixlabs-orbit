@@ -4,6 +4,7 @@ import { Icon } from '@pebble/components/icon/icon';
 import { ToastHost } from '@pebble/components/toast-host/toast-host';
 
 import { AppPath } from './app-path';
+import { ApprovalTray } from './features/ai/components/approval-tray/approval-tray';
 import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
 
@@ -13,7 +14,7 @@ import { orbitParts } from './shell/orbit-parts';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, ToastHost],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, ToastHost, ApprovalTray],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

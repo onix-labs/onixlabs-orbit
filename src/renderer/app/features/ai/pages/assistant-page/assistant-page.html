@@ -1,0 +1,104 @@
+<div class="page">
+  <app-ai-nav />
+  <div class="assistant">
+    <aside class="assistant__side">
+      <pebble-select
+        label="Agent"
+        [options]="agentOptions()"
+        [value]="store.agentPart()"
+        (valueChange)="chooseAgent($event)"
+        data-testid="agent-picker"
+      />
+      <button
+        type="button"
+        pebble-button
+        [size]="small"
+        data-testid="new-conversation"
+        (click)="store.newConversation()"
+      >
+        New conversation
+      </button>
+      <app-conversation-list
+        [conversations]="store.conversations()"
+        [selectedId]="store.conversationId()"
+        (selected)="open($event)"
+      />
+    </aside>
+
+    <section class="assistant__chat" aria-label="Conversation">
+      @if (store.agent(); as agent) {
+        <header class="assistant__header">
+          <div>
+            <h1 class="assistant__name">{{ agent.name }}</h1>
+            <p class="assistant__job">{{ agent.job }}</p>
+          </div>
+          @if (store.conversationId()) {
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [disabled]="store.running()"
+              (click)="remove()"
+            >
+              Delete conversation
+            </button>
+          }
+        </header>
+        @if (!store.canChat()) {
+          <pebble-notice [intent]="warning" heading="This agent is off" data-testid="agent-off">
+            Switch the {{ agent.name }} on and choose an AI connection for it in
+            <a [routerLink]="agentsLink">Agents</a>.
+          </pebble-notice>
+        }
+      }
+
+      <div class="assistant__transcript" data-testid="transcript" aria-live="polite">
+        @for (item of store.transcript(); track item.key) {
+          @switch (item.kind) {
+            @case (kinds.User) {
+              <p class="bubble bubble--user" data-testid="message-user">{{ item.text }}</p>
+            }
+            @case (kinds.Assistant) {
+              <p class="bubble bubble--assistant" data-testid="message-assistant">{{ item.text }}</p>
+            }
+            @case (kinds.Tool) {
+              @if (item.call; as call) {
+                <app-tool-call-card [call]="call" [result]="item.result" />
+              }
+            }
+          }
+        } @empty {
+          <p class="assistant__empty">Ask the agent something to start.</p>
+        }
+        @for (approval of approvals(); track approval.id) {
+          <app-approval-card [approval]="approval" (decided)="answer(approval, $event)" />
+        }
+        @if (store.error(); as error) {
+          <pebble-notice [intent]="danger" data-testid="chat-error">{{ error }}</pebble-notice>
+        }
+      </div>
+
+      <form class="assistant__composer" [formGroup]="form" (ngSubmit)="send()">
+        <pebble-text-area
+          class="assistant__input"
+          label="Message"
+          hideLabel
+          autoGrow
+          [rows]="2"
+          placeholder="Ask the agent… (Enter sends, Shift+Enter adds a line)"
+          formControlName="text"
+          data-testid="composer"
+          (keydown)="sendOnEnter($event)"
+        />
+        @if (store.running()) {
+          <button type="button" pebble-button data-testid="stop" (click)="stop()">Stop</button>
+        } @else {
+          <button type="submit" pebble-button [variant]="primary" data-testid="send" [disabled]="!store.canChat()">
+            Send
+          </button>
+        }
+      </form>
+    </section>
+  </div>
+</div>

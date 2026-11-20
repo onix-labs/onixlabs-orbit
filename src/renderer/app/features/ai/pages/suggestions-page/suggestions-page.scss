@@ -1,0 +1,33 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-3) var(--pebble-space-4) var(--pebble-space-6);
+}
+
+.page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.page__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-2xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.page__intro {
+  margin: 0;
+  color: var(--pebble-text-muted);
+}

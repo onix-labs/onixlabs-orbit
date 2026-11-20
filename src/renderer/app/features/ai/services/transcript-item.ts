@@ -1,0 +1,15 @@
+import type { ChatToolCall } from '@shared/ai/chat-tool-call';
+import type { ChatToolResult } from '@shared/ai/chat-tool-result';
+
+import type { TranscriptItemKind } from './transcript-item-kind';
+
+/**
+ * One line of the transcript: some text, or a tool call with its result once it has one.
+ */
+export interface TranscriptItem {
+  readonly key: string;
+  readonly kind: TranscriptItemKind;
+  readonly text: string;
+  readonly call: ChatToolCall | undefined;
+  readonly result: ChatToolResult | undefined;
+}

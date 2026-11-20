@@ -1,0 +1,61 @@
+<div class="page">
+  <app-ai-nav />
+  <header class="page__header">
+    <h1 class="page__heading">Activity</h1>
+    <div class="page__actions">
+      <button type="button" pebble-button [size]="small" data-testid="export-json" (click)="export(formats.Json)">
+        Export JSON
+      </button>
+      <button type="button" pebble-button [size]="small" data-testid="export-csv" (click)="export(formats.Csv)">
+        Export CSV
+      </button>
+    </div>
+  </header>
+  <form class="filters" [formGroup]="form">
+    <pebble-select label="Agent" [options]="agentOptions" formControlName="agent" />
+    <pebble-select label="Decision" [options]="decisionOptions" formControlName="decision" />
+    <pebble-text-field label="Search" icon="search" formControlName="text" data-testid="activity-search" />
+  </form>
+  <pebble-card>
+    @if (entries().length === 0) {
+      <pebble-empty-state
+        icon="list-details"
+        heading="Nothing yet"
+        text="Actions agents run or ask to run appear here."
+      />
+    } @else {
+      <table class="log" data-testid="activity-log">
+        <thead>
+          <tr>
+            <th scope="col">When</th>
+            <th scope="col">Agent</th>
+            <th scope="col">Action</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (entry of entries(); track entry.id) {
+            <tr>
+              <td class="log__when">{{ entry.at | date: 'short' }}</td>
+              <td>{{ agentLabel(entry) }}</td>
+              <td>
+                <code>{{ entry.actionName }}</code>
+                <span class="log__input">{{ entry.inputSummary }}</span>
+              </td>
+              <td>
+                <pebble-badge [intent]="intentOf(entry)">{{ decisionLabel(entry) }}</pebble-badge>
+              </td>
+              <td>
+                {{ entry.outcome }}
+                @if (entry.detail) {
+                  <span class="log__input">{{ entry.detail }}</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </pebble-card>
+</div>

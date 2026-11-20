@@ -1,3 +1,4 @@
+import type { AiApi } from '@shared/ipc/ai-api';
 import type { AppApi } from '@shared/ipc/app-api';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { RendererApi } from '@shared/ipc/renderer-api';
@@ -11,4 +12,5 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly app: AppApi;
   public abstract readonly browser: BrowserApi;
   public abstract readonly settings: SettingsApi;
+  public abstract readonly ai: AiApi;
 }

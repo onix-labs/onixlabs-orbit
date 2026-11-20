@@ -1,0 +1,16 @@
+<details class="tool" [attr.data-testid]="'tool-' + call().name">
+  <summary class="tool__summary">
+    <pebble-icon name="tool" />
+    <code class="tool__name">{{ call().name }}</code>
+    <pebble-badge [intent]="intent()" data-testid="tool-status">{{ status() }}</pebble-badge>
+    @if (result()?.untrusted) {
+      <pebble-badge [intent]="warning">Outside content</pebble-badge>
+    }
+  </summary>
+  <h4 class="tool__heading">Input</h4>
+  <pre class="tool__data">{{ input() }}</pre>
+  @if (result(); as done) {
+    <h4 class="tool__heading">Result</h4>
+    <pre class="tool__data">{{ done.output }}</pre>
+  }
+</details>

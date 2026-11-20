@@ -1,0 +1,19 @@
+@if (approvals().length > 0) {
+  <button
+    type="button"
+    class="tray__button"
+    data-testid="approval-button"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggle()"
+  >
+    <pebble-icon name="shield-check" />
+    {{ approvals().length }} waiting for your approval
+  </button>
+  @if (isOpen()) {
+    <section class="tray__panel" aria-label="Approvals" data-testid="approval-tray">
+      @for (approval of approvals(); track approval.id) {
+        <app-approval-card [approval]="approval" (decided)="answer(approval, $event)" />
+      }
+    </section>
+  }
+}

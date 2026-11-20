@@ -1,0 +1,57 @@
+@let request = approval();
+<article class="approval" [attr.data-testid]="'approval-' + request.actionName">
+  <header class="approval__header">
+    <pebble-icon name="shield-check" />
+    <h3 class="approval__title">The {{ agentLabel() }} agent asks to {{ request.actionTitle.toLowerCase() }}</h3>
+    <pebble-badge [intent]="effectIntent()">{{ effectLabel() }}</pebble-badge>
+    @if (request.followsUntrusted) {
+      <pebble-badge [intent]="warning">After outside content</pebble-badge>
+    }
+  </header>
+  <p class="approval__action">
+    <code>{{ request.actionName }}</code>
+  </p>
+  @if (request.agentNote) {
+    <p class="approval__note">The agent said: “{{ request.agentNote }}”</p>
+  }
+  <ul class="approval__reasons">
+    @for (reason of request.reasons; track reason) {
+      <li>{{ reason }}</li>
+    }
+  </ul>
+  <pre class="approval__input" data-testid="approval-input">{{ request.input }}</pre>
+  <footer class="approval__actions">
+    <button
+      type="button"
+      pebble-button
+      [variant]="variants.Primary"
+      [size]="small"
+      data-testid="approve-once"
+      (click)="decided.emit(decisions.ApproveOnce)"
+    >
+      Approve
+    </button>
+    @if (request.canApproveForConversation) {
+      <button
+        type="button"
+        pebble-button
+        [size]="small"
+        data-testid="approve-conversation"
+        (click)="decided.emit(decisions.ApproveForConversation)"
+      >
+        Approve for this conversation
+      </button>
+    }
+    <button
+      type="button"
+      pebble-button
+      [variant]="variants.Danger"
+      [size]="small"
+      data-testid="deny"
+      (click)="decided.emit(decisions.Deny)"
+    >
+      Deny
+    </button>
+    <span class="approval__expiry">Says no by itself at {{ request.expiresAt | date: 'shortTime' }}</span>
+  </footer>
+</article>

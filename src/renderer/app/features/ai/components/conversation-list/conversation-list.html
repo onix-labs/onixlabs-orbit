@@ -1,0 +1,25 @@
+@if (conversations().length === 0) {
+  <p class="conversations__empty">No conversations yet.</p>
+} @else {
+  <pebble-list label="Conversations">
+    @for (conversation of conversations(); track conversation.id) {
+      <pebble-list-item
+        interactive
+        [selected]="conversation.id === selectedId()"
+        [attr.data-testid]="'conversation-' + conversation.id"
+        (activated)="selected.emit(conversation.id)"
+      >
+        <span class="conversation__title">{{ conversation.title }}</span>
+        <span class="conversation__meta">
+          @if (conversation.isRunning) {
+            Working ·
+          }
+          @if (conversation.origin === wake) {
+            Woken ·
+          }
+          {{ conversation.updatedAt | date: 'short' }}
+        </span>
+      </pebble-list-item>
+    }
+  </pebble-list>
+}

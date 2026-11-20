@@ -1,0 +1,16 @@
+<nav class="ai-nav" aria-label="Assistant">
+  @for (link of links; track link.path) {
+    <a
+      pebble-nav-item
+      [icon]="link.icon"
+      [count]="countFor(link)"
+      [routerLink]="commands(link)"
+      routerLinkActive
+      #active="routerLinkActive"
+      [routerLinkActiveOptions]="{ exact: true }"
+      [active]="active.isActive"
+      [attr.data-testid]="'ai-nav-' + (link.path || 'chat')"
+      >{{ link.label }}</a
+    >
+  }
+</nav>

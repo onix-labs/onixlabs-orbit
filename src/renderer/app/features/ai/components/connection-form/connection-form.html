@@ -1,0 +1,35 @@
+<form class="connection-form" [formGroup]="form" (ngSubmit)="submit()" data-testid="connection-form">
+  <pebble-select label="Service" [options]="presetOptions" formControlName="preset" data-testid="preset" />
+  <pebble-text-field label="Name" formControlName="label" [error]="labelError()" data-testid="label" />
+  <pebble-text-field
+    label="Address"
+    formControlName="baseUrl"
+    [error]="addressError()"
+    hint="The service's API address. Keys are only ever sent over HTTPS."
+    data-testid="base-url"
+  />
+  @if (preset().needsKey) {
+    <pebble-text-field
+      label="API key"
+      [type]="password"
+      autocomplete="off"
+      formControlName="apiKey"
+      [hint]="keyHint()"
+      [error]="keyError()"
+      data-testid="api-key"
+    />
+  }
+  <pebble-text-field label="Default model" formControlName="defaultModel" data-testid="default-model" />
+  <pebble-text-field
+    label="Models"
+    formControlName="models"
+    hint="Separated by commas. Testing the connection discovers the real list."
+    data-testid="models"
+  />
+  <div class="connection-form__actions">
+    <button type="submit" pebble-button [variant]="primary" data-testid="save-connection">
+      {{ connection() === undefined ? 'Add connection' : 'Save' }}
+    </button>
+    <button type="button" pebble-button [variant]="ghost" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</form>

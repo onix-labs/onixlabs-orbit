@@ -1,0 +1,67 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.approval {
+  @include pebble.surface(md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-3);
+}
+
+.approval__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  color: var(--pebble-warning-text);
+}
+
+.approval__title {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-md);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.approval__action,
+.approval__note {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.approval__reasons {
+  margin: 0;
+  padding-left: var(--pebble-space-4);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+}
+
+.approval__input {
+  @include pebble.recessed(sm);
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--pebble-space-2);
+  overflow: auto;
+  font-family: var(--pebble-font-mono);
+  font-size: var(--pebble-text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.approval__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.approval__expiry {
+  margin-left: auto;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

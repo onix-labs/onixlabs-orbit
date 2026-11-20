@@ -10,6 +10,7 @@ import { PlatformName } from '@shared/models/platform-name';
 import type { SettingsUpdate } from '@shared/models/settings-update';
 
 import { OrbitBridge } from './orbit-bridge';
+import { PreviewAi } from './preview-ai';
 import { PreviewBrowser } from './preview-browser';
 
 /**
@@ -32,6 +33,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
   };
 
   public readonly browser: PreviewBrowser = new PreviewBrowser();
+
+  public readonly ai: PreviewAi = new PreviewAi();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),
