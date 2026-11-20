@@ -8,9 +8,11 @@
   // it, and so does Pebble's split pane.
   --orbit-tile-gap: var(--pebble-space-2);
   --pebble-split-gap: var(--orbit-tile-gap);
-  // Where the title strip's own content may start: past the macOS window buttons (moved to 20px in)
-  // and the sidebar toggle beside them. Mac first; other platforms draw no buttons there.
-  --orbit-title-start: 7.5rem;
+  // Where the sidebar toggle starts (past the macOS window buttons, moved to 20px in), and where the
+  // rest of the title strip may start (past the toggle, 2.25rem wide). Mac first; other platforms draw
+  // no buttons there.
+  --orbit-toggle-start: 5.375rem;
+  --orbit-title-start: calc(var(--orbit-toggle-start) + 2.25rem);
 
   display: block;
   height: 100%;
@@ -139,17 +141,17 @@
   padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap) 0;
 }
 
-// The sidebar toggle sits just right of the window buttons, centred on the same line as they and
-// the browser's tabs are.
+// The sidebar toggle is the strip's first item, in the flow rather than positioned over the strip:
+// Electron leaves a positioned element inside the strip's drag region, so a click on it moved the
+// window instead. It sits as far from the macOS window buttons as they sit from each other, and at
+// the strip's foot, level with the tabs.
 .title-strip__toggle {
   @include pebble.icon-button(2.25rem);
 
   --pebble-icon-size: 1.5rem;
 
-  position: absolute;
-  left: 5rem;
-  // 2.25rem tall from the strip's foot: centred 26px down, level with the tabs and window buttons.
-  bottom: 0;
+  align-self: flex-end;
+  margin-left: var(--orbit-toggle-start);
   color: var(--pebble-text-muted);
   -webkit-app-region: no-drag;
 
