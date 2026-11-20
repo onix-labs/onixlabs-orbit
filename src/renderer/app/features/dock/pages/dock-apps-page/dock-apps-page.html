@@ -12,13 +12,15 @@
   </p>
 
   @if (apps().length === 0) {
-    <pebble-empty-state
-      icon="apps"
-      heading="No apps yet"
-      text="Dock WhatsApp, Notion, Outlook or any site you keep open all day."
-    >
-      <button type="button" pebble-button (click)="add()">Add an app</button>
-    </pebble-empty-state>
+    <pebble-card>
+      <pebble-empty-state
+        icon="apps"
+        heading="No apps yet"
+        text="Dock WhatsApp, Notion, Outlook or any site you keep open all day."
+      >
+        <button type="button" pebble-button (click)="add()">Add an app</button>
+      </pebble-empty-state>
+    </pebble-card>
   } @else {
     <pebble-card>
       <ol class="apps__list">

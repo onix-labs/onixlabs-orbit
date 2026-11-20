@@ -1,0 +1,101 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+
+import { OrbitApp } from './orbit-app';
+import { TestSite } from './test-site';
+
+// Not part of the suite (it matches *.capture.ts, not *.e2e.ts): captures every screen in light and
+// dark for a visual review. Run with ORBIT_SHOTS=<folder>.
+const routes: ReadonlyArray<string> = [
+  'browser',
+  'mail',
+  'calendar',
+  'todos',
+  'notes',
+  'assistant',
+  'assistant/suggestions',
+  'assistant/connections',
+  'assistant/agents',
+  'assistant/rules',
+  'assistant/activity',
+  'assistant/usage',
+  'settings',
+  'settings?section=accounts',
+  'settings?section=browser',
+  'settings?section=downloads',
+  'settings?section=assistant',
+  'settings?section=about',
+  'downloads',
+  'apps',
+];
+
+function fileName(route: string): string {
+  return route.replace(/\?section=/, '-').replace(/\//g, '-');
+}
+
+async function go(window: Page, route: string): Promise<void> {
+  await window.evaluate((path: string): void => {
+    history.pushState({}, '', `/${path}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, route);
+  await window.waitForTimeout(1500);
+  await expect(window.locator('main')).toBeVisible();
+}
+
+for (const scheme of ['light', 'dark']) {
+  test(`captures every screen in ${scheme}`, async (): Promise<void> => {
+    const folder: string = process.env['ORBIT_SHOTS'] ?? 'test-results/shots';
+    const site: TestSite = await TestSite.start();
+    const orbit: OrbitApp = await OrbitApp.launch();
+    const shot = async (name: string): Promise<void> => {
+      await orbit.window.screenshot({ path: `${folder}/${scheme}-${name}.png` });
+    };
+    try {
+      await orbit.window.setViewportSize({ width: 1440, height: 900 });
+      await orbit.window.evaluate((value: string): void => {
+        document.documentElement.dataset['colorScheme'] = value;
+      }, scheme);
+      for (const route of routes) {
+        await go(orbit.window, route);
+        await shot(fileName(route));
+      }
+
+      // The states the routes alone don't reach: something selected in each part, and a docked app.
+      await go(orbit.window, 'mail');
+      await orbit.window.getByTestId('message-row').first().click();
+      await orbit.window.waitForTimeout(1000);
+      await shot('mail-open');
+
+      await go(orbit.window, 'todos');
+      await orbit.window.getByTestId('list-To-dos').click();
+      const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+      await quickAdd.fill('Renew passport tomorrow !high');
+      await quickAdd.press('Enter');
+      await quickAdd.fill('Book the dentist');
+      await quickAdd.press('Enter');
+      await orbit.window.getByTestId('open-Renew passport').click();
+      await orbit.window.waitForTimeout(500);
+      await shot('todos-open');
+
+      await go(orbit.window, 'notes');
+      await orbit.window.getByTestId('new-note').click();
+      await orbit.window.getByTestId('note-body').fill('# Groceries\n\n- [ ] Milk\n- [ ] Eggs');
+      await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+      await shot('notes-open');
+
+      await orbit.window.getByTestId('dock-add').click();
+      const dialog: Locator = orbit.window.getByRole('dialog', { name: 'Add an app' });
+      await orbit.window.waitForTimeout(500);
+      await shot('dock-add-dialog');
+      await dialog.getByLabel('Name').fill('Test chat');
+      await dialog.getByLabel('Address').fill(site.url);
+      await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(orbit.window.getByTestId('dock-app-Test chat')).toBeVisible();
+      await orbit.window.waitForTimeout(2000);
+      await go(orbit.window, 'apps');
+      await shot('apps-list');
+    } finally {
+      await orbit.dispose();
+      await site.stop();
+    }
+  });
+}
