@@ -25,6 +25,8 @@ import { ActionPolicies } from './policy/action-policies';
 import { ActionPolicyStore } from './policy/action-policy-store';
 import { EchoModelProviderFactory } from './providers/echo/echo-model-provider-factory';
 import type { FetchFunction } from './providers/fetch-function';
+import { resilientFetch } from './providers/resilient-fetch';
+import { sleep } from '../net/sleep';
 import { HttpModelProviderFactory } from './providers/http-model-provider-factory';
 import type { ModelProviderFactory } from './providers/model-provider-factory';
 import { PublisherAiNotifier } from './publisher-ai-notifier';
@@ -53,7 +55,11 @@ export class AiModule extends FeatureModule {
   public async start(context: FeatureContext): Promise<void> {
     const clock: Clock = new SystemClock();
     const ids: IdSource = new IdSource();
-    const fetcher: FetchFunction = async (url: string, init: RequestInit): Promise<Response> => fetch(url, init);
+    const fetcher: FetchFunction = resilientFetch(
+      async (url: string, init: RequestInit): Promise<Response> => fetch(url, init),
+      sleep,
+      (): number => Date.now(),
+    );
     const notifier: AiNotifier = new PublisherAiNotifier(context.events);
     // Only an unpackaged app run by the end-to-end tests may swap the real services for the echo.
     const factory: ModelProviderFactory =
