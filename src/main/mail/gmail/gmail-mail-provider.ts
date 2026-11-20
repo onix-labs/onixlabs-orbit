@@ -130,8 +130,10 @@ export class GmailMailProvider extends MailProvider {
       }
     }
     const profile: GmailProfileDto = await this.gmail.get('/profile', gmailProfileSchema);
+    // messages.list leaves out Spam and Bin unless asked, even when listing those labels.
+    const spamOrTrash: string = folder.id === 'SPAM' || folder.id === 'TRASH' ? '&includeSpamTrash=true' : '';
     const list: GmailMessageListDto = await this.gmail.get(
-      `/messages?labelIds=${encodeURIComponent(folder.id)}&maxResults=${String(firstSyncSize)}`,
+      `/messages?labelIds=${encodeURIComponent(folder.id)}&maxResults=${String(firstSyncSize)}${spamOrTrash}`,
       gmailMessageListSchema,
     );
     const changed: ReadonlyArray<MailMessageSummary | undefined> = await mapWithConcurrency(
@@ -248,6 +250,7 @@ export class GmailMailProvider extends MailProvider {
     const deleted: Set<string> = new Set<string>();
     const touched: Set<string> = new Set<string>();
     let historyId: string = cursor;
+    let lastRecordId: string | undefined;
     let pageToken: string | undefined;
     for (let page: number = 0; page < maximumHistoryPages; page++) {
       const token: string = pageToken === undefined ? '' : `&pageToken=${encodeURIComponent(pageToken)}`;
@@ -257,6 +260,7 @@ export class GmailMailProvider extends MailProvider {
       );
       for (const record of history.history ?? []) {
         this.collect(record, touched, deleted);
+        lastRecordId = record.id ?? lastRecordId;
       }
       historyId = history.historyId ?? historyId;
       pageToken = history.nextPageToken;
@@ -281,7 +285,16 @@ export class GmailMailProvider extends MailProvider {
         removed.push(id);
       }
     }
-    return { changed, removed, replacesAll: false, cursor: historyId, hasMore: false };
+    // With pages still unread, carry on after the last record read: the list's own historyId is the
+    // mailbox's newest, and jumping to it would skip the records on the pages not read.
+    const hasMore: boolean = pageToken !== undefined && lastRecordId !== undefined;
+    return {
+      changed,
+      removed,
+      replacesAll: false,
+      cursor: hasMore ? (lastRecordId ?? historyId) : historyId,
+      hasMore,
+    };
   }
 
   private collect(record: GmailHistoryDto, touched: Set<string>, deleted: Set<string>): void {

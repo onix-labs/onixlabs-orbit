@@ -13,6 +13,7 @@ import { HttpMethod } from '../../net/http-method';
 import { ScriptedHttpClient } from '../../net/scripted-http-client';
 import { asAccountId } from '../../testing/as-account-id';
 import { asFolderId } from '../../testing/as-folder-id';
+import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import { GmailClient } from './gmail-client';
@@ -129,6 +130,43 @@ describe('GmailMailProvider', (): void => {
     expect(next.changed.map((message: MailMessageSummary): string => message.id)).toEqual(['m2']);
     expect([...next.removed].sort()).toEqual(['m0', 'm1']);
     expect(next.cursor).toBe('120');
+  });
+
+  it('carries on after the last record read when history has more pages than one sync reads', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /\/history\?startHistoryId=100/,
+      repeat: true,
+      body: {
+        historyId: '9000',
+        nextPageToken: 'more',
+        history: [{ id: '150', messagesDeleted: [{ message: { id: 'm0' } }] }],
+      },
+    });
+    const page: FolderSyncPage = await provider.syncFolder(inbox, '100');
+    expect(page).toMatchObject({ cursor: '150', hasMore: true });
+  });
+
+  it('lists Spam with includeSpamTrash, which messages.list otherwise leaves out', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } })
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/messages\?labelIds=SPAM&maxResults=50&includeSpamTrash=true$/,
+        body: {},
+      });
+    await provider.syncFolder({ ...inbox, id: asFolderId('SPAM'), role: MailFolderRole.Junk }, undefined);
+    expect(http.sent).toHaveLength(2);
+  });
+
+  it('treats a 403 userRateLimitExceeded as throttling', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /\/history/,
+      status: 403,
+      body: { error: { code: 403, errors: [{ reason: 'userRateLimitExceeded' }] } },
+    });
+    await expect(provider.syncFolder(inbox, '1')).rejects.toBeInstanceOf(MailThrottledError);
   });
 
   it('starts a folder over when its history is too old', async (): Promise<void> => {

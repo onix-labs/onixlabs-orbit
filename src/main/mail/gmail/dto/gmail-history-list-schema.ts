@@ -12,7 +12,15 @@ const changes: ZodType<ReadonlyArray<GmailHistoryChangeDto> | undefined> = z
  */
 export const gmailHistoryListSchema: ZodType<GmailHistoryListDto> = z.object({
   history: z
-    .array(z.object({ messagesAdded: changes, messagesDeleted: changes, labelsAdded: changes, labelsRemoved: changes }))
+    .array(
+      z.object({
+        id: z.string().optional(),
+        messagesAdded: changes,
+        messagesDeleted: changes,
+        labelsAdded: changes,
+        labelsRemoved: changes,
+      }),
+    )
     .optional(),
   historyId: z.string().optional(),
   nextPageToken: z.string().optional(),

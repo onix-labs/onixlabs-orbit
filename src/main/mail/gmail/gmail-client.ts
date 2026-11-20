@@ -52,7 +52,8 @@ export class GmailClient {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.status === 429 || (response.status === 403 && response.body.includes('rateLimitExceeded'))) {
+    // Gmail throttles with 429, or 403 with the reason rateLimitExceeded or userRateLimitExceeded.
+    if (response.status === 429 || (response.status === 403 && /ratelimitexceeded/i.test(response.body))) {
       throw new MailThrottledError(readRetryAfter(response));
     }
     if (response.status === 404) {
