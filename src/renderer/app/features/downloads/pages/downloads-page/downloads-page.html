@@ -1,0 +1,45 @@
+<div class="downloads">
+  <header class="downloads__header">
+    <h1 class="downloads__heading">Downloads</h1>
+    <button
+      type="button"
+      pebble-button
+      [size]="small"
+      data-testid="clear-finished"
+      [disabled]="!hasFinished()"
+      (click)="clearFinished()"
+    >
+      Clear finished
+    </button>
+  </header>
+
+  <form class="downloads__search" [formGroup]="form" role="search">
+    <pebble-text-field
+      label="Search downloads"
+      hideLabel
+      icon="search"
+      placeholder="Search by name or address"
+      formControlName="query"
+      data-testid="downloads-search"
+      [type]="search"
+    />
+  </form>
+
+  <pebble-card>
+    @if (!hasAny()) {
+      <pebble-empty-state icon="download" heading="No downloads" text="Files you download appear here." />
+    } @else if (shown().length === 0) {
+      <pebble-empty-state icon="search" heading="Nothing matches" text="Try another name or address." />
+    } @else {
+      <ul class="downloads__list" data-testid="downloads-list">
+        @for (entry of shown(); track entry.id) {
+          <li class="downloads__item">
+            <app-download-row [entry]="entry" (commandChosen)="run(entry, $event)" />
+          </li>
+        }
+      </ul>
+    }
+  </pebble-card>
+
+  <app-download-settings-card />
+</div>

@@ -1,0 +1,42 @@
+@let download = entry();
+<div class="row" [attr.data-testid]="'download-' + download.id">
+  <span class="row__icon" [class.row__icon--warning]="isWarning()" [class.row__icon--failed]="isFailed()">
+    <pebble-icon [name]="isWarning() ? 'alert-triangle' : 'file-download'" />
+  </span>
+  <div class="row__body">
+    <p class="row__name" [title]="download.savePath || download.fileName">{{ download.fileName }}</p>
+    <p class="row__status" data-testid="download-status">
+      {{ status() }}
+      @if (!compact() && source() !== '') {
+        <span class="row__source"> · {{ source() }}</span>
+      }
+      @if (download.isPrivate) {
+        <span class="row__source"> · Private</span>
+      }
+    </p>
+    @if (isActive() && !isWarning()) {
+      <pebble-progress-bar
+        class="row__progress"
+        [label]="'Downloading ' + download.fileName"
+        [value]="progress()"
+        [intent]="progressIntent()"
+      />
+    }
+  </div>
+  <div class="row__actions">
+    @for (option of options(); track option.command) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        [attr.aria-label]="option.label + ' ' + download.fileName"
+        [title]="option.label"
+        [attr.data-testid]="'download-' + option.command"
+        (click)="commandChosen.emit(option.command)"
+      >
+        <pebble-icon [name]="option.icon" />
+      </button>
+    }
+  </div>
+</div>

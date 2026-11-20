@@ -1,0 +1,40 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-5) var(--pebble-space-4);
+}
+
+.downloads__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.downloads__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-2xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.downloads__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.downloads__item + .downloads__item {
+  border-top: var(--pebble-border-width) solid var(--pebble-border);
+}
