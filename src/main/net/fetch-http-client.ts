@@ -1,6 +1,8 @@
+import { describeNetworkFailure } from './describe-network-failure';
 import { HttpClient } from './http-client';
 import type { HttpRequest } from './http-request';
 import type { HttpResponse } from './http-response';
+import { NetworkError } from './network-error';
 
 /** No API call Orbit makes should take longer; a stuck one must not hold up a sync for ever. */
 const timeoutMilliseconds: number = 60_000;
@@ -10,17 +12,30 @@ const timeoutMilliseconds: number = 60_000;
  */
 export class FetchHttpClient extends HttpClient {
   public async send(request: HttpRequest): Promise<HttpResponse> {
-    const response: Response = await fetch(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: request.body ?? null,
-      redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMilliseconds),
-    });
+    let response: Response;
+    try {
+      response = await fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body ?? null,
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMilliseconds),
+      });
+    } catch (error: unknown) {
+      const [message, isTimeout] = describeNetworkFailure(new URL(request.url).host, error);
+      throw new NetworkError(message, isTimeout, { cause: error });
+    }
     const headers: Map<string, string> = new Map<string, string>();
     response.headers.forEach((value: string, name: string): void => {
       headers.set(name.toLowerCase(), value);
     });
-    return { status: response.status, headers, body: await response.text() };
+    let body: string;
+    try {
+      body = await response.text();
+    } catch (error: unknown) {
+      const [message, isTimeout] = describeNetworkFailure(new URL(request.url).host, error);
+      throw new NetworkError(message, isTimeout, { cause: error });
+    }
+    return { status: response.status, headers, body };
   }
 }

@@ -36,7 +36,11 @@ export class ScriptedHttpClient extends HttpClient {
       this.replies.splice(index, 1);
     }
     const body: string = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body ?? {});
-    return Promise.resolve({ status: reply.status ?? 200, headers: new Map<string, string>(), body });
+    return Promise.resolve({
+      status: reply.status ?? 200,
+      headers: new Map<string, string>(Object.entries(reply.headers ?? {})),
+      body,
+    });
   }
 
   /**

@@ -22,6 +22,9 @@ import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
 import { AppMenuSection } from '../menus/app-menu-section';
 import { FetchHttpClient } from '../net/fetch-http-client';
+import type { HttpClient } from '../net/http-client';
+import { RetryingHttpClient } from '../net/retrying-http-client';
+import { sleep } from '../net/sleep';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
@@ -59,7 +62,7 @@ export class MailModule extends FeatureModule {
 
   public async start(context: FeatureContext): Promise<void> {
     const now: () => number = (): number => Date.now();
-    const http: FetchHttpClient = new FetchHttpClient();
+    const http: HttpClient = new RetryingHttpClient(new FetchHttpClient(), sleep, now);
     const accounts: AccountStore = new AccountStore(context.database);
     const tokens: AccountTokenStore = new AccountTokenStore(context.secrets);
     const signInSettings: SignInSettingsStore = new SignInSettingsStore(
