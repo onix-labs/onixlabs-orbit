@@ -18,10 +18,13 @@
   align-items: stretch;
   gap: var(--pebble-space-2);
   height: 100%;
-  // Clear of the macOS window buttons and of the tile's rounded top-left corner, so the first tab's
-  // flare meets the tile's straight edge.
+  // Clear of the macOS window buttons and the sidebar toggle beside them, and of the tile's rounded
+  // top-left corner, so the first tab's flare meets the tile's straight edge.
   padding: 0 var(--pebble-space-3) 0
-    calc(var(--orbit-side-strip-width, 5rem) + var(--pebble-radius-lg) + var(--tab-flare));
+    max(
+      var(--orbit-title-start, 7.5rem),
+      calc(var(--orbit-side-strip-width, 5rem) + var(--pebble-radius-lg) + var(--tab-flare))
+    );
   box-sizing: border-box;
 }
 

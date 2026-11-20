@@ -4,6 +4,13 @@
   // As wide as the macOS window buttons above it. The browser's tab strip lines its first tab up
   // with the browser tile, so it reads this too.
   --orbit-side-strip-width: 5rem;
+  // The gap between tiles, and between the tiles and the window's edge. Pages with several tiles use
+  // it, and so does Pebble's split pane.
+  --orbit-tile-gap: var(--pebble-space-2);
+  --pebble-split-gap: var(--orbit-tile-gap);
+  // Where the title strip's own content may start: past the macOS window buttons (moved to 20px in)
+  // and the sidebar toggle beside them. Mac first; other platforms draw no buttons there.
+  --orbit-title-start: 7.5rem;
 
   display: block;
   height: 100%;
@@ -129,7 +136,47 @@
   grid-area: content;
   min-width: 0;
   min-height: 0;
-  padding: 0 var(--pebble-space-3) var(--pebble-space-3) 0;
+  padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap) 0;
+}
+
+// The sidebar toggle sits just right of the window buttons, centred on the same line as they and
+// the browser's tabs are.
+.title-strip__toggle {
+  @include pebble.icon-button(2rem);
+
+  position: absolute;
+  left: 5rem;
+  bottom: calc(var(--pebble-space-1) / 2);
+  color: var(--pebble-text-muted);
+  -webkit-app-region: no-drag;
+
+  &:hover {
+    color: var(--pebble-heading);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
+}
+
+// With the sidebar hidden, the content runs to the window's left edge, less the usual gap.
+.shell--side-hidden {
+  --orbit-side-strip-width: 0rem;
+
+  grid-template-columns: 0 1fr;
+
+  .side-strip {
+    display: none;
+  }
+
+  .content {
+    padding-left: var(--orbit-tile-gap);
+  }
+}
+
+.side-strip__downloads {
+  margin-bottom: var(--pebble-space-2);
 }
 
 // Pop-up and sign-in windows draw only their own page.

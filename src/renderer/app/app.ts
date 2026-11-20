@@ -1,6 +1,6 @@
 import { CdkPortalOutlet } from '@angular/cdk/portal';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Inject, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, Inject, type Signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Badge } from '@pebble/components/badge/badge';
 import { Icon } from '@pebble/components/icon/icon';
@@ -8,6 +8,7 @@ import { ToastHost } from '@pebble/components/toast-host/toast-host';
 import { Intent } from '@pebble/core/intent';
 
 import { AppPath } from './app-path';
+import { SettingsState } from './core/settings/settings-state';
 import { DownloadsButton } from './features/downloads/components/downloads-button/downloads-button';
 import { DockStrip } from './features/dock/components/dock-strip/dock-strip';
 import { ApprovalTray } from './features/ai/components/approval-tray/approval-tray';
@@ -51,18 +52,25 @@ export class App {
   protected readonly mailPath: AppPath = AppPath.Mail;
   protected readonly badgeIntent: Intent = Intent.Primary;
   protected readonly unreadMail: Signal<number>;
+  protected readonly isSideStripShown: Signal<boolean>;
 
   public constructor(
     protected readonly titleStrip: TitleStripSlot,
+    private readonly settings: SettingsState,
     unread: UnreadMailCount,
     menuCommands: MenuCommandRouter,
     @Inject(DOCUMENT) document: Document,
   ) {
     this.isBare = isBarePath(document.location.pathname);
     this.unreadMail = unread.count;
+    this.isSideStripShown = computed<boolean>((): boolean => settings.settings().isSideStripShown);
     if (!this.isBare) {
       void unread.start();
       menuCommands.start();
     }
+  }
+
+  protected async toggleSideStrip(): Promise<void> {
+    await this.settings.update({ isSideStripShown: !this.isSideStripShown() });
   }
 }

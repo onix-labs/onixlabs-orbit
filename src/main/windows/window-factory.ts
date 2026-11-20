@@ -25,7 +25,8 @@ export class WindowFactory {
       show: false,
       backgroundColor: options.backgroundColor,
       titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-      trafficLightPosition: { x: 14, y: 14 },
+      // Down and in by the same amount, so the buttons sit level with the browser's tabs.
+      trafficLightPosition: { x: 20, y: 20 },
       webPreferences: this.hardened(this.preloadPath, true),
     });
   }

@@ -10,7 +10,9 @@ import type { SignInWindowOpener } from './sign-in-window-opener';
 import type { ViewBounds } from './view-bounds';
 import { WindowOpening } from './window-opening';
 
-const cornerRadius: number = 14;
+// The page sits inset in the browser tile, so its corner is the tile's curve less the inset: tight.
+// Keep in step with the page area's radius in page-area.scss.
+const cornerRadius: number = 8;
 
 /**
  * {@link PageView} over a `WebContentsView` laid into the window. Pages run sandboxed in a browser

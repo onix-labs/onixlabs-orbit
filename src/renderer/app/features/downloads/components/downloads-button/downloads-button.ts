@@ -41,7 +41,8 @@ const ringLength: number = 2 * Math.PI * ringRadius;
 export class DownloadsButton {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
-  protected readonly below: Placement = Placement.Below;
+  // From the sidebar, the list opens to the right of the button.
+  protected readonly end: Placement = Placement.End;
   protected readonly downloadsPath: AppPath = AppPath.Downloads;
   protected readonly ringRadius: number = ringRadius;
   protected readonly ringLength: number = ringLength;

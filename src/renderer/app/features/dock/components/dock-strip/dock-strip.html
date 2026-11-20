@@ -1,16 +1,4 @@
 <section class="dock" aria-label="Docked apps" data-testid="dock-strip">
-  <button
-    type="button"
-    class="dock__button dock__mode"
-    [class.dock__mode--apps]="isAppMode()"
-    [attr.aria-label]="modeLabel()"
-    [attr.title]="modeLabel()"
-    [attr.aria-pressed]="isAppMode()"
-    data-testid="dock-mode"
-    (click)="toggleMode()"
-  >
-    <pebble-icon [name]="isAppMode() ? 'world' : 'apps'" />
-  </button>
   <ul class="dock__apps">
     @for (app of apps(); track app.id) {
       <li>

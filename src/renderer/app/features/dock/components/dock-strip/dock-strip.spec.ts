@@ -43,19 +43,6 @@ describe('DockStrip', (): void => {
     expect(queryByTestId(fixture, 'dock-unread')?.textContent).toBe('3');
   });
 
-  it('switches to app mode and back with its one button', async (): Promise<void> => {
-    const router: Router = TestBed.inject(Router);
-    await router.navigateByUrl('/browser');
-    queryByTestId(fixture, 'dock-mode')?.click();
-    await fixture.whenStable();
-    expect(router.url).toBe(`/apps/${whatsApp.id}`);
-    expect(queryByTestId(fixture, 'dock-mode')?.getAttribute('aria-pressed')).toBe('true');
-
-    queryByTestId(fixture, 'dock-mode')?.click();
-    await fixture.whenStable();
-    expect(router.url).toBe('/browser');
-  });
-
   it('switches mode with Shift-Command-M', async (): Promise<void> => {
     const router: Router = TestBed.inject(Router);
     await router.navigateByUrl('/browser');

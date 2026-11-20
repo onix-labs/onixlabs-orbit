@@ -58,14 +58,14 @@ test('reads the unread count from the site title, app badge and notifications', 
   }
 });
 
-test('switches between browser mode and app mode with one button', async (): Promise<void> => {
+test('switches between the browser and an app from the side strip', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await dockByAddress(orbit.window, 'Test chat', site.url);
-    await orbit.window.getByTestId('dock-mode').click();
+    await orbit.window.getByTestId('part-browser').click();
     await expect(orbit.window).toHaveURL(/\/browser$/);
-    await orbit.window.getByTestId('dock-mode').click();
+    await orbit.window.getByTestId('dock-app-Test chat').click();
     await expect(orbit.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
   } finally {
     await orbit.dispose();

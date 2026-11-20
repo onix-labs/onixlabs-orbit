@@ -12,4 +12,5 @@ export const settingsUpdateSchema: ZodType<SettingsUpdate> = z.strictObject({
   colorScheme: z.enum(ColorScheme).optional(),
   homePage: z.url({ protocol: /^https?$/ }).optional(),
   newTabShows: z.enum(NewTabShows).optional(),
+  isSideStripShown: z.boolean().optional(),
 });

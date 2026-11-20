@@ -1,5 +1,17 @@
-<div class="shell">
+<div class="shell" [class.shell--side-hidden]="!isSideStripShown()">
   <header class="title-strip" data-testid="title-strip">
+    <!-- Between the macOS window buttons and the first tab. -->
+    <button
+      type="button"
+      class="title-strip__toggle"
+      data-testid="side-strip-toggle"
+      [attr.aria-label]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
+      [attr.title]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
+      [attr.aria-pressed]="isSideStripShown()"
+      (click)="toggleSideStrip()"
+    >
+      <pebble-icon name="sidebar-simple" />
+    </button>
     @if (titleStrip.portal(); as portal) {
       <ng-template [cdkPortalOutlet]="portal" />
     } @else {
@@ -7,7 +19,6 @@
     }
     <div class="title-strip__end">
       <app-approval-tray />
-      <app-downloads-button />
     </div>
   </header>
 
@@ -34,6 +45,7 @@
       }
     </ul>
     <app-dock-strip class="side-strip__dock" />
+    <app-downloads-button class="side-strip__downloads" />
     <a
       class="side-strip__link"
       [routerLink]="['/', settingsPath]"

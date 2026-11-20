@@ -67,6 +67,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
         colorScheme: update.colorScheme ?? this.current.colorScheme,
         homePage: update.homePage ?? this.current.homePage,
         newTabShows: update.newTabShows ?? this.current.newTabShows,
+        isSideStripShown: update.isSideStripShown ?? this.current.isSideStripShown,
       };
       for (const listener of this.listeners) {
         listener(this.current);

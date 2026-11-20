@@ -8,4 +8,6 @@ export interface OrbitSettings {
   readonly colorScheme: ColorScheme;
   readonly homePage: string;
   readonly newTabShows: NewTabShows;
+  /** Whether the side strip of parts and docked apps shows, from the title strip's toggle. */
+  readonly isSideStripShown: boolean;
 }

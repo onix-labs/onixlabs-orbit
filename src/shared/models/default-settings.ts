@@ -9,4 +9,5 @@ export const defaultSettings: OrbitSettings = {
   colorScheme: ColorScheme.System,
   homePage: 'https://duckduckgo.com/',
   newTabShows: NewTabShows.NewTabPage,
+  isSideStripShown: true,
 };

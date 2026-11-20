@@ -9,7 +9,8 @@
 .shell {
   display: grid;
   grid-template-columns: 16rem minmax(0, 1fr);
-  gap: var(--pebble-space-3);
+  // The shell's gap between tiles, the same on every page.
+  gap: var(--orbit-tile-gap, var(--pebble-space-2));
   height: 100%;
 }
 

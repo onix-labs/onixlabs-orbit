@@ -11,4 +11,5 @@ export const orbitSettingsSchema: ZodType<OrbitSettings> = z.object({
   colorScheme: z.enum(ColorScheme),
   homePage: z.url({ protocol: /^https?$/ }),
   newTabShows: z.enum(NewTabShows),
+  isSideStripShown: z.boolean(),
 });
