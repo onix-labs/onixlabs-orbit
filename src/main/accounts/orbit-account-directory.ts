@@ -1,0 +1,159 @@
+import type { Account } from '@shared/accounts/account';
+import type { AccountCapability } from '@shared/accounts/account-capability';
+import type { AccountId } from '@shared/accounts/account-id';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { ConnectedAccount } from '@shared/accounts/connected-account';
+
+import { AccountDirectory } from './account-directory';
+import type { AccountLapsedListener } from './account-lapsed-listener';
+import { AccountSignInRequiredError } from './account-sign-in-required-error';
+import type { AccountStore } from './account-store';
+import type { AccountTokenStore } from './account-token-store';
+import type { OAuthClient } from './oauth/oauth-client';
+import { OAuthGrantRefusedError } from './oauth/oauth-grant-refused-error';
+import type { OAuthProviderConfig } from './oauth/oauth-provider-config';
+import type { OAuthTokens } from './oauth/oauth-tokens';
+import { pretendAccessToken } from './pretend-access-token';
+import type { SignInSettingsStore } from './sign-in-settings-store';
+import type { StoredTokens } from './stored-tokens';
+
+function withoutSignInState(account: ConnectedAccount): Account {
+  return {
+    id: account.id,
+    provider: account.provider,
+    email: account.email,
+    displayName: account.displayName,
+    capabilities: account.capabilities,
+  };
+}
+
+/**
+ * The {@link AccountDirectory} mail provides to every part: the accounts in the database, and
+ * access tokens from the secret store, refreshed when they expire. Concurrent requests for the
+ * same account share one refresh, so a rotating refresh token is never spent twice.
+ */
+export class OrbitAccountDirectory extends AccountDirectory {
+  private readonly tokens: Map<AccountId, StoredTokens> = new Map<AccountId, StoredTokens>();
+  private readonly refreshing: Map<AccountId, Promise<StoredTokens>> = new Map<AccountId, Promise<StoredTokens>>();
+  private readonly lapsedListeners: Set<AccountLapsedListener> = new Set<AccountLapsedListener>();
+
+  public constructor(
+    private readonly accounts: AccountStore,
+    private readonly tokenStore: AccountTokenStore,
+    private readonly settings: SignInSettingsStore,
+    private readonly client: OAuthClient,
+    private readonly now: () => number,
+  ) {
+    super();
+  }
+
+  public async list(capability?: AccountCapability): Promise<ReadonlyArray<Account>> {
+    const accounts: ReadonlyArray<ConnectedAccount> = await this.accounts.list();
+    return accounts
+      .filter(
+        (account: ConnectedAccount): boolean => capability === undefined || account.capabilities.includes(capability),
+      )
+      .map(withoutSignInState);
+  }
+
+  public async get(accountId: AccountId): Promise<Account | undefined> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    return account === undefined ? undefined : withoutSignInState(account);
+  }
+
+  public async getPassword(_accountId: AccountId): Promise<string | undefined> {
+    // No password-based accounts (iCloud) can be connected yet.
+    return Promise.resolve(undefined);
+  }
+
+  // One consent covers every scope Orbit uses for a provider, so the scopes asked for here are not
+  // requested separately; a part asking for more than Orbit's list would need a new consent.
+  public async getAccessToken(accountId: AccountId, _scopes: ReadonlyArray<string>): Promise<string> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account === undefined) {
+      throw new AccountSignInRequiredError(accountId);
+    }
+    if (account.provider === AccountProvider.Pretend) {
+      return pretendAccessToken;
+    }
+    if (account.needsSignIn) {
+      throw new AccountSignInRequiredError(accountId);
+    }
+    const tokens: StoredTokens | undefined = this.tokens.get(accountId) ?? (await this.tokenStore.read(accountId));
+    if (tokens === undefined) {
+      await this.lapse(accountId);
+      throw new AccountSignInRequiredError(accountId);
+    }
+    if (tokens.expiresAt > this.now()) {
+      this.tokens.set(accountId, tokens);
+      return tokens.accessToken;
+    }
+    return (await this.refresh(account, tokens)).accessToken;
+  }
+
+  /**
+   * Keeps fresh tokens from a sign-in, so the first request does not read them back.
+   * @param accountId The account.
+   * @param tokens Its tokens.
+   */
+  public remember(accountId: AccountId, tokens: StoredTokens): void {
+    this.tokens.set(accountId, tokens);
+  }
+
+  public forget(accountId: AccountId): void {
+    this.tokens.delete(accountId);
+    this.refreshing.delete(accountId);
+  }
+
+  public onLapsed(listener: AccountLapsedListener): void {
+    this.lapsedListeners.add(listener);
+  }
+
+  private async refresh(account: ConnectedAccount, tokens: StoredTokens): Promise<StoredTokens> {
+    const running: Promise<StoredTokens> | undefined = this.refreshing.get(account.id);
+    if (running !== undefined) {
+      return running;
+    }
+    const refresh: Promise<StoredTokens> = this.runRefresh(account, tokens);
+    this.refreshing.set(account.id, refresh);
+    try {
+      return await refresh;
+    } finally {
+      this.refreshing.delete(account.id);
+    }
+  }
+
+  private async runRefresh(account: ConnectedAccount, tokens: StoredTokens): Promise<StoredTokens> {
+    const config: OAuthProviderConfig | undefined = await this.settings.configFor(account.provider);
+    if (config === undefined) {
+      throw new AccountSignInRequiredError(account.id);
+    }
+    let fresh: OAuthTokens;
+    try {
+      fresh = await this.client.refresh(config, tokens.refreshToken);
+    } catch (error: unknown) {
+      if (error instanceof OAuthGrantRefusedError) {
+        await this.lapse(account.id);
+        throw new AccountSignInRequiredError(account.id, { cause: error });
+      }
+      throw error;
+    }
+    const stored: StoredTokens = {
+      accessToken: fresh.accessToken,
+      refreshToken: fresh.refreshToken,
+      expiresAt: fresh.expiresAt,
+      scope: fresh.scope === '' ? tokens.scope : fresh.scope,
+    };
+    await this.tokenStore.save(account.id, stored);
+    this.tokens.set(account.id, stored);
+    return stored;
+  }
+
+  private async lapse(accountId: AccountId): Promise<void> {
+    this.forget(accountId);
+    await this.accounts.setNeedsSignIn(accountId, true);
+    for (const listener of this.lapsedListeners) {
+      listener(accountId);
+    }
+  }
+}
