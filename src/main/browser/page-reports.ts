@@ -17,6 +17,8 @@ export abstract class PageReports {
 
   public abstract pageNavigationStarted(entry: TabEntry, url: string): void;
 
+  public abstract pageNavigated(entry: TabEntry, url: string): void;
+
   public abstract pageFound(entry: TabEntry, result: FoundInPage): void;
 
   public abstract pageContextMenu(entry: TabEntry, request: PageContextMenuRequest): void;

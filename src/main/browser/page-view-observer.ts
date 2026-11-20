@@ -19,6 +19,12 @@ export abstract class PageViewObserver {
   /** The page started loading another document. */
   public abstract navigationStarted(url: string): void;
 
+  /**
+   * The page now shows another document (it committed). Per-site settings such as zoom apply only
+   * from here: applied earlier, Chromium would give them to the site being left.
+   */
+  public abstract navigated(url: string): void;
+
   public abstract found(result: FoundInPage): void;
 
   public abstract contextMenuRequested(request: PageContextMenuRequest): void;

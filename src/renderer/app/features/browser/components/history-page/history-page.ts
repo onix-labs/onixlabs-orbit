@@ -15,6 +15,7 @@ import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Icon } from '@pebble/components/icon/icon';
+import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { TextField } from '@pebble/components/text-field/text-field';
 import type { HistoryEntry } from '@shared/browser/history-entry';
 import { debounceTime } from 'rxjs';
@@ -47,6 +48,7 @@ export class HistoryPage implements OnInit {
 
   public constructor(
     private readonly history: BrowsingHistory,
+    private readonly confirm: PebbleConfirm,
     formBuilder: NonNullableFormBuilder,
     destroyRef: DestroyRef,
   ) {
@@ -74,8 +76,17 @@ export class HistoryPage implements OnInit {
     await this.history.remove(entry.id);
   }
 
+  // Every visit goes, with no undo, so the user is asked first.
   protected async clear(): Promise<void> {
-    await this.history.clear();
+    const isSure: boolean = await this.confirm.ask({
+      heading: 'Clear history?',
+      message: 'Every page you visited goes from Orbit’s history. Bookmarks, passwords and site data stay.',
+      confirmLabel: 'Clear history',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.history.clear();
+    }
   }
 
   protected async more(): Promise<void> {

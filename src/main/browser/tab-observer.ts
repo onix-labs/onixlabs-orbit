@@ -34,6 +34,10 @@ export class TabObserver extends PageViewObserver {
     this.reports.pageNavigationStarted(this.entry, url);
   }
 
+  public navigated(url: string): void {
+    this.reports.pageNavigated(this.entry, url);
+  }
+
   public found(result: FoundInPage): void {
     this.reports.pageFound(this.entry, result);
   }

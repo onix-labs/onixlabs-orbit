@@ -37,6 +37,10 @@ export class DockPageObserver extends PageViewObserver {
     // The dock follows the page through `changed`.
   }
 
+  public navigated(_url: string): void {
+    // A docked app keeps Chromium's own zoom.
+  }
+
   public found(_result: FoundInPage): void {
     // The dock offers no find bar.
   }

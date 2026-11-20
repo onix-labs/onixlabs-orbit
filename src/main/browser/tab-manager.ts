@@ -472,8 +472,15 @@ export class TabManager extends PageReports {
 
   private loadInto(entry: TabEntry, url: string): void {
     entry.pendingUrl = undefined;
-    entry.state = { ...entry.state, url, internalPage: undefined, error: undefined, isLoading: true };
-    this.applyZoom(entry, url);
+    // The zoom shown is the site's; it reaches the page once the page shows the site.
+    entry.state = {
+      ...entry.state,
+      url,
+      internalPage: undefined,
+      error: undefined,
+      isLoading: true,
+      zoomFactor: this.zoomFor(url),
+    };
     entry.view.load(url);
     this.placeActive();
   }
@@ -509,9 +516,15 @@ export class TabManager extends PageReports {
     }
   }
 
-  private applyZoom(entry: TabEntry, url: string): void {
+  private zoomFor(url: string): number {
     const host: string | undefined = hostOf(url);
-    const factor: number = (host === undefined ? undefined : this.dependencies.zoom.factorFor(host)) ?? 1;
+    return (host === undefined ? undefined : this.dependencies.zoom.factorFor(host)) ?? 1;
+  }
+
+  // Only once the page shows the site's document: Chromium keeps zoom per site, so zoom set while
+  // the previous site's page still shows would change that site's zoom in every tab.
+  private applyZoom(entry: TabEntry, url: string): void {
+    const factor: number = this.zoomFor(url);
     if (factor !== entry.state.zoomFactor) {
       entry.state = { ...entry.state, zoomFactor: factor };
     }
@@ -644,8 +657,10 @@ export class TabManager extends PageReports {
       this.placeActive();
       this.changed();
     }
-    const host: string | undefined = hostOf(url);
-    if (host !== undefined && host !== hostOf(entry.state.url)) {
+  }
+
+  public pageNavigated(entry: TabEntry, url: string): void {
+    if (entry.state.internalPage === undefined) {
       this.applyZoom(entry, url);
     }
   }

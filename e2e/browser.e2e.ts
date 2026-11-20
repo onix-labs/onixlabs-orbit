@@ -1,6 +1,9 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 
+import { BrowserSite } from './browser-site';
 import { OrbitApp } from './orbit-app';
+import { OrbitUi } from './orbit-ui';
 
 /**
  * Waits for the interactive pop-up window (menus and dialogs) to show something, and answers with
@@ -155,5 +158,365 @@ test('locks the tabs from the browser menu', async (): Promise<void> => {
     await expect(orbit.window.locator('[data-testid^="close-tab-"]')).toHaveCount(0);
   } finally {
     await orbit.dispose();
+  }
+});
+
+// The journeys below visit a local test site, so they need no network.
+
+function tab(orbit: OrbitApp, title: string): Locator {
+  return tabs(orbit).filter({ hasText: title });
+}
+
+test('goes to an address and searches from the address bar', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+    // Words, not an address: searched for with the search engine (DuckDuckGo until chosen).
+    await ui.go('orbit comet tails');
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> => ui.webAddresses())
+      .toContainEqual(expect.stringContaining('duckduckgo.com/?q=orbit%20comet%20tails'));
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('goes back, forward and reloads', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await ui.go(site.url('/b'));
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    await orbit.window.getByTestId('back').click();
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+    await orbit.window.getByTestId('forward').click();
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    const page: Page = await ui.webPage('/b');
+    await page.evaluate((): void => {
+      document.title = 'Changed by the test';
+    });
+    await expect(tab(orbit, 'Changed by the test')).toHaveCount(1);
+    await orbit.window.getByTestId('reload').click();
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    // The menu's shortcuts do the same.
+    await ui.chooseMenuItem('History', 'Back');
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('opens, switches, reorders, pins, closes and reopens tabs', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await ui.chooseMenuItem('File', 'New Tab');
+    await expect(orbit.window.getByTestId('address')).toBeFocused();
+    await ui.go(site.url('/b'));
+    await orbit.window.getByTestId('new-tab').click();
+    await ui.go(site.url('/c'));
+    await expect(tabs(orbit)).toHaveCount(3);
+    await expect(tabs(orbit).nth(0)).toContainText('Page A');
+    await expect(tabs(orbit).nth(2)).toContainText('Page C');
+
+    await tab(orbit, 'Page A').locator('.tab__select').click();
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+    await ui.chooseMenuItem('Tab', 'Next Tab');
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/b'));
+
+    // Drag Page C before Page A.
+    await tab(orbit, 'Page C').dragTo(tab(orbit, 'Page A'), { targetPosition: { x: 4, y: 10 } });
+    await expect(tabs(orbit).nth(0)).toContainText('Page C');
+    await expect(tabs(orbit).nth(1)).toContainText('Page A');
+
+    await tab(orbit, 'Page B').click({ button: 'right' });
+    await (await ui.interactivePopup()).getByTestId('menu-item-pin').click();
+    await expect(tabs(orbit).first().locator('.tab__title')).toHaveCount(0);
+    await expect(tabs(orbit).first().locator('.tab__select')).toHaveAttribute('aria-label', 'Page B');
+
+    await tab(orbit, 'Page A').locator('[data-testid^="close-"]').click();
+    await expect(tabs(orbit)).toHaveCount(2);
+    await ui.chooseMenuItem('File', 'Reopen Closed Tab');
+    await expect(tabs(orbit)).toHaveCount(3);
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('bookmarks a page with the star, on the bar and the bookmarks page', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await orbit.window.getByTestId('bookmark-star').click();
+    await (await ui.interactivePopup()).getByTestId('dialog-done').click();
+    await expect(orbit.window.getByTestId('bookmarks-bar')).toContainText('Page A');
+    await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
+    await ui.chooseMenuItem('Bookmarks', 'Show All Bookmarks');
+    await expect(orbit.window.getByTestId('bookmarks-page')).toContainText('Page A');
+    await expect(orbit.window.getByTestId('bookmarks-page')).toContainText(site.url('/a'));
+    // A bookmark on the bar opens its page.
+    await orbit.window.getByTestId('bookmarks-bar').getByText('Page A').click();
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('lists visited pages on the history page, and clears them', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await ui.go(site.url('/b'));
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    await ui.chooseMenuItem('History', 'Show All History');
+    const history: Locator = orbit.window.getByTestId('history-page');
+    await expect(history).toContainText('Page A');
+    await expect(history).toContainText('Page B');
+    await history.getByTestId('clear-history').click();
+    await orbit.window.getByTestId('confirm-ok').click();
+    await expect(history).not.toContainText('Page A');
+    await expect(history).not.toContainText('Page B');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('opens a private window that is marked private and leaves no history', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.chooseMenuItem('File', 'New Private Window');
+    const privateWindow: Page = await expect
+      .poll((): boolean => ui.orbitWindows().some((page: Page): boolean => page.url().includes('private=1')))
+      .toBe(true)
+      .then(
+        (): Page => ui.orbitWindows().find((page: Page): boolean => page.url().includes('private=1')) ?? orbit.window,
+      );
+    await expect(privateWindow.getByTestId('private-badge')).toBeVisible();
+    const address: Locator = privateWindow.getByTestId('address');
+    await address.click();
+    await address.fill(site.url('/c'));
+    await address.press('Enter');
+    await expect(privateWindow.locator('[data-testid^="tab-tab-"]').filter({ hasText: 'Page C' })).toHaveCount(1);
+    await privateWindow.close();
+
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    await ui.chooseMenuItem('History', 'Show All History');
+    await expect(orbit.window.getByTestId('history-page')).toContainText('Page A');
+    await expect(orbit.window.getByTestId('history-page')).not.toContainText('Page C');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('finds text in a page and shows how many matches there are', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/find'));
+    await expect(tab(orbit, 'Find me')).toHaveCount(1);
+    await ui.chooseMenuItem('Edit', 'Find…');
+    await expect(orbit.window.getByTestId('find-text')).toBeFocused();
+    await orbit.window.getByTestId('find-text').fill('comet');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/1\s*(of|\/)\s*3/);
+    await orbit.window.getByTestId('find-text').press('Enter');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/2\s*(of|\/)\s*3/);
+    await orbit.window.getByTestId('find-text').fill('nebula');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/0|No/);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('zooms per site and keeps the zoom across a restart', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const first: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(first);
+  const zoomOf: (orbit: OrbitApp, part: string) => Promise<number> = async (
+    orbit: OrbitApp,
+    part: string,
+  ): Promise<number> =>
+    orbit.application.evaluate(
+      ({ webContents }, wanted: string): number =>
+        webContents
+          .getAllWebContents()
+          .find((contents: WebContents): boolean => contents.getURL().includes(wanted))
+          ?.getZoomFactor() ?? -1,
+      part,
+    );
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(first, 'Page A')).toHaveCount(1);
+    await ui.chooseMenuItem('View', 'Zoom In');
+    await ui.chooseMenuItem('View', 'Zoom In');
+    await expect.poll(async (): Promise<number> => zoomOf(first, '/a')).toBeGreaterThan(1.1);
+    const zoomed: number = await zoomOf(first, '/a');
+    // Another page on the same site keeps the zoom; another site does not.
+    await ui.go(site.url('/b'));
+    await expect(tab(first, 'Page B')).toHaveCount(1);
+    await expect.poll(async (): Promise<number> => zoomOf(first, '/b')).toBe(zoomed);
+    await ui.go(site.url('/c').replace('127.0.0.1', 'localhost'));
+    await expect(tab(first, 'Page C')).toHaveCount(1);
+    await expect.poll(async (): Promise<number> => zoomOf(first, 'localhost')).toBe(1);
+    await ui.chooseMenuItem('View', 'Zoom Out');
+    await expect.poll(async (): Promise<number> => zoomOf(first, 'localhost')).toBeLessThan(1);
+    await first.close();
+
+    const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+    try {
+      await new OrbitUi(second).go(site.url('/a'));
+      await expect(tab(second, 'Page A')).toHaveCount(1);
+      await expect.poll(async (): Promise<number> => zoomOf(second, '/a')).toBe(zoomed);
+    } finally {
+      await second.dispose();
+    }
+  } finally {
+    await site.stop();
+  }
+});
+
+test('opens a target=_blank link in a new tab', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/links'));
+    await expect(tab(orbit, 'Links')).toHaveCount(1);
+    await (await ui.webPage('/links')).locator('#blank').click();
+    await expect(tabs(orbit)).toHaveCount(2);
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('opens a window.open pop-up as a sign-in window under an address strip', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/links'));
+    await expect(tab(orbit, 'Links')).toHaveCount(1);
+    await (await ui.webPage('/links')).locator('#sign-in').click();
+    const strip: Page = await expect
+      .poll((): boolean =>
+        orbit.application.windows().some((page: Page): boolean => page.url().includes('sign-in-window')),
+      )
+      .toBe(true)
+      .then(
+        (): Page =>
+          orbit.application.windows().find((page: Page): boolean => page.url().includes('sign-in-window')) ??
+          orbit.window,
+      );
+    await expect(strip.getByTestId('sign-in-strip')).toBeVisible();
+    await expect(strip.getByTestId('sign-in-origin')).toContainText('127.0.0.1');
+    const signIn: Page = await ui.webPage('/sign-in');
+    await expect(signIn.locator('h1')).toHaveText('Sign in');
+    // The pop-up keeps its opener, so the site can finish signing in.
+    expect(await signIn.evaluate((): boolean => window.opener !== null)).toBe(true);
+    await expect(tabs(orbit)).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('brings web pages back after a restart', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const first: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(first);
+  try {
+    await ui.go(site.url('/a'));
+    await first.window.getByTestId('new-tab').click();
+    await ui.go(site.url('/b'));
+    await expect(tab(first, 'Page B')).toHaveCount(1);
+    await first.close();
+
+    const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+    try {
+      await expect(tabs(second)).toHaveCount(2);
+      await expect(tab(second, 'Page A')).toHaveCount(1);
+      await expect(tab(second, 'Page B')).toHaveCount(1);
+      await expect(second.window.getByTestId('address')).toHaveValue(site.url('/b'));
+    } finally {
+      await second.dispose();
+    }
+  } finally {
+    await site.stop();
+  }
+});
+
+test('shows the page’s right-click menu over the page, inside the window', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    const page: Page = await ui.webPage('/a');
+    await page.locator('h1').click({ button: 'right' });
+    const popup: Page = await ui.interactivePopup();
+    await expect(popup.locator('[data-testid^="menu-item-"]').first()).toBeVisible();
+    const placement: ReadonlyArray<number> = await orbit.application.evaluate(({ BrowserWindow }): Array<number> => {
+      const all: Array<BrowserWindow> = BrowserWindow.getAllWindows();
+      const popupWindow: BrowserWindow | undefined = all.find((window: BrowserWindow): boolean =>
+        window.webContents.getURL().includes('/popup?mode=interactive'),
+      );
+      const main: BrowserWindow | undefined = all.find(
+        (window: BrowserWindow): boolean => window.getParentWindow() === null,
+      );
+      if (popupWindow === undefined || main === undefined) {
+        return [];
+      }
+      const inner: Rectangle = popupWindow.getBounds();
+      const outer: Rectangle = main.getBounds();
+      return [
+        popupWindow.isVisible() ? 1 : 0,
+        inner.x - outer.x,
+        inner.y - outer.y,
+        outer.x + outer.width - (inner.x + inner.width),
+        outer.y + outer.height - (inner.y + inner.height),
+        inner.width,
+        inner.height,
+      ];
+    });
+    expect(placement[0], 'the menu is showing').toBe(1);
+    for (const gap of placement.slice(1, 5)) {
+      expect(gap, `the menu is inside the window: ${placement.join(', ')}`).toBeGreaterThanOrEqual(0);
+    }
+    expect(placement[5]).toBeGreaterThan(50);
+    expect(placement[6]).toBeGreaterThan(50);
+    await popup.keyboard.press('Escape');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
   }
 });

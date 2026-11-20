@@ -318,9 +318,24 @@ describe('TabManager', (): void => {
       expect(zoom.factorFor('home.example')).toBe(1.1);
       expect(views.at(0).zoomFactor).toBe(1.1);
       tabs.newTab('home.example/third');
+      expect(tabs.state.tabs.find((tab: TabState): boolean => tab.id === id(2))?.zoomFactor).toBe(1.1);
+      views.at(2).observer?.navigated('https://home.example/third');
       expect(views.at(2).zoomFactor).toBe(1.1);
       tabs.run(id(2), TabCommand.ZoomReset);
       expect(zoom.factorFor('home.example')).toBeUndefined();
+    });
+
+    it('zooms a page for its site only once it shows the site, never the site being left', (): void => {
+      zoom.set('zoomed.example', 1.25);
+      tabs.ensureTab();
+      views.at(0).observer?.navigated(home);
+      expect(views.at(0).zoomFactor).toBe(1);
+      tabs.navigate(id(0), 'https://zoomed.example/');
+      views.at(0).observer?.navigationStarted('https://zoomed.example/');
+      // Still showing the home page: zooming now would zoom the home page's site.
+      expect(views.at(0).zoomFactor).toBe(1);
+      views.at(0).observer?.navigated('https://zoomed.example/');
+      expect(views.at(0).zoomFactor).toBe(1.25);
     });
   });
 
