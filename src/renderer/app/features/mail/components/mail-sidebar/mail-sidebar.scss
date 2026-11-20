@@ -1,0 +1,52 @@
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  height: 100%;
+  padding: var(--pebble-space-3) var(--pebble-space-2);
+  overflow-y: auto;
+}
+
+.sidebar__compose {
+  width: 100%;
+}
+
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+}
+
+.sidebar__account {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  margin: var(--pebble-space-3) 0 0;
+  padding: 0 var(--pebble-space-2);
+  color: var(--pebble-label);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.sidebar__account-name,
+.sidebar__folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__account-name {
+  flex: 1;
+}
+
+.sidebar__count {
+  color: var(--pebble-primary);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}

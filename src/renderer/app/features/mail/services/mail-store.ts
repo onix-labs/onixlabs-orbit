@@ -1,0 +1,413 @@
+import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
+import { Intent } from '@pebble/core/intent';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { Account } from '@shared/accounts/account';
+import { AccountCapability } from '@shared/accounts/account-capability';
+import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
+import type { SignInResult } from '@shared/accounts/sign-in-result';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import { groupConversations } from '@shared/mail/group-conversations';
+import type { MailAttachment } from '@shared/mail/mail-attachment';
+import type { MailConversation } from '@shared/mail/mail-conversation';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { SavedAttachment } from '@shared/mail/saved-attachment';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { ComposeAction } from './compose-action';
+import type { ComposeResult } from './compose-result';
+import { MailboxKind } from './mailbox-kind';
+import type { MailboxSelection } from './mailbox-selection';
+import { singleConversations } from './single-conversations';
+
+const pageSize: number = 200;
+const unified: MailboxSelection = { kind: MailboxKind.Unified, folder: undefined };
+
+/**
+ * The mail screen's state: the accounts and their folders, the chosen mailbox or search, its
+ * messages grouped into conversations, and the open message. Reloads whenever the main process
+ * reports a change, and turns failures into a message the user can read.
+ */
+@Injectable()
+export class MailStore implements OnDestroy {
+  public readonly accounts: Signal<ReadonlyArray<ConnectedAccount>>;
+  public readonly folders: Signal<ReadonlyArray<MailFolder>>;
+  public readonly selection: Signal<MailboxSelection>;
+  public readonly query: Signal<string>;
+  public readonly message: Signal<MailMessage | undefined>;
+  public readonly isLoading: Signal<boolean>;
+  public readonly isOpening: Signal<boolean>;
+  public readonly error: Signal<string | undefined>;
+  public readonly conversationView: Signal<boolean>;
+
+  public readonly mailAccounts: Signal<ReadonlyArray<ConnectedAccount>> = computed<ReadonlyArray<ConnectedAccount>>(
+    (): ReadonlyArray<ConnectedAccount> =>
+      this.accountList().filter((account: ConnectedAccount): boolean =>
+        account.capabilities.includes(AccountCapability.Mail),
+      ),
+  );
+  public readonly lapsedAccounts: Signal<ReadonlyArray<ConnectedAccount>> = computed<ReadonlyArray<ConnectedAccount>>(
+    (): ReadonlyArray<ConnectedAccount> =>
+      this.mailAccounts().filter((account: ConnectedAccount): boolean => account.needsSignIn),
+  );
+  public readonly rows: Signal<ReadonlyArray<MailConversation>> = computed<ReadonlyArray<MailConversation>>(
+    (): ReadonlyArray<MailConversation> =>
+      this.isConversationView() ? groupConversations(this.messageList()) : singleConversations(this.messageList()),
+  );
+  public readonly selectedConversation: Signal<MailConversation | undefined> = computed<MailConversation | undefined>(
+    (): MailConversation | undefined => {
+      const open: MailMessage | undefined = this.openMessage();
+      return open === undefined
+        ? undefined
+        : this.rows().find((row: MailConversation): boolean =>
+            row.messages.some(
+              (message: MailMessageSummary): boolean => message.id === open.id && message.accountId === open.accountId,
+            ),
+          );
+    },
+  );
+  public readonly heading: Signal<string> = computed<string>((): string => {
+    const query: string = this.searchQuery();
+    if (query !== '') {
+      return `Results for “${query}”`;
+    }
+    const folder: MailFolder | undefined = this.selectedFolder();
+    return folder === undefined ? 'All inboxes' : folder.name;
+  });
+  public readonly selectedFolder: Signal<MailFolder | undefined> = computed<MailFolder | undefined>(
+    (): MailFolder | undefined => {
+      const selection: MailboxSelection = this.chosen();
+      return this.folderList().find(
+        (folder: MailFolder): boolean =>
+          folder.accountId === selection.folder?.accountId && folder.id === selection.folder.folderId,
+      );
+    },
+  );
+  /** Messages whose pictures the user chose to show this time. */
+  public readonly imagesShown: Signal<ReadonlySet<string>>;
+
+  private readonly accountList: WritableSignal<ReadonlyArray<ConnectedAccount>> = signal<
+    ReadonlyArray<ConnectedAccount>
+  >([]);
+  private readonly folderList: WritableSignal<ReadonlyArray<MailFolder>> = signal<ReadonlyArray<MailFolder>>([]);
+  private readonly chosen: WritableSignal<MailboxSelection> = signal<MailboxSelection>(unified);
+  private readonly searchQuery: WritableSignal<string> = signal<string>('');
+  private readonly messageList: WritableSignal<ReadonlyArray<MailMessageSummary>> = signal<
+    ReadonlyArray<MailMessageSummary>
+  >([]);
+  private readonly openMessage: WritableSignal<MailMessage | undefined> = signal<MailMessage | undefined>(undefined);
+  private readonly loading: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly opening: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  private readonly isConversationView: WritableSignal<boolean> = signal<boolean>(true);
+  private readonly shownImages: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
+  private readonly subscriptions: Array<Unsubscribe> = [];
+  private isStarted: boolean = false;
+
+  public constructor(
+    private readonly bridge: OrbitBridge,
+    private readonly toasts: PebbleToasts,
+  ) {
+    this.accounts = this.accountList.asReadonly();
+    this.folders = this.folderList.asReadonly();
+    this.selection = this.chosen.asReadonly();
+    this.query = this.searchQuery.asReadonly();
+    this.message = this.openMessage.asReadonly();
+    this.isLoading = this.loading.asReadonly();
+    this.isOpening = this.opening.asReadonly();
+    this.error = this.failure.asReadonly();
+    this.conversationView = this.isConversationView.asReadonly();
+    this.imagesShown = this.shownImages.asReadonly();
+  }
+
+  public async start(): Promise<void> {
+    if (this.isStarted) {
+      return;
+    }
+    this.isStarted = true;
+    this.subscriptions.push(
+      this.bridge.accounts.onChanged((accounts: ReadonlyArray<ConnectedAccount>): void => {
+        this.accountList.set(accounts);
+      }),
+      this.bridge.mail.onChanged((): void => {
+        void this.reload();
+      }),
+    );
+    this.accountList.set(await this.bridge.accounts.list());
+    await this.reload();
+  }
+
+  public ngOnDestroy(): void {
+    for (const unsubscribe of this.subscriptions) {
+      unsubscribe();
+    }
+  }
+
+  /** Reloads the folders and the messages shown, keeping the open message if it is still there. */
+  public async reload(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.folderList.set(await this.bridge.mail.listFolders());
+      this.messageList.set(await this.fetchMessages());
+      this.failure.set(undefined);
+    } catch {
+      this.failure.set('Orbit could not load your mail. Check your connection, then try again.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  public async selectUnified(): Promise<void> {
+    this.searchQuery.set('');
+    this.chosen.set(unified);
+    this.openMessage.set(undefined);
+    await this.reload();
+  }
+
+  public async selectFolder(folder: MailFolder): Promise<void> {
+    this.searchQuery.set('');
+    this.chosen.set({ kind: MailboxKind.Folder, folder: { accountId: folder.accountId, folderId: folder.id } });
+    this.openMessage.set(undefined);
+    await this.reload();
+  }
+
+  public async search(query: string): Promise<void> {
+    this.searchQuery.set(query.trim());
+    this.openMessage.set(undefined);
+    await this.reload();
+  }
+
+  public setConversationView(on: boolean): void {
+    this.isConversationView.set(on);
+  }
+
+  /**
+   * Opens a message in the reading pane, and marks it read.
+   * @param summary The message.
+   */
+  public async open(summary: MailMessageSummary): Promise<void> {
+    this.opening.set(true);
+    try {
+      const message: MailMessage = await this.bridge.mail.getMessage({
+        accountId: summary.accountId,
+        messageId: summary.id,
+      });
+      this.openMessage.set(message);
+      if (!message.isRead) {
+        await this.bridge.mail.markRead({ accountId: message.accountId, messageId: message.id, isRead: true });
+        this.openMessage.set({ ...message, isRead: true });
+      }
+    } catch {
+      this.toasts.show('Orbit could not open that message.', Intent.Danger);
+    } finally {
+      this.opening.set(false);
+    }
+  }
+
+  public async openNext(): Promise<void> {
+    await this.openAt(1);
+  }
+
+  public async openPrevious(): Promise<void> {
+    await this.openAt(-1);
+  }
+
+  public async toggleFlag(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.act(
+        async (): Promise<void> => {
+          await this.bridge.mail.flag({
+            accountId: message.accountId,
+            messageId: message.id,
+            isFlagged: !message.isFlagged,
+          });
+          this.openMessage.set({ ...message, isFlagged: !message.isFlagged });
+        },
+        message.isFlagged ? 'Flag removed' : 'Flagged',
+      );
+    }
+  }
+
+  public async markUnread(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.act(async (): Promise<void> => {
+        await this.bridge.mail.markRead({ accountId: message.accountId, messageId: message.id, isRead: false });
+        this.openMessage.set(undefined);
+      }, 'Marked as unread');
+    }
+  }
+
+  public async archive(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.leave(
+        message,
+        async (): Promise<void> => {
+          await this.bridge.mail.archive({ accountId: message.accountId, messageId: message.id });
+        },
+        'Archived',
+      );
+    }
+  }
+
+  public async remove(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.leave(
+        message,
+        async (): Promise<void> => {
+          await this.bridge.mail.delete({ accountId: message.accountId, messageId: message.id });
+        },
+        'Deleted',
+      );
+    }
+  }
+
+  /** Shows the open message's pictures this once. */
+  public showImages(): void {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      this.shownImages.set(new Set<string>([...this.shownImages(), message.id]));
+    }
+  }
+
+  /** Shows pictures from the open message's sender, now and in future. */
+  public async alwaysShowImages(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.act(async (): Promise<void> => {
+        await this.bridge.mail.allowSenderImages({ address: message.from.address });
+        this.openMessage.set({ ...message, remoteImagesAllowed: true });
+      }, `Pictures from ${message.from.address} will show`);
+    }
+  }
+
+  public async saveAttachment(attachment: MailAttachment): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message === undefined) {
+      return;
+    }
+    try {
+      const saved: SavedAttachment = await this.bridge.mail.saveAttachment({
+        accountId: message.accountId,
+        messageId: message.id,
+        attachmentId: attachment.id,
+      });
+      this.toasts.show(`Saved ${saved.fileName} to Downloads`, Intent.Success);
+    } catch {
+      this.toasts.show(`Orbit could not save ${attachment.name}.`, Intent.Danger);
+    }
+  }
+
+  /**
+   * Sends what the user wrote, or keeps it as a draft.
+   * @param result What the compose dialog closed with.
+   * @returns Returns `true` when it worked.
+   */
+  public async finishCompose(result: ComposeResult): Promise<boolean> {
+    try {
+      if (result.action === ComposeAction.Send) {
+        await this.bridge.mail.send(result.mail);
+        this.toasts.show('Message sent', Intent.Success);
+      } else {
+        await this.bridge.mail.saveDraft(result.mail);
+        this.toasts.show('Draft saved', Intent.Neutral);
+      }
+      return true;
+    } catch {
+      this.toasts.show(
+        result.action === ComposeAction.Send ? 'Orbit could not send the message.' : 'Orbit could not save the draft.',
+        Intent.Danger,
+      );
+      return false;
+    }
+  }
+
+  public async refresh(): Promise<void> {
+    this.loading.set(true);
+    try {
+      await this.bridge.mail.refresh();
+    } catch {
+      this.toasts.show('Orbit could not reach your mail.', Intent.Danger);
+    }
+    await this.reload();
+  }
+
+  public async reconnect(account: ConnectedAccount): Promise<void> {
+    const result: SignInResult = await this.bridge.accounts.reconnect({ accountId: account.id });
+    const succeeded: boolean = result.outcome === SignInOutcome.Reconnected || result.outcome === SignInOutcome.Added;
+    this.toasts.show(result.message, succeeded ? Intent.Success : Intent.Warning);
+  }
+
+  /**
+   * The account a message came to.
+   * @param message The message.
+   * @returns Returns the account, if it is still connected.
+   */
+  public accountOf(message: MailMessageSummary | undefined): Account | undefined {
+    return this.accountList().find((account: ConnectedAccount): boolean => account.id === message?.accountId);
+  }
+
+  private async fetchMessages(): Promise<ReadonlyArray<MailMessageSummary>> {
+    const query: string = this.searchQuery();
+    if (query !== '') {
+      return this.bridge.mail.search({ query, limit: pageSize });
+    }
+    const selection: MailboxSelection = this.chosen();
+    return this.bridge.mail.listMessages(
+      selection.folder === undefined ? { limit: pageSize } : { folder: selection.folder, limit: pageSize },
+    );
+  }
+
+  private async openAt(step: number): Promise<void> {
+    const rows: ReadonlyArray<MailConversation> = this.rows();
+    const current: MailConversation | undefined = this.selectedConversation();
+    const index: number = current === undefined ? (step > 0 ? -1 : rows.length) : rows.indexOf(current);
+    const next: MailConversation | undefined = rows[index + step];
+    if (next !== undefined) {
+      await this.open(next.latest);
+    }
+  }
+
+  private async act(change: () => Promise<void>, done: string): Promise<void> {
+    try {
+      await change();
+      this.toasts.show(done, Intent.Neutral);
+    } catch {
+      this.toasts.show('That did not work. Try again in a moment.', Intent.Danger);
+    }
+  }
+
+  // Archiving or deleting moves on to the next message, as mail apps do.
+  private async leave(message: MailMessage, change: () => Promise<void>, done: string): Promise<void> {
+    const rows: ReadonlyArray<MailConversation> = this.rows();
+    const current: MailConversation | undefined = this.selectedConversation();
+    const after: MailConversation | undefined = current === undefined ? undefined : rows[rows.indexOf(current) + 1];
+    await this.act(change, done);
+    this.openMessage.set(undefined);
+    this.messageList.set(
+      this.messageList().filter((summary: MailMessageSummary): boolean => summary.id !== message.id),
+    );
+    if (after !== undefined) {
+      await this.open(after.latest);
+    }
+  }
+
+  /**
+   * The folder with a role in an account, such as its Drafts.
+   * @param role The role.
+   * @returns Returns the folder, if there is one.
+   */
+  public folderWithRole(role: MailFolderRole): MailFolder | undefined {
+    const accountId: string | undefined = this.openMessage()?.accountId ?? this.chosen().folder?.accountId;
+    return this.folderList().find(
+      (folder: MailFolder): boolean =>
+        folder.role === role && (accountId === undefined || folder.accountId === accountId),
+    );
+  }
+}

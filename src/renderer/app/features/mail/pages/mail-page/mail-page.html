@@ -1,0 +1,134 @@
+<div class="mail" data-testid="mail">
+  @if (store.mailAccounts().length === 0 && !store.isLoading()) {
+    <pebble-empty-state
+      class="mail__empty"
+      icon="mail-off"
+      heading="No mail accounts"
+      text="Connect Outlook.com, Microsoft 365 or Gmail in Settings, or add the pretend inbox to try mail in Orbit."
+    >
+      <a pebble-button [variant]="primary" [routerLink]="['/', settingsPath]">Open Settings</a>
+    </pebble-empty-state>
+  } @else {
+    <pebble-split-pane
+      class="mail__panes"
+      [(sizes)]="sizes"
+      [resizeLabels]="['Resize mailboxes', 'Resize message list']"
+    >
+      <app-mail-sidebar
+        pebbleSplitFirst
+        [accounts]="store.mailAccounts()"
+        [folders]="store.folders()"
+        [selection]="store.selection()"
+        [isSearching]="isSearching()"
+        (selectUnified)="selectUnified()"
+        (selectFolder)="selectFolder($event)"
+        (compose)="compose(modes.New)"
+      />
+
+      <section pebbleSplitSecond class="mail__list" aria-label="Message list">
+        <div class="mail__list-header">
+          <form role="search" class="mail__search" [formGroup]="searchForm" (ngSubmit)="search()">
+            <pebble-text-field
+              label="Search mail"
+              hideLabel
+              icon="search"
+              placeholder="Search mail"
+              data-testid="mail-search"
+              formControlName="query"
+            />
+          </form>
+          <div class="mail__list-title">
+            <h1 class="mail__heading" data-testid="mail-heading">{{ store.heading() }}</h1>
+            @if (isSearching()) {
+              <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="clearSearch()">
+                Clear
+              </button>
+            }
+            <button
+              type="button"
+              pebble-button
+              title="Check for new mail"
+              data-testid="refresh"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.refresh()"
+            >
+              <pebble-icon name="refresh" label="Check for new mail" />
+            </button>
+          </div>
+          <pebble-switch [value]="store.conversationView()" (valueChange)="store.setConversationView($event)">
+            Conversations
+          </pebble-switch>
+        </div>
+
+        @for (account of store.lapsedAccounts(); track account.id) {
+          <pebble-notice class="mail__notice" heading="Sign in again" [intent]="warning">
+            {{ account.email }} needs you to sign in again before Orbit can fetch its mail.
+            <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="reconnect(account)">
+              Sign in
+            </button>
+          </pebble-notice>
+        }
+        @if (store.error(); as error) {
+          <pebble-notice class="mail__notice" heading="Mail is unavailable" [intent]="danger">
+            {{ error }}
+            <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="store.reload()">
+              Try again
+            </button>
+          </pebble-notice>
+        }
+
+        <pebble-scroll-area class="mail__rows" label="Messages">
+          @if (store.isLoading() && store.rows().length === 0) {
+            <div class="mail__loading"><pebble-spinner label="Loading mail" /></div>
+          } @else if (store.rows().length === 0) {
+            <pebble-empty-state
+              icon="inbox"
+              [heading]="emptyHeading()"
+              [text]="
+                isSearching()
+                  ? 'Try other words. Search covers recent mail on this computer.'
+                  : 'No messages in this folder.'
+              "
+            />
+          } @else {
+            <app-message-list [rows]="store.rows()" [selected]="store.message()" [now]="now" (open)="open($event)" />
+          }
+        </pebble-scroll-area>
+      </section>
+
+      <section class="mail__reading" aria-label="Reading pane">
+        @if (store.message(); as message) {
+          <app-reading-pane
+            [message]="message"
+            [conversation]="store.selectedConversation()"
+            [imagesShown]="store.imagesShown().has(message.id)"
+            [now]="now"
+            (reply)="compose(modes.Reply)"
+            (replyAll)="compose(modes.ReplyAll)"
+            (forward)="compose(modes.Forward)"
+            (archive)="store.archive()"
+            (remove)="store.remove()"
+            (toggleFlag)="store.toggleFlag()"
+            (markUnread)="store.markUnread()"
+            (showImages)="store.showImages()"
+            (alwaysShowImages)="store.alwaysShowImages()"
+            (saveAttachment)="saveAttachment($event)"
+            (openLink)="openLink($event)"
+            (openMessage)="open($event)"
+            (keyPressed)="onKeydown($event)"
+          />
+        } @else if (store.isOpening()) {
+          <div class="mail__loading"><pebble-spinner label="Opening message" /></div>
+        } @else {
+          <pebble-empty-state
+            class="mail__empty"
+            icon="mail-opened"
+            heading="No message open"
+            text="Choose a message to read it here. J and K move through the list; C writes a new message."
+          />
+        }
+      </section>
+    </pebble-split-pane>
+  }
+</div>

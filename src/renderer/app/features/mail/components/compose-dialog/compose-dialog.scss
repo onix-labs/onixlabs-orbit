@@ -1,0 +1,9 @@
+:host {
+  display: block;
+}
+
+.compose__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}

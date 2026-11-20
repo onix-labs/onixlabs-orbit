@@ -1,0 +1,102 @@
+import { TestBed } from '@angular/core/testing';
+import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailConversation } from '@shared/mail/mail-conversation';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import { pretendAccount } from '@shared/accounts/pretend-account';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
+import { ComposeAction } from './compose-action';
+import { MailStore } from './mail-store';
+
+describe('MailStore', (): void => {
+  let bridge: PreviewOrbitBridge;
+  let store: MailStore;
+
+  beforeEach(async (): Promise<void> => {
+    bridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, MailStore] });
+    store = TestBed.inject(MailStore);
+    await store.start();
+  });
+
+  function row(subject: string): MailConversation {
+    const found: MailConversation | undefined = store
+      .rows()
+      .find((conversation: MailConversation): boolean => conversation.latest.subject.includes(subject));
+    if (found === undefined) {
+      throw new Error(`No row about ${subject}.`);
+    }
+    return found;
+  }
+
+  it('shows every inbox, grouped into conversations', (): void => {
+    expect(store.heading()).toBe('All inboxes');
+    expect(store.rows().length).toBeGreaterThan(5);
+    expect(row('Q4 roadmap').messages.length).toBeGreaterThan(1);
+    store.setConversationView(false);
+    expect(store.rows().every((conversation: MailConversation): boolean => conversation.messages.length === 1)).toBe(
+      true,
+    );
+  });
+
+  it('opens a message and marks it read', async (): Promise<void> => {
+    const before: number = await bridge.mail.getUnreadCount();
+    await store.open(row('Dinner').latest);
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+    expect(store.message()?.isRead).toBe(true);
+    expect(await bridge.mail.getUnreadCount()).toBe(before - 1);
+  });
+
+  it('moves through the list with next and previous', async (): Promise<void> => {
+    await store.openNext();
+    const first: string | undefined = store.message()?.id;
+    await store.openNext();
+    expect(store.message()?.id).not.toBe(first);
+    await store.openPrevious();
+    expect(store.message()?.id).toBe(first);
+  });
+
+  it('archives the open message and opens the next one', async (): Promise<void> => {
+    await store.open(row('Dinner').latest);
+    await store.archive();
+    expect(
+      store.rows().some((conversation: MailConversation): boolean => conversation.latest.subject.includes('Dinner')),
+    ).toBe(false);
+    expect(store.message()).toBeDefined();
+  });
+
+  it('searches, and goes back to a folder', async (): Promise<void> => {
+    await store.search('invoice');
+    expect(store.heading()).toBe('Results for “invoice”');
+    expect(store.rows()).toHaveLength(1);
+    const sent: MailFolder | undefined = store
+      .folders()
+      .find((folder: MailFolder): boolean => folder.role === MailFolderRole.Sent);
+    if (sent === undefined) {
+      throw new Error('No Sent folder.');
+    }
+    await store.selectFolder(sent);
+    expect(store.heading()).toBe('Sent');
+  });
+
+  it('sends what the user wrote', async (): Promise<void> => {
+    await expect(
+      store.finishCompose({
+        action: ComposeAction.Send,
+        mail: {
+          accountId: pretendAccount.id,
+          mode: ComposeMode.New,
+          to: [{ name: '', address: 'ada@example.com' }],
+          cc: [],
+          bcc: [],
+          subject: 'Hello',
+          body: 'Hi',
+        },
+      }),
+    ).resolves.toBe(true);
+    expect(bridge.mail.sent).toHaveLength(1);
+  });
+});

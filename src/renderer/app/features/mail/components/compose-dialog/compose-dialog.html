@@ -1,0 +1,32 @@
+<form class="compose" data-testid="compose-dialog" [formGroup]="form" (ngSubmit)="send()">
+  <pebble-dialog [heading]="heading">
+    <div class="compose__fields">
+      <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
+      <pebble-text-field label="To" placeholder="name@example.com, …" formControlName="to" [error]="toError()" />
+      <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
+      <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
+      <pebble-text-field label="Subject" formControlName="subject" />
+      <pebble-text-area
+        label="Message"
+        formControlName="body"
+        autoGrow
+        hint="Plain text. **Bold**, *italic*, lists and links work."
+        [rows]="10"
+      />
+    </div>
+    <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      data-testid="compose-discard"
+      [variant]="ghost"
+      (click)="discard()"
+    >
+      Discard
+    </button>
+    <button type="button" pebble-button pebbleDialogActions data-testid="compose-save-draft" (click)="saveDraft()">
+      Save draft
+    </button>
+    <button type="submit" pebble-button pebbleDialogActions data-testid="compose-send" [variant]="primary">Send</button>
+  </pebble-dialog>
+</form>

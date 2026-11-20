@@ -1,0 +1,197 @@
+<article class="reading" data-testid="reading-pane">
+  <pebble-toolbar label="Message actions" class="reading__toolbar">
+    <button type="button" pebble-button data-testid="reply" title="Reply (R)" [size]="small" (click)="reply.emit()">
+      <pebble-icon name="arrow-back-up" /> Reply
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="reply-all"
+      title="Reply all (A)"
+      [size]="small"
+      (click)="replyAll.emit()"
+    >
+      <pebble-icon name="arrow-back-up-double" /> Reply all
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="forward"
+      title="Forward (F)"
+      [size]="small"
+      (click)="forward.emit()"
+    >
+      <pebble-icon name="arrow-forward-up" /> Forward
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="archive"
+      title="Archive (E)"
+      [size]="small"
+      [variant]="ghost"
+      (click)="archive.emit()"
+    >
+      <pebble-icon name="archive" label="Archive" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="flag"
+      [attr.aria-pressed]="message().isFlagged"
+      [title]="message().isFlagged ? 'Remove flag' : 'Flag'"
+      [size]="small"
+      [variant]="ghost"
+      (click)="toggleFlag.emit()"
+    >
+      <pebble-icon name="flag" [label]="message().isFlagged ? 'Remove flag' : 'Flag'" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="mark-unread"
+      title="Mark as unread"
+      [size]="small"
+      [variant]="ghost"
+      (click)="markUnread.emit()"
+    >
+      <pebble-icon name="mail" label="Mark as unread" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="delete"
+      title="Delete (#)"
+      [size]="small"
+      [variant]="ghost"
+      (click)="remove.emit()"
+    >
+      <pebble-icon name="trash" label="Delete" />
+    </button>
+  </pebble-toolbar>
+
+  <header class="reading__header">
+    <h1 class="reading__subject" data-testid="reading-subject">{{ message().subject || '(no subject)' }}</h1>
+    <div class="reading__people">
+      <pebble-avatar [name]="sender()" />
+      <div class="reading__addresses">
+        <p class="reading__from">
+          <strong>{{ sender() }}</strong>
+          <span class="reading__muted" data-testid="reading-from">&lt;{{ message().from.address }}&gt;</span>
+        </p>
+        @if (to() !== '') {
+          <p class="reading__muted">To: {{ to() }}</p>
+        }
+        @if (cc() !== '') {
+          <p class="reading__muted">Cc: {{ cc() }}</p>
+        }
+      </div>
+      <time class="reading__muted" [attr.datetime]="message().receivedAt">{{ received() }}</time>
+    </div>
+  </header>
+
+  @if (others().length > 1) {
+    <nav class="reading__thread" aria-label="Messages in this conversation">
+      @for (item of others(); track item.id) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="ghost"
+          [attr.aria-current]="isOpen(item) ? 'true' : null"
+          [class.reading__thread-item--open]="isOpen(item)"
+          (click)="openMessage.emit(item)"
+        >
+          {{ nameOf(item) }} · {{ whenOf(item) }}
+        </button>
+      }
+    </nav>
+  }
+
+  @if (message().meetingLinks.length > 0 || message().invitationUid !== undefined) {
+    <div class="reading__meeting" data-testid="meeting">
+      @for (meeting of message().meetingLinks; track meeting) {
+        <button type="button" pebble-button [size]="small" [title]="meeting" (click)="openLink.emit(meeting)">
+          <pebble-icon name="video" /> {{ meetingLabel(meeting) }}
+        </button>
+      }
+      @if (message().invitationUid !== undefined) {
+        <pebble-badge [intent]="info"><pebble-icon name="calendar-event" /> Invitation attached</pebble-badge>
+      }
+    </div>
+  }
+
+  @if (blockedImages() > 0) {
+    <pebble-notice
+      class="reading__notice"
+      icon="photo-off"
+      heading="Pictures are hidden"
+      [intent]="info"
+      data-testid="images-notice"
+    >
+      Orbit has not loaded {{ blockedImages() }} {{ blockedImages() === 1 ? 'picture' : 'pictures' }} from the internet,
+      so the sender cannot tell you opened this message.
+      <button
+        type="button"
+        pebble-button
+        pebbleNoticeActions
+        data-testid="show-images"
+        [size]="small"
+        (click)="showImages.emit()"
+      >
+        Show pictures
+      </button>
+      <button
+        type="button"
+        pebble-button
+        pebbleNoticeActions
+        [size]="small"
+        [variant]="ghost"
+        (click)="alwaysShowImages.emit()"
+      >
+        Always show from {{ message().from.address }}
+      </button>
+    </pebble-notice>
+  }
+
+  @if (files().length > 0) {
+    <ul class="reading__attachments" aria-label="Attachments">
+      @for (file of files(); track file.id) {
+        <li>
+          <button
+            type="button"
+            pebble-button
+            data-testid="attachment"
+            [size]="small"
+            [title]="'Save ' + file.name + ' to Downloads'"
+            (click)="saveAttachment.emit(file)"
+          >
+            <pebble-icon name="paperclip" />
+            <span class="reading__file">{{ file.name }}</span>
+            <span class="reading__muted">{{ sizeOf(file) }}</span>
+            <pebble-icon name="download" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+
+  <div class="reading__body">
+    @if (frameDocument(); as document) {
+      <app-mail-frame
+        [document]="document"
+        (linkOpened)="openLink.emit($event)"
+        (keyPressed)="keyPressed.emit($event)"
+      />
+    } @else {
+      <pre
+        class="reading__text"
+        data-testid="text-body"
+      >@for (segment of segments(); track $index) {@if (segment.kind === link) {<button type="button" class="reading__link" [title]="segment.text" (click)="openLink.emit(segment.text)">{{ segment.text }}</button>} @else {{{ segment.text }}}}</pre>
+    }
+  </div>
+</article>
