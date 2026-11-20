@@ -1,15 +1,18 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
+import { MenuCommand } from '@shared/menus/menu-command';
 import type { MenuCommandRequest } from '@shared/menus/menu-command-request';
 import type { MenuCommandTarget } from '@shared/menus/menu-command-target';
 import { targetOfMenuCommand } from '@shared/menus/target-of-menu-command';
 
 import { OrbitBridge } from '../core/platform/orbit-bridge';
+import { newItemTarget } from './new-item-target';
 
 /**
- * Carries out the application menu items the shell and parts added (Go, Settings, New Message) by
- * going where each points. A part that needs more reads the query (mail opens a new message on
- * `compose=new`), so the shell never reaches into a part.
+ * Carries out the application menu items the shell and parts added (Go, Settings, New Message, New)
+ * by going where each points. A part that needs more reads the query (mail opens a new message on
+ * `compose=new`, the calendar a new event on `new=1`), so the shell never reaches into a part. New
+ * (⌘N) depends on the part showing: where there is nothing to make, it opens a new window.
  */
 @Injectable({ providedIn: 'root' })
 export class MenuCommandRouter {
@@ -26,8 +29,24 @@ export class MenuCommandRouter {
     }
     this.isStarted = true;
     this.bridge.app.onMenuCommand((request: MenuCommandRequest): void => {
-      const target: MenuCommandTarget = targetOfMenuCommand(request.command);
-      void this.router.navigate(['/', target.path], { queryParams: target.query });
+      if (request.command === MenuCommand.NewItem) {
+        this.newItem();
+        return;
+      }
+      this.go(targetOfMenuCommand(request.command));
     });
+  }
+
+  private newItem(): void {
+    const target: MenuCommandTarget | undefined = newItemTarget(this.router.url);
+    if (target === undefined) {
+      void this.bridge.browser.openWindow({ isPrivate: false });
+    } else {
+      this.go(target);
+    }
+  }
+
+  private go(target: MenuCommandTarget): void {
+    void this.router.navigate(['/', target.path], { queryParams: target.query });
   }
 }

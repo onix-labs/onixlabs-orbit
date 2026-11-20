@@ -12,4 +12,9 @@ export enum MenuCommand {
   GoDownloads = 'go-downloads',
   OpenSettings = 'open-settings',
   NewMessage = 'new-message',
+  /**
+   * File › New (⌘N): something new in the part showing (a message, an event, a to-do, a note), or a
+   * new window where the part has nothing to make (the browser, as in other browsers).
+   */
+  NewItem = 'new-item',
 }

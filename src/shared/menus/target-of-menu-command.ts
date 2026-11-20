@@ -11,6 +11,8 @@ const paths: Readonly<Record<MenuCommand, string>> = {
   [MenuCommand.GoDownloads]: 'downloads',
   [MenuCommand.OpenSettings]: 'settings',
   [MenuCommand.NewMessage]: 'mail',
+  // With no window open there is no part showing, so New opens a window, as New Window would.
+  [MenuCommand.NewItem]: 'browser',
 };
 
 /**

@@ -7,11 +7,13 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 
 import { NoteEditor } from '../../components/note-editor/note-editor';
 import { NoteList } from '../../components/note-list/note-list';
 import { NotesSidebar } from '../../components/notes-sidebar/notes-sidebar';
+import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { NotesStore } from '../../services/notes-store';
 
 /**
@@ -26,7 +28,6 @@ import { NotesStore } from '../../services/notes-store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:beforeunload)': 'onUnload()',
-    '(document:keydown)': 'onKeydown($event)',
   },
 })
 export class NotesPage implements OnInit {
@@ -35,16 +36,19 @@ export class NotesPage implements OnInit {
 
   public constructor(
     private readonly store: NotesStore,
-    destroyRef: DestroyRef,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router,
+    private readonly destroyRef: DestroyRef,
   ) {
     this.isFocused = store.isFocused;
-    destroyRef.onDestroy((): void => {
+    this.destroyRef.onDestroy((): void => {
       void store.stop();
     });
   }
 
+  // File › New (⌘N) brings the user here with `new=1`, once the notes have loaded.
   public ngOnInit(): void {
-    void this.store.start();
+    void this.startAndListen();
   }
 
   /** Sends the last of the typing on its way; the main process finishes writing it. */
@@ -52,10 +56,10 @@ export class NotesPage implements OnInit {
     void this.store.save();
   }
 
-  protected onKeydown(event: KeyboardEvent): void {
-    if ((event.metaKey || event.ctrlKey) && event.code === 'KeyN' && !event.shiftKey) {
-      event.preventDefault();
+  private async startAndListen(): Promise<void> {
+    await this.store.start();
+    listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       void this.store.create();
-    }
+    });
   }
 }

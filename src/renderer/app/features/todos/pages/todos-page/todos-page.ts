@@ -1,8 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import {
+  type AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   Inject,
   type OnDestroy,
   type OnInit,
@@ -11,6 +13,7 @@ import {
   viewChild,
   type WritableSignal,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Kbd } from '@pebble/components/kbd/kbd';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
@@ -31,6 +34,8 @@ import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+
+import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 
 import { ImportRemoteDialog } from '../../components/import-remote-dialog/import-remote-dialog';
 import { ListSettingsDialog } from '../../components/list-settings-dialog/list-settings-dialog';
@@ -60,7 +65,7 @@ import { TodosStore } from '../../services/todos-store';
     '(window:keydown)': 'onKeydown($event)',
   },
 })
-export class TodosPage implements OnInit, OnDestroy {
+export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly paneSizes: WritableSignal<ReadonlyArray<number>> = signal<ReadonlyArray<number>>([240, 440]);
   protected readonly today: string = localDateOf(new Date());
   protected readonly lists: Signal<ReadonlyArray<TodoListSummary>>;
@@ -85,6 +90,9 @@ export class TodosPage implements OnInit, OnDestroy {
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     @Inject(DOCUMENT) private readonly document: Document,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router,
+    private readonly destroyRef: DestroyRef,
   ) {
     this.lists = store.lists;
     this.counts = store.counts;
@@ -109,6 +117,14 @@ export class TodosPage implements OnInit, OnDestroy {
 
   public ngOnInit(): void {
     void this.store.start();
+  }
+
+  // File › New (⌘N) brings the user here with `new=1`: the quick add takes the keyboard. The list
+  // pane exists only once the view does.
+  public ngAfterViewInit(): void {
+    listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
+      this.listPane().focusQuickAdd();
+    });
   }
 
   public ngOnDestroy(): void {
@@ -305,12 +321,9 @@ export class TodosPage implements OnInit, OnDestroy {
     }
   }
 
+  // ⌘N is the application menu's New, which comes back here as `new=1`.
   private onCommand(event: KeyboardEvent, key: string): void {
-    if (key === 'n') {
-      this.handled(event, (): void => {
-        this.listPane().focusQuickAdd();
-      });
-    } else if (key === 'f') {
+    if (key === 'f') {
       this.handled(event, (): void => {
         this.listPane().focusSearch();
       });

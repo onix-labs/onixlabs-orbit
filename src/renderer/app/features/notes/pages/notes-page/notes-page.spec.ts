@@ -1,5 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -54,12 +54,14 @@ describe('NotesPage', (): void => {
     expect(queryByTestId(fixture, 'save-state')?.textContent).toBe('Saved');
   });
 
-  it('creates a note with ⌘N and saves the open one first', async (): Promise<void> => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', metaKey: true, bubbles: true }));
+  it('creates a note on File › New (⌘N, sent as new=1) and saves the open one first', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    await router.navigateByUrl('/?new=1');
     await fixture.whenStable();
     await fixture.whenStable();
     expect(bridge.notes.requests).toContain('updateNote:checkpoint');
     expect(bridge.notes.requests).toContain('createNote');
+    expect(router.url).toBe('/');
   });
 
   it('saves the open note as a checkpoint when the page goes', async (): Promise<void> => {

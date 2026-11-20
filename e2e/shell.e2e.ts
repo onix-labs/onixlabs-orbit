@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { OrbitUi } from './orbit-ui';
 
 test('opens on the browser with every part in the side strip', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
@@ -50,6 +51,57 @@ test('opens and closes browser tabs', async (): Promise<void> => {
     await expect(tabs).toHaveCount(2);
     await orbit.window.locator('[data-testid^="close-tab-"]').last().click();
     await expect(tabs).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('makes File › New (⌘N) something new in the part showing, and a window in the browser', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await orbit.window.getByTestId('part-mail').click();
+    await expect(orbit.window).toHaveURL(/\/mail$/);
+    await ui.chooseMenuItem('File', 'New');
+    await expect(orbit.window.getByTestId('compose-dialog')).toBeVisible();
+    await orbit.window.getByTestId('compose-discard').click();
+    await expect(orbit.window).toHaveURL(/\/mail$/);
+
+    await orbit.window.getByTestId('part-calendar').click();
+    await expect(orbit.window).toHaveURL(/\/calendar$/);
+    await ui.chooseMenuItem('File', 'New');
+    await expect(orbit.window.getByTestId('event-dialog')).toBeVisible();
+    await orbit.window.keyboard.press('Escape');
+    await expect(orbit.window.getByTestId('event-dialog')).toHaveCount(0);
+
+    await orbit.window.getByTestId('part-todos').click();
+    await expect(orbit.window).toHaveURL(/\/todos$/);
+    await ui.chooseMenuItem('File', 'New');
+    await expect(orbit.window.getByTestId('quick-add').locator('input')).toBeFocused();
+
+    await orbit.window.getByTestId('part-notes').click();
+    await expect(orbit.window).toHaveURL(/\/notes$/);
+    await expect(orbit.window.getByText('No notes here yet')).toBeVisible();
+    const notes: Locator = orbit.window.getByTestId('note-list').locator('pebble-list-item');
+    await ui.chooseMenuItem('File', 'New');
+    await expect(orbit.window.getByTestId('note-body')).toBeVisible();
+    await expect(notes).toHaveCount(1);
+    await expect(orbit.window).toHaveURL(/\/notes$/);
+    // Again, from the same part: the query was cleared, so the item works every time.
+    await orbit.window.getByTestId('note-body').fill('# First');
+    await ui.chooseMenuItem('File', 'New');
+    await expect(notes).toHaveCount(2);
+
+    // Where there is nothing to make, and in the browser, it opens a window, as other browsers do.
+    // The new window has the focus, so the next New goes to it, on the browser.
+    await orbit.window.getByTestId('part-settings').click();
+    await expect(orbit.window).toHaveURL(/\/settings$/);
+    await expect.poll((): number => ui.orbitWindows().length).toBe(1);
+    await ui.chooseMenuItem('File', 'New');
+    await expect.poll((): number => ui.orbitWindows().length).toBe(2);
+    await ui.chooseMenuItem('File', 'New');
+    await expect.poll((): number => ui.orbitWindows().length).toBe(3);
+    expect(orbit.problems.seen).toEqual([]);
   } finally {
     await orbit.dispose();
   }

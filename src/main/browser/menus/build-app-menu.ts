@@ -1,3 +1,5 @@
+import { MenuCommand } from '@shared/menus/menu-command';
+
 import type { AppMenuExtension } from '../../menus/app-menu-extension';
 import { AppMenuExtensions } from '../../menus/app-menu-extensions';
 import { AppMenuSection } from '../../menus/app-menu-section';
@@ -69,7 +71,11 @@ export function buildAppMenu(
       label: 'File',
       submenu: [
         { label: 'New Tab', command: AppCommand.NewTab, accelerator: 'CmdOrCtrl+T' },
-        { label: 'New Window', command: AppCommand.NewWindow, accelerator: 'CmdOrCtrl+N' },
+        // ⌘N makes something new in the part showing, and is New Window in the browser (as in other
+        // browsers) and wherever there is nothing to make; the window decides, as only it knows
+        // which part shows. New Window stays here, without a shortcut, for the other parts.
+        { label: 'New', menuCommand: MenuCommand.NewItem, accelerator: 'CmdOrCtrl+N' },
+        { label: 'New Window', command: AppCommand.NewWindow },
         { label: 'New Private Window', command: AppCommand.NewPrivateWindow, accelerator: 'CmdOrCtrl+Shift+N' },
         ...itemsOf(extensions, AppMenuSection.File),
         { label: 'Reopen Closed Tab', command: AppCommand.ReopenClosedTab, accelerator: 'CmdOrCtrl+Shift+T' },

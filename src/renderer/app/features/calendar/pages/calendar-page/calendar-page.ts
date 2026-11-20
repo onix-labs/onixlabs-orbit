@@ -9,6 +9,7 @@ import {
   type OnInit,
   type Signal,
 } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
@@ -59,6 +60,7 @@ import type { SettingsDialogData } from '../../components/settings-dialog/settin
 import { TimeGrid } from '../../components/time-grid/time-grid';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
+import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
 import { viewShortcuts } from './calendar-shortcut';
 import { isTypingTarget } from './is-typing-target';
@@ -117,7 +119,9 @@ export class CalendarPage implements OnInit {
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     @Inject(DOCUMENT) private readonly document: Document,
-    destroyRef: DestroyRef,
+    private readonly route: ActivatedRoute,
+    private readonly router: Router,
+    private readonly destroyRef: DestroyRef,
   ) {
     this.calendars = store.calendars;
     this.occurrences = store.visibleOccurrences;
@@ -160,8 +164,12 @@ export class CalendarPage implements OnInit {
     });
   }
 
+  // File › New (⌘N) brings the user here with `new=1`.
   public ngOnInit(): void {
     void this.store.start();
+    listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
+      void this.newEvent();
+    });
   }
 
   protected onKey(event: KeyboardEvent): void {

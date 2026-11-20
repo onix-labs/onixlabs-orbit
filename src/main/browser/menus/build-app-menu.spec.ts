@@ -36,6 +36,16 @@ describe('buildAppMenu', (): void => {
     expect(acceleratorOf(menu, AppCommand.ShowTab, 9)).toBe('CmdOrCtrl+9');
   });
 
+  it('makes ⌘N New, which the window turns into something new in its part, and keeps New Window', (): void => {
+    const items: ReadonlyArray<AppMenuItem> = flatten(menu);
+    expect(items.find((item: AppMenuItem): boolean => item.menuCommand === MenuCommand.NewItem)?.accelerator).toBe(
+      'CmdOrCtrl+N',
+    );
+    expect(items.some((item: AppMenuItem): boolean => item.command === AppCommand.NewWindow)).toBe(true);
+    expect(acceleratorOf(menu, AppCommand.NewWindow)).toBeUndefined();
+    expect(acceleratorOf(menu, AppCommand.NewPrivateWindow)).toBe('CmdOrCtrl+Shift+N');
+  });
+
   it('starts with the app menu on macOS only', (): void => {
     expect(menu[0]?.label).toBe('Orbit');
     expect(buildAppMenu('Orbit', 'win32', true)[0]?.label).toBe('File');

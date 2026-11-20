@@ -25,6 +25,8 @@ describe('MenuCommandRouter', (): void => {
         provideRouter([
           { path: 'calendar', component: PlaceholderPage },
           { path: 'mail', component: PlaceholderPage },
+          { path: 'notes', component: PlaceholderPage },
+          { path: 'browser', component: PlaceholderPage },
         ]),
         { provide: OrbitBridge, useValue: bridge },
       ],
@@ -40,5 +42,18 @@ describe('MenuCommandRouter', (): void => {
     bridge.chooseMenuCommand(MenuCommand.NewMessage);
     await settle();
     expect(router.url).toBe('/mail?compose=new');
+  });
+
+  it('makes New something new in the part showing, and a new window in the browser', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    await router.navigateByUrl('/notes');
+    bridge.chooseMenuCommand(MenuCommand.NewItem);
+    await settle();
+    expect(router.url).toBe('/notes?new=1');
+    await router.navigateByUrl('/browser');
+    bridge.chooseMenuCommand(MenuCommand.NewItem);
+    await settle();
+    expect(router.url).toBe('/browser');
+    expect(bridge.browser.opened).toEqual([{ isPrivate: false }]);
   });
 });

@@ -144,7 +144,7 @@ export class MailModule extends FeatureModule {
       new MailCopies(service, context.actions),
     ).register(context.ipc);
     registerMailActions(context.actions, service);
-    // ⌘N stays New Window: a menu shortcut cannot depend on which part is showing.
+    // File › New (⌘N) starts a message while mail shows; this item does from anywhere.
     context.menu.add({
       section: AppMenuSection.File,
       label: 'New Message',
