@@ -1,0 +1,82 @@
+import { allowSenderImagesContract } from '@shared/ipc/contracts/allow-sender-images-contract';
+import { archiveMailMessageContract } from '@shared/ipc/contracts/archive-mail-message-contract';
+import { deleteMailMessageContract } from '@shared/ipc/contracts/delete-mail-message-contract';
+import { flagMailMessageContract } from '@shared/ipc/contracts/flag-mail-message-contract';
+import { getMailMessageContract } from '@shared/ipc/contracts/get-mail-message-contract';
+import { getMailUnreadCountContract } from '@shared/ipc/contracts/get-mail-unread-count-contract';
+import { listMailFoldersContract } from '@shared/ipc/contracts/list-mail-folders-contract';
+import { listMailMessagesContract } from '@shared/ipc/contracts/list-mail-messages-contract';
+import { markMailReadContract } from '@shared/ipc/contracts/mark-mail-read-contract';
+import { moveMailMessageContract } from '@shared/ipc/contracts/move-mail-message-contract';
+import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract';
+import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-attachment-contract';
+import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
+import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
+import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
+import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
+import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MarkReadRequest } from '@shared/mail/mark-read-request';
+import type { MessageRef } from '@shared/mail/message-ref';
+import type { MoveMessageRequest } from '@shared/mail/move-message-request';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { SavedAttachment } from '@shared/mail/saved-attachment';
+import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { SenderRequest } from '@shared/mail/sender-request';
+
+import type { IpcRegistry } from '../ipc/ipc-registry';
+import type { MailService } from './mail-service';
+
+/**
+ * Answers the mail requests. Sending is only ever reached from the window's Send button.
+ */
+export class MailHandlers {
+  public constructor(private readonly mail: MailService) {}
+
+  public register(registry: IpcRegistry): void {
+    registry.handle(listMailFoldersContract, async (): Promise<ReadonlyArray<MailFolder>> => this.mail.listFolders());
+    registry.handle(
+      listMailMessagesContract,
+      async (request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>> =>
+        this.mail.listMessages(request),
+    );
+    registry.handle(
+      searchMailContract,
+      async (request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> => this.mail.search(request),
+    );
+    registry.handle(getMailMessageContract, async (request: MessageRef): Promise<MailMessage> =>
+      this.mail.getMessage(request),
+    );
+    registry.handle(markMailReadContract, async (request: MarkReadRequest): Promise<boolean> =>
+      this.mail.markRead(request),
+    );
+    registry.handle(flagMailMessageContract, async (request: FlagMessageRequest): Promise<boolean> =>
+      this.mail.flag(request),
+    );
+    registry.handle(moveMailMessageContract, async (request: MoveMessageRequest): Promise<MailMessageId> =>
+      this.mail.move(request),
+    );
+    registry.handle(archiveMailMessageContract, async (request: MessageRef): Promise<MailMessageId> =>
+      this.mail.archive(request),
+    );
+    registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
+      this.mail.delete(request),
+    );
+    registry.handle(sendMailContract, async (mail: OutgoingMail): Promise<boolean> => this.mail.send(mail));
+    registry.handle(saveMailDraftContract, async (mail: OutgoingMail): Promise<MailMessageId> =>
+      this.mail.saveDraft(mail),
+    );
+    registry.handle(saveMailAttachmentContract, async (request: AttachmentRequest): Promise<SavedAttachment> =>
+      this.mail.saveAttachment(request),
+    );
+    registry.handle(allowSenderImagesContract, async (request: SenderRequest): Promise<boolean> =>
+      this.mail.allowSenderImages(request.address),
+    );
+    registry.handle(refreshMailContract, async (): Promise<boolean> => this.mail.refresh());
+    registry.handle(getMailUnreadCountContract, async (): Promise<number> => this.mail.unreadCount());
+  }
+}

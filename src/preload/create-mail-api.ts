@@ -1,0 +1,86 @@
+import { allowSenderImagesContract } from '@shared/ipc/contracts/allow-sender-images-contract';
+import { archiveMailMessageContract } from '@shared/ipc/contracts/archive-mail-message-contract';
+import { deleteMailMessageContract } from '@shared/ipc/contracts/delete-mail-message-contract';
+import { flagMailMessageContract } from '@shared/ipc/contracts/flag-mail-message-contract';
+import { getMailMessageContract } from '@shared/ipc/contracts/get-mail-message-contract';
+import { getMailUnreadCountContract } from '@shared/ipc/contracts/get-mail-unread-count-contract';
+import { listMailFoldersContract } from '@shared/ipc/contracts/list-mail-folders-contract';
+import { listMailMessagesContract } from '@shared/ipc/contracts/list-mail-messages-contract';
+import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
+import { markMailReadContract } from '@shared/ipc/contracts/mark-mail-read-contract';
+import { moveMailMessageContract } from '@shared/ipc/contracts/move-mail-message-contract';
+import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract';
+import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-attachment-contract';
+import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
+import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
+import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
+import type { MailApi } from '@shared/ipc/mail-api';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
+import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { MailChange } from '@shared/mail/mail-change';
+import type { MailChangeListener } from '@shared/mail/mail-change-listener';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessage } from '@shared/mail/mail-message';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MarkReadRequest } from '@shared/mail/mark-read-request';
+import type { MessageRef } from '@shared/mail/message-ref';
+import type { MoveMessageRequest } from '@shared/mail/move-message-request';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { SavedAttachment } from '@shared/mail/saved-attachment';
+import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { SenderRequest } from '@shared/mail/sender-request';
+
+import { createInvoker } from './create-invoker';
+import { createSubscriber } from './create-subscriber';
+import type { Invoker } from './invoker';
+import type { IpcRendererPort } from './ipc-renderer-port';
+import type { Subscriber } from './subscriber';
+
+/**
+ * Builds the mail part of `window.orbit`.
+ * @param port The channel to the main process.
+ * @returns Returns the API.
+ */
+export function createMailApi(port: IpcRendererPort): MailApi {
+  const listFolders: Invoker<undefined, ReadonlyArray<MailFolder>> = createInvoker(port, listMailFoldersContract);
+  const listMessages: Invoker<ListMessagesRequest, ReadonlyArray<MailMessageSummary>> = createInvoker(
+    port,
+    listMailMessagesContract,
+  );
+  const search: Invoker<SearchMailRequest, ReadonlyArray<MailMessageSummary>> = createInvoker(port, searchMailContract);
+  const getMessage: Invoker<MessageRef, MailMessage> = createInvoker(port, getMailMessageContract);
+  const markRead: Invoker<MarkReadRequest, boolean> = createInvoker(port, markMailReadContract);
+  const flag: Invoker<FlagMessageRequest, boolean> = createInvoker(port, flagMailMessageContract);
+  const move: Invoker<MoveMessageRequest, MailMessageId> = createInvoker(port, moveMailMessageContract);
+  const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
+  const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
+  const send: Invoker<OutgoingMail, boolean> = createInvoker(port, sendMailContract);
+  const saveDraft: Invoker<OutgoingMail, MailMessageId> = createInvoker(port, saveMailDraftContract);
+  const saveAttachment: Invoker<AttachmentRequest, SavedAttachment> = createInvoker(port, saveMailAttachmentContract);
+  const allowSenderImages: Invoker<SenderRequest, boolean> = createInvoker(port, allowSenderImagesContract);
+  const refresh: Invoker<undefined, boolean> = createInvoker(port, refreshMailContract);
+  const getUnreadCount: Invoker<undefined, number> = createInvoker(port, getMailUnreadCountContract);
+  const onChanged: Subscriber<MailChange> = createSubscriber(port, mailChangedContract);
+  return {
+    listFolders: async (): Promise<ReadonlyArray<MailFolder>> => listFolders(undefined),
+    listMessages: async (request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>> =>
+      listMessages(request),
+    search: async (request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> => search(request),
+    getMessage: async (request: MessageRef): Promise<MailMessage> => getMessage(request),
+    markRead: async (request: MarkReadRequest): Promise<boolean> => markRead(request),
+    flag: async (request: FlagMessageRequest): Promise<boolean> => flag(request),
+    move: async (request: MoveMessageRequest): Promise<MailMessageId> => move(request),
+    archive: async (request: MessageRef): Promise<MailMessageId> => archive(request),
+    delete: async (request: MessageRef): Promise<boolean> => remove(request),
+    send: async (mail: OutgoingMail): Promise<boolean> => send(mail),
+    saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),
+    saveAttachment: async (request: AttachmentRequest): Promise<SavedAttachment> => saveAttachment(request),
+    allowSenderImages: async (request: SenderRequest): Promise<boolean> => allowSenderImages(request),
+    refresh: async (): Promise<boolean> => refresh(undefined),
+    getUnreadCount: async (): Promise<number> => getUnreadCount(undefined),
+    onChanged: (listener: MailChangeListener): Unsubscribe => onChanged(listener),
+  };
+}
