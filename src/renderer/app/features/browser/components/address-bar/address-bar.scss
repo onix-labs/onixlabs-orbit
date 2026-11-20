@@ -5,9 +5,26 @@
 }
 
 .address {
+  // Every control in the bar is the address field's height; icon buttons are squares of it.
+  --address-control-height: 2.5rem;
+
   display: flex;
   align-items: center;
   gap: var(--pebble-space-1);
+}
+
+// Two classes, so it outweighs the button's own size rules.
+.address .address__button {
+  width: var(--address-control-height);
+  min-width: var(--address-control-height);
+  height: var(--address-control-height);
+  min-height: var(--address-control-height);
+  padding: 0;
+}
+
+.address__ask {
+  --assistant-launcher-height: var(--address-control-height);
+  --assistant-launcher-box-sizing: border-box;
 }
 
 .address__field {
@@ -43,6 +60,7 @@
   --pebble-edge-bottom: color-mix(in srgb, var(--pebble-edge-light), white 8%);
 
   width: 100%;
+  height: var(--address-control-height);
   padding-block: var(--pebble-space-2);
   padding-left: calc(var(--pebble-space-3) * 2 + 0.9rem);
   border: none;

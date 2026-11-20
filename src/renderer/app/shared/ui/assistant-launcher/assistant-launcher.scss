@@ -1,3 +1,12 @@
 :host {
   display: inline-block;
 }
+
+// A bar that sizes its controls (the browser's navigation bar) can set the launcher's overall height,
+// padding included; elsewhere it keeps the small button's size. The host in the selector outweighs
+// the button's own size rules.
+:host .launcher {
+  box-sizing: var(--assistant-launcher-box-sizing, content-box);
+  min-height: var(--assistant-launcher-height, 2rem);
+  height: var(--assistant-launcher-height, auto);
+}

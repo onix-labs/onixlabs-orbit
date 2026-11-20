@@ -3,6 +3,7 @@
   <button
     type="button"
     pebble-button
+    class="address__button"
     [variant]="ghost"
     [size]="small"
     [attr.aria-label]="isSidePanelOpen() ? 'Hide the side panel' : 'Show the side panel'"
@@ -15,6 +16,7 @@
   <button
     type="button"
     pebble-button
+    class="address__button"
     [variant]="ghost"
     [size]="small"
     aria-label="Back"
@@ -27,6 +29,7 @@
   <button
     type="button"
     pebble-button
+    class="address__button"
     [variant]="ghost"
     [size]="small"
     aria-label="Forward"
@@ -40,6 +43,7 @@
     <button
       type="button"
       pebble-button
+      class="address__button"
       [variant]="ghost"
       [size]="small"
       aria-label="Stop"
@@ -52,6 +56,7 @@
     <button
       type="button"
       pebble-button
+      class="address__button"
       [variant]="ghost"
       [size]="small"
       aria-label="Reload"
@@ -90,6 +95,7 @@
   <button
     type="button"
     pebble-button
+    class="address__button"
     [variant]="ghost"
     [size]="small"
     [attr.aria-label]="isBookmarked() ? 'Edit this bookmark' : 'Bookmark this page'"
@@ -100,10 +106,11 @@
   >
     <pebble-icon name="star" [filled]="isBookmarked()" />
   </button>
-  <app-assistant-launcher [part]="assistantPart" />
+  <app-assistant-launcher class="address__ask" [part]="assistantPart" />
   <button
     type="button"
     pebble-button
+    class="address__button"
     [variant]="ghost"
     [size]="small"
     aria-label="Browser menu"
