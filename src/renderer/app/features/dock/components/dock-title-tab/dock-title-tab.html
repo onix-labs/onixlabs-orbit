@@ -7,6 +7,16 @@
       <button
         type="button"
         class="tab__button"
+        aria-label="Home"
+        title="Home"
+        data-testid="dock-home"
+        (click)="runCommand.emit(commands.Home)"
+      >
+        <pebble-icon name="home" />
+      </button>
+      <button
+        type="button"
+        class="tab__button"
         aria-label="Back"
         title="Back"
         data-testid="dock-back"
@@ -35,16 +45,6 @@
         (click)="runCommand.emit(commands.Reload)"
       >
         <pebble-icon name="refresh" />
-      </button>
-      <button
-        type="button"
-        class="tab__button"
-        aria-label="Home"
-        title="Home"
-        data-testid="dock-home"
-        (click)="runCommand.emit(commands.Home)"
-      >
-        <pebble-icon name="home" />
       </button>
       <button
         type="button"

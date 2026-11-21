@@ -12,7 +12,11 @@
   // the title strip may start (past the toggle, 2rem wide). Mac first; other platforms draw no buttons
   // there.
   --orbit-toggle-start: 5.25rem;
-  --orbit-title-start: calc(var(--orbit-toggle-start) + 2rem);
+  --orbit-title-start: calc(var(--orbit-toggle-start) + var(--orbit-title-button));
+  // The title strip's own buttons (the sidebar toggle, the browser's new-tab button): squares centred
+  // on the window buttons' line. 30px leaves their foot 4px above the strip's 44px foot, the gap
+  // highlights keep from the active tab.
+  --orbit-title-button: 1.875rem;
   // The height of the macOS window buttons' centres (window-factory.ts puts them at y 18, and each is
   // 14px tall). The title strip's own buttons are centred on the same line.
   --orbit-window-buttons-centre: calc(18px + 7px);
@@ -165,12 +169,12 @@
 // window instead. It sits as far from the macOS window buttons as they sit from each other, and at
 // the strip's foot, level with the tabs.
 .title-strip__toggle {
-  @include pebble.icon-button(2rem);
+  @include pebble.icon-button(var(--orbit-title-button));
 
   --pebble-icon-size: 1.25rem;
 
   align-self: flex-start;
-  margin-top: calc(var(--orbit-window-buttons-centre) - 1rem);
+  margin-top: calc(var(--orbit-window-buttons-centre) - var(--orbit-title-button) / 2);
   margin-left: var(--orbit-toggle-start);
   color: var(--pebble-text-muted);
   -webkit-app-region: no-drag;

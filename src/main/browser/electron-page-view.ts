@@ -118,11 +118,15 @@ export class ElectronPageView extends PageView {
   }
 
   public show(bounds: ViewBounds): void {
+    // Round each edge, not the size: rounding the size on its own can leave the right or bottom edge a
+    // pixel short of the page area, so the padding round the page would differ from side to side.
+    const left: number = Math.round(bounds.x);
+    const top: number = Math.round(bounds.y);
     this.view.setBounds({
-      x: Math.round(bounds.x),
-      y: Math.round(bounds.y),
-      width: Math.round(bounds.width),
-      height: Math.round(bounds.height),
+      x: left,
+      y: top,
+      width: Math.round(bounds.x + bounds.width) - left,
+      height: Math.round(bounds.y + bounds.height) - top,
     });
     this.view.setVisible(true);
   }

@@ -598,6 +598,7 @@
   border: var(--tab-edge) solid var(--tab-edge-colour);
   border-bottom: none;
   border-radius: var(--pebble-radius-md) var(--pebble-radius-md) 0 0;
+  corner-shape: var(--pebble-corner-shape);
   background: var(--pebble-surface);
   color: var(--pebble-heading);
 

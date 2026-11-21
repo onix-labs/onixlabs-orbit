@@ -483,11 +483,12 @@ describe('DockManager', (): void => {
     const state: DockState = await dock.update({
       appId: app.id,
       name: 'Family',
-      userAgent: DockUserAgent.Chrome,
+      userAgent: DockUserAgent.Safari,
       homeUrl: 'https://web.whatsapp.com/home',
     });
-    expect(state.apps[0]).toMatchObject({ name: 'Family', userAgent: DockUserAgent.Chrome });
-    expect(pageOf(0).session.userAgents).toEqual([DockUserAgent.Orbit, DockUserAgent.Chrome]);
+    expect(state.apps[0]).toMatchObject({ name: 'Family', userAgent: DockUserAgent.Safari });
+    // Docked WhatsApp starts with Chrome's identity, from Orbit's built-in site rules.
+    expect(pageOf(0).session.userAgents).toEqual([DockUserAgent.Chrome, DockUserAgent.Safari]);
     expect(pageOf(0).commands).toEqual(['reload']);
     dock.run(app.id, DockAppCommand.Home);
     expect(pageOf(0).loaded.at(-1)).toBe('https://web.whatsapp.com/home');

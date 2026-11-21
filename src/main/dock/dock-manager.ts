@@ -6,11 +6,11 @@ import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockPageBadge } from '@shared/dock/dock-page-badge';
 import type { DockPageNotification } from '@shared/dock/dock-page-notification';
 import type { DockState } from '@shared/dock/dock-state';
-import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 
 import type { PageViewState } from '../browser/page-view-state';
+import { defaultDockUserAgent } from './default-dock-user-agent';
 import type { CookieCopyResult } from './cookie-copy-result';
 import type { CookieStore } from './cookie-store';
 import { copyCookies } from './copy-cookies';
@@ -74,7 +74,7 @@ export class DockManager implements DockPageReports {
       hasChosenIcon: false,
       partition: `persist:dock-${id}`,
       isMuted: false,
-      userAgent: request.userAgent ?? DockUserAgent.Orbit,
+      userAgent: request.userAgent ?? defaultDockUserAgent(request.homeUrl),
     };
     await this.services.store.save(record, this.entries.length);
     const entry: DockEntry = this.launch(record);

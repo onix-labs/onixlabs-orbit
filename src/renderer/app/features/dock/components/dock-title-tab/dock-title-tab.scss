@@ -27,7 +27,8 @@
   position: relative;
   z-index: 1;
   display: flex;
-  flex: 0 1 26rem;
+  // As wide as its content: the icon, the name, a gap, and the buttons.
+  flex: 0 1 auto;
   align-items: center;
   gap: var(--pebble-space-2);
   min-width: 0;
@@ -41,7 +42,7 @@
 }
 
 .tab__name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   font-weight: var(--pebble-weight-semibold);
@@ -53,6 +54,8 @@
   display: flex;
   flex: none;
   gap: 2px;
+  // The name and the buttons are 1.5rem apart (the tab's own gap is part of it).
+  margin-left: calc(1.5rem - var(--pebble-space-2));
 }
 
 .tab__button {

@@ -202,14 +202,14 @@
 }
 
 .strip__new {
-  @include pebble.icon-button(2rem);
+  @include pebble.icon-button(var(--orbit-title-button, 1.875rem));
 
   --pebble-icon-size: 1.25rem;
 
-  // Its foot is the gap above the tile, as an inactive tab's is, so its highlight keeps the same gap
-  // from the active tab's flare beside it (and it sits on the window buttons' line, give or take 1px).
-  align-self: flex-end;
-  margin-bottom: var(--tab-gap);
+  // Centred on the window buttons' line, as the sidebar toggle is; at this size its foot is also the
+  // gap above the tile, as an inactive tab's is, so its highlight keeps the gap from the active tab.
+  align-self: flex-start;
+  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - var(--orbit-title-button, 1.875rem) / 2);
   -webkit-app-region: no-drag;
 
   &:focus-visible {

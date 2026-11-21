@@ -21,4 +21,14 @@ export const dockMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 151,
+    description: 'Docked WhatsApp uses Chrome’s identity',
+    // Apps docked before the built-in site rules reached the dock kept Orbit's identity, which
+    // WhatsApp Web refuses. Only apps still on the default are changed; a user's choice stays.
+    statements: [
+      `UPDATE dock_apps SET user_agent = 'chrome'
+        WHERE user_agent = 'orbit' AND (home_url LIKE 'https://web.whatsapp.com/%' OR home_url = 'https://web.whatsapp.com')`,
+    ],
+  },
 ];
