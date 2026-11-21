@@ -10,7 +10,7 @@ in your macOS keychain (through Electron's `safeStorage`), and Orbit has no serv
 
 | Service | What it gives Orbit | What you set up |
 |---|---|---|
-| Microsoft (Outlook.com, Microsoft 365) | Mail, calendars, Microsoft To Do | An app registration in Microsoft Entra (free, about five minutes) |
+| Microsoft (Outlook.com, Microsoft 365) | Mail, calendars, Microsoft To Do | Nothing: sign in with your Microsoft account |
 | Google (Gmail, Google Calendar) | Mail, calendars | An OAuth client in Google Cloud (free, about ten minutes) |
 | iCloud | Calendars | An app-specific password (about two minutes) |
 | Claude, ChatGPT, Gemini, Grok, DeepSeek | The assistant and agents | An API key from the service |
@@ -22,10 +22,13 @@ in your macOS keychain (through Electron's `safeStorage`), and Orbit has no serv
 
 Orbit signs in the way Microsoft recommends for desktop apps: the authorization code flow with PKCE
 for a public client. The sign-in page opens in your usual browser and then hands back to Orbit at
-`http://localhost`. Until ONIXLabs publishes its own registration, you create one in your own
-Microsoft account.
+`http://localhost`. Orbit carries ONIXLabs' own Microsoft registration, so you only sign in with
+your email, password and two-step verification, on Microsoft's page.
 
-### Register Orbit
+### Use your own registration (optional)
+
+You need this only to sign in through a registration of your own, for example one your organisation
+controls. A client id entered in Orbit takes the place of the built-in one.
 
 1. Go to the [Microsoft Entra admin centre](https://entra.microsoft.com) › **Identity** ›
    **Applications** › **App registrations**, or to **App registrations** in the
