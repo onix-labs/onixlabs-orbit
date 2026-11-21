@@ -15,7 +15,7 @@
   flex-direction: column;
   // A little less than the space above the toolbar: the tile's top edge line already sits in that
   // space, and an even gap below reads as larger.
-  gap: calc(var(--pebble-space-2) - 2px);
+  gap: calc(var(--pebble-space-2) - 1px);
   height: 100%;
   // A narrow margin round the sides and foot of the page, the same width on all three: the tile's
   // bottom edge is a line inside its foot, so the foot adds that line's width to match the sides.
