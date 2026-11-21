@@ -27,15 +27,17 @@ Web pages, docked sites and emails never reach the bridge directly. The review c
 | Medium | Saved attachments lacked macOS's "downloaded from the internet" mark, so Gatekeeper never checked them; names could hide their real type with direction characters. | Saved attachments are marked; direction and zero-width characters are stripped from names (`d5135f1`). |
 | Medium | Notes loaded pictures from any web address, and the assistant can write notes without asking, so planted text could have it leak what it read through a picture's address. | Pictures from the internet wait behind a "Show pictures" notice, as in mail (`4dd9867`). |
 
-## Still to fix (Low)
+## Low findings
 
-1. **Mail links in `<area>` and SVG.** The mail link rewriter only handles `<a href>`. Rewrite `area` too and remove `xlink:href`; also refuse frame navigations in Orbit's windows (`will-frame-navigate`).
-2. **Mail CSS pictures.** Once the user shows pictures, CSS `background: url()` can still load a tracking image. Drop `url(` from untrusted styles.
-3. **Note HTML can borrow Orbit's styles.** Imported or assistant-written HTML may use `class` and `id`, so it could fake Orbit's buttons inside the preview. Keep only the classes Orbit adds itself.
-4. **Dock sign-in copying.** Docking an app with "copy browser sign-in" copies every browser cookie, for every site, into the app's session. Copy only the app's own site and known sign-in services, and fetch app icons without cookies.
-5. **AI test errors.** Testing a connection returns up to 300 characters of whatever the server said, and any HTTPS host is accepted, so the screens could use it to probe servers on the local network. Return a fixed message and refuse private addresses for online services.
-6. **Dialogs not attached to a window.** The to-do and AI export dialogs float free; attach every dialog to the window that asked.
-7. **Note import and symbolic links.** Importing a folder follows symbolic links that point outside it. Check the real path before reading.
+| Finding | Outcome |
+| --- | --- |
+| The mail link rewriter only handled `<a href>`, so `<area>` and SVG `xlink:href` links stayed live. | Fixed: all three are rewritten, and frames in Orbit's windows may only stay on their own document or Orbit's pages (`cb4fd60`). |
+| Once the user shows a message's pictures, CSS `background: url()` pictures load too, and the tracking-pixel filter doesn't see them. | Accepted: until the user chooses Show pictures, the mail frame's own policy blocks every kind of picture, CSS included. After that, CSS pictures are pictures the user asked for, as in other mail apps. |
+| Imported or assistant-written note HTML could use any `class` or `id`, and so fake Orbit's buttons in the preview. | Fixed: notes keep only the classes their rendering adds, and drop ids (`5f14397`). |
+| "Copy browser sign-in" copies every browser cookie into a docked app; app icons were fetched with the app's cookies. | Icons fixed: fetched without cookies (`ba17a1c`). Copying all cookies accepted on 21 November 2026: sign-ins often live on other sites, and an attacker able to misuse it could already use the browser's own sign-ins. |
+| Testing a connection showed up to 300 characters of any server's reply, and named services accepted any address. | Fixed: only a provider's own error message is shown, and Anthropic, OpenAI, Gemini, xAI and DeepSeek keep to their official servers; other servers go through Custom or Ollama (`c6bbaf6`). |
+| The to-do and assistant export dialogs floated free. | Fixed: they open as sheets on the window that asked (`d1a350e`). |
+| Note import was thought to follow symbolic links out of the chosen folder. | Not a problem: the folder walk sees a link as neither file nor folder, and only pictures the walk found are read. A test now holds this in place (`15bf555`). |
 
 ## Noted, no change planned
 
