@@ -35,6 +35,18 @@ describe('MailHtmlSanitizer', (): void => {
     expect(mail.body).not.toContain('target');
   });
 
+  it('does the same for image-map areas and SVG links', (): void => {
+    const mail: SanitizedMail = sanitizer.sanitize(
+      '<map name="m"><area shape="rect" coords="0,0,9,9" href="https://evil.example/a"></map>' +
+        '<svg><a xlink:href="https://evil.example/b"><text>x</text></a><a href="https://evil.example/c"><text>y</text></a></svg>',
+      false,
+    );
+    expect(mail.body).not.toMatch(/\shref=|xlink:href/);
+    expect(mail.body).toContain('data-orbit-href="https://evil.example/a"');
+    expect(mail.body).toContain('data-orbit-href="https://evil.example/b"');
+    expect(mail.body).toContain('data-orbit-href="https://evil.example/c"');
+  });
+
   it('holds back remote pictures and tracking pixels until they are allowed', (): void => {
     const html: string =
       '<img src="https://cdn.example/logo.png" alt="Logo"><img src="https://t.example/open.gif" width="1" height="1">' +

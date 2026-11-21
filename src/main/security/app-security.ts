@@ -1,6 +1,7 @@
 import { app, type Session, type WebContents } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
+import { isAllowedFrameAddress } from './is-allowed-frame-address';
 
 /**
  * The security baseline for Orbit's own windows: refuse every permission, and keep every window on
@@ -43,6 +44,16 @@ export class AppSecurity {
         event.preventDefault();
       }
     });
+    // The content policy already forbids frames from loading pages; this refuses it a second time.
+    contents.on(
+      'will-frame-navigate',
+      (event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>): void => {
+        if (!event.isMainFrame && !isAllowedFrameAddress(event.url, this.trustedOrigins)) {
+          this.logger.warn('security', `Stopped a frame in an app window navigating to ${event.url}.`);
+          event.preventDefault();
+        }
+      },
+    );
     contents.setWindowOpenHandler((): Electron.WindowOpenHandlerResponse => ({ action: 'deny' }));
   }
 

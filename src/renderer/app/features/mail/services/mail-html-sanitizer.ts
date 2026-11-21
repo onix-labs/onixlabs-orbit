@@ -40,6 +40,8 @@ const config: Config = {
   FORBID_ATTR: ['srcset', 'ping', 'action', 'formaction', 'autofocus', 'target'],
 };
 
+const xlinkNamespace: string = 'http://www.w3.org/1999/xlink';
+
 function isTrackingPixel(element: Element): boolean {
   const width: number = Number(element.getAttribute('width') ?? Number.NaN);
   const height: number = Number(element.getAttribute('height') ?? Number.NaN);
@@ -81,9 +83,11 @@ export class MailHtmlSanitizer {
   }
 
   private rewriteLinks(root: Element): void {
-    for (const anchor of Array.from(root.querySelectorAll('a'))) {
-      const href: string = (anchor.getAttribute('href') ?? '').trim();
+    // Image-map areas and SVG links are links too; SVG may also give the address as xlink:href.
+    for (const anchor of Array.from(root.querySelectorAll('a, area'))) {
+      const href: string = (anchor.getAttribute('href') ?? anchor.getAttributeNS(xlinkNamespace, 'href') ?? '').trim();
       anchor.removeAttribute('href');
+      anchor.removeAttributeNS(xlinkNamespace, 'href');
       anchor.removeAttribute('rel');
       if (href !== '' && classifyMailLink(href) !== MailLinkKind.Blocked) {
         anchor.setAttribute('data-orbit-href', href);
