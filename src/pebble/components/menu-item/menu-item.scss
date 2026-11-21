@@ -17,17 +17,11 @@
   font-size: var(--pebble-text-sm);
   text-align: left;
   cursor: pointer;
-  outline: none;
 
   &:hover,
   &:focus {
     background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
     color: var(--pebble-heading);
-  }
-
-  // The highlighted row is the focus, as in a macOS menu: no ring drawn on top of it.
-  &:focus-visible {
-    outline: none;
   }
 
   &[aria-disabled='true'] {

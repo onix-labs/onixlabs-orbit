@@ -43,11 +43,6 @@
     color: var(--pebble-heading);
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-  }
-
   &:disabled {
     cursor: not-allowed;
     opacity: 0.5;

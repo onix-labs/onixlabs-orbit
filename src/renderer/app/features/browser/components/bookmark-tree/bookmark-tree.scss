@@ -34,11 +34,6 @@
   &:hover {
     background: color-mix(in srgb, var(--pebble-heading) 8%, transparent);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: -2px;
-  }
 }
 
 .tree__indent {
@@ -102,11 +97,6 @@
   color: var(--pebble-text);
   font: inherit;
   font-size: var(--pebble-text-sm);
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: -1px;
-  }
 }
 
 // A new folder is named where it will appear: inside the folder, under its name.

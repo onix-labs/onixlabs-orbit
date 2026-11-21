@@ -31,11 +31,6 @@
     color: var(--pebble-heading);
     box-shadow: var(--pebble-edge-shadow);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-  }
 }
 
 .menu-button--active {

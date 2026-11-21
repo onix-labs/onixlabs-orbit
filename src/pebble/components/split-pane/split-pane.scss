@@ -24,14 +24,13 @@
   flex: 1;
 }
 
-// A wide, invisible grab area around a thin line that darkens on hover, focus and drag.
+// A wide, invisible grab area around a thin line that darkens on hover and drag.
 .split__handle {
   position: relative;
   flex: none;
   width: var(--pebble-split-gap, var(--pebble-space-3));
   cursor: col-resize;
   touch-action: none;
-  outline: none;
 
   &::after {
     content: '';
@@ -49,10 +48,5 @@
   &:hover::after,
   :host([data-dragging]) &::after {
     background: var(--pebble-border-strong);
-  }
-
-  &:focus-visible::after {
-    width: 3px;
-    background: var(--pebble-focus);
   }
 }

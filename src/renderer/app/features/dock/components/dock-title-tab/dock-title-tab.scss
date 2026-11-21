@@ -63,9 +63,4 @@
 
 .tab__button {
   @include pebble.icon-button(1.5rem);
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 1px;
-  }
 }

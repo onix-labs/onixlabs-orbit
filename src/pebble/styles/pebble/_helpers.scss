@@ -22,12 +22,12 @@
 }
 
 /// Generates cross-browser slider thumb styles (webkit + moz).
-/// The webkit thumb includes hover and optional focus-ring support.
+/// The webkit thumb grows on hover, with an optional glow.
 ///
 /// @param {Length} $size - Thumb width and height
 /// @param {Number} $hover-scale - Scale factor on hover (e.g. 1.1)
-/// @param {Boolean} $focus-ring - Whether to add a focus box-shadow ring
-@mixin slider-thumb($size, $hover-scale: 1.1, $focus-ring: false) {
+/// @param {Boolean} $hover-glow - Whether the thumb glows on hover
+@mixin slider-thumb($size, $hover-scale: 1.1, $hover-glow: false) {
   &::-webkit-slider-thumb {
     appearance: none;
     width: $size;
@@ -42,7 +42,7 @@
     &:hover {
       transform: scale($hover-scale);
 
-      @if $focus-ring {
+      @if $hover-glow {
         box-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
       }
     }
@@ -55,15 +55,5 @@
     border: none;
     border-radius: 50%;
     cursor: pointer;
-  }
-
-  @if $focus-ring {
-    &:focus {
-      outline: none;
-
-      &::-webkit-slider-thumb {
-        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
-      }
-    }
   }
 }

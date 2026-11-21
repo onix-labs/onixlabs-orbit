@@ -76,11 +76,6 @@
   &:hover {
     box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-md);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-  }
 }
 
 .start__badge {

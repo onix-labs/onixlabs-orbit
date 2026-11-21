@@ -30,11 +30,6 @@
   corner-shape: var(--pebble-corner-shape);
   background: var(--pebble-recess, var(--pebble-surface-alt));
   color: var(--pebble-text-muted);
-
-  &:focus-within {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: -1px;
-  }
 }
 
 .panel__search-field {
@@ -46,7 +41,6 @@
   color: var(--pebble-text);
   font: inherit;
   font-size: var(--pebble-text-sm);
-  outline: none;
 
   &::placeholder {
     color: var(--pebble-text-muted);
@@ -77,11 +71,6 @@
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: -2px;
-  }
 }
 
 // The chevron sits at the far end of the heading, past its name and any action.

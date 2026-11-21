@@ -51,10 +51,6 @@
   &:hover {
     background: var(--pebble-surface-alt);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-  }
 }
 
 .agenda-entry__dot {

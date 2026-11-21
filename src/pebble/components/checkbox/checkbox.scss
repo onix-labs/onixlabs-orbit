@@ -54,10 +54,6 @@
   }
 }
 
-.choice__input:focus-visible + .choice__box {
-  @include pebble.focus-ring;
-}
-
 .choice--disabled {
   cursor: not-allowed;
   opacity: 0.55;

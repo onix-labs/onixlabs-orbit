@@ -69,10 +69,6 @@
   }
 }
 
-.radio__input:focus-visible + .radio__control {
-  @include pebble.focus-ring;
-}
-
 .radio__text {
   display: flex;
   flex-direction: column;

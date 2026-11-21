@@ -16,11 +16,6 @@
   cursor: pointer;
   // The title strip drags the window; the button must still take clicks.
   -webkit-app-region: no-drag;
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: var(--pebble-focus-ring);
-  }
 }
 
 .tray__panel {

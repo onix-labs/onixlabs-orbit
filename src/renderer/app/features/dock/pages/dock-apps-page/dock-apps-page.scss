@@ -91,10 +91,6 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-
-  &:focus-visible {
-    @include pebble.focus-ring;
-  }
 }
 
 .apps__name {

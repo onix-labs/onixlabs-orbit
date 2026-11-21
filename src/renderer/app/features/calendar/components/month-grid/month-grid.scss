@@ -62,10 +62,6 @@
     background: var(--pebble-primary);
     color: var(--pebble-primary-contrast);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-  }
 }
 
 .month-chip {

@@ -42,10 +42,6 @@
   &:hover {
     background: var(--pebble-surface-alt);
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-  }
 }
 
 .mini__day--outside {

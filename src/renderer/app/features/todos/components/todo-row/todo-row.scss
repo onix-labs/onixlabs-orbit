@@ -43,12 +43,6 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-    border-radius: var(--pebble-radius-sm);
-  }
 }
 
 .row__title {

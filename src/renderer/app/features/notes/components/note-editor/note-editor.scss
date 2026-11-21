@@ -47,12 +47,6 @@
   &::placeholder {
     color: var(--pebble-text-muted);
   }
-
-  &:focus-visible {
-    border-radius: var(--pebble-radius-sm);
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-  }
 }
 
 .editor__icon-button,
@@ -115,10 +109,6 @@
   line-height: 1.7;
   resize: none;
   tab-size: 2;
-
-  &:focus-visible {
-    @include pebble.focus-ring;
-  }
 }
 
 .editor__preview {
@@ -161,8 +151,4 @@
   font: inherit;
   text-decoration: underline dotted;
   cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-  }
 }

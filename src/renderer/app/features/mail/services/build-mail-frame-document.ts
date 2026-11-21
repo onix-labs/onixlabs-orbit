@@ -8,7 +8,7 @@ const baseStyles: string = [
   'img { max-width: 100%; height: auto; }',
   'img[data-orbit-held] { display: inline-block; min-width: 1em; min-height: 1em; background: #e9ecef; }',
   'a[data-orbit-href] { color: #0b5cad; text-decoration: underline; cursor: pointer; }',
-  'a[data-orbit-href]:focus-visible { outline: 2px solid #0b5cad; outline-offset: 2px; }',
+  ':focus, :focus-visible { outline: none; }',
   'pre { white-space: pre-wrap; }',
 ].join('\n');
 

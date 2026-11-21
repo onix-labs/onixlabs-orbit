@@ -27,11 +27,6 @@
   font-size: var(--pebble-text-sm);
   font-weight: var(--pebble-weight-medium);
   cursor: pointer;
-
-  &:has(.segmented__input:focus-visible) {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
-  }
 }
 
 .segmented__option--selected {

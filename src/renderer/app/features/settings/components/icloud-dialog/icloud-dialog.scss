@@ -45,8 +45,4 @@
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
-
-  &:focus-visible {
-    @include pebble.focus-ring;
-  }
 }

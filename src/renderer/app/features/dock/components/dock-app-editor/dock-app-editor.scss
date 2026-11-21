@@ -26,10 +26,6 @@
   @include pebble.button(secondary, sm);
 
   position: relative;
-
-  &:focus-within {
-    @include pebble.focus-ring;
-  }
 }
 
 .editor__file {

@@ -77,13 +77,6 @@
   box-shadow: var(--pebble-edge-shadow);
   font-size: var(--pebble-text-sm);
   user-select: text;
-
-  &:focus,
-  &:focus-visible {
-    box-shadow:
-      var(--pebble-edge-shadow),
-      0 0 0 3px var(--pebble-focus-ring);
-  }
 }
 
 // While the site's short form shows over it, the full address underneath is hidden.

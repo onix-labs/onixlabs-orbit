@@ -6,11 +6,6 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
-
-  &:focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: -2px;
-  }
 }
 
 :host([data-orientation='horizontal']) {

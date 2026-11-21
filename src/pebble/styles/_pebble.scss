@@ -119,13 +119,15 @@ html.pebble {
     font-family: inherit;
   }
 
-  ::selection {
-    background: var(--pebble-selection);
+  // No focus rings anywhere, Chromium's own included: focus shows only through each control's
+  // own states (a highlighted menu item, a revealed button), never a ring or outline.
+  :focus,
+  :focus-visible {
+    outline: none;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--pebble-focus);
-    outline-offset: 2px;
+  ::selection {
+    background: var(--pebble-selection);
   }
 
   ::-webkit-scrollbar-track {
