@@ -223,7 +223,8 @@
   // Beside the new-tab button, the same size and on the same line.
   @include pebble.icon-button(var(--orbit-title-button, 1.875rem));
 
-  --pebble-icon-size: 1rem;
+  // The same icon size as the new-tab button beside it.
+  --pebble-icon-size: 1.25rem;
 
   flex: none;
   align-self: flex-start;
