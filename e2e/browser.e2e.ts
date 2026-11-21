@@ -650,6 +650,8 @@ test('lists every tab from the chevron, switches to one and closes another there
       await ui.go(site.url(path));
     }
     await expect(tabs(orbit)).toHaveCount(3);
+    // The list shows the titles as they are when it opens, so wait for the last page's.
+    await expect(tab(orbit, 'Page C')).toHaveCount(1);
 
     await orbit.window.getByTestId('all-tabs').click();
     let popup: Page = await ui.interactivePopup();
