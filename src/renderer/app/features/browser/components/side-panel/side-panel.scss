@@ -93,6 +93,9 @@
 }
 
 .panel__tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -125,7 +128,7 @@
   align-items: center;
   gap: var(--pebble-space-2);
   min-width: 0;
-  padding: var(--pebble-space-1) var(--pebble-space-2);
+  padding: calc(var(--pebble-space-1) + 2px) var(--pebble-space-2);
   border: none;
   background: none;
   color: inherit;
