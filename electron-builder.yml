@@ -3,6 +3,8 @@ productName: Orbit
 copyright: Copyright © 2026 ONIXLabs
 directories:
   output: release
+  # icon.png (1024 px) is the one source; electron-builder makes the macOS icon from it.
+  buildResources: build
 files:
   - dist/electron/**
   - dist/renderer/**
@@ -10,13 +12,12 @@ files:
 asar: true
 mac:
   category: public.app-category.productivity
+  # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.
   target:
-    - dmg
-    - zip
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
   hardenedRuntime: true
   # Signing and notarisation arrive with feature 1.7, once the Apple developer identity exists.
   identity: null
-win:
-  target: nsis
-linux:
-  target: AppImage

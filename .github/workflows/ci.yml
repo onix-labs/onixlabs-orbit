@@ -48,7 +48,7 @@ jobs:
           path: playwright-report/
 
   package:
-    name: Packaging check
+    name: Package for macOS
     runs-on: macos-latest
     needs: check
     steps:
@@ -58,7 +58,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npx electron-builder --mac --dir
+      - run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+      # Unsigned until the Apple developer identity exists, so macOS asks before opening it.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: orbit-macos
+          path: |
+            release/*.dmg
+            release/*.zip
+          if-no-files-found: error

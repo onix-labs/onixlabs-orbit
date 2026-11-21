@@ -29,7 +29,7 @@ If `npm install` reports that Electron failed to download, run `npx install-elec
 | `npm run test:e2e` | Builds and drives the real app with Playwright in a Linux container, on a virtual display, so no window opens on screen. Needs Docker running. Arguments after `--` go to Playwright: `npm run test:e2e -- e2e/mail.e2e.ts -g invitation` |
 | `npm run test:e2e:local` | The same on this computer: Orbit's windows open on screen and take the focus |
 | `npm run capture:screens` | Screenshots of every screen, light and dark, into `test-results/shots/` (in the container) |
-| `npm run package` | Builds an unsigned `.dmg` into `release/` |
+| `npm run package` | Builds an unsigned `.dmg` and `.zip` into `release/`, one download for Apple-chip and Intel Macs. CI builds the same on every push and keeps them as the `orbit-macos` artifact |
 
 The same commands are in the Run dropdown in Studio.
 
