@@ -22,14 +22,6 @@
   padding: 0;
 }
 
-// The zoom readout is a word, not an icon: as tall as the other controls, as wide as its text.
-.address .address__zoom {
-  width: auto;
-  padding: 0 var(--pebble-space-2);
-  font-size: var(--pebble-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 .address__ask {
   --assistant-launcher-height: var(--address-control-height);
   --assistant-launcher-box-sizing: border-box;

@@ -63,11 +63,6 @@ export class AddressBar {
     const tab: TabState | undefined = this.tab();
     return tab !== undefined && tab.internalPage === undefined && tab.error === undefined;
   });
-  /** The page's zoom when it isn't 100%, for the readout that resets it. */
-  protected readonly zoomPercent: Signal<number | undefined> = computed<number | undefined>((): number | undefined => {
-    const percent: number = Math.round((this.tab()?.zoomFactor ?? 1) * 100);
-    return percent === 100 ? undefined : percent;
-  });
   protected readonly siteIcon: Signal<string> = computed<string>((): string => {
     const tab: TabState | undefined = this.tab();
     if (tab?.internalPage !== undefined) {

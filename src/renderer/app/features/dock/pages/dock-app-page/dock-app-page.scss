@@ -12,9 +12,9 @@
 
   display: flex;
   height: 100%;
-  // A narrow margin round the sides and foot of the page, the same width on all three: the tile's
-  // bottom edge is a line inside its foot, so the foot adds that line's width to match the sides.
-  padding: var(--pebble-space-2) var(--pebble-space-1) calc(var(--pebble-space-1) + var(--pebble-border-width));
+  // A narrow margin all round the page, the same on every side: the tile's top and bottom edges are
+  // lines inside its top and foot, so those add the line's width to match the sides.
+  padding: calc(var(--pebble-space-1) + var(--pebble-border-width)) var(--pebble-space-1);
   box-sizing: border-box;
 }
 

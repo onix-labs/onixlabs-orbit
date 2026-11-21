@@ -92,22 +92,6 @@
       <span class="address__short" aria-hidden="true" data-testid="address-short">{{ short }}</span>
     }
   </label>
-  @if (zoomPercent(); as zoom) {
-    <!-- Outside the page, so it shows over nothing: the page covers anything drawn on it. -->
-    <button
-      type="button"
-      pebble-button
-      class="address__button address__zoom"
-      [variant]="ghost"
-      [size]="small"
-      [attr.aria-label]="'Zoom ' + zoom + '%. Reset to 100%'"
-      title="Reset zoom"
-      data-testid="zoom-reset"
-      (click)="runCommand.emit(commands.ZoomReset)"
-    >
-      {{ zoom }}%
-    </button>
-  }
   <button
     type="button"
     pebble-button

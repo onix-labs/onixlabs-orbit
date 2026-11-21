@@ -709,7 +709,7 @@ test('lists every tab from the chevron, switches to one and closes another there
   }
 });
 
-test('shows a hovered link’s address over the foot of the page, and the zoom to reset', async (): Promise<void> => {
+test('shows a hovered link’s address over the foot of the page, and zooms the page from the menu', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
   const ui: OrbitUi = new OrbitUi(orbit);
@@ -770,11 +770,15 @@ test('shows a hovered link’s address over the foot of the page, and the zoom t
       )
       .toBe(false);
 
-    await expect(orbit.window.getByTestId('zoom-reset')).toHaveCount(0);
+    // Zooming shows in the page itself, as its pixel ratio; the address bar shows no readout.
+    const ratio: () => Promise<number> = async (): Promise<number> =>
+      page.evaluate((): number => window.devicePixelRatio);
+    const actualSize: number = await ratio();
     await ui.chooseMenuItem('View', 'Zoom In');
-    await expect(orbit.window.getByTestId('zoom-reset')).toHaveText('110%');
-    await orbit.window.getByTestId('zoom-reset').click();
+    await expect.poll(ratio).toBeCloseTo(actualSize * 1.1, 2);
     await expect(orbit.window.getByTestId('zoom-reset')).toHaveCount(0);
+    await ui.chooseMenuItem('View', 'Actual Size');
+    await expect.poll(ratio).toBeCloseTo(actualSize, 2);
   } finally {
     await orbit.dispose();
     await site.stop();
