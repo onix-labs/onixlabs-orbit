@@ -3,6 +3,7 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { hostElement } from '../../../testing/host-element';
 import { SplitPane } from './split-pane';
 import { SplitPaneHarness } from './testing/split-pane-harness';
 
@@ -34,6 +35,14 @@ describe('SplitPane', (): void => {
     await split.press(0, TestKey.LEFT_ARROW, true);
     expect(await split.getSizes()).toEqual([232]);
     expect(seen).toEqual([[296], [232]]);
+  });
+
+  it('puts a divider back where it started when double-clicked', async (): Promise<void> => {
+    fixture.componentRef.setInput('defaultSizes', [256]);
+    await split.press(0, TestKey.RIGHT_ARROW);
+    const handle: Element | null = hostElement(fixture).querySelector('[role="separator"]');
+    handle?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(await split.getSizes()).toEqual([256]);
   });
 
   it('keeps each pane within its limits', async (): Promise<void> => {

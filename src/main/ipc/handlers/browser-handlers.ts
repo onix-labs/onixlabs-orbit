@@ -1,6 +1,7 @@
 import type { AnchorRequest } from '@shared/browser/anchor-request';
 import type { BookmarkRequest } from '@shared/browser/bookmark-request';
 import type { Bookmarks } from '@shared/browser/bookmarks';
+import type { BrowserLayout } from '@shared/browser/browser-layout';
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { FindRequest } from '@shared/browser/find-request';
 import type { HistoryEntry } from '@shared/browser/history-entry';
@@ -62,7 +63,9 @@ import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
 import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
+import { getBrowserLayoutContract } from '@shared/ipc/contracts/get-browser-layout-contract';
 import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
+import { updateBrowserLayoutContract } from '@shared/ipc/contracts/update-browser-layout-contract';
 import { removeUserAgentRuleContract } from '@shared/ipc/contracts/remove-user-agent-rule-contract';
 import { setUserAgentRuleContract } from '@shared/ipc/contracts/set-user-agent-rule-contract';
 import type { Suggestion } from '@shared/popups/suggestion';
@@ -73,6 +76,7 @@ import type { HistoryStore } from '../../browser/history/history-store';
 import { defaultUserAgentOverrides } from '../../browser/identity/default-user-agent-overrides';
 import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
 import type { UserAgentRuleStore } from '../../browser/identity/user-agent-rule-store';
+import type { BrowserLayoutStore } from '../../browser/layout/browser-layout-store';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
@@ -91,6 +95,7 @@ export class BrowserHandlers {
     private readonly permissions: SitePermissionStore,
     private readonly search: SearchSettingsStore,
     private readonly userAgentRules: UserAgentRuleStore,
+    private readonly layout: BrowserLayoutStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -99,6 +104,10 @@ export class BrowserHandlers {
     this.registerHistory(registry);
     this.registerSearch(registry);
     this.registerUserAgentRules(registry);
+    registry.handle(getBrowserLayoutContract, async (): Promise<BrowserLayout> => Promise.resolve(this.layout.layout));
+    registry.handle(updateBrowserLayoutContract, async (layout: BrowserLayout): Promise<BrowserLayout> =>
+      this.layout.update(layout),
+    );
     this.registerBookmarks(registry);
     this.registerPermissions(registry);
   }

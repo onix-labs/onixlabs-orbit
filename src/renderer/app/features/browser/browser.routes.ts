@@ -3,6 +3,7 @@ import type { Routes } from '@angular/router';
 import { BrowserPage } from './pages/browser-page/browser-page';
 import { SignInWindowPage } from './pages/sign-in-window-page/sign-in-window-page';
 import { BookmarksState } from './services/bookmarks-state';
+import { BrowserLayoutState } from './services/browser-layout-state';
 import { BrowserStore } from './services/browser-store';
 import { BrowsingHistory } from './services/browsing-history';
 import { SitePermissionsState } from './services/site-permissions-state';
@@ -16,7 +17,7 @@ export const browserRoutes: Routes = [
     path: '',
     title: 'Browser · Orbit',
     component: BrowserPage,
-    providers: [BrowserStore, BookmarksState, BrowsingHistory, SitePermissionsState],
+    providers: [BrowserStore, BookmarksState, BrowserLayoutState, BrowsingHistory, SitePermissionsState],
   },
   { path: 'sign-in-window', title: 'Sign in', component: SignInWindowPage },
 ];

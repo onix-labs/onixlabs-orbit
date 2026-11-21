@@ -744,3 +744,47 @@ test('shows a hovered link’s address over the foot of the page, and the zoom t
     await site.stop();
   }
 });
+
+test('resizes the side panel and folds its sections, and keeps both across a restart', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  try {
+    await first.window.getByTestId('side-panel-toggle').click();
+    const divider: Locator = first.window.getByRole('separator', { name: 'Resize the side panel' });
+    await expect(divider).toHaveAttribute('aria-valuenow', '256');
+    await divider.focus();
+    await divider.press('ArrowRight');
+    await divider.press('ArrowRight');
+    await expect(divider).toHaveAttribute('aria-valuenow', '288');
+    // Dragging works as the keyboard does.
+    const box: Rectangle | null = await divider.boundingBox();
+    if (box === null) {
+      throw new Error('The divider is not on screen.');
+    }
+    await first.window.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await first.window.mouse.down();
+    await first.window.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 4 });
+    await first.window.mouse.up();
+    await expect(divider).toHaveAttribute('aria-valuenow', '328');
+    await first.window.getByTestId('side-panel-bookmarks-toggle').click();
+    await expect(first.window.getByTestId('side-panel-bookmarks-toggle')).toHaveAttribute('aria-expanded', 'false');
+    // The layout is kept once it settles.
+    await first.window.waitForTimeout(800);
+    await first.close();
+
+    const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+    try {
+      await second.window.getByTestId('side-panel-toggle').click();
+      const again: Locator = second.window.getByRole('separator', { name: 'Resize the side panel' });
+      await expect(again).toHaveAttribute('aria-valuenow', '328');
+      await expect(second.window.getByTestId('side-panel-bookmarks-toggle')).toHaveAttribute('aria-expanded', 'false');
+      await expect(second.window.getByTestId('side-panel-tabs-toggle')).toHaveAttribute('aria-expanded', 'true');
+      await again.dblclick();
+      await expect(again).toHaveAttribute('aria-valuenow', '256');
+    } finally {
+      await second.dispose();
+    }
+  } catch (error: unknown) {
+    await first.dispose();
+    throw error;
+  }
+});

@@ -1,6 +1,7 @@
 import type { AnchorRequest } from '../browser/anchor-request';
 import type { BookmarkRequest } from '../browser/bookmark-request';
 import type { Bookmarks } from '../browser/bookmarks';
+import type { BrowserLayout } from '../browser/browser-layout';
 import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { BrowserStateListener } from '../browser/browser-state-listener';
@@ -82,6 +83,8 @@ export interface BrowserApi {
   clearBrowsingData(): Promise<void>;
   getSearchSettings(): Promise<SearchSettings>;
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
+  getLayout(): Promise<BrowserLayout>;
+  updateLayout(layout: BrowserLayout): Promise<BrowserLayout>;
   listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>>;
   setUserAgentRule(rule: UserAgentRule): Promise<ReadonlyArray<UserAgentRuleEntry>>;
   removeUserAgentRule(request: UserAgentRuleHostRequest): Promise<ReadonlyArray<UserAgentRuleEntry>>;

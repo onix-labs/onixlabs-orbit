@@ -53,4 +53,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE user_agent_rules (host TEXT PRIMARY KEY, preset TEXT NOT NULL, created_at INTEGER NOT NULL)',
     ],
   },
+  {
+    version: 107,
+    description: 'The side panel’s width and folded sections',
+    statements: ['CREATE TABLE browser_layout (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
+  },
 ];

@@ -37,6 +37,7 @@ import { defaultUserAgentOverrides } from './identity/default-user-agent-overrid
 import { effectiveUserAgentRules } from './identity/effective-user-agent-rules';
 import { UserAgentPolicy } from './identity/user-agent-policy';
 import { UserAgentRuleStore } from './identity/user-agent-rule-store';
+import { BrowserLayoutStore } from './layout/browser-layout-store';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
@@ -111,7 +112,15 @@ export class BrowserModule extends FeatureModule {
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
-    await Promise.all([bookmarks.load(), permissions.load(), zoom.load(), search.load(), userAgentRules.load()]);
+    const layout: BrowserLayoutStore = new BrowserLayoutStore(context.database, context.logger);
+    await Promise.all([
+      bookmarks.load(),
+      permissions.load(),
+      zoom.load(),
+      search.load(),
+      userAgentRules.load(),
+      layout.load(),
+    ]);
     const searchUrl: () => string = (): string => search.searchUrl();
     bookmarks.onChanged((tree: Bookmarks): void => {
       context.events.publish(bookmarksChangedContract, tree);
@@ -201,7 +210,7 @@ export class BrowserModule extends FeatureModule {
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);
-    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules).register(context.ipc);
+    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout).register(context.ipc);
     signInWindows.register(context.ipc);
 
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());

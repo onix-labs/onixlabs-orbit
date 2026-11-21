@@ -45,6 +45,8 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import { defaultSearchSettings } from '@shared/browser/default-search-settings';
 import type { SearchSettings } from '@shared/browser/search-settings';
 import { searchUrlOf } from '@shared/browser/search-url-of';
+import type { BrowserLayout } from '@shared/browser/browser-layout';
+import { defaultBrowserLayout } from '@shared/browser/default-browser-layout';
 import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
 import { UserAgentPreset } from '@shared/browser/user-agent-preset';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
@@ -67,6 +69,7 @@ export class PreviewBrowser implements BrowserApi {
   public readonly opened: Array<OpenWindowRequest> = [];
   public searchSettings: SearchSettings = defaultSearchSettings;
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
+  public layout: BrowserLayout = defaultBrowserLayout;
   public readonly shownMenus: Array<string> = [];
 
   private tabs: Array<TabState> = [];
@@ -377,6 +380,15 @@ export class PreviewBrowser implements BrowserApi {
   public async updateSearchSettings(settings: SearchSettings): Promise<SearchSettings> {
     this.searchSettings = settings;
     return Promise.resolve(settings);
+  }
+
+  public async getLayout(): Promise<BrowserLayout> {
+    return Promise.resolve(this.layout);
+  }
+
+  public async updateLayout(layout: BrowserLayout): Promise<BrowserLayout> {
+    this.layout = layout;
+    return Promise.resolve(layout);
   }
 
   public async listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>> {

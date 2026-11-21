@@ -1,4 +1,5 @@
 import { TemplatePortal } from '@angular/cdk/portal';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -15,11 +16,14 @@ import {
   ViewContainerRef,
   type WritableSignal,
 } from '@angular/core';
+import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import type { Bookmarks } from '@shared/browser/bookmarks';
+import type { BrowserLayout } from '@shared/browser/browser-layout';
 import type { FindResult } from '@shared/browser/find-result';
 import { InternalPage } from '@shared/browser/internal-page';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { ShellCommand } from '@shared/browser/shell-command';
+import { SidePanelWidths } from '@shared/browser/side-panel-widths';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
@@ -42,6 +46,7 @@ import { SidePanel } from '../../components/side-panel/side-panel';
 import type { TabMove } from '../../components/tab-strip/tab-move';
 import { TabStrip } from '../../components/tab-strip/tab-strip';
 import { BookmarksState } from '../../services/bookmarks-state';
+import { BrowserLayoutState } from '../../services/browser-layout-state';
 import { BrowserStore } from '../../services/browser-store';
 import { containsBookmark } from '../../services/contains-bookmark';
 
@@ -49,7 +54,7 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
 
 /**
  * The browser: the window's tabs (in the title strip), the address bar, the bookmarks bar, the side
- * panel, the find bar and the page. The page itself is drawn by the main process over the page
+ * panel (resizable; its width and folded sections are kept), the find bar and the page. The page itself is drawn by the main process over the page
  * area; Orbit's own pages (new tab, history, bookmarks, site permissions) and error pages are drawn
  * here, in the page's place, while the main process keeps the web page hidden. The page is hidden too
  * while one of the window's overlays is open (the downloads popover, a dialog), since pages draw over
@@ -58,6 +63,8 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
 @Component({
   selector: 'app-browser-page',
   imports: [
+    NgTemplateOutlet,
+    SplitPane,
     AddressBar,
     BookmarksPage,
     ErrorPage,
@@ -85,6 +92,10 @@ export class BrowserPage implements OnInit {
   protected readonly bookmarks: Signal<Bookmarks>;
   protected readonly isBookmarked: Signal<boolean>;
   protected readonly isSidePanelOpen: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly layout: Signal<BrowserLayout>;
+  protected readonly defaultPanelWidth: number = SidePanelWidths.Default;
+  protected readonly narrowestPanel: number = SidePanelWidths.Narrowest;
+  protected readonly widestPanel: number = SidePanelWidths.Widest;
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
   private readonly titleTabs: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTabs');
   private readonly findBar: Signal<FindBar | undefined> = viewChild(FindBar);
@@ -93,6 +104,7 @@ export class BrowserPage implements OnInit {
   public constructor(
     private readonly store: BrowserStore,
     private readonly bookmarksState: BookmarksState,
+    private readonly layoutState: BrowserLayoutState,
     private readonly overlays: OpenOverlays,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
@@ -105,6 +117,7 @@ export class BrowserPage implements OnInit {
     this.lock = store.lock;
     this.findResult = store.findResult;
     this.bookmarks = bookmarksState.bookmarks;
+    this.layout = layoutState.layout;
     this.isBookmarked = computed<boolean>((): boolean => {
       const tab: TabState | undefined = store.activeTab();
       return tab !== undefined && containsBookmark(bookmarksState.bookmarks(), tab.url);
@@ -146,6 +159,7 @@ export class BrowserPage implements OnInit {
   public ngOnInit(): void {
     void this.store.start();
     void this.bookmarksState.start();
+    void this.layoutState.start();
   }
 
   protected async activate(tabId: TabId): Promise<void> {
@@ -195,6 +209,17 @@ export class BrowserPage implements OnInit {
 
   protected async editBookmark(anchor: PopupAnchor): Promise<void> {
     await this.store.editBookmark(anchor);
+  }
+
+  protected resizePanel(sizes: ReadonlyArray<number>): void {
+    const width: number | undefined = sizes[0];
+    if (width !== undefined) {
+      this.layoutState.update({ sidePanelWidth: width });
+    }
+  }
+
+  protected foldSection(change: Partial<BrowserLayout>): void {
+    this.layoutState.update(change);
   }
 
   protected toggleSidePanel(): void {

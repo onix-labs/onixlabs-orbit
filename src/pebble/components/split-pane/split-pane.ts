@@ -19,7 +19,8 @@ const keyboardStep: number = 16;
  * leading panes have widths in pixels (`sizes`: one width for two panes, two for three); the last
  * pane takes the rest. Content marked `pebbleSplitFirst` and `pebbleSplitSecond` fills the leading
  * panes and the rest fills the last. Each divider is a focusable ARIA window splitter: the arrow keys
- * move it (Shift for bigger steps), Home and End take it to its limits.
+ * move it (Shift for bigger steps), Home and End take it to its limits; with `defaultSizes`,
+ * double-clicking it puts it back.
  *
  * ```html
  * <pebble-split-pane [(sizes)]="paneSizes" [resizeLabels]="['Resize folders', 'Resize message list']">
@@ -42,6 +43,8 @@ export class SplitPane {
   public readonly sizes: ModelSignal<ReadonlyArray<number>> = model<ReadonlyArray<number>>([280]);
   public readonly minSize: InputSignal<number> = input<number>(160);
   public readonly maxSize: InputSignal<number> = input<number>(640);
+  /** The widths double-clicking a divider goes back to, in order; none leaves double-clicks alone. */
+  public readonly defaultSizes: InputSignal<ReadonlyArray<number>> = input<ReadonlyArray<number>>([]);
   /** Each divider's accessible name, in order; "Resize pane" when missing. */
   public readonly resizeLabels: InputSignal<ReadonlyArray<string>> = input<ReadonlyArray<string>>([]);
 
@@ -73,6 +76,13 @@ export class SplitPane {
     }
     event.preventDefault();
     this.resize(index, next);
+  }
+
+  protected resetSize(index: number): void {
+    const size: number | undefined = this.defaultSizes()[index];
+    if (size !== undefined) {
+      this.resize(index, size);
+    }
   }
 
   protected startDrag(event: PointerEvent, index: number): void {

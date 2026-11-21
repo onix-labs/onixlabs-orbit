@@ -29,38 +29,62 @@
   @if (isFindOpen()) {
     <app-find-bar [result]="findResult()" (find)="find($event)" (closed)="closeFind()" />
   }
-  <div class="browser__body" [class.browser__body--panel]="isSidePanelOpen()">
-    @if (isSidePanelOpen()) {
+  @if (isSidePanelOpen()) {
+    <pebble-split-pane
+      class="browser__body"
+      data-testid="side-panel-split"
+      [sizes]="[layout().sidePanelWidth]"
+      [defaultSizes]="[defaultPanelWidth]"
+      [minSize]="narrowestPanel"
+      [maxSize]="widestPanel"
+      [resizeLabels]="['Resize the side panel']"
+      (sizesChange)="resizePanel($event)"
+    >
       <app-side-panel
+        pebbleSplitFirst
+        class="browser__panel"
         [tabs]="tabs()"
         [activeTabId]="activeTabId()"
         [bookmarks]="bookmarks()"
         [isLocked]="lock().lockTabs"
+        [showsTabs]="layout().showsTabs"
+        [showsBookmarks]="layout().showsBookmarks"
+        (showsTabsChange)="foldSection({ showsTabs: $event })"
+        (showsBookmarksChange)="foldSection({ showsBookmarks: $event })"
         (activate)="activate($event)"
         (closeTab)="close($event)"
         (openBookmark)="navigate($event)"
       />
-    }
-    <div class="browser__page">
-      <app-page-area class="browser__area" (boundsChange)="placePage($event)" />
-      @if (tab?.error; as error) {
-        <app-error-page class="browser__own" [error]="error" (retry)="run(commands.Reload)" />
-      } @else {
-        @switch (tab?.internalPage) {
-          @case (pages.NewTab) {
-            <app-new-tab-page class="browser__own" [bookmarks]="bookmarks()" (navigate)="navigate($event)" />
-          }
-          @case (pages.History) {
-            <app-history-page class="browser__own" (navigate)="navigate($event)" />
-          }
-          @case (pages.Bookmarks) {
-            <app-bookmarks-page class="browser__own" (navigate)="navigate($event)" />
-          }
-          @case (pages.Permissions) {
-            <app-permissions-page class="browser__own" />
-          }
+      <ng-container [ngTemplateOutlet]="pageArea" />
+    </pebble-split-pane>
+  } @else {
+    <div class="browser__body">
+      <ng-container [ngTemplateOutlet]="pageArea" />
+    </div>
+  }
+</div>
+
+<ng-template #pageArea>
+  @let shown = activeTab();
+  <div class="browser__page">
+    <app-page-area class="browser__area" (boundsChange)="placePage($event)" />
+    @if (shown?.error; as error) {
+      <app-error-page class="browser__own" [error]="error" (retry)="run(commands.Reload)" />
+    } @else {
+      @switch (shown?.internalPage) {
+        @case (pages.NewTab) {
+          <app-new-tab-page class="browser__own" [bookmarks]="bookmarks()" (navigate)="navigate($event)" />
+        }
+        @case (pages.History) {
+          <app-history-page class="browser__own" (navigate)="navigate($event)" />
+        }
+        @case (pages.Bookmarks) {
+          <app-bookmarks-page class="browser__own" (navigate)="navigate($event)" />
+        }
+        @case (pages.Permissions) {
+          <app-permissions-page class="browser__own" />
         }
       }
-    </div>
+    }
   </div>
-</div>
+</ng-template>

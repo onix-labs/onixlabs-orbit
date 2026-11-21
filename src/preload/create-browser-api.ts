@@ -42,7 +42,9 @@ import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
+import { getBrowserLayoutContract } from '@shared/ipc/contracts/get-browser-layout-contract';
 import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
+import { updateBrowserLayoutContract } from '@shared/ipc/contracts/update-browser-layout-contract';
 import { removeUserAgentRuleContract } from '@shared/ipc/contracts/remove-user-agent-rule-contract';
 import { setUserAgentRuleContract } from '@shared/ipc/contracts/set-user-agent-rule-contract';
 
@@ -100,6 +102,8 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     clearBrowsingData: createEmptyInvoker(port, clearBrowsingDataContract),
     getSearchSettings: createEmptyInvoker(port, getSearchSettingsContract),
     updateSearchSettings: createInvoker(port, updateSearchSettingsContract),
+    getLayout: createEmptyInvoker(port, getBrowserLayoutContract),
+    updateLayout: createInvoker(port, updateBrowserLayoutContract),
     listUserAgentRules: createEmptyInvoker(port, listUserAgentRulesContract),
     setUserAgentRule: createInvoker(port, setUserAgentRuleContract),
     removeUserAgentRule: createInvoker(port, removeUserAgentRuleContract),

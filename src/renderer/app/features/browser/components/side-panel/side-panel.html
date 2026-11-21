@@ -50,6 +50,7 @@
       type="button"
       class="panel__heading"
       [attr.aria-expanded]="showsBookmarks()"
+      data-testid="side-panel-bookmarks-toggle"
       (click)="showsBookmarks.set(!showsBookmarks())"
     >
       <pebble-icon [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />

@@ -106,6 +106,10 @@ for (const scheme of ['light', 'dark']) {
       await orbit.window.waitForTimeout(2000);
       await go(orbit.window, 'apps');
       await shot('apps-list');
+      await go(orbit.window, 'browser');
+      await orbit.window.getByTestId('side-panel-toggle').click();
+      await orbit.window.waitForTimeout(500);
+      await shot('browser-side-panel');
     } finally {
       await orbit.dispose();
       await site.stop();

@@ -11,6 +11,7 @@ import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
 import { BookmarksState } from '../../services/bookmarks-state';
+import { BrowserLayoutState } from '../../services/browser-layout-state';
 import { BrowserStore } from '../../services/browser-store';
 import { BrowsingHistory } from '../../services/browsing-history';
 import { SitePermissionsState } from '../../services/site-permissions-state';
@@ -22,12 +23,14 @@ describe('BrowserPage', (): void => {
 
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
+    bridge.browser.layout = { sidePanelWidth: 300, showsTabs: true, showsBookmarks: false };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: OrbitBridge, useValue: bridge },
         BrowserStore,
         BookmarksState,
+        BrowserLayoutState,
         BrowsingHistory,
         SitePermissionsState,
       ],
@@ -102,6 +105,23 @@ describe('BrowserPage', (): void => {
     queryByTestId(fixture, 'side-panel-toggle')?.click();
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'side-panel')).toBeUndefined();
+  });
+
+  it('opens the side panel as wide as it was left, folded as it was, and keeps changes', async (): Promise<void> => {
+    queryByTestId(fixture, 'side-panel-toggle')?.click();
+    await fixture.whenStable();
+    const divider: HTMLElement | null | undefined = queryByTestId(fixture, 'side-panel-split')?.querySelector(
+      '[role="separator"]',
+    );
+    expect(divider?.getAttribute('aria-valuenow')).toBe('300');
+    expect(queryByTestId(fixture, 'side-panel-bookmarks-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    divider?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    queryByTestId(fixture, 'side-panel-tabs-toggle')?.click();
+    await fixture.whenStable();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 400);
+    });
+    expect(bridge.browser.layout).toEqual({ sidePanelWidth: 316, showsTabs: false, showsBookmarks: false });
   });
 
   it('keeps the side panel as it is while the layout is locked', async (): Promise<void> => {
