@@ -1,13 +1,6 @@
-@use 'pebble/mixins' as pebble;
-
-// The page is drawn over this box; the recessed panel shows while a page loads.
+// Only a box the web page is drawn over, from outside the DOM: it has no look of its own, since the
+// page covers it, and Orbit's own pages (the new tab page, history) fill it plainly.
 :host {
-  @include pebble.recessed(md);
-
   display: block;
-  // The native page is drawn with plain round corners of 8px (ElectronPageView), so the box behind it
-  // matches: the tile's curve less the tile's padding, round rather than squircle.
-  border-radius: var(--pebble-space-2);
-  corner-shape: round;
   min-height: 0;
 }

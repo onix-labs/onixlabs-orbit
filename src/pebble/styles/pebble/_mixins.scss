@@ -601,10 +601,14 @@
   corner-shape: var(--pebble-corner-shape);
   background: var(--pebble-surface);
   color: var(--pebble-heading);
+  // Pebble fades colour changes; a tab turning active would fade its edge in from the text colour,
+  // flashing white in the dark theme and near-black in the light. It changes at once instead.
+  transition: none;
 
   &::before,
   &::after {
     content: '';
+    transition: none;
     position: absolute;
     bottom: 0;
     box-sizing: border-box;

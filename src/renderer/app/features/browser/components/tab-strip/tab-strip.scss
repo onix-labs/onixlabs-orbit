@@ -101,6 +101,11 @@
   corner-bottom-left-shape: round;
 }
 
+.tab:has(+ .tab--active) > .tab__button:last-child {
+  // Steps back with the highlight, so it keeps its usual space from the highlight's edge.
+  margin-right: calc(var(--pebble-space-1) + var(--tab-gap));
+}
+
 .tab:has(+ .tab--active)::before {
   right: var(--tab-gap);
   border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
@@ -120,12 +125,33 @@
   min-width: 0;
 }
 
-.tab--drop-before {
-  box-shadow: inset 2px 0 0 var(--pebble-focus);
+// Where a dragged tab will land: a short bar in the gap between tabs, in the muted text colour. It is
+// drawn beside the tab, not on its edge, so it never reads as a border, least of all on the active tab.
+.tab--drop-before,
+.tab--drop-after {
+  // Above the active tab's flares, which reach into the gap.
+  z-index: 2;
 }
 
-.tab--drop-after {
-  box-shadow: inset -2px 0 0 var(--pebble-focus);
+.tab--drop-before > .tab__select::after,
+.tab--drop-after > .tab__select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 1rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.tab--drop-before > .tab__select::after {
+  left: -1px;
+}
+
+.tab--drop-after > .tab__select::after {
+  right: -1px;
 }
 
 // Taller than the others and one pixel past the strip, so it covers the tile's top edge where they

@@ -48,8 +48,9 @@
 
 // Orbit's own pages and error pages are drawn where the web page would be.
 .browser__own {
-  @include pebble.surface(lg);
-
+  // Orbit's own pages sit straight on the browser tile, where a web page would be: no surface, edges
+  // or corners of their own. They scroll within the page area.
   position: absolute;
   inset: 0;
+  overflow: auto;
 }
