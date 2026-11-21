@@ -3,7 +3,15 @@ import { basename, join } from 'node:path';
 
 import { TodoFileError } from '@shared/todos/todo-file-error';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
-import { app, dialog, type OpenDialogReturnValue, type SaveDialogReturnValue } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  type OpenDialogOptions,
+  type OpenDialogReturnValue,
+  type SaveDialogOptions,
+  type SaveDialogReturnValue,
+} from 'electron';
 
 import type { OpenedTodoFile } from './opened-todo-file';
 import { todoFileExtensions } from './todo-file-extensions';
@@ -19,16 +27,19 @@ const names: Readonly<Record<TodoFileFormat, string>> = {
 };
 
 /**
- * {@link TodoFiles} through Electron's file dialogs, reading and writing asynchronously so the
- * main process never waits on the disk.
+ * {@link TodoFiles} through Electron's file dialogs, attached to the focused window as sheets,
+ * reading and writing asynchronously so the main process never waits on the disk.
  */
 export class ElectronTodoFiles extends TodoFiles {
   public async save(suggestedName: string, format: TodoFileFormat, content: string): Promise<string | undefined> {
-    const result: SaveDialogReturnValue = await dialog.showSaveDialog({
+    const options: SaveDialogOptions = {
       title: 'Export to-dos',
       defaultPath: join(app.getPath('documents'), suggestedName),
       filters: [{ name: names[format], extensions: [...todoFileExtensions[format]] }],
-    });
+    };
+    const window: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const result: SaveDialogReturnValue =
+      window === null ? await dialog.showSaveDialog(options) : await dialog.showSaveDialog(window, options);
     if (result.canceled || result.filePath === '') {
       return undefined;
     }
@@ -37,11 +48,14 @@ export class ElectronTodoFiles extends TodoFiles {
   }
 
   public async open(format: TodoFileFormat): Promise<OpenedTodoFile | undefined> {
-    const result: OpenDialogReturnValue = await dialog.showOpenDialog({
+    const options: OpenDialogOptions = {
       title: 'Import to-dos',
       properties: ['openFile'],
       filters: [{ name: names[format], extensions: [...todoFileExtensions[format]] }],
-    });
+    };
+    const window: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const result: OpenDialogReturnValue =
+      window === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(window, options);
     const path: string | undefined = result.filePaths[0];
     if (result.canceled || path === undefined) {
       return undefined;
