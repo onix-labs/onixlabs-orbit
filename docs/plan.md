@@ -543,6 +543,7 @@ pretend mail account and the echo AI provider (which calls an action when told `
 | **12 Windows and Linux** | Not started | |
 | **13 Torrents** | Not started | |
 | **Integration** (21 November) | Done | Start order checked, mail ↔ calendar/to-dos/notes, browser → notes/to-dos, wake and untrusted rules, Ask buttons, session unregistering, menu extension point, shell layout, one Settings page, e2e harness |
+| **Neo's last features** (21 November) | Done | Ported so Neo can be deleted: screen sharing (system picker on macOS 15, else Orbit's; always asks), the page menu's link, image, spelling and editing items and View Page Source (⌥⌘U), Move Tab to New Window (reopens the tab) and Close Tabs to the Right, the docked-app icon menu, editable per-site User-Agent rules (Settings › Browser › Site compatibility), suggestions from the chosen engine, the hovered link's address and the zoom readout, the list of all tabs, the resizable side panel (width and folded sections kept), a docked app as the title strip's only tab, "Web pages follow Orbit's theme", and Import from Neo; Neo's constraints, permissions, shortcuts and build tips are in `architecture.md` |
 
 **Known gaps to decide on:** none open from the journeys. (Web pages now step aside while the
 window's own popovers, dialogs, menus and the approval tray are open; ⌘N makes something new in the

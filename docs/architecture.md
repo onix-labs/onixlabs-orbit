@@ -53,6 +53,28 @@ nothing of the user's. `ORBIT_FAKE_AI=1` (also unpackaged only) swaps every AI p
 then goes only to that server's own origin. `ORBIT_FAKE_SCREENS=1` (unpackaged only) offers one
 made-up screen to share, as the container's virtual display can't be captured.
 
+## Critical constraints
+
+From Neo, and as true of Orbit:
+
+- **Nothing draws over a web page.** Each page (a tab, a docked app) is an Electron
+  `WebContentsView` laid over the window by pixel bounds, above everything the window's DOM draws:
+  no `z-index` or CDK overlay reaches over it. So anything that must appear over a page (menus,
+  address suggestions, prompts, notices, the hovered link's address) is drawn in a pop-up window
+  (`PopupHost`), and while one of the window's own overlays is open (a Pebble dialog or popover) the
+  page steps aside (`OpenOverlays`: the page area reports hidden bounds). The page area measures
+  itself and sends its bounds; the main process places the page there.
+- **`setBorderRadius` is round only.** A native view's corners are plain round arcs, never Pebble's
+  squircle, so the page area and anything framing a page use plain round corners of the page's radius
+  (`electron-page-view.ts` and `page-area.scss` are kept in step).
+- **The title strip is a drag region.** The window is dragged by it, so a page never sees the pointer
+  there and CSS `:hover` never matches on a drag area. Every control in it (tabs, buttons) opts out
+  with `-webkit-app-region: no-drag`; anything that must react to hover has to be one of those.
+- **A docked app has one page**, shown in one window at a time; the window that last showed the app
+  has it.
+- **Web pages are never trusted**: no Orbit preload in them, nothing written into them
+  (`executeJavaScript`), and their messages only through `listenToPages` contracts.
+
 ## How the parts fit together
 
 `Application` (`src/main/app/application.ts`) is the composition root: it opens the database,
@@ -181,8 +203,19 @@ window reports.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
-- **Storage** (100–106): history, the bookmark tree, permission answers, zoom per site, the session,
-  how to search (`SearchSettingsStore`), and the user's User-Agent rules.
+- **Side panel**: the window's tabs and the bookmarks, each section folding away, beside the page on
+  Pebble's split pane: drag the divider, use the arrow keys on it, or double-click it for 16rem. Its
+  width and folded sections are kept (`BrowserLayoutStore`, migration 107) for every window.
+- **Import from Neo** (Settings › Browser): reads Neo's `bookmarks.json`, `history.json` and
+  `configuration.json` (zod-checked entry by entry; Neo's folder is only read) from
+  `~/Library/Application Support/Neo`, or a folder the user chooses when it isn't there (the main
+  process asks; a window never names a path; unpackaged runs honour `ORBIT_NEO_DATA_DIR` for the
+  tests). Bookmarks go into an "Imported from Neo" folder and visits into the history at their own
+  times, leaving out addresses already bookmarked and visits already recorded, so a second import
+  adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
+  ones ticked.
+- **Storage** (100–107): history, the bookmark tree, permission answers, zoom per site, the session,
+  how to search (`SearchSettingsStore`), the user's User-Agent rules, and the side panel's layout.
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint
@@ -191,6 +224,20 @@ window reports.
   private windows) nothing typed leaves the computer.
   Private windows keep nothing on disk, are never listed, read or touched by agents, and their
   session is unregistered when they close.
+
+### Site permissions
+
+| Chromium permission | Orbit |
+|---|---|
+| camera and microphone, geolocation, notifications, clipboard-read, MIDI, window-management, idle-detection, openExternal | asked once per site (`PermissionGate`), the answer remembered (private windows: in memory) |
+| fullscreen, pointer lock, keyboard lock, clipboard write, speaker selection, storage access | allowed: they follow from something the user did |
+| display-capture (screen sharing) | asked every time (`ScreenShareGate`): macOS 15's picker after Orbit confirms the site, elsewhere Orbit's picker |
+| notifications in a docked app | refused: the dock's preload gives the site Orbit's own notifications |
+| USB, HID, serial, Bluetooth and anything unknown | refused |
+
+Electron can't tell a page a permission is "not decided yet": the synchronous check answers only
+yes or no, so a site whose notifications are undecided reads them as blocked
+(`Notification.permission` is `denied`) until it asks.
 
 ## The app dock
 
@@ -201,7 +248,10 @@ copies the browser's cookies first. Its page runs only `dock-page-preload.js`, w
 site's `Notification` and `navigator.setAppBadge` and sends one-way messages that can only be shown
 or counted. `DockManager` moves an app's page into whichever window shows `/apps/:appId`, keeps it
 running when its window closes, and works out unread counts (title, badge, else notifications);
-the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode. An app's
+the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode. In app
+mode the app is the title strip's only tab (claimed through `TitleStripSlot`, drawn with Pebble's
+`joined-tab` look as the browser's active tab is), carrying its Back, Forward, Reload, Home and
+settings buttons where a close button would be; its page sits on the raised tile under it. An app's
 right-click menu in the side strip (Reload, Go to Home Page, Open in Browser Tab, Remove from Dock…)
 opens over the page in the window's pop-up, which the browser lends the dock (`WindowMenusSlot`,
 as it lends its sign-in windows); the window carries the choice out, asking before removing.
@@ -305,6 +355,45 @@ folder); export notebooks, everything, or one note as Markdown or HTML. Explicit
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.
+
+## Keyboard shortcuts
+
+The application menu holds them, so they work while a page has the keyboard (Ctrl for ⌘ on Windows
+and Linux).
+
+| Shortcut | Action |
+|---|---|
+| ⌘T / ⌘N / ⇧⌘N | New tab / something new in the part showing (a window in the browser) / private window |
+| ⌘W / ⇧⌘W | Close tab (the window, when the browser isn't showing) / close window |
+| ⇧⌘T | Reopen the last closed tab |
+| ⌘L | Focus the address bar |
+| ⌘F, ⌘G, ⇧⌘G | Find, next, previous |
+| ⌘R, ⇧⌘R | Reload, reload ignoring the cache |
+| ⌘[ / ⌘] | Back / forward |
+| ⌘+ / ⌘- / ⌘0 | Zoom in / out / actual size |
+| ⌘D / ⌥⌘B | Bookmark this page / show all bookmarks |
+| ⌘Y | History |
+| ⌘P | Print |
+| ⌘S | Show or hide the browser's side panel |
+| ⌥⌘U | View the page's source |
+| ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
+| ⌘, | Settings |
+| ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
+| ⌥⌘N | New message |
+| ⇧⌘M | Switch between the browser and the docked apps |
+| ⌥⌘I, ⌥⇧⌘I | Developer tools for the page, for Orbit (unpackaged only) |
+
+## Building and testing tips
+
+- In an AI agent's sandbox, run `ng build` and `ng test` with
+  `NG_BUILD_CACHE_STORE=sqlite NG_CLI_ANALYTICS=false` (the default cache and analytics need what
+  the sandbox refuses).
+- Electron can't run inside such a sandbox, and should never open on the user's screen while they
+  work: run the end-to-end tests and screenshots in the Linux container (`npm run test:e2e`,
+  `npm run capture:screens`; with buildx, `BUILDX_CONFIG` pointed at a writable folder). Unit tests,
+  lint and the build run locally (`npm run check`).
+- Web pages are native views, so they never appear in a container screenshot: check where something
+  over a page is placed against the page view's bounds instead (as the link-preview test does).
 
 ## Tests
 
