@@ -14,4 +14,12 @@ describe('NoteHtml', (): void => {
     expect(cleaned).toContain('<input type="checkbox" data-task-index="0">');
     expect(cleaned).not.toMatch(/onclick|onerror|iframe|javascript|script/);
   });
+
+  it('keeps its own classes and drops any that could borrow Orbit’s styles', (): void => {
+    const html: NoteHtml = TestBed.inject(NoteHtml);
+    const cleaned: string = html.clean(
+      '<p id="app-root" class="pebble-button wiki-link">x</p><b class="notice">z</b><code class="language-ts">y</code>',
+    );
+    expect(cleaned).toBe('<p class="wiki-link">x</p><b>z</b><code class="language-ts">y</code>');
+  });
 });

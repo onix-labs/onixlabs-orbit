@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
-import DOMPurify from 'dompurify';
+import createDOMPurify, { type DOMPurify, type UponSanitizeAttributeHookEvent } from 'dompurify';
 
 import type { RenderedNote } from './rendered-note';
 
@@ -20,18 +20,36 @@ const forbiddenTags: Array<string> = [
   'video',
 ];
 
+// The classes note rendering adds itself, and code blocks' languages. Any other class could borrow
+// Orbit's global styles to fake its buttons and notices inside the note.
+const ownClasses: ReadonlySet<string> = new Set<string>(['wiki-link', 'unsafe-link', 'missing-image']);
+
+function isOwnClass(name: string): boolean {
+  return ownClasses.has(name) || /^language-[\w-]+$/.test(name);
+}
+
 /**
  * Renders a note's Markdown for the preview: `marked` (through {@link NoteMarkdown}) and then
  * DOMPurify, so HTML written in a note can format text but never run a script, load a frame, post
- * a form or carry a `javascript:` link, and pictures from the internet wait until the user asks. Only after DOMPurify is the result marked as trusted for
+ * a form, carry a `javascript:` link or dress up as Orbit's own controls, and pictures from the
+ * internet wait until the user asks. Only after DOMPurify is the result marked as trusted for
  * Angular, whose own sanitizer would otherwise strip the checklist boxes and link data the
  * preview needs.
  */
 @Injectable({ providedIn: 'root' })
 export class NoteHtml {
   private readonly markdown: NoteMarkdown = new NoteMarkdown();
+  // Notes' own instance, so the class rule below applies to nothing else.
+  private readonly purify: DOMPurify = createDOMPurify(globalThis);
 
-  public constructor(private readonly sanitizer: DomSanitizer) {}
+  public constructor(private readonly sanitizer: DomSanitizer) {
+    this.purify.addHook('uponSanitizeAttribute', (_node: Element, data: UponSanitizeAttributeHookEvent): void => {
+      if (data.attrName === 'class') {
+        data.attrValue = data.attrValue.split(/\s+/).filter(isOwnClass).join(' ');
+        data.keepAttr = data.attrValue !== '';
+      }
+    });
+  }
 
   /**
    * @param body The note's Markdown.
@@ -50,9 +68,9 @@ export class NoteHtml {
   }
 
   public clean(html: string): string {
-    return DOMPurify.sanitize(html, {
+    return this.purify.sanitize(html, {
       FORBID_TAGS: forbiddenTags,
-      FORBID_ATTR: ['style'],
+      FORBID_ATTR: ['style', 'id'],
       // Addresses may be web, mail or in-page links, or plain values (a box's `type`); no other scheme.
       ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|#|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
     });
