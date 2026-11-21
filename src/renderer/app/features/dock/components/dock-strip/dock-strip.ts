@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, type OnInit, type Signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Icon } from '@pebble/components/icon/icon';
+import { DockAppCommand } from '@shared/dock/dock-app-command';
+import { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 
 import { AppPath } from '../../../../app-path';
@@ -10,7 +12,9 @@ import { DockAppIcon } from '../dock-app-icon/dock-app-icon';
 
 /**
  * The dock's section of the shell's side strip: the docked apps with their unread counts, a button
- * to add one, and the one button that switches between browser mode and app mode (also ⇧⌘M).
+ * to add one, and the one button that switches between browser mode and app mode (also ⇧⌘M). An
+ * app's right-click menu (drawn over the page by the main process) reloads it, takes it home, opens
+ * its page in a browser tab or removes it.
  */
 @Component({
   selector: 'app-dock-strip',
@@ -42,6 +46,26 @@ export class DockStrip implements OnInit {
       return `${app.name}, ${String(app.unreadCount)} unread`;
     }
     return app.hasUnread ? `${app.name}, unread items` : app.name;
+  }
+
+  protected async showMenu(event: MouseEvent, app: DockAppState): Promise<void> {
+    event.preventDefault();
+    switch (await this.store.showMenu(app.id)) {
+      case DockAppMenuCommand.Reload:
+        await this.store.run(app.id, DockAppCommand.Reload);
+        return;
+      case DockAppMenuCommand.Home:
+        await this.store.run(app.id, DockAppCommand.Home);
+        return;
+      case DockAppMenuCommand.OpenInBrowser:
+        await this.store.openInBrowser(app);
+        return;
+      case DockAppMenuCommand.Remove:
+        await this.dialogs.remove(app);
+        return;
+      case undefined:
+        return;
+    }
   }
 
   protected async add(): Promise<void> {

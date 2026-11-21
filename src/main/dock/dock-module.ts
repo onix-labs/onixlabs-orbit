@@ -8,6 +8,7 @@ import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
+import type { WindowMenus } from '../popups/window-menus';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
@@ -38,8 +39,14 @@ export class DockModule extends FeatureModule {
 
   private dock: DockManager | undefined = undefined;
 
-  /** @param signInWindows The browser's sign-in windows, which docked apps' sign-in pop-ups use. */
-  public constructor(private readonly signInWindows: SignInWindowOpener) {
+  /**
+   * @param signInWindows The browser's sign-in windows, which docked apps' sign-in pop-ups use.
+   * @param menus The browser's window pop-ups, where an app's menu in the side strip opens.
+   */
+  public constructor(
+    private readonly signInWindows: SignInWindowOpener,
+    private readonly menus: WindowMenus,
+  ) {
     super();
   }
 
@@ -77,7 +84,7 @@ export class DockModule extends FeatureModule {
       },
     });
     this.dock = dock;
-    new DockHandlers(dock).register(context.ipc);
+    new DockHandlers(dock, this.menus).register(context.ipc);
     new DockPageMessages(new ElectronPageMessagePort(), dock, context.logger).listen();
     new DockActions(dock).register(context.actions);
     context.windows.onOpened((window: BrowserWindow): void => {

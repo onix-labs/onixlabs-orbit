@@ -9,6 +9,7 @@
           [attr.aria-label]="labelOf(app)"
           [attr.title]="labelOf(app)"
           [attr.data-testid]="'dock-app-' + app.name"
+          (contextmenu)="showMenu($event, app)"
         >
           <app-dock-app-icon [app]="app" />
         </a>

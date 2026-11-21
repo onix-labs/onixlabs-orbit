@@ -10,6 +10,7 @@ import { BrowserHandlers } from '../ipc/handlers/browser-handlers';
 import { PopupHandlers } from '../ipc/handlers/popup-handlers';
 import { ElectronMenuCommandSender } from '../menus/electron-menu-command-sender';
 import { PopupHosts } from '../popups/popup-hosts';
+import type { WindowMenusSlot } from '../popups/window-menus-slot';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
 import { WebSessionKind } from '../web/web-session-kind';
@@ -27,6 +28,7 @@ import { WindowsActionTarget } from './actions/windows-action-target';
 import { BookmarkFiles } from './bookmarks/bookmark-files';
 import { BookmarkStore } from './bookmarks/bookmark-store';
 import { ElectronFileChooser } from './bookmarks/electron-file-chooser';
+import { BrowserWindowMenus } from './browser-window-menus';
 import { BrowserWindows } from './browser-windows';
 import { BrowsingDataCleaner } from './data/browsing-data-cleaner';
 import { HistoryStore } from './history/history-store';
@@ -79,8 +81,14 @@ export class BrowserModule extends FeatureModule {
   public readonly migrations: ReadonlyArray<Migration> = browserMigrations;
   private windows: BrowserWindows | undefined = undefined;
 
-  /** @param sharedSignInWindows Where the browser lends its sign-in windows to the dock. */
-  public constructor(private readonly sharedSignInWindows: SignInWindowsSlot) {
+  /**
+   * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
+   * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
+   */
+  public constructor(
+    private readonly sharedSignInWindows: SignInWindowsSlot,
+    private readonly sharedMenus: WindowMenusSlot,
+  ) {
     super();
   }
 
@@ -189,6 +197,7 @@ export class BrowserModule extends FeatureModule {
       logger: context.logger,
     });
     this.windows = windows;
+    this.sharedMenus.provide(new BrowserWindowMenus(windows));
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);

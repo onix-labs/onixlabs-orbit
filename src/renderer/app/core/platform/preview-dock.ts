@@ -1,6 +1,7 @@
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import type { DockAppCommandRequest } from '@shared/dock/dock-app-command-request';
 import type { DockAppId } from '@shared/dock/dock-app-id';
+import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppRequestedListener } from '@shared/dock/dock-app-requested-listener';
 import type { DockAppState } from '@shared/dock/dock-app-state';
@@ -21,6 +22,9 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 export class PreviewDock implements DockApi {
   public lastBounds: DockPageBoundsRequest | undefined = undefined;
   public readonly signedOut: Array<DockAppId> = [];
+  public readonly commands: Array<string> = [];
+  /** What the next app menu answers, as if the user chose it. */
+  public menuAnswer: DockAppMenuCommand | undefined = undefined;
 
   private apps: Array<DockAppState> = [];
   private nextId: number = 1;
@@ -98,8 +102,13 @@ export class PreviewDock implements DockApi {
     return Promise.resolve(this.changed());
   }
 
-  public async runCommand(_request: DockAppCommandRequest): Promise<DockState> {
+  public async runCommand(request: DockAppCommandRequest): Promise<DockState> {
+    this.commands.push(`${request.command} ${request.appId}`);
     return Promise.resolve(this.state());
+  }
+
+  public async showAppMenu(_request: DockAppRequest): Promise<DockAppMenuCommand | undefined> {
+    return Promise.resolve(this.menuAnswer);
   }
 
   public async setPageBounds(request: DockPageBoundsRequest): Promise<DockState> {

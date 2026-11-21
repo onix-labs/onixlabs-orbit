@@ -1,10 +1,13 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import type { TabState } from '@shared/browser/tab-state';
+import { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { flushAsync } from '../../../../../../testing/flush-async';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { DockStore } from '../../services/dock-store';
 import { DockStrip } from './dock-strip';
@@ -26,6 +29,7 @@ describe('DockStrip', (): void => {
         { provide: OrbitBridge, useValue: bridge },
         provideRouter([
           { path: 'browser', children: [] },
+          { path: 'apps', children: [] },
           { path: 'apps/:appId', children: [] },
         ]),
       ],
@@ -49,5 +53,24 @@ describe('DockStrip', (): void => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', metaKey: true, shiftKey: true }));
     await fixture.whenStable();
     expect(TestBed.inject(DockStore).isAppMode()).toBe(true);
+  });
+
+  it('reloads an app, or takes it home, from its menu', async (): Promise<void> => {
+    bridge.dock.menuAnswer = DockAppMenuCommand.Reload;
+    queryByTestId(fixture, 'dock-app-WhatsApp')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await flushAsync();
+    bridge.dock.menuAnswer = DockAppMenuCommand.Home;
+    queryByTestId(fixture, 'dock-app-WhatsApp')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await flushAsync();
+    expect(bridge.dock.commands).toEqual([`reload ${whatsApp.id}`, `home ${whatsApp.id}`]);
+  });
+
+  it('opens an app’s page in a browser tab, and shows the browser', async (): Promise<void> => {
+    bridge.dock.menuAnswer = DockAppMenuCommand.OpenInBrowser;
+    queryByTestId(fixture, 'dock-app-WhatsApp')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await flushAsync();
+    expect(TestBed.inject(Router).url).toBe('/browser');
+    const tabs: ReadonlyArray<string> = (await bridge.browser.getState()).tabs.map((tab: TabState): string => tab.url);
+    expect(tabs).toContain('https://web.whatsapp.com/');
   });
 });

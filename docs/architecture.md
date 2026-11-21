@@ -78,6 +78,7 @@ Parts never import each other, in either process. What they share is in `Feature
 | `WebSessions` (`webSessions`) | Every session that shows web content; registered when made, unregistered when gone (a private window closed, a docked app removed) |
 | `AccountsSlot` (`accounts`) | Mail's `AccountDirectory`: connected accounts and access tokens |
 | `SignInWindowsSlot` | The browser's sign-in windows, lent to the dock |
+| `WindowMenusSlot` | The browser's window pop-ups, lent to the dock for its apps' menus |
 | `AppMenuExtensions` (`menu`) | Items other parts add to the browser's application menu |
 
 The actions, as registered at start:
@@ -194,7 +195,10 @@ copies the browser's cookies first. Its page runs only `dock-page-preload.js`, w
 site's `Notification` and `navigator.setAppBadge` and sends one-way messages that can only be shown
 or counted. `DockManager` moves an app's page into whichever window shows `/apps/:appId`, keeps it
 running when its window closes, and works out unread counts (title, badge, else notifications);
-the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode.
+the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode. An app's
+right-click menu in the side strip (Reload, Go to Home Page, Open in Browser Tab, Remove from Dock…)
+opens over the page in the window's pop-up, which the browser lends the dock (`WindowMenusSlot`,
+as it lends its sign-in windows); the window carries the choice out, asking before removing.
 
 ## Downloads
 

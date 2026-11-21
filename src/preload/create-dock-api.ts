@@ -1,5 +1,6 @@
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import type { DockAppCommandRequest } from '@shared/dock/dock-app-command-request';
+import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppRequestedListener } from '@shared/dock/dock-app-requested-listener';
 import type { DockAppState } from '@shared/dock/dock-app-state';
@@ -16,6 +17,7 @@ import { moveDockAppContract } from '@shared/ipc/contracts/move-dock-app-contrac
 import { removeDockAppContract } from '@shared/ipc/contracts/remove-dock-app-contract';
 import { runDockAppCommandContract } from '@shared/ipc/contracts/run-dock-app-command-contract';
 import { setDockPageBoundsContract } from '@shared/ipc/contracts/set-dock-page-bounds-contract';
+import { showDockAppMenuContract } from '@shared/ipc/contracts/show-dock-app-menu-contract';
 import { signOutDockAppContract } from '@shared/ipc/contracts/sign-out-dock-app-contract';
 import { updateDockAppContract } from '@shared/ipc/contracts/update-dock-app-contract';
 import type { DockApi } from '@shared/ipc/dock-api';
@@ -41,6 +43,10 @@ export function createDockApi(port: IpcRendererPort): DockApi {
   const removeApp: Invoker<DockAppRequest, DockState> = createInvoker(port, removeDockAppContract);
   const runCommand: Invoker<DockAppCommandRequest, DockState> = createInvoker(port, runDockAppCommandContract);
   const setPageBounds: Invoker<DockPageBoundsRequest, DockState> = createInvoker(port, setDockPageBoundsContract);
+  const showAppMenu: Invoker<DockAppRequest, DockAppMenuCommand | undefined> = createInvoker(
+    port,
+    showDockAppMenuContract,
+  );
   const onStateChanged: Subscriber<DockState> = createSubscriber(port, dockStateChangedContract);
   const onAppRequested: Subscriber<DockAppRequest> = createSubscriber(port, dockAppRequestedContract);
   return {
@@ -52,6 +58,7 @@ export function createDockApi(port: IpcRendererPort): DockApi {
     removeApp: async (request: DockAppRequest): Promise<DockState> => removeApp(request),
     runCommand: async (request: DockAppCommandRequest): Promise<DockState> => runCommand(request),
     setPageBounds: async (request: DockPageBoundsRequest): Promise<DockState> => setPageBounds(request),
+    showAppMenu: async (request: DockAppRequest): Promise<DockAppMenuCommand | undefined> => showAppMenu(request),
     onStateChanged: (listener: DockStateListener): Unsubscribe => onStateChanged(listener),
     onAppRequested: (listener: DockAppRequestedListener): Unsubscribe => onAppRequested(listener),
   };

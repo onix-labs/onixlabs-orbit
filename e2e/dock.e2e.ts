@@ -96,3 +96,27 @@ test('renames, mutes and removes an app from the apps page', async (): Promise<v
     await site.stop();
   }
 });
+
+test('opens an app in a browser tab and removes it from its menu in the side strip', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    await orbit.window.getByTestId('dock-app-Test chat').click({ button: 'right' });
+    let popup: Page = await ui.interactivePopup();
+    await expect(popup.getByTestId('menu-item-reload')).toBeVisible();
+    await popup.getByTestId('menu-item-open-in-browser').click();
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url);
+
+    await orbit.window.getByTestId('dock-app-Test chat').click({ button: 'right' });
+    popup = await ui.interactivePopup();
+    await popup.getByTestId('menu-item-remove').click();
+    await orbit.window.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

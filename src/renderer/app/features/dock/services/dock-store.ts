@@ -6,6 +6,7 @@ import type { TabState } from '@shared/browser/tab-state';
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import type { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
+import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockState } from '@shared/dock/dock-state';
@@ -124,6 +125,17 @@ export class DockStore {
 
   public async run(appId: DockAppId, command: DockAppCommand): Promise<void> {
     this.current.set(await this.bridge.dock.runCommand({ appId, command }));
+  }
+
+  /** Shows an app's menu over the page; answers with what was chosen. */
+  public async showMenu(appId: DockAppId): Promise<DockAppMenuCommand | undefined> {
+    return this.bridge.dock.showAppMenu({ appId });
+  }
+
+  /** Opens the page an app shows in a browser tab of this window, and shows the browser. */
+  public async openInBrowser(app: DockAppState): Promise<void> {
+    await this.bridge.browser.newTab({ input: app.url === '' ? app.homeUrl : app.url });
+    await this.router.navigate(['/', AppPath.Browser]);
   }
 
   public async placePage(appId: DockAppId, bounds: PageBounds): Promise<void> {

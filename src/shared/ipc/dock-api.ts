@@ -1,5 +1,6 @@
 import type { AddDockAppRequest } from '../dock/add-dock-app-request';
 import type { DockAppCommandRequest } from '../dock/dock-app-command-request';
+import type { DockAppMenuCommand } from '../dock/dock-app-menu-command';
 import type { DockAppRequest } from '../dock/dock-app-request';
 import type { DockAppRequestedListener } from '../dock/dock-app-requested-listener';
 import type { DockAppState } from '../dock/dock-app-state';
@@ -23,6 +24,8 @@ export interface DockApi {
   removeApp(request: DockAppRequest): Promise<DockState>;
   runCommand(request: DockAppCommandRequest): Promise<DockState>;
   setPageBounds(request: DockPageBoundsRequest): Promise<DockState>;
+  /** Shows an app's menu at the pointer, over the page; answers with what was chosen, for the window to do. */
+  showAppMenu(request: DockAppRequest): Promise<DockAppMenuCommand | undefined>;
   onStateChanged(listener: DockStateListener): Unsubscribe;
   /** The main process asks this window to show an app, as when one of its notifications is clicked. */
   onAppRequested(listener: DockAppRequestedListener): Unsubscribe;

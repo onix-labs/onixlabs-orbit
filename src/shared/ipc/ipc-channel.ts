@@ -35,6 +35,7 @@ export enum IpcChannel {
   DockRemoveApp = 'dock:remove-app',
   DockRunCommand = 'dock:run-command',
   DockSetPageBounds = 'dock:set-page-bounds',
+  DockShowAppMenu = 'dock:show-app-menu',
   DockStateChanged = 'dock:state-changed',
   DockAppRequested = 'dock:app-requested',
   NotesListNotes = 'notes:list-notes',
