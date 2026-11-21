@@ -269,6 +269,7 @@ export class BrowserWindows extends BrowserCommands {
       suggestions: this.dependencies.suggestions,
       clipboard: new ElectronClipboardWriter(),
       commands: this,
+      dockedPages: this.dependencies.dockedPages,
       searchUrl: this.dependencies.searchUrl,
       isPrivate,
       isPackaged: this.dependencies.isPackaged,

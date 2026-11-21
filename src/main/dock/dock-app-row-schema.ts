@@ -19,4 +19,5 @@ export const dockAppRowSchema: ZodType<DockAppRow> = z.object({
   partition: z.string().regex(/^persist:dock-[0-9a-f-]+$/),
   isMuted: z.number(),
   userAgent: z.enum(DockUserAgent).catch(DockUserAgent.Orbit),
+  zoomFactor: z.number().min(0.25).max(5).catch(1),
 });

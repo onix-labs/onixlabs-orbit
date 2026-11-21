@@ -1,3 +1,5 @@
+import type { PageBounds } from '@shared/browser/page-bounds';
+
 import type { PageViewState } from '../browser/page-view-state';
 import type { DockAppRecord } from './dock-app-record';
 import type { DockPage } from './dock-page';
@@ -18,5 +20,7 @@ export interface DockEntry {
   notificationCount: number;
   /** The window the page is in, if any. */
   hostWindowId: number | undefined;
+  /** Where the page is drawn in its window while it shows. */
+  bounds: PageBounds | undefined;
   isFetchingIcon: boolean;
 }

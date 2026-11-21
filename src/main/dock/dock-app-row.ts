@@ -13,4 +13,5 @@ export interface DockAppRow {
   readonly partition: string;
   readonly isMuted: number;
   readonly userAgent: DockUserAgent;
+  readonly zoomFactor: number;
 }

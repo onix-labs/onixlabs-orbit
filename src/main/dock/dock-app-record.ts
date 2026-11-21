@@ -17,4 +17,6 @@ export interface DockAppRecord {
   readonly partition: string;
   readonly isMuted: boolean;
   readonly userAgent: DockUserAgent;
+  /** How far the app's page is zoomed, where 1 is actual size. */
+  readonly zoomFactor: number;
 }

@@ -4,6 +4,7 @@ import type { DockState } from '@shared/dock/dock-state';
 import { dockStateChangedContract } from '@shared/ipc/contracts/dock-state-changed-contract';
 import { app, type BrowserWindow } from 'electron';
 
+import type { DockedAppPagesSlot } from '../browser/window/docked-app-pages-slot';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
@@ -14,6 +15,7 @@ import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
 import { WebSessionKind } from '../web/web-session-kind';
+import { DockManagerPages } from './dock-manager-pages';
 import type { CookieStore } from './cookie-store';
 import { DockActions } from './dock-actions';
 import { DockAppIdSource } from './dock-app-id-source';
@@ -42,10 +44,12 @@ export class DockModule extends FeatureModule {
   /**
    * @param signInWindows The browser's sign-in windows, which docked apps' sign-in pop-ups use.
    * @param menus The browser's window pop-ups, where an app's menu in the side strip opens.
+   * @param shownPages Where the dock lends the browser's windows the apps they show.
    */
   public constructor(
     private readonly signInWindows: SignInWindowOpener,
     private readonly menus: WindowMenus,
+    private readonly shownPages: DockedAppPagesSlot,
   ) {
     super();
   }
@@ -84,6 +88,7 @@ export class DockModule extends FeatureModule {
       },
     });
     this.dock = dock;
+    this.shownPages.provide(new DockManagerPages((): DockManager | undefined => this.dock));
     new DockHandlers(dock, this.menus).register(context.ipc);
     new DockPageMessages(new ElectronPageMessagePort(), dock, context.logger).listen();
     new DockActions(dock).register(context.actions);

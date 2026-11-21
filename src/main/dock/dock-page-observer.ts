@@ -7,14 +7,15 @@ import type { PageViewState } from '../browser/page-view-state';
 import type { AppLogger } from '../logging/app-logger';
 
 /**
- * Passes on what one docked app's page reports that the dock uses: its state, and the links it
- * opens in a new window. The rest serves the browser's own tabs (find, the page menu, Orbit's error
+ * Passes on what one docked app's page reports that the dock uses: its state, the links it opens
+ * in a new window, and each page it arrives at (where its zoom is applied again). The rest serves the browser's own tabs (find, the page menu, Orbit's error
  * page), which a docked app does not have.
  */
 export class DockPageObserver extends PageViewObserver {
   public constructor(
     private readonly onChanged: (state: PageViewState) => void,
     private readonly onOpenRequested: (url: string) => void,
+    private readonly onNavigated: (url: string) => void,
     private readonly logger: AppLogger,
   ) {
     super();
@@ -37,8 +38,8 @@ export class DockPageObserver extends PageViewObserver {
     // The dock follows the page through `changed`.
   }
 
-  public navigated(_url: string): void {
-    // A docked app keeps Chromium's own zoom.
+  public navigated(url: string): void {
+    this.onNavigated(url);
   }
 
   public found(_result: FoundInPage): void {

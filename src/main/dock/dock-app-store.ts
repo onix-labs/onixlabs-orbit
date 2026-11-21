@@ -18,7 +18,7 @@ export class DockAppStore {
   public async list(): Promise<ReadonlyArray<DockAppRecord>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT id, name, home_url AS homeUrl, icon_url AS iconUrl, has_chosen_icon AS hasChosenIcon, partition, ' +
-        'is_muted AS isMuted, user_agent AS userAgent FROM dock_apps ORDER BY position, rowid',
+        'is_muted AS isMuted, user_agent AS userAgent, zoom_factor AS zoomFactor FROM dock_apps ORDER BY position, rowid',
       [],
     );
     return rows.flatMap((row: SqliteRow): Array<DockAppRecord> => {
@@ -36,10 +36,10 @@ export class DockAppStore {
     await this.database.transaction([
       {
         sql:
-          'INSERT INTO dock_apps (id, name, home_url, icon_url, has_chosen_icon, partition, is_muted, position, user_agent) ' +
-          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, ' +
+          'INSERT INTO dock_apps (id, name, home_url, icon_url, has_chosen_icon, partition, is_muted, position, user_agent, zoom_factor) ' +
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, ' +
           'home_url = excluded.home_url, icon_url = excluded.icon_url, has_chosen_icon = excluded.has_chosen_icon, ' +
-          'is_muted = excluded.is_muted, user_agent = excluded.user_agent',
+          'is_muted = excluded.is_muted, user_agent = excluded.user_agent, zoom_factor = excluded.zoom_factor',
         parameters: [
           record.id,
           record.name,
@@ -50,6 +50,7 @@ export class DockAppStore {
           record.isMuted ? 1 : 0,
           position,
           record.userAgent,
+          record.zoomFactor,
         ],
       },
     ]);
@@ -82,6 +83,7 @@ export class DockAppStore {
       partition: row.partition,
       isMuted: row.isMuted !== 0,
       userAgent: row.userAgent,
+      zoomFactor: row.zoomFactor,
     };
   }
 }

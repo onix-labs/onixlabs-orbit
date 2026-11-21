@@ -6,6 +6,7 @@ import type { BrowserCommands } from './browser-commands';
 import type { ClipboardWriter } from './clipboard-writer';
 import type { ShellEvents } from './shell-events';
 import type { WindowShell } from './window-shell';
+import type { DockedAppPages } from './docked-app-pages';
 
 /**
  * What one browser window works with.
@@ -19,6 +20,8 @@ export interface BrowserWindowDependencies {
   readonly suggestions: SuggestionService;
   readonly clipboard: ClipboardWriter;
   readonly commands: BrowserCommands;
+  /** The docked app the window may be showing in place of its tabs. */
+  readonly dockedPages: DockedAppPages;
   /** The search page in use, with `%s` where the words go; the user can change it at any time. */
   readonly searchUrl: () => string;
   readonly isPrivate: boolean;

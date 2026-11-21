@@ -29,6 +29,7 @@ function record(suffix: string, overrides: Partial<DockAppRecord> = {}): DockApp
     partition: `persist:dock-${id}`,
     isMuted: false,
     userAgent: DockUserAgent.Orbit,
+    zoomFactor: 1,
     ...overrides,
   };
 }

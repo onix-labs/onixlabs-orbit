@@ -1,4 +1,5 @@
 import type { PageBounds } from '@shared/browser/page-bounds';
+import { TabCommand } from '@shared/browser/tab-command';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
@@ -360,6 +361,34 @@ describe('DockManager', (): void => {
     expect(pageOf(0).loaded).toEqual(['https://web.whatsapp.com/']);
     expect(pageOf(0).windowId).toBeUndefined();
     expect(published.at(-1)?.apps).toHaveLength(1);
+  });
+
+  it('runs the window’s page commands on the app it shows, and on nothing when it shows none', async (): Promise<void> => {
+    const app: DockAppState = await addWhatsApp();
+    expect(dock.runPageCommand(1, TabCommand.Reload)).toBeUndefined();
+    dock.place(1, app.id, shown);
+    expect(dock.shownIn(1)).toEqual(shown);
+    expect(dock.runPageCommand(1, TabCommand.Reload)).toBe(1);
+    expect(pageOf(0).commands).toContain('reload');
+    dock.place(1, app.id, hidden);
+    expect(dock.shownIn(1)).toBeUndefined();
+  });
+
+  it('zooms an app, keeps its zoom across a restart, and applies it on each page it opens', async (): Promise<void> => {
+    const app: DockAppState = await addWhatsApp();
+    dock.place(1, app.id, shown);
+    expect(dock.runPageCommand(1, TabCommand.ZoomIn)).toBe(1.1);
+    expect(pageOf(0).commands).toContain('zoom:1.1');
+    // The zoom is saved without waiting; let it reach the database.
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    dock.dispose();
+    runtime = new FakeDockRuntime();
+    dock = createDock();
+    await dock.start();
+    pageOf(0).observer?.navigated('https://web.whatsapp.com/');
+    expect(pageOf(0).commands).toContain('zoom:1.1');
   });
 
   it('starts a docked tab signed in, by copying the browser cookies before it loads', async (): Promise<void> => {

@@ -63,6 +63,7 @@ import { SessionRecorder } from './session/session-recorder';
 import { SessionStore } from './session/session-store';
 import { SignInWindows } from './sign-in/sign-in-windows';
 import type { SignInWindowsSlot } from './sign-in/sign-in-windows-slot';
+import type { DockedAppPages } from './window/docked-app-pages';
 import { browserMigrations } from './storage/browser-migrations';
 import { EngineSuggestions } from './suggestions/engine-suggestions';
 import { ElectronHttpFetcher } from './suggestions/electron-http-fetcher';
@@ -88,10 +89,12 @@ export class BrowserModule extends FeatureModule {
   /**
    * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
    * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
+   * @param dockedPages The apps the dock shows in the browser's windows, lent by the dock.
    */
   public constructor(
     private readonly sharedSignInWindows: SignInWindowsSlot,
     private readonly sharedMenus: WindowMenusSlot,
+    private readonly dockedPages: DockedAppPages,
   ) {
     super();
   }
@@ -182,6 +185,7 @@ export class BrowserModule extends FeatureModule {
     const popupHosts: PopupHosts = new PopupHosts();
     const windows: BrowserWindows = new BrowserWindows({
       windows: context.windows,
+      dockedPages: this.dockedPages,
       session: browserSession,
       sessionSetup,
       webSessions: context.webSessions,

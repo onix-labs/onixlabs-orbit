@@ -1,4 +1,5 @@
 import type { PageBounds } from '@shared/browser/page-bounds';
+import { TabCommand } from '@shared/browser/tab-command';
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
@@ -9,6 +10,7 @@ import type { DockState } from '@shared/dock/dock-state';
 import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 
+import { nextZoomFactor } from '../browser/next-zoom-factor';
 import type { PageViewState } from '../browser/page-view-state';
 import { defaultDockUserAgent } from './default-dock-user-agent';
 import type { CookieCopyResult } from './cookie-copy-result';
@@ -75,6 +77,7 @@ export class DockManager implements DockPageReports {
       partition: `persist:dock-${id}`,
       isMuted: false,
       userAgent: request.userAgent ?? defaultDockUserAgent(request.homeUrl),
+      zoomFactor: 1,
     };
     await this.services.store.save(record, this.entries.length);
     const entry: DockEntry = this.launch(record);
@@ -189,6 +192,7 @@ export class DockManager implements DockPageReports {
     if (!bounds.isVisible || bounds.width <= 0 || bounds.height <= 0) {
       if (previous === appId) {
         entry.page.hide();
+        entry.bounds = undefined;
         this.showing.delete(windowId);
       }
       return this.state;
@@ -206,10 +210,69 @@ export class DockManager implements DockPageReports {
       entry.hostWindowId = windowId;
     }
     entry.page.show(bounds);
+    entry.bounds = bounds;
     this.showing.set(windowId, appId);
     // Looking at the app is reading its notifications.
     entry.notificationCount = 0;
     return this.changed();
+  }
+
+  /**
+   * Where the app a window shows is drawn.
+   * @param windowId The window.
+   * @returns Returns its bounds, or `undefined` when the window shows no app.
+   */
+  public shownIn(windowId: number): PageBounds | undefined {
+    const appId: DockAppId | undefined = this.showing.get(windowId);
+    return appId === undefined
+      ? undefined
+      : this.entries.find((entry: DockEntry): boolean => entry.record.id === appId)?.bounds;
+  }
+
+  /**
+   * Runs a page command from the window's menus on the app it shows: zoom, reload, back and
+   * forward. The rest are a browser tab's and do nothing here.
+   * @param windowId The window.
+   * @param command The command.
+   * @returns Returns the app's zoom afterwards, or `undefined` when the window shows no app.
+   */
+  public runPageCommand(windowId: number, command: TabCommand): number | undefined {
+    const appId: DockAppId | undefined = this.showing.get(windowId);
+    const entry: DockEntry | undefined =
+      appId === undefined
+        ? undefined
+        : this.entries.find((candidate: DockEntry): boolean => candidate.record.id === appId);
+    if (entry === undefined) {
+      return undefined;
+    }
+    switch (command) {
+      case TabCommand.Back:
+        entry.page.goBack();
+        break;
+      case TabCommand.Forward:
+        entry.page.goForward();
+        break;
+      case TabCommand.Reload:
+      case TabCommand.ReloadIgnoringCache:
+        entry.page.reload(command === TabCommand.ReloadIgnoringCache);
+        break;
+      case TabCommand.Stop:
+        entry.page.stop();
+        break;
+      case TabCommand.Print:
+        entry.page.print();
+        break;
+      case TabCommand.ZoomIn:
+      case TabCommand.ZoomOut:
+        this.zoom(entry, nextZoomFactor(entry.record.zoomFactor, command === TabCommand.ZoomIn));
+        break;
+      case TabCommand.ZoomReset:
+        this.zoom(entry, 1);
+        break;
+      default:
+        break;
+    }
+    return entry.record.zoomFactor;
   }
 
   /** A window is closing: its apps keep running, in no window, until another shows them. */
@@ -312,6 +375,7 @@ export class DockManager implements DockPageReports {
       hasBadgeFlag: false,
       notificationCount: 0,
       hostWindowId: undefined,
+      bounds: undefined,
       isFetchingIcon: false,
     };
     page.observe(
@@ -324,10 +388,22 @@ export class DockManager implements DockPageReports {
             this.services.logger.warn('dock', `Could not open a link from ${entry.record.name}: ${String(error)}`);
           });
         },
+        (): void => {
+          // Chromium keeps zoom per site, so a page on another site starts at actual size again.
+          entry.page.setZoomFactor(entry.record.zoomFactor);
+        },
         this.services.logger,
       ),
     );
     return entry;
+  }
+
+  private zoom(entry: DockEntry, factor: number): void {
+    entry.page.setZoomFactor(factor);
+    entry.record = { ...entry.record, zoomFactor: factor };
+    this.services.store.save(entry.record, this.entries.indexOf(entry)).catch((error: unknown): void => {
+      this.services.logger.warn('dock', `Could not keep ${entry.record.name}'s zoom: ${String(error)}`);
+    });
   }
 
   private pageChanged(entry: DockEntry, state: PageViewState): void {

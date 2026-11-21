@@ -31,4 +31,9 @@ export const dockMigrations: ReadonlyArray<Migration> = [
         WHERE user_agent = 'orbit' AND (home_url LIKE 'https://web.whatsapp.com/%' OR home_url = 'https://web.whatsapp.com')`,
     ],
   },
+  {
+    version: 152,
+    description: 'Docked apps keep their zoom',
+    statements: ['ALTER TABLE dock_apps ADD COLUMN zoom_factor REAL NOT NULL DEFAULT 1'],
+  },
 ];

@@ -8,12 +8,16 @@ import { DockPageObserver } from './dock-page-observer';
 describe('DockPageObserver', (): void => {
   const states: Array<PageViewState> = [];
   const opened: Array<string> = [];
+  const navigated: Array<string> = [];
   const observer: DockPageObserver = new DockPageObserver(
     (state: PageViewState): void => {
       states.push(state);
     },
     (url: string): void => {
       opened.push(url);
+    },
+    (url: string): void => {
+      navigated.push(url);
     },
     new AppLogger([], LogLevel.Error),
   );
@@ -30,6 +34,11 @@ describe('DockPageObserver', (): void => {
     };
     observer.changed(state);
     expect(states).toEqual([state]);
+  });
+
+  it('passes on each page it arrives at', (): void => {
+    observer.navigated('https://app.slack.com/client');
+    expect(navigated).toEqual(['https://app.slack.com/client']);
   });
 
   it('opens new-window links whether or not the page asked for them behind', (): void => {

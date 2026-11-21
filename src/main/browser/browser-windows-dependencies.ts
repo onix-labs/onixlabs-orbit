@@ -18,12 +18,15 @@ import type { SignInWindowOpener } from './sign-in-window-opener';
 import type { SuggestionService } from './suggestions/suggestion-service';
 import type { TabIdSource } from './tab-id-source';
 import type { ZoomLevels } from './zoom-levels';
+import type { DockedAppPages } from './window/docked-app-pages';
 
 /**
  * What the browser's windows work with.
  */
 export interface BrowserWindowsDependencies {
   readonly windows: AppWindows;
+  /** The docked apps windows show in place of their tabs. */
+  readonly dockedPages: DockedAppPages;
   readonly session: Session;
   readonly sessionSetup: BrowserSessionSetup;
   readonly webSessions: WebSessions;

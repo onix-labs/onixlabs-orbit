@@ -1,6 +1,7 @@
 import { AiModule } from '../ai/ai-module';
 import { BrowserModule } from '../browser/browser-module';
 import { SignInWindowsSlot } from '../browser/sign-in/sign-in-windows-slot';
+import { DockedAppPagesSlot } from '../browser/window/docked-app-pages-slot';
 import { DockModule } from '../dock/dock-module';
 import { DownloadsModule } from '../downloads/downloads-module';
 import { NotesModule } from '../notes/notes-module';
@@ -13,14 +14,16 @@ import { WindowMenusSlot } from '../popups/window-menus-slot';
 /**
  * Every part's module, in start order. Mail provides the account directory, so it starts before
  * calendar and to-dos; the AI engine starts last, once every part's actions are registered. The dock
- * is part of the browser and borrows its sign-in windows and its windows' pop-ups.
+ * is part of the browser and borrows its sign-in windows and its windows' pop-ups, and lends the
+ * browser's windows the apps they show.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
   const signInWindows: SignInWindowsSlot = new SignInWindowsSlot();
   const windowMenus: WindowMenusSlot = new WindowMenusSlot();
+  const dockedPages: DockedAppPagesSlot = new DockedAppPagesSlot();
   return [
-    new BrowserModule(signInWindows, windowMenus),
-    new DockModule(signInWindows, windowMenus),
+    new BrowserModule(signInWindows, windowMenus, dockedPages),
+    new DockModule(signInWindows, windowMenus, dockedPages),
     new DownloadsModule(),
     new MailModule(),
     new CalendarModule(),

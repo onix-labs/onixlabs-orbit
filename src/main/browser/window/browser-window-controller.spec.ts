@@ -1,9 +1,11 @@
+import type { PageBounds } from '@shared/browser/page-bounds';
 import { SearchEngine } from '@shared/browser/search-engine';
 import type { SearchSettings } from '@shared/browser/search-settings';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import { PermissionDecision } from '@shared/browser/permission-decision';
 import { ShellCommand } from '@shared/browser/shell-command';
 import { SitePermission } from '@shared/browser/site-permission';
+import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
@@ -45,6 +47,7 @@ import { BrowserCommands } from './browser-commands';
 import { BrowserWindowController } from './browser-window-controller';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import { ClipboardWriter } from './clipboard-writer';
+import { DockedAppPages } from './docked-app-pages';
 import { ShellEvents } from './shell-events';
 import { WindowShell } from './window-shell';
 
@@ -85,6 +88,7 @@ class ScriptedPopups extends PopupHost {
   public readonly menus: Array<ReadonlyArray<MenuEntry>> = [];
   public readonly dialogs: Array<DialogRequest> = [];
   public readonly notices: Array<NoticeRequest> = [];
+  public readonly noticeAnchors: Array<PopupAnchor> = [];
   public menuAnswer: string | undefined = undefined;
   /** Answers for the next menus in turn, before `menuAnswer`. */
   public readonly menuAnswers: Array<string | undefined> = [];
@@ -122,11 +126,12 @@ class ScriptedPopups extends PopupHost {
   }
 
   public override async showNotice(
-    _anchor: PopupAnchor,
+    anchor: PopupAnchor,
     _placement: PopupPlacement,
     request: NoticeRequest,
   ): Promise<string | undefined> {
     this.notices.push(request);
+    this.noticeAnchors.push(anchor);
     return Promise.resolve(undefined);
   }
 
@@ -146,6 +151,25 @@ class ScriptedPopups extends PopupHost {
 
   public override hideSuggestions(): void {
     // Not drawn in these tests.
+  }
+}
+
+class FakeDockedPages extends DockedAppPages {
+  public shown: PageBounds | undefined = undefined;
+  public zoom: number = 1;
+  public readonly commands: Array<TabCommand> = [];
+
+  public shownIn(_windowContentsId: number): PageBounds | undefined {
+    return this.shown;
+  }
+
+  public run(_windowContentsId: number, command: TabCommand): number | undefined {
+    if (this.shown === undefined) {
+      return undefined;
+    }
+    this.commands.push(command);
+    this.zoom = command === TabCommand.ZoomIn ? 1.1 : this.zoom;
+    return this.zoom;
   }
 }
 
@@ -273,6 +297,7 @@ describe('BrowserWindowController', (): void => {
   let bookmarks: BookmarkStore;
   let tabs: TabManager;
   let controller: BrowserWindowController;
+  let dockedPages: FakeDockedPages;
 
   beforeEach(async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
@@ -296,8 +321,10 @@ describe('BrowserWindowController', (): void => {
       zoom: new MemoryZoomLevels(),
       isPrivate: false,
     });
+    dockedPages = new FakeDockedPages();
     controller = new BrowserWindowController({
       shell,
+      dockedPages,
       tabs,
       popups,
       events,
@@ -575,5 +602,15 @@ describe('BrowserWindowController', (): void => {
   it('tells the user the zoom after zooming', async (): Promise<void> => {
     await controller.runAppCommand(AppCommand.ZoomIn, 0);
     expect(popups.notices[0]?.message).toBe('Zoom 110%');
+  });
+
+  it('zooms the docked app the window shows, and tells the user by its page', async (): Promise<void> => {
+    dockedPages.shown = { x: 300, y: 80, width: 900, height: 600, isVisible: true };
+    await controller.runAppCommand(AppCommand.ZoomIn, 0);
+    await controller.runAppCommand(AppCommand.Reload, 0);
+    expect(dockedPages.commands).toEqual([TabCommand.ZoomIn, TabCommand.Reload]);
+    expect(popups.notices.map((notice: NoticeRequest): string => notice.message)).toEqual(['Zoom 110%']);
+    expect(popups.noticeAnchors[0]).toMatchObject({ x: 1192, y: 80 });
+    expect(controller.state.tabs.map((tab: TabState): number => tab.zoomFactor)).toEqual([1]);
   });
 });

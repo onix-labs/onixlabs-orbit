@@ -500,6 +500,9 @@ export class BrowserWindowController {
       case AppCommand.ZoomOut:
       case AppCommand.ZoomReset:
       case AppCommand.InspectPage:
+        if (await this.runOnDockedApp(tabCommandFor(command))) {
+          return;
+        }
         if (active !== undefined) {
           await this.runTabCommand(active, tabCommandFor(command));
         }
@@ -518,27 +521,53 @@ export class BrowserWindowController {
       return this.state;
     }
     const state: BrowserState = this.dependencies.tabs.run(tabId, command);
-    if (command === TabCommand.ZoomIn || command === TabCommand.ZoomOut || command === TabCommand.ZoomReset) {
+    if (isZoomCommand(command)) {
       await this.showZoom(tabId);
     }
     return state;
   }
 
   private async showZoom(tabId: TabId): Promise<void> {
-    const zoom: number = Math.round((this.dependencies.tabs.tab(tabId)?.zoomFactor ?? 1) * 100);
-    const choice: string | undefined = await this.dependencies.popups.showNotice(
-      this.pageTopRight(),
-      PopupPlacement.BelowEnd,
-      {
-        message: `Zoom ${String(zoom)}%`,
-        icon: 'zoom-in',
-        buttons: zoom === 100 ? [] : [{ id: 'reset', label: 'Reset', role: DialogButtonRole.Secondary }],
-        durationMs: zoomNoticeMs,
-      },
-    );
-    if (choice === 'reset') {
+    const factor: number = this.dependencies.tabs.tab(tabId)?.zoomFactor ?? 1;
+    if ((await this.askZoom(factor, this.pageTopRight())) === 'reset') {
       this.dependencies.tabs.run(tabId, TabCommand.ZoomReset);
     }
+  }
+
+  /**
+   * Runs a page command from the menus or a shortcut on the docked app the window shows, whose page
+   * is the one in front while the tabs are hidden.
+   * @param command The command.
+   * @returns Returns `false` when the window shows no app, so the command is the active tab's.
+   */
+  private async runOnDockedApp(command: TabCommand): Promise<boolean> {
+    const zoom: number | undefined = this.dependencies.dockedPages.run(this.shellContentsId, command);
+    if (zoom === undefined) {
+      return false;
+    }
+    if (isZoomCommand(command)) {
+      await this.showAppZoom(zoom);
+    }
+    return true;
+  }
+
+  private async showAppZoom(factor: number): Promise<void> {
+    const bounds: PageBounds | undefined = this.dependencies.dockedPages.shownIn(this.shellContentsId);
+    const anchor: PopupAnchor =
+      bounds === undefined ? this.pageTopRight() : { x: bounds.x + bounds.width - 8, y: bounds.y, width: 0, height: 0 };
+    if ((await this.askZoom(factor, anchor)) === 'reset') {
+      this.dependencies.dockedPages.run(this.shellContentsId, TabCommand.ZoomReset);
+    }
+  }
+
+  private async askZoom(factor: number, anchor: PopupAnchor): Promise<string | undefined> {
+    const zoom: number = Math.round(factor * 100);
+    return this.dependencies.popups.showNotice(anchor, PopupPlacement.BelowEnd, {
+      message: `Zoom ${String(zoom)}%`,
+      icon: 'zoom-in',
+      buttons: zoom === 100 ? [] : [{ id: 'reset', label: 'Reset', role: DialogButtonRole.Secondary }],
+      durationMs: zoomNoticeMs,
+    });
   }
 
   private async runTabMenu(tabId: TabId, choice: string | undefined): Promise<void> {
@@ -875,4 +904,8 @@ function zoomCommandFor(choice: BrowserMenuCommand): TabCommand {
     default:
       return TabCommand.ZoomReset;
   }
+}
+
+function isZoomCommand(command: TabCommand): boolean {
+  return command === TabCommand.ZoomIn || command === TabCommand.ZoomOut || command === TabCommand.ZoomReset;
 }
