@@ -585,23 +585,24 @@
 /// The tab in the title strip that shows, drawn as the raised tile's own surface reaching up into
 /// the strip, its bottom corners flaring out into the tile's top edge, with a light edge over the
 /// top, down both sides and round the flares. Shared by the browser's active tab and a docked app's
-/// tab. The flare's radius is `--tab-flare` (small radius by default).
+/// tab. The flare's radius is `--tab-flare` (three quarters of the small radius by default).
 ///
-/// Each flare is a small box whose shape is a quarter circle: transparent, with its rounded corner's
-/// border drawing the curve of the edge, and a spread shadow filling the rest of the box with the
-/// tile's surface. The edge is a solid colour: the light edge is translucent in the dark theme, and
-/// would look lighter over the tab than over the darker strip under the flares.
+/// The edge is a solid colour: the light edge is translucent in the dark theme, and would look
+/// lighter over the tab than over the darker strip under the flares.
 @mixin joined-tab {
-  --tab-flare: var(--pebble-radius-sm);
+  --tab-flare: calc(var(--pebble-radius-sm) * 0.75);
   --tab-edge: var(--pebble-border-width);
   --tab-edge-colour: var(--pebble-edge-light-on-surface);
+  // Half a pixel either side of each colour change in the flares' gradients, so their curves are
+  // smoothed as a rounded border would be.
+  --tab-soft: 0.5px;
 
   box-sizing: border-box;
   height: calc(2.25rem + var(--tab-edge));
   margin-bottom: calc(-1 * var(--tab-edge));
   border: var(--tab-edge) solid var(--tab-edge-colour);
   border-bottom: none;
-  border-radius: var(--pebble-radius-md) var(--pebble-radius-md) 0 0;
+  border-radius: var(--pebble-radius-sm) var(--pebble-radius-sm) 0 0;
   corner-shape: var(--pebble-corner-shape);
   background: var(--pebble-surface);
   color: var(--pebble-heading);
@@ -609,34 +610,41 @@
   // flashing white in the dark theme and near-black in the light. It changes at once instead.
   transition: none;
 
+  // Each flare is a box beside the tab's foot, painted with a quarter ring: clear inside, the
+  // tab's edge colour on the ring, the tab's own colour outside. Nothing is clipped, because a
+  // tab's width follows its title and so its sides fall between screen pixels, where a clipped
+  // edge lets what is underneath show through as a faint line. For the same reason each box
+  // reaches one edge's width into the tab, covering the tab's side below the curve completely.
   &::before,
   &::after {
     content: '';
     transition: none;
     position: absolute;
     bottom: 0;
-    box-sizing: border-box;
-    width: var(--tab-flare);
+    width: calc(var(--tab-flare) + var(--tab-edge));
     height: var(--tab-flare);
-    border-bottom: var(--tab-edge) solid var(--tab-edge-colour);
-    background: transparent;
-    box-shadow: 0 0 0 var(--tab-flare) var(--pebble-surface);
-    // Only the box's own area: the shadow outside the quarter circle fills it, and nothing beyond.
-    clip-path: inset(0);
     pointer-events: none;
   }
 
-  // Ending where the tab's padding begins puts the box's right edge, and so the top of the curve, in
-  // the tab's own left border; the box's fill covers that border below it.
   &::before {
-    right: 100%;
-    border-right: var(--tab-edge) solid var(--tab-edge-colour);
-    border-bottom-right-radius: var(--tab-flare);
+    right: calc(100% - var(--tab-edge));
+    background: radial-gradient(
+      circle var(--tab-flare) at 0 0,
+      transparent calc(var(--tab-flare) - var(--tab-edge) - var(--tab-soft)),
+      var(--tab-edge-colour) calc(var(--tab-flare) - var(--tab-edge) + var(--tab-soft)),
+      var(--tab-edge-colour) calc(var(--tab-flare) - var(--tab-soft)),
+      var(--pebble-surface) calc(var(--tab-flare) + var(--tab-soft))
+    );
   }
 
   &::after {
-    left: 100%;
-    border-left: var(--tab-edge) solid var(--tab-edge-colour);
-    border-bottom-left-radius: var(--tab-flare);
+    left: calc(100% - var(--tab-edge));
+    background: radial-gradient(
+      circle var(--tab-flare) at 100% 0,
+      transparent calc(var(--tab-flare) - var(--tab-edge) - var(--tab-soft)),
+      var(--tab-edge-colour) calc(var(--tab-flare) - var(--tab-edge) + var(--tab-soft)),
+      var(--tab-edge-colour) calc(var(--tab-flare) - var(--tab-soft)),
+      var(--pebble-surface) calc(var(--tab-flare) + var(--tab-soft))
+    );
   }
 }
