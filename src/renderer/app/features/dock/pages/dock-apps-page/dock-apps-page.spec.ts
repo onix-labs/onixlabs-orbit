@@ -35,14 +35,31 @@ describe('DockAppsPage', (): void => {
     expect(hostElement(fixture).textContent).toContain('No apps yet');
   });
 
-  it('lists the apps in dock order and moves one down', async (): Promise<void> => {
+  it('lists the apps in dock order and moves one down from its grip', async (): Promise<void> => {
     await bridge.dock.addApp({ name: 'WhatsApp', homeUrl: 'https://web.whatsapp.com/', copyBrowserSignIn: false });
     await bridge.dock.addApp({ name: 'Notion', homeUrl: 'https://www.notion.so/', copyBrowserSignIn: false });
     const fixture: ComponentFixture<DockAppsPage> = await render();
     expect(rowNames(fixture)).toEqual(['WhatsApp', 'Notion']);
-    hostElement(fixture).querySelector<HTMLButtonElement>('[aria-label="Move WhatsApp down"]')?.click();
+    queryByTestId(fixture, 'dock-grip-WhatsApp')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
     await fixture.whenStable();
     expect(rowNames(fixture)).toEqual(['Notion', 'WhatsApp']);
+  });
+
+  it('leaves the first app where it is when moved up from its grip', async (): Promise<void> => {
+    await bridge.dock.addApp({ name: 'WhatsApp', homeUrl: 'https://web.whatsapp.com/', copyBrowserSignIn: false });
+    await bridge.dock.addApp({ name: 'Notion', homeUrl: 'https://www.notion.so/', copyBrowserSignIn: false });
+    const fixture: ComponentFixture<DockAppsPage> = await render();
+    queryByTestId(fixture, 'dock-grip-WhatsApp')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    await fixture.whenStable();
+    expect(rowNames(fixture)).toEqual(['WhatsApp', 'Notion']);
+  });
+
+  it('puts the grip after the remove button', async (): Promise<void> => {
+    await bridge.dock.addApp({ name: 'WhatsApp', homeUrl: 'https://web.whatsapp.com/', copyBrowserSignIn: false });
+    const fixture: ComponentFixture<DockAppsPage> = await render();
+    expect(queryByTestId(fixture, 'dock-remove-WhatsApp')?.nextElementSibling).toBe(
+      queryByTestId(fixture, 'dock-grip-WhatsApp'),
+    );
   });
 
   it('mutes an app', async (): Promise<void> => {

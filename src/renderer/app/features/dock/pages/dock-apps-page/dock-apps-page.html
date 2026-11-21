@@ -23,39 +23,21 @@
     </pebble-card>
   } @else {
     <pebble-card>
-      <ol class="apps__list">
-        @for (app of apps(); track app.id; let index = $index, last = $last) {
-          <li class="apps__row" [attr.data-testid]="'dock-row-' + app.name">
+      <ol class="apps__list" cdkDropList cdkDropListLockAxis="y" (cdkDropListDropped)="onDropped($event)">
+        @for (app of apps(); track app.id; let index = $index) {
+          <li
+            class="apps__row"
+            cdkDrag
+            cdkDragPreviewContainer="parent"
+            [cdkDragData]="app"
+            [attr.data-testid]="'dock-row-' + app.name"
+          >
             <app-dock-app-icon [app]="app" [size]="iconSize" />
             <button type="button" class="apps__open" (click)="open(app)">
               <span class="apps__name">{{ app.name }}</span>
               <span class="apps__url">{{ app.homeUrl }}</span>
             </button>
             <div class="apps__actions">
-              <button
-                type="button"
-                pebble-button
-                [variant]="ghost"
-                [size]="small"
-                [attr.aria-label]="'Move ' + app.name + ' up'"
-                [attr.title]="'Move up'"
-                [disabled]="index === 0"
-                (click)="move(app, index - 1)"
-              >
-                <pebble-icon name="arrow-up" />
-              </button>
-              <button
-                type="button"
-                pebble-button
-                [variant]="ghost"
-                [size]="small"
-                [attr.aria-label]="'Move ' + app.name + ' down'"
-                [attr.title]="'Move down'"
-                [disabled]="last"
-                (click)="move(app, index + 1)"
-              >
-                <pebble-icon name="arrow-down" />
-              </button>
               <button
                 type="button"
                 pebble-button
@@ -90,6 +72,19 @@
                 (click)="remove(app)"
               >
                 <pebble-icon name="trash" />
+              </button>
+              <button
+                type="button"
+                class="apps__grip"
+                cdkDragHandle
+                [attr.aria-label]="'Reorder ' + app.name"
+                [attr.title]="'Drag to reorder'"
+                [attr.aria-description]="'Use the up and down arrow keys to move it'"
+                [attr.data-testid]="'dock-grip-' + app.name"
+                (keydown.arrowup)="moveByKey($event, app, index - 1)"
+                (keydown.arrowdown)="moveByKey($event, app, index + 1)"
+              >
+                <pebble-icon name="grip-vertical" />
               </button>
             </div>
           </li>

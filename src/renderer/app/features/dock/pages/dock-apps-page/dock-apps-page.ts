@@ -1,3 +1,4 @@
+import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, type OnInit, type Signal } from '@angular/core';
 import { AvatarSize } from '@pebble/components/avatar/avatar-size';
 import { Button } from '@pebble/components/button/button';
@@ -18,7 +19,7 @@ import { DockStore } from '../../services/dock-store';
  */
 @Component({
   selector: 'app-dock-apps-page',
-  imports: [Button, Card, EmptyState, Icon, DockAppIcon],
+  imports: [Button, Card, CdkDrag, CdkDragHandle, CdkDropList, EmptyState, Icon, DockAppIcon],
   templateUrl: './dock-apps-page.html',
   styleUrl: './dock-apps-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,8 +58,20 @@ export class DockAppsPage implements OnInit {
     await this.store.update({ appId: app.id, isMuted: !app.isMuted });
   }
 
-  protected async move(app: DockAppState, toIndex: number): Promise<void> {
-    await this.store.move({ appId: app.id, toIndex });
+  protected async onDropped(
+    event: CdkDragDrop<ReadonlyArray<DockAppState>, ReadonlyArray<DockAppState>, DockAppState>,
+  ): Promise<void> {
+    if (event.currentIndex !== event.previousIndex) {
+      await this.store.move({ appId: event.item.data.id, toIndex: event.currentIndex });
+    }
+  }
+
+  /** The grip moves its row with the arrow keys too, so reordering never needs a pointer. */
+  protected async moveByKey(event: Event, app: DockAppState, toIndex: number): Promise<void> {
+    event.preventDefault();
+    if (toIndex >= 0 && toIndex < this.apps().length) {
+      await this.store.move({ appId: app.id, toIndex });
+    }
   }
 
   protected async signOut(app: DockAppState): Promise<void> {

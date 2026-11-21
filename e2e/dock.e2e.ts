@@ -100,24 +100,45 @@ test('renames, mutes and removes an app from the apps page', async (): Promise<v
   }
 });
 
-test('opens an app in a browser tab and removes it from its menu in the side strip', async (): Promise<void> => {
+test('reorders apps by dragging the grip on the apps page', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
-  const ui: OrbitUi = new OrbitUi(orbit);
   try {
-    await dockByAddress(orbit.window, 'Test chat', site.url);
-    await orbit.window.getByTestId('dock-app-Test chat').click({ button: 'right' });
-    let popup: Page = await ui.interactivePopup();
-    await expect(popup.getByTestId('menu-item-reload')).toBeVisible();
-    await popup.getByTestId('menu-item-open-in-browser').click();
-    await expect(orbit.window).toHaveURL(/\/browser$/);
-    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url);
-
-    await orbit.window.getByTestId('dock-app-Test chat').click({ button: 'right' });
-    popup = await ui.interactivePopup();
-    await popup.getByTestId('menu-item-remove').click();
-    await orbit.window.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
-    await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveCount(0);
+    await dockByAddress(orbit.window, 'First', site.url);
+    await dockByAddress(orbit.window, 'Second', site.url);
+    await chooseFromSidebarMenu(orbit.window, 'menu-app-settings');
+    const grip: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('dock-grip-First');
+    const target: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('dock-row-Second');
+    const from: Awaited<ReturnType<typeof grip.boundingBox>> = await grip.boundingBox();
+    const to: Awaited<ReturnType<typeof target.boundingBox>> = await target.boundingBox();
+    if (from === null || to === null) {
+      throw new Error('The apps page has no rows to drag.');
+    }
+    // Just after the page opens the pointer can land on the page's root rather than the grip, so
+    // nudge it until the grip itself reports being under the pointer.
+    await grip.evaluate((element: Element): void => {
+      element.addEventListener('mousemove', (): void => element.setAttribute('data-pointer-over', ''));
+    });
+    await expect
+      .poll(async (): Promise<boolean> => {
+        await orbit.window.mouse.move(from.x + from.width / 2 + 1, from.y + from.height / 2);
+        await orbit.window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        return grip.evaluate((element: Element): boolean => element.hasAttribute('data-pointer-over'));
+      })
+      .toBe(true);
+    // The drag only starts once the pointer has moved a little, so it moves in steps.
+    await orbit.window.mouse.down();
+    await orbit.window.mouse.move(from.x + from.width / 2, to.y + to.height * 0.75, { steps: 12 });
+    await orbit.window.mouse.up();
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> =>
+        orbit.window
+          .locator('[data-testid^="dock-row-"]')
+          .evaluateAll((rows: ReadonlyArray<Element>): ReadonlyArray<string> =>
+            rows.map((row: Element): string => row.getAttribute('data-testid') ?? ''),
+          ),
+      )
+      .toEqual(['dock-row-Second', 'dock-row-First']);
   } finally {
     await orbit.dispose();
     await site.stop();

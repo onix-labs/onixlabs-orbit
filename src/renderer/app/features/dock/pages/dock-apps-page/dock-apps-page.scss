@@ -53,6 +53,33 @@
   }
 }
 
+// The row being dragged follows the pointer outside the list, so it carries its own surface.
+.apps__row.cdk-drag-preview {
+  @include pebble.surface($radius: md);
+
+  padding: var(--pebble-space-3);
+  box-shadow: var(--pebble-shadow-lg);
+}
+
+.apps__row.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.apps__list.cdk-drop-list-dragging .apps__row:not(.cdk-drag-placeholder) {
+  transition: transform 200ms ease;
+}
+
+.apps__grip {
+  @include pebble.icon-button;
+
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
 .apps__open {
   display: flex;
   flex: 1;
