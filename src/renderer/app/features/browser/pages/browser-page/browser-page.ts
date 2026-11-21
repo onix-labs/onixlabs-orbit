@@ -33,6 +33,8 @@ import type { PopupAnchor } from '@shared/popups/popup-anchor';
 
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
+import type { BookmarkAction } from '../../components/bookmark-tree/bookmark-action';
+import { BookmarkActionKind } from '../../components/bookmark-tree/bookmark-action-kind';
 import { AddressBar } from '../../components/address-bar/address-bar';
 import { BookmarksPage } from '../../components/bookmarks-page/bookmarks-page';
 import { ErrorPage } from '../../components/error-page/error-page';
@@ -207,6 +209,41 @@ export class BrowserPage implements OnInit {
 
   protected async openMenu(anchor: PopupAnchor): Promise<void> {
     await this.store.showBrowserMenu(anchor);
+  }
+
+  protected async runBookmarkAction(action: BookmarkAction): Promise<void> {
+    switch (action.kind) {
+      case BookmarkActionKind.Open:
+        if (action.url !== undefined) {
+          await this.store.navigate(action.url);
+        }
+        return;
+      case BookmarkActionKind.OpenInNewTab:
+        if (action.url !== undefined) {
+          await this.store.newTab(action.url);
+        }
+        return;
+      case BookmarkActionKind.Update:
+        if (action.id !== undefined && action.title !== undefined) {
+          await this.bookmarksState.rename(action.id, action.title, action.url);
+        }
+        return;
+      case BookmarkActionKind.Move:
+        if (action.id !== undefined && action.parentId !== undefined && action.index !== undefined) {
+          await this.bookmarksState.move(action.id, action.parentId, action.index);
+        }
+        return;
+      case BookmarkActionKind.Remove:
+        if (action.id !== undefined) {
+          await this.bookmarksState.remove(action.id);
+        }
+        return;
+      case BookmarkActionKind.AddFolder:
+        if (action.parentId !== undefined && action.title !== undefined) {
+          await this.bookmarksState.addFolder(action.parentId, action.title);
+        }
+        return;
+    }
   }
 
   protected async editBookmark(anchor: PopupAnchor): Promise<void> {

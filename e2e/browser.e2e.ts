@@ -5,6 +5,7 @@ import { BrowserSite } from './browser-site';
 import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { pressDialogButton } from './press-dialog-button';
 
 /**
  * Waits for the interactive pop-up window (menus and dialogs) to show something, and answers with
@@ -103,13 +104,45 @@ test('bookmarks a page with the star and lists it in the side panel', async (): 
   try {
     await orbit.window.getByTestId('bookmark-star').click();
     const popup: Page = await interactivePopup(orbit);
-    await popup.getByTestId('dialog-done').click();
+    await pressDialogButton(popup, 'done');
     await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
     await orbit.window.getByTestId('side-panel-toggle').click();
     const panel: Locator = orbit.window.getByTestId('side-panel');
     await panel.getByText('Bookmarks Bar').click();
     // The two folders, and the new bookmark inside the first.
     await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(3);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('bookmarks the page from the side panel, then renames, finds and deletes it there', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('side-panel-toggle').click();
+    const panel: Locator = orbit.window.getByTestId('side-panel');
+    await panel.getByTestId('side-panel-add-bookmark').click();
+    await pressDialogButton(await interactivePopup(orbit), 'done');
+    await panel.getByText('Bookmarks Bar').click();
+    // The bookmark sits inside the bookmarks bar, between the two folders.
+    const added: Locator = panel.locator('[data-testid^="tree-"]').nth(1);
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(3);
+
+    await added.click({ button: 'right' });
+    await chooseMenuItem(await interactivePopup(orbit), 'edit');
+    await panel.getByTestId('tree-edit-title').fill('Reading list');
+    await panel.getByTestId('tree-edit-title').press('Enter');
+    await expect(panel.getByText('Reading list')).toBeVisible();
+
+    await panel.getByTestId('side-panel-search').fill('reading');
+    await expect(panel.getByText('No tabs match.')).toBeVisible();
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(1);
+    await panel.getByTestId('side-panel-search').press('Escape');
+
+    await panel.getByText('Reading list').click({ button: 'right' });
+    await chooseMenuItem(await interactivePopup(orbit), 'delete');
+    await expect(panel.getByText('Reading list')).toHaveCount(0);
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(2);
   } finally {
     await orbit.dispose();
   }
@@ -271,7 +304,7 @@ test('bookmarks a page with the star, in the side panel and the bookmarks page',
     await ui.go(site.url('/a'));
     await expect(tab(orbit, 'Page A')).toHaveCount(1);
     await orbit.window.getByTestId('bookmark-star').click();
-    await (await ui.interactivePopup()).getByTestId('dialog-done').click();
+    await pressDialogButton(await ui.interactivePopup(), 'done');
     await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
     await ui.chooseMenuItem('Bookmarks', 'Show All Bookmarks');
     await expect(orbit.window.getByTestId('bookmarks-page')).toContainText('Page A');
@@ -624,13 +657,13 @@ test('asks which screen to share, and shares nothing until the user chooses', as
     let popup: Page = await ui.interactivePopup();
     await expect(popup.getByText('wants to share your screen')).toBeVisible();
     await expect(page.locator('#result')).toHaveText('waiting');
-    await popup.getByTestId('dialog-cancel').click();
+    await pressDialogButton(popup, 'cancel');
     await expect(page.locator('#result')).toHaveText(/^refused/);
 
     await page.locator('#share').click();
     popup = await ui.interactivePopup();
     await expect(popup.getByTestId('field-source')).toBeVisible();
-    await popup.getByTestId('dialog-share').click();
+    await pressDialogButton(popup, 'share');
     // Given the permission, Chromium tries to capture the made-up screen, which fails differently.
     await expect(page.locator('#result')).not.toHaveText('waiting');
     await expect(page.locator('#result')).not.toHaveText('refused NotAllowedError');

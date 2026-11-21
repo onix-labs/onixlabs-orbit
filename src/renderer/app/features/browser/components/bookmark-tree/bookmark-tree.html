@@ -1,31 +1,91 @@
 <ul class="tree" role="group">
-  @for (node of nodes(); track node.id) {
+  @for (node of nodes(); track node.id; let index = $index) {
     @let isOpen = expanded().has(node.id);
+    @let dropAt = dropTarget()?.id === node.id ? dropTarget()?.position : undefined;
     <li>
-      <button
-        type="button"
-        class="tree__item"
-        [attr.aria-expanded]="node.kind === folder ? isOpen : null"
-        [attr.title]="node.url ?? node.title"
-        [attr.data-testid]="'tree-' + node.id"
-        (click)="choose(node)"
-      >
-        @if (node.kind === folder) {
-          <pebble-icon [name]="isOpen ? 'chevron-down' : 'chevron-right'" />
-          <pebble-icon name="folder" />
-        } @else {
-          @let icon = nodeIcons().get(node.id);
-          <span class="tree__indent"></span>
-          @if (icon) {
-            <img class="tree__favicon" [src]="icon" alt="" width="16" height="16" />
-          } @else {
-            <pebble-icon name="bookmark" />
+      @if (editingId() === node.id) {
+        <div
+          class="tree__edit"
+          [formGroup]="form"
+          [attr.data-testid]="'tree-edit-' + node.id"
+          (focusout)="leaveEdit($event, node)"
+        >
+          <input
+            class="tree__field"
+            formControlName="title"
+            aria-label="Name"
+            appAutoFocus
+            data-testid="tree-edit-title"
+            (keydown.enter)="saveEdit($event, node)"
+            (keydown.escape)="cancelEdit()"
+          />
+          @if (node.kind !== folder) {
+            <input
+              class="tree__field"
+              formControlName="url"
+              aria-label="Address"
+              data-testid="tree-edit-url"
+              (keydown.enter)="saveEdit($event, node)"
+              (keydown.escape)="cancelEdit()"
+            />
           }
-        }
-        <span class="tree__title">{{ node.title }}</span>
-      </button>
+        </div>
+      } @else {
+        <button
+          type="button"
+          class="tree__item"
+          [class.tree__item--drop-before]="dropAt === before"
+          [class.tree__item--drop-after]="dropAt === after"
+          [class.tree__item--drop-into]="dropAt === into"
+          [attr.aria-expanded]="node.kind === folder ? isOpen : null"
+          [attr.title]="node.url ?? node.title"
+          [attr.draggable]="isReorderable()"
+          [attr.data-testid]="'tree-' + node.id"
+          (click)="choose(node)"
+          (contextmenu)="showMenu($event, node)"
+          (dragstart)="startDrag($event, node)"
+          (dragend)="endDrag()"
+          (dragover)="dragOver($event, node)"
+          (dragleave)="dragLeave(node)"
+          (drop)="drop($event, node, index)"
+        >
+          @if (node.kind === folder) {
+            <pebble-icon [name]="isOpen ? 'chevron-down' : 'chevron-right'" />
+            <pebble-icon name="folder" />
+          } @else {
+            @let icon = nodeIcons().get(node.id);
+            <span class="tree__indent"></span>
+            @if (icon) {
+              <img class="tree__favicon" [src]="icon" alt="" width="16" height="16" />
+            } @else {
+              <pebble-icon name="bookmark" />
+            }
+          }
+          <span class="tree__title">{{ node.title }}</span>
+        </button>
+      }
+      @if (newFolderIn() === node.id) {
+        <input
+          class="tree__field tree__new-folder"
+          placeholder="New folder"
+          aria-label="New folder name"
+          appAutoFocus
+          data-testid="tree-new-folder"
+          [formControl]="newFolderName"
+          (keydown.enter)="saveNewFolder($event, node)"
+          (keydown.escape)="cancelNewFolder()"
+          (blur)="saveNewFolder($event, node)"
+        />
+      }
       @if (node.kind === folder && isOpen) {
-        <app-bookmark-tree class="tree__children" [nodes]="node.children" [icons]="icons()" (open)="forward($event)" />
+        <app-bookmark-tree
+          class="tree__children"
+          [nodes]="node.children"
+          [icons]="icons()"
+          [parentId]="node.id"
+          [isReorderable]="isReorderable()"
+          (action)="forward($event)"
+        />
       }
     </li>
   }

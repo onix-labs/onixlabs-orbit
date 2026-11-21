@@ -15,6 +15,8 @@
 .tree__item {
   --pebble-icon-size: 0.9rem;
 
+  position: relative;
+
   display: flex;
   align-items: center;
   gap: var(--pebble-space-1);
@@ -55,4 +57,60 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// Where a dragged bookmark would land: a bar above or below an item, or the folder lit up.
+.tree__item--drop-before::before,
+.tree__item--drop-after::after {
+  content: '';
+  position: absolute;
+  right: var(--pebble-space-1);
+  left: var(--pebble-space-1);
+  height: 2px;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-text-muted);
+  pointer-events: none;
+}
+
+.tree__item--drop-before::before {
+  top: -1px;
+}
+
+.tree__item--drop-after::after {
+  bottom: -1px;
+}
+
+.tree__item--drop-into {
+  background: color-mix(in srgb, var(--pebble-heading) 14%, transparent);
+}
+
+.tree__edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  padding: var(--pebble-space-1) 0;
+}
+
+.tree__field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border: var(--pebble-border-width) solid var(--pebble-border);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-recess, var(--pebble-surface-alt));
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -1px;
+  }
+}
+
+// A new folder is named where it will appear: inside the folder, under its name.
+.tree__new-folder {
+  margin: var(--pebble-space-1) 0 var(--pebble-space-1) var(--pebble-space-4);
+  width: calc(100% - var(--pebble-space-4));
 }

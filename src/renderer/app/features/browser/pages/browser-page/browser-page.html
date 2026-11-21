@@ -54,7 +54,8 @@
         (showsBookmarksChange)="foldSection({ showsBookmarks: $event })"
         (activate)="activate($event)"
         (closeTab)="close($event)"
-        (openBookmark)="navigate($event)"
+        (bookmarkAction)="runBookmarkAction($event)"
+        (bookmarkPage)="editBookmark($event)"
       />
       <ng-container [ngTemplateOutlet]="pageArea" />
     </pebble-split-pane>

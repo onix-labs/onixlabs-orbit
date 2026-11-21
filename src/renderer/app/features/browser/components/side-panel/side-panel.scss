@@ -18,31 +18,78 @@
   overflow-y: auto;
 }
 
-.panel__section + .panel__section {
-  margin-top: var(--pebble-space-3);
-}
-
-.panel__heading {
+.panel__search {
   --pebble-icon-size: 0.9rem;
 
   display: flex;
   align-items: center;
   gap: var(--pebble-space-1);
-  width: 100%;
+  margin-bottom: var(--pebble-space-2);
+  padding: 0 var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-recess, var(--pebble-surface-alt));
+  color: var(--pebble-text-muted);
+
+  &:focus-within {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -1px;
+  }
+}
+
+.panel__search-field {
+  flex: 1;
+  min-width: 0;
+  padding: var(--pebble-space-1) 0;
+  border: none;
+  background: none;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  outline: none;
+
+  &::placeholder {
+    color: var(--pebble-text-muted);
+  }
+}
+
+.panel__section + .panel__section {
+  margin-top: var(--pebble-space-3);
+}
+
+.panel__heading-row {
+  --pebble-icon-size: 0.9rem;
+
+  display: flex;
+  align-items: center;
+  color: var(--pebble-label);
+}
+
+.panel__heading {
+  flex: 1;
+  min-width: 0;
   padding: var(--pebble-space-1);
   border: none;
   background: none;
-  color: var(--pebble-label);
+  color: inherit;
   font-size: var(--pebble-text-xs);
   font-weight: var(--pebble-weight-semibold);
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: -2px;
+  }
 }
 
-// The chevron sits at the far end of the heading, past its name.
-.panel__chevron {
-  margin-left: auto;
+// The chevron sits at the far end of the heading, past its name and any action.
+.panel__chevron,
+.panel__add {
+  @include pebble.icon-button(1.5rem);
+
+  color: inherit;
 }
 
 .panel__tabs {
@@ -56,6 +103,8 @@
 
   display: flex;
   align-items: center;
+  // The close button keeps the same space from the row's end as the title from its start.
+  padding-right: var(--pebble-space-1);
   border-radius: var(--pebble-radius-sm);
   corner-shape: var(--pebble-corner-shape);
   color: var(--pebble-text);
@@ -74,7 +123,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--pebble-space-1);
+  gap: var(--pebble-space-2);
   min-width: 0;
   padding: var(--pebble-space-1) var(--pebble-space-2);
   border: none;
@@ -85,6 +134,21 @@
   cursor: pointer;
 }
 
+.panel__favicon,
+.panel__tab-icon {
+  flex: none;
+  width: var(--pebble-icon-size);
+  height: var(--pebble-icon-size);
+}
+
+.panel__favicon {
+  object-fit: contain;
+}
+
+.panel__tab-icon--loading {
+  animation: spin 900ms linear infinite;
+}
+
 .panel__title {
   flex: 1;
   overflow: hidden;
@@ -92,6 +156,34 @@
   white-space: nowrap;
 }
 
+// Only the tab showing keeps its close button in view; the others show theirs under the pointer,
+// or when the keyboard reaches them.
 .panel__close {
   @include pebble.icon-button(1.5rem);
+
+  opacity: 0;
+
+  .panel__tab:hover &,
+  .panel__tab--active &,
+  &:focus-visible {
+    opacity: 0.75;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.panel__empty {
+  margin: 0;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  list-style: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

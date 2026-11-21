@@ -1,31 +1,67 @@
 <aside class="panel" aria-label="Side panel" data-testid="side-panel">
+  <div class="panel__search">
+    <pebble-icon class="panel__search-icon" name="search" />
+    <input
+      type="search"
+      class="panel__search-field"
+      placeholder="Search"
+      aria-label="Search tabs and bookmarks"
+      data-testid="side-panel-search"
+      [formControl]="query"
+      (keydown.escape)="clearSearch()"
+    />
+  </div>
+
   <section class="panel__section">
-    <button
-      type="button"
-      class="panel__heading"
-      [attr.aria-expanded]="showsTabs()"
-      data-testid="side-panel-tabs-toggle"
-      (click)="showsTabs.set(!showsTabs())"
-    >
-      Tabs
-      <pebble-icon class="panel__chevron" [name]="showsTabs() ? 'chevron-down' : 'chevron-right'" />
-    </button>
-    @if (showsTabs()) {
+    <div class="panel__heading-row">
+      <button
+        type="button"
+        class="panel__heading"
+        [attr.aria-expanded]="showsTabs()"
+        data-testid="side-panel-tabs-toggle"
+        (click)="showsTabs.set(!showsTabs())"
+      >
+        Tabs
+      </button>
+      <!-- The heading is the control screen readers use; the chevron is a larger target for the pointer. -->
+      <button
+        type="button"
+        class="panel__chevron"
+        tabindex="-1"
+        aria-hidden="true"
+        (click)="showsTabs.set(!showsTabs())"
+      >
+        <pebble-icon [name]="showsTabs() ? 'chevron-down' : 'chevron-right'" />
+      </button>
+    </div>
+    @if (showsTabs() || isSearching()) {
       <ul class="panel__tabs">
-        @for (tab of tabs(); track tab.id) {
-          <li class="panel__tab" [class.panel__tab--active]="tab.id === activeTabId()">
+        @for (tab of visibleTabs(); track tab.id) {
+          @let isActive = tab.id === activeTabId();
+          <li class="panel__tab" [class.panel__tab--active]="isActive">
             <button
               type="button"
               class="panel__tab-select"
-              [attr.aria-current]="tab.id === activeTabId() ? 'page' : null"
+              [attr.aria-current]="isActive ? 'page' : null"
               [attr.title]="tab.url"
               [attr.data-testid]="'side-tab-' + tab.id"
               (click)="activate.emit(tab.id)"
             >
+              @if (tab.isLoading) {
+                <pebble-icon class="panel__tab-icon panel__tab-icon--loading" name="loader-2" />
+              } @else if (tab.error) {
+                <pebble-icon class="panel__tab-icon" name="alert-triangle" />
+              } @else if (tab.internalPage) {
+                <pebble-icon class="panel__tab-icon" name="planet" />
+              } @else if (tab.faviconUrl) {
+                <img class="panel__favicon" [src]="tab.faviconUrl" alt="" width="16" height="16" />
+              } @else {
+                <pebble-icon class="panel__tab-icon" name="world" />
+              }
+              <span class="panel__title">{{ tab.title }}</span>
               @if (tab.isPinned) {
                 <pebble-icon name="pin" />
               }
-              <span class="panel__title">{{ tab.title }}</span>
               @if (tab.isAudible) {
                 <pebble-icon [name]="tab.isMuted ? 'volume-off' : 'volume'" />
               }
@@ -35,33 +71,66 @@
                 type="button"
                 class="panel__close"
                 [attr.aria-label]="'Close ' + tab.title"
+                [attr.data-testid]="'side-close-' + tab.id"
                 (click)="closeTab.emit(tab.id)"
               >
                 <pebble-icon name="x" />
               </button>
             }
           </li>
+        } @empty {
+          @if (isSearching()) {
+            <li class="panel__empty">No tabs match.</li>
+          }
         }
       </ul>
     }
   </section>
+
   <section class="panel__section">
-    <button
-      type="button"
-      class="panel__heading"
-      [attr.aria-expanded]="showsBookmarks()"
-      data-testid="side-panel-bookmarks-toggle"
-      (click)="showsBookmarks.set(!showsBookmarks())"
-    >
-      Bookmarks
-      <pebble-icon class="panel__chevron" [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />
-    </button>
-    @if (showsBookmarks()) {
-      <app-bookmark-tree
-        [nodes]="[bookmarks().bar, bookmarks().other]"
-        [icons]="siteIcons()"
-        (open)="openBookmark.emit($event)"
-      />
+    <div class="panel__heading-row">
+      <button
+        type="button"
+        class="panel__heading"
+        [attr.aria-expanded]="showsBookmarks()"
+        data-testid="side-panel-bookmarks-toggle"
+        (click)="showsBookmarks.set(!showsBookmarks())"
+      >
+        Bookmarks
+      </button>
+      <button
+        type="button"
+        class="panel__add"
+        aria-label="Bookmark this page"
+        title="Bookmark this page"
+        data-testid="side-panel-add-bookmark"
+        (click)="addBookmark($event)"
+      >
+        <pebble-icon name="plus" />
+      </button>
+      <button
+        type="button"
+        class="panel__chevron"
+        tabindex="-1"
+        aria-hidden="true"
+        (click)="showsBookmarks.set(!showsBookmarks())"
+      >
+        <pebble-icon [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />
+      </button>
+    </div>
+    @if (isSearching()) {
+      @if (bookmarkMatches().length > 0) {
+        <app-bookmark-tree
+          [nodes]="bookmarkMatches()"
+          [icons]="siteIcons()"
+          [isReorderable]="false"
+          (action)="bookmarkAction.emit($event)"
+        />
+      } @else {
+        <p class="panel__empty">No bookmarks match.</p>
+      }
+    } @else if (showsBookmarks()) {
+      <app-bookmark-tree [nodes]="rootFolders()" [icons]="siteIcons()" (action)="bookmarkAction.emit($event)" />
     }
   </section>
 </aside>
