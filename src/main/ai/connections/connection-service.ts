@@ -3,7 +3,9 @@ import type { AiConnection } from '@shared/ai/ai-connection';
 import type { AiConnectionId } from '@shared/ai/ai-connection-id';
 import type { AiPresetInfo } from '@shared/ai/ai-preset-info';
 import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
+import type { AiPreset } from '@shared/ai/ai-preset';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
+import { isAllowedPresetAddress } from '@shared/ai/is-allowed-preset-address';
 import { isSameAiServer } from '@shared/ai/is-same-ai-server';
 import type { UpdateConnectionRequest } from '@shared/ai/update-connection-request';
 import { redactSecrets } from '@shared/redaction/redact-secrets';
@@ -46,6 +48,7 @@ export class ConnectionService {
 
   public async add(request: AddConnectionRequest): Promise<AiConnection> {
     const preset: AiPresetInfo = findAiPreset(request.preset);
+    this.checkAddress(preset.preset, request.baseUrl);
     const connection: StoredConnection = {
       id: this.ids.connection(),
       preset: preset.preset,
@@ -64,6 +67,7 @@ export class ConnectionService {
 
   public async update(request: UpdateConnectionRequest): Promise<AiConnection> {
     const current: StoredConnection = await this.require(request.id);
+    this.checkAddress(current.preset, request.baseUrl);
     const connection: StoredConnection = {
       ...current,
       label: request.label,
@@ -128,6 +132,14 @@ export class ConnectionService {
       throw new AiSetupError(`Add a key to ${connection.label} in Assistant settings.`);
     }
     return this.factory.create(connection, key);
+  }
+
+  private checkAddress(preset: AiPreset, baseUrl: string): void {
+    if (!isAllowedPresetAddress(preset, baseUrl)) {
+      throw new AiSetupError(
+        `${findAiPreset(preset).label} connects only to its own server. Use Custom for another one.`,
+      );
+    }
   }
 
   private async require(id: AiConnectionId): Promise<StoredConnection> {

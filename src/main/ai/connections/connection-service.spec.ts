@@ -83,8 +83,19 @@ describe('ConnectionService', (): void => {
     expect(updated).toMatchObject({ label: 'Work Claude', hasKey: true });
   });
 
+  async function addCustom(): Promise<AiConnection> {
+    return service.add({
+      preset: AiPreset.Custom,
+      label: 'Mine',
+      baseUrl: 'https://llm.example/v1',
+      apiKey: 'sk-ant-api03-secret-key-value',
+      models: ['model'],
+      defaultModel: 'model',
+    });
+  }
+
   it('drops the key when an edit moves the connection to another server without one', async (): Promise<void> => {
-    const added: AiConnection = await addClaude();
+    const added: AiConnection = await addCustom();
     const updated: AiConnection = await service.update({
       id: added.id,
       label: added.label,
@@ -112,7 +123,7 @@ describe('ConnectionService', (): void => {
   });
 
   it('takes a new key typed with a new server', async (): Promise<void> => {
-    const added: AiConnection = await addClaude();
+    const added: AiConnection = await addCustom();
     await service.update({
       id: added.id,
       label: added.label,
@@ -123,6 +134,20 @@ describe('ConnectionService', (): void => {
     });
     await service.test(added.id);
     expect(factory.keys).toEqual(['sk-new-key']);
+  });
+
+  it('keeps a named service to its own server', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    await expect(
+      service.update({
+        id: added.id,
+        label: added.label,
+        baseUrl: 'https://attacker.example',
+        apiKey: 'sk-other',
+        models: added.models,
+        defaultModel: added.defaultModel,
+      }),
+    ).rejects.toThrow('connects only to its own server');
   });
 
   it('tests a connection by discovering its models, and keeps them', async (): Promise<void> => {

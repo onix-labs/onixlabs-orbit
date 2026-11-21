@@ -77,30 +77,44 @@ describe('ConnectionForm', (): void => {
     expect(queryByTestId(fixture, 'base-url')?.textContent).toContain('HTTPS');
   });
 
-  it('asks for the key again when an edit moves the connection to another server', async (): Promise<void> => {
-    const id: AiConnectionId = aiConnectionIdSchema.parse('conn-claude');
-    const connection: AiConnection = {
+  function connection(preset: AiPreset, baseUrl: string): AiConnection {
+    const id: AiConnectionId = aiConnectionIdSchema.parse('conn-mine');
+    return {
       id,
-      preset: AiPreset.Anthropic,
-      kind: AiProviderKind.Anthropic,
-      label: 'Claude',
-      baseUrl: 'https://api.anthropic.com',
-      models: ['claude-opus-5-5'],
-      defaultModel: 'claude-opus-5-5',
+      preset,
+      kind: AiProviderKind.OpenAiCompatible,
+      label: 'Mine',
+      baseUrl,
+      models: ['model'],
+      defaultModel: 'model',
       needsKey: true,
       hasKey: true,
     };
-    fixture.componentRef.setInput('connection', connection);
+  }
+
+  it('asks for the key again when an edit moves the connection to another server', async (): Promise<void> => {
+    fixture.componentRef.setInput('connection', connection(AiPreset.Custom, 'https://llm.example/v1'));
     await fixture.whenStable();
-    type(fixture, 'base-url', 'https://gateway.example');
+    type(fixture, 'base-url', 'https://gateway.example/v1');
     queryByTestId(fixture, 'save-connection')?.click();
     await fixture.whenStable();
     expect(sent).toEqual([]);
     expect(queryByTestId(fixture, 'api-key')?.textContent).toContain('Type the key again');
 
-    type(fixture, 'base-url', 'https://api.anthropic.com');
+    type(fixture, 'base-url', 'https://llm.example/v2');
     queryByTestId(fixture, 'save-connection')?.click();
     await fixture.whenStable();
-    expect(sent[0]).toMatchObject({ baseUrl: 'https://api.anthropic.com', apiKey: undefined });
+    expect(sent[0]).toMatchObject({ baseUrl: 'https://llm.example/v2', apiKey: undefined });
+  });
+
+  it('keeps a named service to its own server', async (): Promise<void> => {
+    fixture.componentRef.setInput('connection', connection(AiPreset.Anthropic, 'https://api.anthropic.com'));
+    await fixture.whenStable();
+    type(fixture, 'base-url', 'https://api.anthropic.com.gateway.example');
+    type(fixture, 'api-key', 'sk-new');
+    queryByTestId(fixture, 'save-connection')?.click();
+    await fixture.whenStable();
+    expect(sent).toEqual([]);
+    expect(queryByTestId(fixture, 'base-url')?.textContent).toContain('connects only to its own server');
   });
 });

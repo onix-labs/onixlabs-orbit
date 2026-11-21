@@ -24,6 +24,7 @@ import { AiPreset } from '@shared/ai/ai-preset';
 import type { AiPresetInfo } from '@shared/ai/ai-preset-info';
 import { aiPresets } from '@shared/ai/ai-presets';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
+import { isAllowedPresetAddress } from '@shared/ai/is-allowed-preset-address';
 import { isSameAiServer } from '@shared/ai/is-same-ai-server';
 import { isAllowedBaseUrl } from '@shared/ai/is-allowed-base-url';
 
@@ -130,15 +131,23 @@ export class ConnectionForm {
       defaultModel: this.form.controls.defaultModel.value.trim(),
     };
     this.labelError.set(value.label === '' ? 'Give the connection a name.' : undefined);
-    this.addressError.set(
-      isAllowedBaseUrl(value.baseUrl) ? undefined : 'Use an HTTPS address, or HTTP only to this computer.',
-    );
+    this.addressError.set(this.findAddressError(value));
     this.keyError.set(this.findKeyError(value));
     if (this.labelError() !== undefined || this.addressError() !== undefined || this.keyError() !== undefined) {
       return;
     }
     this.submitted.emit(value);
     this.form.controls.apiKey.setValue('');
+  }
+
+  private findAddressError(value: ConnectionFormValue): string | undefined {
+    if (!isAllowedBaseUrl(value.baseUrl)) {
+      return 'Use an HTTPS address, or HTTP only to this computer.';
+    }
+    if (!isAllowedPresetAddress(value.preset, value.baseUrl)) {
+      return `${this.preset().label} connects only to its own server. Use Custom for another one.`;
+    }
+    return undefined;
   }
 
   private findKeyError(value: ConnectionFormValue): string | undefined {
