@@ -9,6 +9,8 @@ describe('safeFileName', (): void => {
     ['.hidden', 'hidden'],
     ['a<b>:c?.txt', 'abc.txt'],
     ['', 'attachment'],
+    ['invoice\u202Efdp.app', 'invoicefdp.app'],
+    ['report\u200B.pdf', 'report.pdf'],
   ])('turns %s into %s', (name: string, safe: string): void => {
     expect(safeFileName(name)).toBe(safe);
   });

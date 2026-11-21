@@ -31,6 +31,7 @@ import { sleep } from '../net/sleep';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
+import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
@@ -136,7 +137,10 @@ export class MailModule extends FeatureModule {
       providers,
       details,
       synchronizer,
-      new FolderAttachmentSaver((): string => app.getPath('downloads')),
+      new FolderAttachmentSaver(
+        (): string => app.getPath('downloads'),
+        new XattrFileQuarantine(process.platform, context.logger),
+      ),
       async (): Promise<void> => scheduler.runNow(),
       (): void => {
         scheduler.requestSoon();
