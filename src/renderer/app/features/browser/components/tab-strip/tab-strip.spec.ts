@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { isTabId } from '@shared/browser/is-tab-id';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
+import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -85,6 +86,15 @@ describe('TabStrip', (): void => {
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
     );
     expect(seen).toEqual(['tab-1']);
+  });
+
+  it('asks for the list of tabs from the chevron, under it', (): void => {
+    const anchors: Array<PopupAnchor> = [];
+    fixture.componentInstance.allTabs.subscribe((anchor: PopupAnchor): void => {
+      anchors.push(anchor);
+    });
+    queryByTestId(fixture, 'all-tabs')?.click();
+    expect(anchors).toHaveLength(1);
   });
 
   it('hides the close buttons while the tabs are locked', async (): Promise<void> => {

@@ -257,6 +257,23 @@
   }
 }
 
+// At the end of the tabs, on their line, as the new-tab button sits at their start.
+.strip__all {
+  @include pebble.icon-button(1.75rem);
+
+  --pebble-icon-size: 1rem;
+
+  flex: none;
+  align-self: flex-end;
+  margin-bottom: calc(var(--tab-gap) + 0.125rem);
+  -webkit-app-region: no-drag;
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

@@ -51,6 +51,14 @@
   color: inherit;
 }
 
+.menu-item__image {
+  flex: none;
+  width: var(--pebble-icon-size);
+  height: var(--pebble-icon-size);
+  border-radius: 3px;
+  object-fit: contain;
+}
+
 .menu-item__label {
   flex: 1;
   min-width: 0;

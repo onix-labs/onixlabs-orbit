@@ -26,10 +26,14 @@ import { hostOf } from '../host-of';
 import { isWebUrl } from '../is-web-url';
 import { AppCommand } from '../menus/app-command';
 import { BrowserMenuCommand } from '../menus/browser-menu-command';
+import type { AllTabsChoice } from '../menus/all-tabs-choice';
+import { AllTabsChoiceKind } from '../menus/all-tabs-choice-kind';
+import { buildAllTabsMenu } from '../menus/build-all-tabs-menu';
 import { buildBrowserMenu } from '../menus/build-browser-menu';
 import { buildPageMenu } from '../menus/build-page-menu';
 import { buildTabMenu } from '../menus/build-tab-menu';
 import { PageMenuCommand } from '../menus/page-menu-command';
+import { readAllTabsChoice } from '../menus/read-all-tabs-choice';
 import { spellingSuggestionIndex } from '../menus/spelling-suggestion-index';
 import { TabMenuCommand } from '../menus/tab-menu-command';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
@@ -118,6 +122,32 @@ export class BrowserWindowController {
       buildBrowserMenu(this.state, this.dependencies.platform),
     );
     await this.runBrowserMenu(choice);
+  }
+
+  /**
+   * Shows the list of the window's tabs under the chevron at the end of the tab strip. Closing a
+   * tab there shows the list again, so several can be closed in a row.
+   * @param anchor The chevron.
+   */
+  public async showAllTabsMenu(anchor: PopupAnchor): Promise<void> {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    for (;;) {
+      const chosen: string | undefined = await this.dependencies.popups.showMenu(
+        anchor,
+        PopupPlacement.BelowEnd,
+        'Tabs',
+        buildAllTabsMenu(this.state),
+      );
+      const choice: AllTabsChoice | undefined = chosen === undefined ? undefined : readAllTabsChoice(chosen);
+      if (choice?.kind === AllTabsChoiceKind.Show) {
+        tabs.activate(choice.tabId);
+        return;
+      }
+      if (choice === undefined || this.lock.lockTabs || tabs.tab(choice.tabId)?.isPinned !== false) {
+        return;
+      }
+      tabs.close(choice.tabId);
+    }
   }
 
   public async showPageMenu(tabId: TabId, request: PageContextMenuRequest): Promise<void> {

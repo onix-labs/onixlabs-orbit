@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
 }
@@ -8,4 +10,18 @@
   max-height: calc(var(--orbit-popup-max-height, 600px) - 24px);
   margin: 0;
   overflow-y: auto;
+}
+
+.popup-menu__row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+}
+
+.popup-menu__action {
+  @include pebble.icon-button(1.75rem);
+
+  --pebble-icon-size: 0.9rem;
+
+  flex: none;
 }

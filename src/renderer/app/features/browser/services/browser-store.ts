@@ -139,6 +139,10 @@ export class BrowserStore implements OnDestroy {
     await this.bridge.browser.showBrowserMenu({ anchor });
   }
 
+  public async showAllTabsMenu(anchor: PopupAnchor): Promise<void> {
+    await this.bridge.browser.showAllTabsMenu({ anchor });
+  }
+
   public async editBookmark(anchor: PopupAnchor): Promise<void> {
     const tabId: TabId | undefined = this.activeTabId();
     if (tabId !== undefined) {

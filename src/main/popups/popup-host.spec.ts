@@ -217,6 +217,11 @@ describe('PopupHost', (): void => {
   it('closes an interactive pop-up when it loses focus, and a click on its button does not reopen it', async () => {
     const anchor: ScreenRectangle = { x: 10, y: 10, width: 30, height: 30 };
     const menu: Promise<string | undefined> = host.showMenu(anchor, PopupPlacement.BelowStart, 'Menu', []);
+    host.receiveSize(interactive().contentsId, {
+      sequence: interactive().last?.sequence ?? -1,
+      width: 200,
+      height: 100,
+    });
     interactive().blurNow();
     await expect(menu).resolves.toBeUndefined();
     now += 100;
@@ -225,6 +230,25 @@ describe('PopupHost', (): void => {
     now += 1_000;
     void host.showMenu(anchor, PopupPlacement.BelowStart, 'Menu', []);
     expect(interactive().last).toMatchObject({ label: 'Menu' });
+  });
+
+  it('keeps a menu shown again at once when the last one’s window, hiding, loses focus', async (): Promise<void> => {
+    const first: Promise<string | undefined> = host.showMenuAtPointer('Tabs', []);
+    host.receiveSize(interactive().contentsId, {
+      sequence: interactive().last?.sequence ?? -1,
+      width: 200,
+      height: 100,
+    });
+    host.receiveChoice(interactive().contentsId, {
+      sequence: interactive().last?.sequence ?? -1,
+      kind: PopupChoiceKind.Chosen,
+      itemId: 'close:tab-2',
+    });
+    await expect(first).resolves.toBe('close:tab-2');
+    void host.showMenuAtPointer('Tabs', []);
+    // The hidden window's blur arrives after the new menu was sent, before it is shown.
+    interactive().blurNow();
+    expect(interactive().last).toMatchObject({ label: 'Tabs' });
   });
 
   it('dismisses everything when the window moves', async (): Promise<void> => {

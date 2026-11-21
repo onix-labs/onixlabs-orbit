@@ -8,19 +8,53 @@
         <pebble-menu-header>{{ entry.label }}</pebble-menu-header>
       }
       @default {
-        <button
-          type="button"
-          pebble-menu-item
-          [icon]="iconFor(entry)"
-          [shortcut]="entry.shortcut"
-          [destructive]="entry.destructive ?? false"
-          [disabled]="entry.disabled ?? false"
-          [attr.aria-checked]="entry.checked === undefined ? null : entry.checked"
-          [attr.data-testid]="'menu-item-' + entry.id"
-          (triggered)="choose(entry)"
-        >
-          {{ entry.label }}
-        </button>
+        @if (entry.action; as action) {
+          <!-- The second button sits beside the item, not in it: a button can't hold another. -->
+          <div class="popup-menu__row">
+            <button
+              type="button"
+              pebble-menu-item
+              [icon]="iconFor(entry)"
+              [image]="imageFor(entry)"
+              [shortcut]="entry.shortcut"
+              [destructive]="entry.destructive ?? false"
+              [disabled]="entry.disabled ?? false"
+              [attr.aria-checked]="entry.checked === undefined ? null : entry.checked"
+              [attr.aria-keyshortcuts]="'Delete'"
+              [attr.data-testid]="'menu-item-' + entry.id"
+              (triggered)="choose(entry)"
+              (keydown)="onItemKeydown($event, entry)"
+            >
+              {{ entry.label }}
+            </button>
+            <button
+              type="button"
+              class="popup-menu__action"
+              tabindex="-1"
+              [attr.aria-label]="action.label"
+              [attr.title]="action.label"
+              [attr.data-testid]="'menu-action-' + action.id"
+              (click)="chooseAction(entry)"
+            >
+              <pebble-icon [name]="action.icon" />
+            </button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            pebble-menu-item
+            [icon]="iconFor(entry)"
+            [image]="imageFor(entry)"
+            [shortcut]="entry.shortcut"
+            [destructive]="entry.destructive ?? false"
+            [disabled]="entry.disabled ?? false"
+            [attr.aria-checked]="entry.checked === undefined ? null : entry.checked"
+            [attr.data-testid]="'menu-item-' + entry.id"
+            (triggered)="choose(entry)"
+          >
+            {{ entry.label }}
+          </button>
+        }
       }
     }
   }

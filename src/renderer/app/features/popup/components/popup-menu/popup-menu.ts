@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { CdkMenu } from '@angular/cdk/menu';
+import { Icon } from '@pebble/components/icon/icon';
 import { Menu } from '@pebble/components/menu/menu';
 import { MenuDivider } from '@pebble/components/menu-divider/menu-divider';
 import { MenuHeader } from '@pebble/components/menu-header/menu-header';
@@ -21,11 +22,12 @@ import { PopupSession } from '../../services/popup-session';
 
 /**
  * A menu in a pop-up window, drawn with Pebble's menu. The first item takes the keyboard when it
- * opens, as native menus do; the arrow keys move between items.
+ * opens, as native menus do; the arrow keys move between items. An item may show a picture (a
+ * favicon) and have a second button at its end (a tab's close), which Delete also presses.
  */
 @Component({
   selector: 'app-popup-menu',
-  imports: [Menu, MenuItem, MenuDivider, MenuHeader],
+  imports: [Icon, Menu, MenuItem, MenuDivider, MenuHeader],
   templateUrl: './popup-menu.html',
   styleUrl: './popup-menu.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +50,24 @@ export class PopupMenu {
 
   protected iconFor(entry: MenuEntry): string | undefined {
     return entry.checked === true ? 'check' : entry.icon;
+  }
+
+  // A tick says more than a picture, so a checked item shows the tick.
+  protected imageFor(entry: MenuEntry): string | undefined {
+    return entry.checked === true ? undefined : entry.imageUrl;
+  }
+
+  protected chooseAction(entry: MenuEntry): void {
+    if (entry.action !== undefined) {
+      this.session.choose(entry.action.id);
+    }
+  }
+
+  protected onItemKeydown(event: KeyboardEvent, entry: MenuEntry): void {
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      this.chooseAction(entry);
+    }
   }
 
   protected choose(entry: MenuEntry): void {

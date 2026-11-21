@@ -176,9 +176,11 @@ export class PopupWindow {
     }
     const surface: PopupSurface = this.factory.create(this.mode);
     if (this.mode === PopupMode.Interactive) {
-      // Clicking anywhere else closes an interactive pop-up, as a native menu closes.
+      // Clicking anywhere else closes an interactive pop-up, as a native menu closes. Hiding the
+      // window blurs it too, and that blur can arrive after the next content was presented (a menu
+      // shown again at once), so only a blur while the window shows counts.
       surface.onBlur((): void => {
-        if (this.isVisible) {
+        if (this.isVisible && surface.isShown()) {
           this.lastBlurDismissal = { anchor: this.anchor, at: this.now() };
           this.close(undefined, false);
         }

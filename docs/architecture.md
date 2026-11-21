@@ -154,7 +154,9 @@ window reports.
   the window first asks for its tabs, restores the last session, and keeps it saved.
 - **Over-the-page pop-ups** (`src/main/popups/`, from Neo): two reusable borderless windows per
   Orbit window on the `/popup` route; content is sent, measured, then placed. Menus, dialogs,
-  address suggestions and notices all go through them.
+  address suggestions and notices all go through them. A menu line may show a picture (a favicon)
+  and a second button (a tab's close), as the list of tabs from the chevron at the end of the tab
+  strip does; closing a tab there shows the list again.
 - **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
   are drawn by the window in the page's place. Certificate errors can't be bypassed.
 - **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides by header

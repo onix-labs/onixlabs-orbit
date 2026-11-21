@@ -33,6 +33,7 @@ import { setPageBoundsContract } from '@shared/ipc/contracts/set-page-bounds-con
 import { setSitePermissionContract } from '@shared/ipc/contracts/set-site-permission-contract';
 import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-contract';
 import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
+import { showAllTabsMenuContract } from '@shared/ipc/contracts/show-all-tabs-menu-contract';
 import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
 import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
 import { signInWindowStateChangedContract } from '@shared/ipc/contracts/sign-in-window-state-changed-contract';
@@ -70,6 +71,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     reopenClosedTab: createEmptyInvoker(port, reopenClosedTabContract),
     showTabMenu: createInvoker(port, showTabMenuContract),
     showBrowserMenu: createInvoker(port, showBrowserMenuContract),
+    showAllTabsMenu: createInvoker(port, showAllTabsMenuContract),
     find: createInvoker(port, findContract),
     stopFind: createInvoker(port, stopFindContract),
     onFindResult: createSubscriber(port, findResultContract),

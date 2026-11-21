@@ -1,3 +1,4 @@
+import type { MenuEntryAction } from './menu-entry-action';
 import type { MenuEntryKind } from './menu-entry-kind';
 
 /**
@@ -7,8 +8,12 @@ export interface MenuEntry {
   readonly kind: MenuEntryKind;
   readonly id: string;
   readonly label: string;
-  /** A Tabler icon name, such as `refresh`. */
+  /** An icon name, such as `refresh`. */
   readonly icon?: string | undefined;
+  /** A picture shown instead of the icon, such as a site's favicon (an `https:` or `data:image/` address). */
+  readonly imageUrl?: string | undefined;
+  /** A second button at the end of the line. */
+  readonly action?: MenuEntryAction | undefined;
   /** The shortcut to show, already in the platform's notation. */
   readonly shortcut?: string | undefined;
   readonly disabled?: boolean | undefined;

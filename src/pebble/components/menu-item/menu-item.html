@@ -1,4 +1,6 @@
-@if (icon(); as glyph) {
+@if (image(); as picture) {
+  <img class="menu-item__image" [src]="picture" alt="" width="16" height="16" />
+} @else if (icon(); as glyph) {
   <pebble-icon class="menu-item__icon" [name]="glyph" />
 }
 <span class="menu-item__label"><ng-content /></span>

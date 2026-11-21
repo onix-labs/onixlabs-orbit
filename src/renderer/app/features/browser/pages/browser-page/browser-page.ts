@@ -185,6 +185,10 @@ export class BrowserPage implements OnInit {
     await this.store.moveTab(move.tabId, move.index);
   }
 
+  protected async showAllTabs(anchor: PopupAnchor): Promise<void> {
+    await this.store.showAllTabsMenu(anchor);
+  }
+
   protected async openMenu(anchor: PopupAnchor): Promise<void> {
     await this.store.showBrowserMenu(anchor);
   }

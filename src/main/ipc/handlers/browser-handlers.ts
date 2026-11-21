@@ -55,6 +55,7 @@ import { searchHistoryContract } from '@shared/ipc/contracts/search-history-cont
 import { setPageBoundsContract } from '@shared/ipc/contracts/set-page-bounds-contract';
 import { setSitePermissionContract } from '@shared/ipc/contracts/set-site-permission-contract';
 import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-contract';
+import { showAllTabsMenuContract } from '@shared/ipc/contracts/show-all-tabs-menu-contract';
 import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
 import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
 import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
@@ -166,6 +167,13 @@ export class BrowserHandlers {
       showBrowserMenuContract,
       async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
         await this.window(sender).showBrowserMenu(request.anchor);
+        return undefined;
+      },
+    );
+    registry.handle(
+      showAllTabsMenuContract,
+      async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).showAllTabsMenu(request.anchor);
         return undefined;
       },
     );

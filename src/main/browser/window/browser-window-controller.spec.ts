@@ -86,6 +86,8 @@ class ScriptedPopups extends PopupHost {
   public readonly dialogs: Array<DialogRequest> = [];
   public readonly notices: Array<NoticeRequest> = [];
   public menuAnswer: string | undefined = undefined;
+  /** Answers for the next menus in turn, before `menuAnswer`. */
+  public readonly menuAnswers: Array<string | undefined> = [];
   public dialogAnswer: DialogResult | undefined = undefined;
 
   public constructor() {
@@ -99,7 +101,7 @@ class ScriptedPopups extends PopupHost {
     entries: ReadonlyArray<MenuEntry>,
   ): Promise<string | undefined> {
     this.menus.push(entries);
-    return Promise.resolve(this.menuAnswer);
+    return Promise.resolve(this.menuAnswers.length > 0 ? this.menuAnswers.shift() : this.menuAnswer);
   }
 
   public override async showMenuAtPointer(
@@ -351,6 +353,20 @@ describe('BrowserWindowController', (): void => {
     popups.menuAnswer = 'close-to-right';
     await controller.showTabMenu(active());
     expect(tabs.state.tabs).toHaveLength(1);
+  });
+
+  it('lists the tabs, shows the one chosen, and closes tabs until the list is dismissed', async (): Promise<void> => {
+    tabs.newTab('b.example');
+    tabs.newTab('c.example');
+    const [first, second, third] = tabs.state.tabs.map((tab: TabState): TabId => tab.id);
+    popups.menuAnswers.push(`close:${String(second)}`, `close:${String(third)}`, undefined);
+    await controller.showAllTabsMenu({ x: 900, y: 0, width: 20, height: 20 });
+    expect(popups.menus).toHaveLength(3);
+    expect(tabs.state.tabs.map((tab: TabState): TabId => tab.id)).toEqual([first]);
+    tabs.newTab('d.example');
+    popups.menuAnswers.push(`show:${String(first)}`);
+    await controller.showAllTabsMenu({ x: 900, y: 0, width: 20, height: 20 });
+    expect(tabs.state.activeTabId).toBe(first);
   });
 
   it('toggles the window lock from the browser menu', async (): Promise<void> => {

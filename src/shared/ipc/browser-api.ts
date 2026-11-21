@@ -53,6 +53,7 @@ export interface BrowserApi {
   reopenClosedTab(): Promise<BrowserState>;
   showTabMenu(request: TabRequest): Promise<void>;
   showBrowserMenu(request: AnchorRequest): Promise<void>;
+  showAllTabsMenu(request: AnchorRequest): Promise<void>;
   find(request: FindRequest): Promise<void>;
   stopFind(request: TabRequest): Promise<void>;
   onFindResult(listener: FindResultListener): Unsubscribe;

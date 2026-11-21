@@ -638,3 +638,37 @@ test('asks which screen to share, and shares nothing until the user chooses', as
     await site.stop();
   }
 });
+
+test('lists every tab from the chevron, switches to one and closes another there', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    for (const path of ['/b', '/c']) {
+      await orbit.window.getByTestId('new-tab').click();
+      await ui.go(site.url(path));
+    }
+    await expect(tabs(orbit)).toHaveCount(3);
+
+    await orbit.window.getByTestId('all-tabs').click();
+    let popup: Page = await ui.interactivePopup();
+    const items: Locator = popup.locator('[data-testid^="menu-item-show:"]');
+    await expect(items).toHaveText(['Page A', 'Page B', 'Page C']);
+    await expect(items.nth(2)).toHaveAttribute('aria-checked', 'true');
+    await popup.locator('[data-testid^="menu-action-close:"]').nth(1).click();
+    // The list comes back without the closed tab, to close another or switch.
+    await expect(items).toHaveText(['Page A', 'Page C']);
+    await expect(tabs(orbit)).toHaveCount(2);
+    await items.nth(0).click();
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+
+    await orbit.window.getByTestId('all-tabs').click();
+    popup = await ui.interactivePopup();
+    await expect(popup.locator('[data-testid^="menu-item-show:"]')).toHaveCount(2);
+    await popup.keyboard.press('Escape');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

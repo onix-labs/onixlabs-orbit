@@ -21,6 +21,13 @@ describe('PopupMenu', (): void => {
       { kind: MenuEntryKind.Separator, id: 'line', label: '' },
       { kind: MenuEntryKind.Item, id: 'forward', label: 'Forward', disabled: true },
       { kind: MenuEntryKind.Item, id: 'pin', label: 'Pin', checked: true },
+      {
+        kind: MenuEntryKind.Item,
+        id: 'tab:tab-2',
+        label: 'Page B',
+        imageUrl: 'https://b.example/favicon.ico',
+        action: { id: 'close:tab-2', label: 'Close Page B', icon: 'x' },
+      },
     ],
   };
   let bridge: PreviewPopupBridge;
@@ -47,5 +54,16 @@ describe('PopupMenu', (): void => {
 
   it('marks an option that is on', (): void => {
     expect(queryByTestId(fixture, 'menu-item-pin')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows a picture, and reports its second button, also pressed with Delete', (): void => {
+    const item: HTMLElement | undefined = queryByTestId(fixture, 'menu-item-tab:tab-2');
+    expect(item?.querySelector('img')?.getAttribute('src')).toBe('https://b.example/favicon.ico');
+    queryByTestId(fixture, 'menu-action-close:tab-2')?.click();
+    item?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    expect(bridge.choices).toEqual([
+      { sequence: 7, kind: PopupChoiceKind.Chosen, itemId: 'close:tab-2' },
+      { sequence: 7, kind: PopupChoiceKind.Chosen, itemId: 'close:tab-2' },
+    ]);
   });
 });

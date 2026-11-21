@@ -194,6 +194,11 @@ export class PreviewBrowser implements BrowserApi {
     await Promise.resolve();
   }
 
+  public async showAllTabsMenu(_request: AnchorRequest): Promise<void> {
+    this.shownMenus.push('all-tabs');
+    await Promise.resolve();
+  }
+
   public async find(_request: FindRequest): Promise<void> {
     await Promise.resolve();
   }
