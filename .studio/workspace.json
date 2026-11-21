@@ -44,6 +44,28 @@
         "test:e2e"
       ],
       "mode": "run"
+    },
+    {
+      "id": "orbit-package",
+      "name": "Package macOS app",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "run",
+        "package"
+      ],
+      "mode": "run"
+    },
+    {
+      "id": "orbit-capture-screens",
+      "name": "Capture screenshots (Docker)",
+      "providerKind": "node",
+      "program": "npm",
+      "args": [
+        "run",
+        "capture:screens"
+      ],
+      "mode": "run"
     }
   ]
 }
