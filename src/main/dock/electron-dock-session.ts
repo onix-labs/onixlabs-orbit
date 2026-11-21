@@ -90,7 +90,9 @@ export class ElectronDockSession extends DockSession {
     if (!url.startsWith('https:')) {
       return undefined;
     }
-    const response: Response = await this.session.fetch(url);
+    // Without the app's cookies: an icon needs no sign-in, and a signed-in request could fetch a
+    // private picture that the address of an "icon" happens to point at.
+    const response: Response = await this.session.fetch(url, { credentials: 'omit' });
     if (!response.ok) {
       return undefined;
     }
