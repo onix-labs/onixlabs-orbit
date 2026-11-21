@@ -552,7 +552,7 @@
   // smoothed as a rounded border would be.
   --tab-soft: 0.5px;
   // The top corners: a touch rounder than the small radius.
-  --tab-corner: calc(var(--pebble-radius-sm) + 1px);
+  --tab-corner: calc(var(--pebble-radius-sm) + 2px);
 
   box-sizing: border-box;
   height: calc(2.25rem + var(--tab-edge));
