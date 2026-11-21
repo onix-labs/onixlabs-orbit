@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
   height: 100%;
@@ -19,8 +21,14 @@
   min-height: 0;
   padding: var(--pebble-space-3);
   overflow-y: auto;
-  border-radius: var(--pebble-radius-lg);
-  background: var(--pebble-surface);
+}
+
+// The side and the main area are raised panels, as every part's areas are.
+.calendar__side,
+.calendar__main {
+  @include pebble.surface;
+
+  box-sizing: border-box;
 }
 
 .calendar__new {
@@ -39,6 +47,7 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: var(--pebble-space-3);
   min-height: 0;
+  padding: var(--pebble-space-3);
 }
 
 .calendar__view {

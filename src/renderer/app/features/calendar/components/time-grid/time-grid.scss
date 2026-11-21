@@ -16,8 +16,8 @@
   grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
-  border-radius: var(--pebble-radius-md);
-  background: var(--pebble-surface);
+  // Inside the calendar's panel, so it draws no surface of its own.
+  border-radius: var(--pebble-radius-sm);
 }
 
 .grid__head,

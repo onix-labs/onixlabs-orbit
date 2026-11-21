@@ -15,7 +15,7 @@
 /// a dark bottom edge and a soft shadow.
 ///
 /// @param {String} $radius - Radius token suffix: sm, md, lg or xl
-@mixin surface($radius: lg) {
+@mixin surface($radius: md) {
   --pebble-edge-top: var(--pebble-edge-light);
   --pebble-edge-bottom: var(--pebble-edge-dark);
   border: none;

@@ -6,7 +6,7 @@
 }
 
 .panel {
-  @include pebble.surface(lg);
+  @include pebble.surface;
 
   box-sizing: border-box;
   height: 100%;

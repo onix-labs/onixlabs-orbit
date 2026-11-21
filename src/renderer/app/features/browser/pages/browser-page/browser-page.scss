@@ -7,7 +7,7 @@
 
 // The whole browser sits on one raised tile; the active tab in the title strip joins its top edge.
 .browser {
-  @include pebble.surface(lg);
+  @include pebble.surface;
 
   // A column rather than a fixed set of grid rows: the find bar comes and goes, and the page must
   // always take whatever height is left.

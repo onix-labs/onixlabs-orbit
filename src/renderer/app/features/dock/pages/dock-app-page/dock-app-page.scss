@@ -8,7 +8,7 @@
 // The app sits on one raised tile, as the browser does; its tab in the title strip joins the tile's
 // top edge.
 .app {
-  @include pebble.surface(lg);
+  @include pebble.surface;
 
   display: flex;
   height: 100%;

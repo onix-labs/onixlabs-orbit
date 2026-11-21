@@ -7,7 +7,7 @@
 }
 
 .editor {
-  @include pebble.surface(lg);
+  @include pebble.surface;
 
   display: flex;
   flex-direction: column;
