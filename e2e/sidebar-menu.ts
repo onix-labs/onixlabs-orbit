@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
+import { chooseMenuItem } from './choose-menu-item';
+
 // The side strip's menu opens in the window's pop-up; its items, by the names the tests use.
 const itemIds: ReadonlyMap<string, string> = new Map<string, string>([
   ['menu-add-app', 'add-app'],
@@ -39,5 +41,5 @@ export async function openSidebarMenu(window: Page): Promise<Page> {
  */
 export async function chooseFromSidebarMenu(window: Page, item: string): Promise<void> {
   const popup: Page = await openSidebarMenu(window);
-  await popup.getByTestId(`menu-item-${itemIds.get(item) ?? item}`).click();
+  await chooseMenuItem(popup, itemIds.get(item) ?? item);
 }

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { BrowserWindow, Rectangle, WebContents } from 'electron';
 
 import { BrowserSite } from './browser-site';
+import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
@@ -27,7 +28,7 @@ async function interactivePopup(orbit: OrbitApp): Promise<Page> {
 async function chooseFromBrowserMenu(orbit: OrbitApp, item: string): Promise<void> {
   await orbit.window.getByTestId('browser-menu').click();
   const popup: Page = await interactivePopup(orbit);
-  await popup.getByTestId(`menu-item-${item}`).click();
+  await chooseMenuItem(popup, item);
 }
 
 function tabs(orbit: OrbitApp): Locator {
@@ -121,7 +122,7 @@ test('pins a tab from its menu and keeps it first', async (): Promise<void> => {
     await expect(tabs(orbit)).toHaveCount(2);
     await tabs(orbit).last().click({ button: 'right' });
     const popup: Page = await interactivePopup(orbit);
-    await popup.getByTestId('menu-item-pin').click();
+    await chooseMenuItem(popup, 'pin');
     await expect(tabs(orbit).first().locator('.tab__title')).toHaveCount(0);
   } finally {
     await orbit.dispose();
@@ -247,7 +248,7 @@ test('opens, switches, reorders, pins, closes and reopens tabs', async (): Promi
     await expect(tabs(orbit).nth(1)).toContainText('Page A');
 
     await tab(orbit, 'Page B').click({ button: 'right' });
-    await (await ui.interactivePopup()).getByTestId('menu-item-pin').click();
+    await chooseMenuItem(await ui.interactivePopup(), 'pin');
     await expect(tabs(orbit).first().locator('.tab__title')).toHaveCount(0);
     await expect(tabs(orbit).first().locator('.tab__select')).toHaveAttribute('aria-label', 'Page B');
 
@@ -537,7 +538,7 @@ test('opens a link in a private window, edits a field and shows the source from 
     await ui.go(site.url('/links'));
     const links: Page = await ui.webPage('/links');
     await links.locator('#blank').click({ button: 'right' });
-    await (await ui.interactivePopup()).getByTestId('menu-item-open-link-in-private-window').click();
+    await chooseMenuItem(await ui.interactivePopup(), 'open-link-in-private-window');
     await expect
       .poll((): boolean => orbit.application.windows().some((page: Page): boolean => page.url().includes('private=1')))
       .toBe(true);
@@ -549,7 +550,7 @@ test('opens a link in a private window, edits a field and shows the source from 
     await form.locator('#field').click({ button: 'right' });
     const popup: Page = await ui.interactivePopup();
     await expect(popup.getByTestId('menu-item-paste-and-match-style')).toBeVisible();
-    await popup.getByTestId('menu-item-select-all').click();
+    await chooseMenuItem(popup, 'select-all');
     await expect
       .poll(async (): Promise<string> =>
         form.evaluate((): string => {
@@ -560,7 +561,7 @@ test('opens a link in a private window, edits a field and shows the source from 
       .toBe('hello there');
 
     await form.locator('h1').click({ button: 'right' });
-    await (await ui.interactivePopup()).getByTestId('menu-item-view-source').click();
+    await chooseMenuItem(await ui.interactivePopup(), 'view-source');
     await expect(tab(orbit, 'view-source')).toHaveCount(1);
     const sourceUrl: string = `view-source:${site.url('/form')}`;
     await expect.poll(async (): Promise<ReadonlyArray<string>> => ui.webAddresses()).toContain(sourceUrl);
@@ -592,12 +593,12 @@ test('moves a tab to a new window and closes the tabs to its right from its menu
     await expect(tabs(orbit)).toHaveCount(4);
 
     await tab(orbit, 'Page B').click({ button: 'right' });
-    await (await ui.interactivePopup()).getByTestId('menu-item-close-to-right').click();
+    await chooseMenuItem(await ui.interactivePopup(), 'close-to-right');
     await expect(tabs(orbit)).toHaveCount(2);
     await expect(tab(orbit, 'Page C')).toHaveCount(0);
 
     await tab(orbit, 'Page B').click({ button: 'right' });
-    await (await ui.interactivePopup()).getByTestId('menu-item-move-to-new-window').click();
+    await chooseMenuItem(await ui.interactivePopup(), 'move-to-new-window');
     await expect(tabs(orbit)).toHaveCount(1);
     await expect.poll((): number => ui.orbitWindows().length).toBe(2);
     const moved: Page | undefined = ui.orbitWindows().find((page: Page): boolean => page !== orbit.window);

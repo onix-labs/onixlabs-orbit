@@ -8,9 +8,11 @@ test('opens on the browser with every part in the side strip', async (): Promise
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await expect(orbit.window).toHaveURL(/\/browser$/);
-    for (const part of ['browser', 'mail', 'calendar', 'todos', 'notes', 'settings']) {
+    for (const part of ['browser', 'mail', 'calendar', 'todos', 'notes']) {
       await expect(orbit.window.getByTestId(`part-${part}`)).toBeVisible();
     }
+    // Settings, downloads and the dock's pages are in the menu at the foot of the strip.
+    await expect(orbit.window.getByTestId('sidebar-menu')).toBeVisible();
   } finally {
     await orbit.dispose();
   }
