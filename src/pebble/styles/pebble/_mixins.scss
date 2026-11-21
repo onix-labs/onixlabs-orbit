@@ -551,13 +551,15 @@
   // Half a pixel either side of each colour change in the flares' gradients, so their curves are
   // smoothed as a rounded border would be.
   --tab-soft: 0.5px;
+  // The top corners: a touch rounder than the small radius.
+  --tab-corner: calc(var(--pebble-radius-sm) + 1px);
 
   box-sizing: border-box;
   height: calc(2.25rem + var(--tab-edge));
   margin-bottom: calc(-1 * var(--tab-edge));
   border: var(--tab-edge) solid var(--tab-edge-colour);
   border-bottom: none;
-  border-radius: var(--pebble-radius-sm) var(--pebble-radius-sm) 0 0;
+  border-radius: var(--tab-corner) var(--tab-corner) 0 0;
   corner-shape: var(--pebble-corner-shape);
   background: var(--pebble-surface);
   color: var(--pebble-heading);
