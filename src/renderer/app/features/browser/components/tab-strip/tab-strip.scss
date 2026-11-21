@@ -12,7 +12,7 @@
 // the active tab is the browser tile's own surface, reaching down to join it, with its bottom
 // corners flaring out into the tile's top edge.
 .strip {
-  --tab-flare: var(--pebble-radius-sm);
+  --tab-flare: var(--pebble-tab-flare);
   // The gap kept between the active tab and anything highlighted beside it (a hovered tab, the
   // new-tab button): the same at the side, along the bottom, and round the flare, whose curve a
   // neighbour follows with a corner of the flare's radius less this gap, on the same centre.

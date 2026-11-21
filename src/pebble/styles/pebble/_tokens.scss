@@ -79,6 +79,9 @@
   --pebble-radius-lg: 1.25rem;
   --pebble-radius-xl: 1.75rem;
   --pebble-radius-pill: 9999px;
+  // The curve where a joined tab flares out into the tile below it. Shared by the tab and by its
+  // neighbours, whose hover highlight follows the curve.
+  --pebble-tab-flare: calc(var(--pebble-radius-sm) * 0.75 + 1px);
   --pebble-corner-shape: round;
 
   // Borders and shadows

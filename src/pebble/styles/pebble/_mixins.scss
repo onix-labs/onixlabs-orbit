@@ -540,12 +540,12 @@
 /// The tab in the title strip that shows, drawn as the raised tile's own surface reaching up into
 /// the strip, its bottom corners flaring out into the tile's top edge, with a light edge over the
 /// top, down both sides and round the flares. Shared by the browser's active tab and a docked app's
-/// tab. The flare's radius is `--tab-flare` (three quarters of the small radius by default).
+/// tab. The flare's radius is `--pebble-tab-flare`.
 ///
 /// The edge is a solid colour: the light edge is translucent in the dark theme, and would look
 /// lighter over the tab than over the darker strip under the flares.
 @mixin joined-tab {
-  --tab-flare: calc(var(--pebble-radius-sm) * 0.75);
+  --tab-flare: var(--pebble-tab-flare);
   --tab-edge: var(--pebble-border-width);
   --tab-edge-colour: var(--pebble-edge-light-on-surface);
   // Half a pixel either side of each colour change in the flares' gradients, so their curves are
