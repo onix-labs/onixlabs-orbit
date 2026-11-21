@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
 import { TestSite } from './test-site';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 // Not part of the suite (it matches *.capture.ts, not *.e2e.ts): captures every screen in light and
 // dark for a visual review. Run with ORBIT_SHOTS=<folder>.
@@ -95,7 +96,7 @@ for (const scheme of ['light', 'dark']) {
       await orbit.window.keyboard.press('Escape');
       await expect(orbit.window.getByTestId('icloud-dialog')).toBeHidden();
 
-      await orbit.window.getByTestId('dock-add').click();
+      await chooseFromSidebarMenu(orbit.window, 'menu-add-app');
       const dialog: Locator = orbit.window.getByRole('dialog', { name: 'Add an app' });
       await orbit.window.waitForTimeout(500);
       await shot('dock-add-dialog');

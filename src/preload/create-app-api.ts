@@ -1,6 +1,8 @@
 import { getAppInfoContract } from '@shared/ipc/contracts/get-app-info-contract';
 import { menuCommandContract } from '@shared/ipc/contracts/menu-command-contract';
 import { openExternalContract } from '@shared/ipc/contracts/open-external-contract';
+import { showWindowMenuContract } from '@shared/ipc/contracts/show-window-menu-contract';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import type { AppApi } from '@shared/ipc/app-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { MenuCommandListener } from '@shared/menus/menu-command-listener';
@@ -23,7 +25,9 @@ export function createAppApi(port: IpcRendererPort): AppApi {
   const getInfo: Invoker<undefined, AppInfo> = createInvoker(port, getAppInfoContract);
   const openExternal: Invoker<ExternalUrlRequest, boolean> = createInvoker(port, openExternalContract);
   const onMenuCommand: Subscriber<MenuCommandRequest> = createSubscriber(port, menuCommandContract);
+  const showMenu: Invoker<WindowMenuRequest, string | undefined> = createInvoker(port, showWindowMenuContract);
   return {
+    showMenu: async (request: WindowMenuRequest): Promise<string | undefined> => showMenu(request),
     getInfo: async (): Promise<AppInfo> => getInfo(undefined),
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => openExternal(request),
     onMenuCommand: (listener: MenuCommandListener): Unsubscribe => onMenuCommand(listener),

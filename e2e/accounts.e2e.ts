@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const email: string = 'ada@icloud.example';
 const password: string = 'abcd-efgh-ijkl-mnop';
@@ -11,7 +12,7 @@ test('connects iCloud with an app-specific password and shows its calendars', as
   // The stand-in is honoured only because this build is unpackaged.
   const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_ICLOUD_CALDAV_URL: iCloud.url });
   try {
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await orbit.window.getByTestId('add-icloud').click();
     const dialog: Locator = orbit.window.getByTestId('icloud-dialog');
@@ -44,7 +45,7 @@ test('connects iCloud with an app-specific password and shows its calendars', as
     await expect(orbit.window.getByTestId('agenda')).toContainText('Family dinner');
 
     // Removing the account takes its calendars with it.
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await orbit.window.getByTestId('remove-icloud').click();
     await orbit.window.getByRole('button', { name: 'Remove', exact: true }).click();

@@ -53,6 +53,10 @@ export function placePopup(
       x = anchor.x;
       y = anchor.y - panelHeight;
       break;
+    case PopupPlacement.EndBottom:
+      x = anchorRight;
+      y = anchorBottom - panelHeight;
+      break;
   }
 
   // Not enough room below: open upwards from the anchor instead, if that fits better.

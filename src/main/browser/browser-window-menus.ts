@@ -1,6 +1,7 @@
 import type { MenuEntry } from '@shared/popups/menu-entry';
 
 import { WindowMenus } from '../popups/window-menus';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import type { BrowserWindows } from './browser-windows';
 
 /**
@@ -18,5 +19,11 @@ export class BrowserWindowMenus extends WindowMenus {
     entries: ReadonlyArray<MenuEntry>,
   ): Promise<string | undefined> {
     return this.windows.forSender(windowContentsId).popups.showMenuAtPointer(label, entries);
+  }
+
+  public async showFrom(windowContentsId: number, request: WindowMenuRequest): Promise<string | undefined> {
+    return this.windows
+      .forSender(windowContentsId)
+      .popups.showMenu(request.anchor, request.placement, request.label, request.entries);
   }
 }

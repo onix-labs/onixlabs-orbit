@@ -9,11 +9,11 @@ import { Intent } from '@pebble/core/intent';
 
 import { AppPath } from './app-path';
 import { SettingsState } from './core/settings/settings-state';
-import { DownloadsButton } from './features/downloads/components/downloads-button/downloads-button';
 import { DockStrip } from './features/dock/components/dock-strip/dock-strip';
 import { ApprovalTray } from './features/ai/components/approval-tray/approval-tray';
 import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
+import { SidebarMenu } from './shell/sidebar-menu/sidebar-menu';
 import { isBarePath } from './shell/is-bare-path';
 import { MenuCommandRouter } from './shell/menu-command-router';
 import { TitleStripSlot } from './shell/title-strip-slot';
@@ -32,9 +32,9 @@ import { UnreadMailCount } from './shell/unread-mail-count';
     Icon,
     ToastHost,
     CdkPortalOutlet,
-    DownloadsButton,
     DockStrip,
     ApprovalTray,
+    SidebarMenu,
     Badge,
   ],
   templateUrl: './app.html',
@@ -45,8 +45,7 @@ import { UnreadMailCount } from './shell/unread-mail-count';
   },
 })
 export class App {
-  protected readonly parts: ReadonlyArray<OrbitPart> = orbitParts;
-  protected readonly settingsPath: AppPath = AppPath.Settings;
+  protected readonly parts: Signal<ReadonlyArray<OrbitPart>>;
   /** Pop-ups and sign-in windows show only their page: no strips. */
   protected readonly isBare: boolean;
   protected readonly mailPath: AppPath = AppPath.Mail;
@@ -64,6 +63,11 @@ export class App {
     this.isBare = isBarePath(document.location.pathname);
     this.unreadMail = unread.count;
     this.isSideStripShown = computed<boolean>((): boolean => settings.settings().isSideStripShown);
+    // The parts the user hid in Settings › Appearance stay out of the side strip.
+    this.parts = computed<ReadonlyArray<OrbitPart>>((): ReadonlyArray<OrbitPart> => {
+      const hidden: ReadonlyArray<string> = settings.settings().hiddenParts;
+      return orbitParts.filter((part: OrbitPart): boolean => !hidden.includes(part.path));
+    });
     if (!this.isBare) {
       void unread.start();
       menuCommands.start();

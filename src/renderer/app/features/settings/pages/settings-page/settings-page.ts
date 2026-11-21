@@ -22,6 +22,7 @@ import type { DownloadSettings } from '@shared/downloads/download-settings';
 import type { AppInfo } from '@shared/models/app-info';
 import type { ColorScheme } from '@shared/models/color-scheme';
 import { isColorScheme } from '@shared/models/is-color-scheme';
+import type { OptionalPart } from '@shared/models/optional-part';
 
 import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
@@ -33,6 +34,8 @@ import { SiteCompatibility } from '../../components/site-compatibility/site-comp
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
+import type { SidebarPartOption } from './sidebar-part-option';
+import { sidebarPartOptions } from './sidebar-part-options';
 import { isSettingsSection } from './is-settings-section';
 import { SettingsSection } from './settings-section';
 
@@ -65,6 +68,8 @@ export class SettingsPage {
   protected readonly colorSchemeOptions: ReadonlyArray<SegmentedOption> = colorSchemeOptions;
   protected readonly colorScheme: Signal<ColorScheme>;
   protected readonly pagesFollowTheme: Signal<boolean>;
+  protected readonly sidebarParts: ReadonlyArray<SidebarPartOption> = sidebarPartOptions;
+  protected readonly hiddenParts: Signal<ReadonlyArray<OptionalPart>>;
   protected readonly appInfo: ResourceRef<AppInfo | undefined>;
   protected readonly downloads: ResourceRef<DownloadSettings | undefined>;
   protected readonly sections: typeof SettingsSection = SettingsSection;
@@ -81,6 +86,9 @@ export class SettingsPage {
   ) {
     this.colorScheme = settings.colorScheme;
     this.pagesFollowTheme = computed<boolean>((): boolean => settings.settings().pagesFollowTheme);
+    this.hiddenParts = computed<ReadonlyArray<OptionalPart>>(
+      (): ReadonlyArray<OptionalPart> => settings.settings().hiddenParts,
+    );
     this.appInfo = resource<AppInfo, undefined>({ loader: async (): Promise<AppInfo> => bridge.app.getInfo() });
     this.downloads = resource<DownloadSettings, undefined>({
       loader: async (): Promise<DownloadSettings> => bridge.downloads.getSettings(),
@@ -96,6 +104,13 @@ export class SettingsPage {
   protected choose(section: string): void {
     this.section.set(section);
     void this.router.navigate([], { queryParams: { section }, replaceUrl: true });
+  }
+
+  protected async setPartShown(part: OptionalPart, isShown: boolean): Promise<void> {
+    const others: ReadonlyArray<OptionalPart> = this.hiddenParts().filter(
+      (hidden: OptionalPart): boolean => hidden !== part,
+    );
+    await this.settings.update({ hiddenParts: isShown ? others : [...others, part] });
   }
 
   protected async setPagesFollowTheme(value: boolean): Promise<void> {

@@ -16,25 +16,4 @@
       </li>
     }
   </ul>
-  <button
-    type="button"
-    class="dock__button"
-    aria-label="Add an app"
-    title="Add an app"
-    data-testid="dock-add"
-    (click)="add()"
-  >
-    <pebble-icon name="plus" />
-  </button>
-  <a
-    class="dock__button"
-    [routerLink]="['/', appsPath]"
-    routerLinkActive="dock__button--active"
-    [routerLinkActiveOptions]="{ exact: true }"
-    aria-label="Manage apps"
-    title="Manage apps"
-    data-testid="dock-manage"
-  >
-    <pebble-icon name="adjustments-horizontal" />
-  </a>
 </section>

@@ -13,4 +13,6 @@ export enum PopupPlacement {
   Pointer = 'pointer',
   /** Over the anchor, starting at its left edge: the link address at the foot of the page. */
   AboveStart = 'above-start',
+  /** Beside the anchor on its end side, their bottoms lined up: menus from the side strip's foot. */
+  EndBottom = 'end-bottom',
 }

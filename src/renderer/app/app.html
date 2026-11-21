@@ -24,7 +24,7 @@
 
   <nav class="side-strip" aria-label="Parts of Orbit" data-testid="side-strip">
     <ul class="side-strip__list">
-      @for (part of parts; track part.path) {
+      @for (part of parts(); track part.path) {
         <li>
           <a
             class="side-strip__link"
@@ -45,17 +45,7 @@
       }
     </ul>
     <app-dock-strip class="side-strip__dock" />
-    <app-downloads-button class="side-strip__downloads" />
-    <a
-      class="side-strip__link"
-      [routerLink]="['/', settingsPath]"
-      routerLinkActive="side-strip__link--active"
-      aria-label="Settings"
-      title="Settings"
-      data-testid="part-settings"
-    >
-      <pebble-icon name="settings" />
-    </a>
+    <app-sidebar-menu />
   </nav>
 
   <main class="content">

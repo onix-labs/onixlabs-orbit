@@ -3,6 +3,7 @@ import { z, type ZodType } from 'zod';
 import { ColorScheme } from './color-scheme';
 import { NewTabShows } from './new-tab-shows';
 import type { OrbitSettings } from './orbit-settings';
+import { OptionalPart } from './optional-part';
 
 /**
  * Checks a complete {@link OrbitSettings}.
@@ -12,5 +13,6 @@ export const orbitSettingsSchema: ZodType<OrbitSettings> = z.object({
   homePage: z.url({ protocol: /^https?$/ }),
   newTabShows: z.enum(NewTabShows),
   isSideStripShown: z.boolean(),
+  hiddenParts: z.array(z.enum(OptionalPart)),
   pagesFollowTheme: z.boolean(),
 });

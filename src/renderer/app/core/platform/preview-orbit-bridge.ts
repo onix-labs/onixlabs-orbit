@@ -10,6 +10,7 @@ import type { ExternalUrlRequest } from '@shared/models/external-url-request';
 import type { OrbitSettings } from '@shared/models/orbit-settings';
 import { PlatformName } from '@shared/models/platform-name';
 import type { SettingsUpdate } from '@shared/models/settings-update';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 
 import { OrbitBridge } from './orbit-bridge';
 import { PreviewAi } from './preview-ai';
@@ -33,7 +34,11 @@ export class PreviewOrbitBridge extends OrbitBridge {
   private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
   private readonly menuListeners: Set<MenuCommandListener> = new Set<MenuCommandListener>();
 
+  /** What the preview's menus answer: set it in a test to choose an item. */
+  public menuChoice: string | undefined = undefined;
+
   public readonly app: AppApi = {
+    showMenu: async (_request: WindowMenuRequest): Promise<string | undefined> => Promise.resolve(this.menuChoice),
     getInfo: async (): Promise<AppInfo> =>
       Promise.resolve({ name: 'Orbit', version: '0.0.0-preview', platform: PlatformName.Mac, isPackaged: false }),
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => {
@@ -68,6 +73,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
         homePage: update.homePage ?? this.current.homePage,
         newTabShows: update.newTabShows ?? this.current.newTabShows,
         isSideStripShown: update.isSideStripShown ?? this.current.isSideStripShown,
+        hiddenParts: update.hiddenParts ?? this.current.hiddenParts,
         pagesFollowTheme: update.pagesFollowTheme ?? this.current.pagesFollowTheme,
       };
       for (const listener of this.listeners) {

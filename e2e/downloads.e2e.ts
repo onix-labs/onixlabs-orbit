@@ -5,6 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { DownloadServer } from './download-server';
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function startDownload(window: Page, url: string): Promise<void> {
   const address: ReturnType<Page['getByTestId']> = window.getByTestId('address');
@@ -14,15 +15,14 @@ async function startDownload(window: Page, url: string): Promise<void> {
 }
 
 async function openDownloadsPage(window: Page): Promise<void> {
-  await window.getByTestId('downloads-button').click();
-  await window.getByTestId('downloads-show-all').click();
+  await chooseFromSidebarMenu(window, 'menu-downloads');
   await expect(window).toHaveURL(/\/downloads$/);
 }
 
-test('opens the downloads page from the title strip, with its settings', async (): Promise<void> => {
+test('opens the downloads page from the side strip’s menu, with its settings', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
-    await expect(orbit.window.getByTestId('downloads-button')).toHaveAttribute('aria-label', 'Downloads');
+    await expect(orbit.window.getByTestId('sidebar-menu-downloading')).toHaveCount(0);
     await openDownloadsPage(orbit.window);
     await expect(orbit.window.getByText('No downloads')).toBeVisible();
     await expect(orbit.window.getByTestId('download-folder')).toContainText(join(orbit.dataFolder, 'Downloads'));
@@ -62,7 +62,7 @@ test('carries a large download on after quitting', async (): Promise<void> => {
   const first: OrbitApp = await OrbitApp.launch();
   try {
     await startDownload(first.window, server.url('large.zip'));
-    await expect(first.window.getByTestId('downloads-button')).toHaveAttribute('aria-label', /in progress/);
+    await expect(first.window.getByTestId('sidebar-menu-downloading')).toBeVisible();
     // Long enough for some of it to arrive and be written to the history.
     await first.window.waitForTimeout(3000);
     await first.close();

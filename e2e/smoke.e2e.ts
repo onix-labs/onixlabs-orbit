@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const assistantPages: ReadonlyArray<string> = [
   'chat',
@@ -29,18 +30,17 @@ test('visits every part and page without an error', async (): Promise<void> => {
       await expect(window).toHaveURL(page === 'chat' ? /\/assistant$/ : new RegExp(`/assistant/${page}$`));
     }
 
-    await window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(window, 'part-settings');
     for (const tab of settingsTabs) {
       await window.getByRole('tab', { name: tab }).click();
       await expect(window.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
     }
 
     await window.getByTestId('part-browser').click();
-    await window.getByTestId('downloads-button').click();
-    await window.getByTestId('downloads-show-all').click();
+    await chooseFromSidebarMenu(window, 'menu-downloads');
     await expect(window).toHaveURL(/\/downloads$/);
 
-    await window.getByTestId('dock-manage').click();
+    await chooseFromSidebarMenu(window, 'menu-app-settings');
     await expect(window).toHaveURL(/\/apps$/);
 
     // The component catalog has no link; it is for building Orbit.

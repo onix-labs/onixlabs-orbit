@@ -1,3 +1,4 @@
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import type { MenuEntry } from '@shared/popups/menu-entry';
 
 /**
@@ -16,4 +17,12 @@ export abstract class WindowMenus {
     label: string,
     entries: ReadonlyArray<MenuEntry>,
   ): Promise<string | undefined>;
+
+  /**
+   * Shows a menu from an element of the window's own, over any web page.
+   * @param windowContentsId The window, by its own page's id.
+   * @param request The menu, and where it opens from.
+   * @returns Returns the chosen item's id, or `undefined` when the menu was dismissed.
+   */
+  public abstract showFrom(windowContentsId: number, request: WindowMenuRequest): Promise<string | undefined>;
 }

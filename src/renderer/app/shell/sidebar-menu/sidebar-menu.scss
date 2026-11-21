@@ -1,0 +1,63 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+// Matches the side strip's other buttons: their size, the panel's surface while one of the menu's
+// pages shows, and a translucent preview of it on hover.
+.menu-button {
+  --pebble-icon-size: 1.5rem;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--side-strip-button, 4rem);
+  height: var(--side-strip-button, 4rem);
+  padding: 0;
+  border: none;
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  background: transparent;
+  color: var(--pebble-text-muted);
+  cursor: pointer;
+
+  &:hover {
+    --pebble-edge-top: var(--pebble-edge-light);
+    --pebble-edge-bottom: var(--pebble-edge-dark);
+
+    background: color-mix(in srgb, var(--pebble-surface) 55%, transparent);
+    color: var(--pebble-heading);
+    box-shadow: var(--pebble-edge-shadow);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 2px;
+  }
+}
+
+.menu-button--active {
+  &,
+  &:hover {
+    --pebble-edge-top: var(--pebble-edge-light);
+    --pebble-edge-bottom: var(--pebble-edge-dark);
+
+    background: var(--pebble-surface);
+    color: var(--pebble-heading);
+    box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
+  }
+}
+
+// A download is running: a small dot on the button's top-right corner, as an unread dot is.
+.menu-button__dot {
+  position: absolute;
+  top: var(--pebble-space-3);
+  right: var(--pebble-space-3);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--pebble-primary);
+  box-shadow: 0 0 0 2px var(--pebble-bg);
+}

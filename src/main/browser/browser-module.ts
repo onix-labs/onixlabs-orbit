@@ -29,6 +29,7 @@ import { BookmarkFiles } from './bookmarks/bookmark-files';
 import { BookmarkStore } from './bookmarks/bookmark-store';
 import { ElectronFileChooser } from './bookmarks/electron-file-chooser';
 import { BrowserWindowMenus } from './browser-window-menus';
+import { WindowMenuHandlers } from './window-menu-handlers';
 import { BrowserWindows } from './browser-windows';
 import { BrowsingDataCleaner } from './data/browsing-data-cleaner';
 import { HistoryStore } from './history/history-store';
@@ -218,7 +219,9 @@ export class BrowserModule extends FeatureModule {
       logger: context.logger,
     });
     this.windows = windows;
-    this.sharedMenus.provide(new BrowserWindowMenus(windows));
+    const windowMenus: BrowserWindowMenus = new BrowserWindowMenus(windows);
+    this.sharedMenus.provide(windowMenus);
+    new WindowMenuHandlers(windowMenus).register(context.ipc);
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);

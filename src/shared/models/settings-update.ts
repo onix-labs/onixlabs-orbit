@@ -1,5 +1,6 @@
 import type { ColorScheme } from './color-scheme';
 import type { NewTabShows } from './new-tab-shows';
+import type { OptionalPart } from './optional-part';
 
 /**
  * A change to some settings. Settings left out keep their current value.
@@ -9,5 +10,6 @@ export interface SettingsUpdate {
   readonly homePage?: string | undefined;
   readonly newTabShows?: NewTabShows | undefined;
   readonly isSideStripShown?: boolean | undefined;
+  readonly hiddenParts?: ReadonlyArray<OptionalPart> | undefined;
   readonly pagesFollowTheme?: boolean | undefined;
 }

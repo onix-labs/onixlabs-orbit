@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 test('opens on the browser with every part in the side strip', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
@@ -17,7 +18,7 @@ test('opens on the browser with every part in the side strip', async (): Promise
 
 test('keeps the colour scheme across a restart', async (): Promise<void> => {
   const first: OrbitApp = await OrbitApp.launch();
-  await first.window.getByTestId('part-settings').click();
+  await chooseFromSidebarMenu(first.window, 'part-settings');
   await first.window.getByText('Dark', { exact: true }).click();
   await expect(first.window.locator('html')).toHaveAttribute('data-color-scheme', 'dark');
   await first.close();
@@ -94,7 +95,7 @@ test('makes File › New (⌘N) something new in the part showing, and a window 
 
     // Where there is nothing to make, and in the browser, it opens a window, as other browsers do.
     // The new window has the focus, so the next New goes to it, on the browser.
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await expect(orbit.window).toHaveURL(/\/settings$/);
     await expect.poll((): number => ui.orbitWindows().length).toBe(1);
     await ui.chooseMenuItem('File', 'New');

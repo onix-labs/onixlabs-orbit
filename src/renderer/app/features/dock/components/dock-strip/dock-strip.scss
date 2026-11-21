@@ -28,8 +28,7 @@
 }
 
 // Matches the parts' links above it in the side strip.
-.dock__app,
-.dock__button {
+.dock__app {
   --pebble-icon-size: 1.5rem;
 
   text-decoration: none;
@@ -67,8 +66,7 @@
   }
 }
 
-.dock__app--active,
-.dock__button--active {
+.dock__app--active {
   // As the parts' active buttons: the panel's surface, unchanged on hover.
   &,
   &:hover {

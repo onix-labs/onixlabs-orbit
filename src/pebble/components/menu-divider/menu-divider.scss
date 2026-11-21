@@ -1,6 +1,7 @@
 :host {
   display: block;
   height: var(--pebble-border-width);
-  margin: var(--pebble-space-1) calc(-1 * var(--pebble-space-1));
+  // Across the menu's full width, past its padding.
+  margin: var(--pebble-space-1) calc(-1 * var(--pebble-space-2));
   background: var(--pebble-border);
 }

@@ -27,6 +27,17 @@ describe('placePopup', (): void => {
     });
   });
 
+  it('opens beside a button at the foot of the side strip, their bottoms lined up', (): void => {
+    const foot: ScreenRectangle = { x: 8, y: 800, width: 72, height: 64 };
+    // The panel starts at the anchor's right edge and ends at its bottom; the window adds the shadow.
+    expect(placePopup(foot, 216, 216, PopupPlacement.EndBottom, workArea, 8)).toEqual({
+      x: 72,
+      y: 656,
+      width: 216,
+      height: 216,
+    });
+  });
+
   it('centres a prompt under its anchor', (): void => {
     const page: ScreenRectangle = { x: 100, y: 100, width: 800, height: 0 };
     expect(placePopup(page, 316, 216, PopupPlacement.BelowCenter, workArea, 8).x).toBe(100 + (800 - 300) / 2 - 8);

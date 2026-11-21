@@ -1,4 +1,5 @@
 import type { MenuEntry } from '@shared/popups/menu-entry';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 
 import { WindowMenus } from './window-menus';
 
@@ -22,5 +23,9 @@ export class WindowMenusSlot extends WindowMenus {
     entries: ReadonlyArray<MenuEntry>,
   ): Promise<string | undefined> {
     return this.menus?.showAtPointer(windowContentsId, label, entries);
+  }
+
+  public async showFrom(windowContentsId: number, request: WindowMenuRequest): Promise<string | undefined> {
+    return this.menus?.showFrom(windowContentsId, request);
   }
 }

@@ -1,6 +1,7 @@
 import { expect, type FrameLocator, type Locator, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 // Mail against the built-in pretend account, which every fresh data folder starts with.
 
@@ -168,7 +169,7 @@ test('archives a message with E', async (): Promise<void> => {
 test('lists accounts in Settings and explains the app registration Microsoft needs', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
     await orbit.window.getByTestId('add-microsoft').click();

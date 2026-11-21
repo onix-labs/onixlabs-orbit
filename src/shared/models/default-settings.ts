@@ -10,5 +10,6 @@ export const defaultSettings: OrbitSettings = {
   homePage: 'https://duckduckgo.com/',
   newTabShows: NewTabShows.NewTabPage,
   isSideStripShown: true,
+  hiddenParts: [],
   pagesFollowTheme: true,
 };

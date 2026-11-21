@@ -8,6 +8,7 @@ export enum IpcChannel {
   SettingsUpdate = 'settings:update',
   SettingsChanged = 'settings:changed',
   ShellOpenExternal = 'shell:open-external',
+  ShellShowMenu = 'shell:show-menu',
   BrowserGetState = 'browser:get-state',
   BrowserNewTab = 'browser:new-tab',
   BrowserCloseTab = 'browser:close-tab',

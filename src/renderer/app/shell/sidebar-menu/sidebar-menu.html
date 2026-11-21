@@ -1,0 +1,15 @@
+<button
+  type="button"
+  class="menu-button"
+  [class.menu-button--active]="isActive()"
+  aria-label="More"
+  title="More"
+  aria-haspopup="menu"
+  data-testid="sidebar-menu"
+  (click)="open($event)"
+>
+  <pebble-icon name="dots-three-outline" filled />
+  @if (isDownloading()) {
+    <span class="menu-button__dot" data-testid="sidebar-menu-downloading" aria-hidden="true"></span>
+  }
+</button>

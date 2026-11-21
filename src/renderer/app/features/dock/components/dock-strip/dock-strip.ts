@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, type OnInit, type Signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { Icon } from '@pebble/components/icon/icon';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
 import { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppState } from '@shared/dock/dock-app-state';
@@ -18,7 +17,7 @@ import { DockAppIcon } from '../dock-app-icon/dock-app-icon';
  */
 @Component({
   selector: 'app-dock-strip',
-  imports: [RouterLink, RouterLinkActive, Icon, DockAppIcon],
+  imports: [RouterLink, RouterLinkActive, DockAppIcon],
   templateUrl: './dock-strip.html',
   styleUrl: './dock-strip.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,10 +65,6 @@ export class DockStrip implements OnInit {
       case undefined:
         return;
     }
-  }
-
-  protected async add(): Promise<void> {
-    await this.dialogs.add();
   }
 
   protected onKeydown(event: KeyboardEvent): void {

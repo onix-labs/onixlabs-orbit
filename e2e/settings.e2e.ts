@@ -7,16 +7,17 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { BrowserSite } from './browser-site';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function openBrowserSettings(window: Page): Promise<void> {
-  await window.getByTestId('part-settings').click();
+  await chooseFromSidebarMenu(window, 'part-settings');
   await window.getByRole('tab', { name: 'Browser' }).click();
 }
 
 test('switches the colour scheme between light, dark and the systemâ€™s', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByText('Dark', { exact: true }).click();
     await expect(orbit.window.locator('html')).toHaveAttribute('data-color-scheme', 'dark');
     await orbit.window.getByText('Light', { exact: true }).click();
@@ -31,7 +32,7 @@ test('keeps web pages on the systemâ€™s theme when they should not follow Orbitâ
   const themeSource = async (): Promise<string> =>
     orbit.application.evaluate(({ nativeTheme }): string => nativeTheme.themeSource);
   try {
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByText('Dark', { exact: true }).click();
     await expect.poll(themeSource).toBe('dark');
     // The native input is hidden behind the switch drawn for it, so the switch is clicked.
@@ -48,7 +49,7 @@ test('keeps web pages on the systemâ€™s theme when they should not follow Orbitâ
 test('shows the pretend account on the Accounts tab', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
-    await orbit.window.getByTestId('part-settings').click();
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
   } finally {

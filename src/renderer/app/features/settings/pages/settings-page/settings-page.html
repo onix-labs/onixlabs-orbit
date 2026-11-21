@@ -24,6 +24,21 @@
           <span class="settings__muted">(when off, sites see your Mac’s own light or dark setting)</span>
         </pebble-switch>
       </pebble-card>
+      <pebble-card>
+        <h2 class="settings__section">Sidebar</h2>
+        <p class="settings__muted">
+          The browser always shows. A hidden part keeps its data and can come back at any time.
+        </p>
+        @for (option of sidebarParts; track option.part) {
+          <pebble-switch
+            [attr.data-testid]="'show-part-' + option.part"
+            [value]="!hiddenParts().includes(option.part)"
+            (valueChange)="setPartShown(option.part, $event)"
+          >
+            {{ option.label }}
+          </pebble-switch>
+        }
+      </pebble-card>
     </pebble-tab>
 
     <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">

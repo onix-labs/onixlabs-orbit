@@ -3,9 +3,10 @@ import { expect, type Page, test } from '@playwright/test';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 import { TestSite } from './test-site';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function dockByAddress(window: Page, name: string, address: string): Promise<void> {
-  await window.getByTestId('dock-add').click();
+  await chooseFromSidebarMenu(window, 'menu-add-app');
   const dialog: ReturnType<Page['getByRole']> = window.getByRole('dialog', { name: 'Add an app' });
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByLabel('Address').fill(address);
@@ -80,7 +81,7 @@ test('renames, mutes and removes an app from the apps page', async (): Promise<v
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await dockByAddress(orbit.window, 'Test chat', site.url);
-    await orbit.window.getByTestId('dock-manage').click();
+    await chooseFromSidebarMenu(orbit.window, 'menu-app-settings');
     await orbit.window.getByTestId('dock-edit-Test chat').click();
     const editor: ReturnType<Page['getByRole']> = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
     await editor.getByLabel('Name').fill('Team chat');
