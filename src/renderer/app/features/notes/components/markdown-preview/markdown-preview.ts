@@ -5,16 +5,23 @@ import {
   effect,
   input,
   type InputSignal,
+  linkedSignal,
   output,
   type OutputEmitterRef,
   type Signal,
   ViewEncapsulation,
+  type WritableSignal,
 } from '@angular/core';
 import type { SafeHtml } from '@angular/platform-browser';
+import { Button } from '@pebble/components/button/button';
+import { ButtonSize } from '@pebble/components/button/button-size';
+import { Notice } from '@pebble/components/notice/notice';
+import { Intent } from '@pebble/core/intent';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AttachmentImages } from '../../services/attachment-images';
 import { NoteHtml } from '../../services/note-html';
+import type { RenderedNote } from '../../services/rendered-note';
 
 /**
  * A note rendered from its Markdown. Ticking a checklist box asks for the source line to change,
@@ -24,6 +31,7 @@ import { NoteHtml } from '../../services/note-html';
  */
 @Component({
   selector: 'app-markdown-preview',
+  imports: [Button, Notice],
   templateUrl: './markdown-preview.html',
   styleUrl: './markdown-preview.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,20 +43,41 @@ import { NoteHtml } from '../../services/note-html';
 })
 export class MarkdownPreview {
   public readonly body: InputSignal<string> = input.required<string>();
+  /** What the body belongs to (a note or a revision); pictures are hidden again when it changes. */
+  public readonly source: InputSignal<string> = input<string>('');
   public readonly taskToggled: OutputEmitterRef<number> = output<number>();
   public readonly linkOpened: OutputEmitterRef<string> = output<string>();
 
   protected readonly html: Signal<SafeHtml>;
+  protected readonly blockedImages: Signal<number>;
+  protected readonly blockedImagesText: Signal<string>;
+  protected readonly info: Intent = Intent.Info;
+  protected readonly small: ButtonSize = ButtonSize.Small;
+  private readonly allowRemoteImages: WritableSignal<boolean> = linkedSignal<string, boolean>({
+    source: this.source,
+    computation: (): boolean => false,
+  });
 
   public constructor(
     private readonly bridge: OrbitBridge,
     images: AttachmentImages,
     renderer: NoteHtml,
   ) {
-    this.html = computed<SafeHtml>((): SafeHtml => renderer.render(this.body(), images.urls()));
+    const rendered: Signal<RenderedNote> = computed<RenderedNote>((): RenderedNote =>
+      renderer.render(this.body(), images.urls(), this.allowRemoteImages()),
+    );
+    this.html = computed<SafeHtml>((): SafeHtml => rendered().html);
+    this.blockedImages = computed<number>((): number => rendered().blockedImages);
+    this.blockedImagesText = computed<string>((): string =>
+      this.blockedImages() === 1 ? '1 picture' : `${String(this.blockedImages())} pictures`,
+    );
     effect((): void => {
       void images.loadFor(this.body());
     });
+  }
+
+  protected showImages(): void {
+    this.allowRemoteImages.set(true);
   }
 
   protected onClick(event: MouseEvent): void {

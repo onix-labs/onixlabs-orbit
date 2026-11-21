@@ -1,1 +1,22 @@
+@if (blockedImages() > 0) {
+  <pebble-notice
+    class="markdown-preview__notice"
+    icon="photo-off"
+    heading="Pictures are hidden"
+    [intent]="info"
+    data-testid="note-images-notice"
+  >
+    Orbit has not loaded {{ blockedImagesText() }} from the internet, so no site can tell you opened this note.
+    <button
+      type="button"
+      pebble-button
+      pebbleNoticeActions
+      data-testid="show-note-images"
+      [size]="small"
+      (click)="showImages()"
+    >
+      Show pictures
+    </button>
+  </pebble-notice>
+}
 <div class="markdown-preview__content" data-testid="note-preview" [innerHTML]="html()"></div>

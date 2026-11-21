@@ -207,6 +207,7 @@
           <app-markdown-preview
             class="editor__preview"
             [body]="editing.body()"
+            [source]="editing.noteId"
             (taskToggled)="toggleTask($event)"
             (linkOpened)="openLink($event)"
           />

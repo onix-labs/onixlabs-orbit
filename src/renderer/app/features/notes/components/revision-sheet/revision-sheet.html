@@ -17,7 +17,7 @@
       </pebble-list>
       @if (selected(); as revision) {
         <div class="sheet__version">
-          <app-markdown-preview class="sheet__preview" [body]="revision.body" />
+          <app-markdown-preview class="sheet__preview" [body]="revision.body" [source]="'revision-' + revision.id" />
           <button
             type="button"
             pebble-button

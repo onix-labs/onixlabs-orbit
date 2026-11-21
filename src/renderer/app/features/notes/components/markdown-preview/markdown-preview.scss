@@ -7,6 +7,11 @@
   overflow-wrap: break-word;
 }
 
+.markdown-preview__notice {
+  display: block;
+  margin-bottom: var(--pebble-space-4);
+}
+
 .markdown-preview__content {
   > :first-child {
     margin-top: 0;
