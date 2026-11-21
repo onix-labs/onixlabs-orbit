@@ -28,7 +28,9 @@
 .shell {
   display: grid;
   grid-template-columns: var(--orbit-side-strip-width) 1fr;
-  grid-template-rows: 2.75rem 1fr;
+  // minmax(0, …): the window's height sets the row, never the content's. Otherwise a short window
+  // let the side strip's buttons stretch the row past the window, cutting off everything below.
+  grid-template-rows: 2.75rem minmax(0, 1fr);
   grid-template-areas:
     'title title'
     'side content';
@@ -79,7 +81,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--orbit-tile-gap);
+  min-height: 0;
   padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap);
+  // In a window too short for all its buttons, the strip scrolls rather than growing.
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .side-strip__list {

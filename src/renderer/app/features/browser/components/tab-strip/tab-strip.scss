@@ -220,13 +220,14 @@
 
 // At the end of the tabs, on their line, as the new-tab button sits at their start.
 .strip__all {
-  @include pebble.icon-button(1.75rem);
+  // Beside the new-tab button, the same size and on the same line.
+  @include pebble.icon-button(var(--orbit-title-button, 1.875rem));
 
   --pebble-icon-size: 1rem;
 
   flex: none;
-  align-self: flex-end;
-  margin-bottom: calc(var(--tab-gap) + 0.125rem);
+  align-self: flex-start;
+  margin-top: calc(var(--orbit-window-buttons-centre, 25px) - var(--orbit-title-button, 1.875rem) / 2);
   -webkit-app-region: no-drag;
 
   &:focus-visible {
@@ -241,8 +242,8 @@
   }
 }
 
-// Beside an active first tab, the new-tab button's corner by the flare follows it, as a tab's does.
-.strip:has(.tab--active:first-child) .strip__new {
+// Beside an active first tab, the all-tabs button's corner by the flare follows it, as a tab's does.
+.strip:has(.tab--active:first-child) .strip__all {
   border-bottom-right-radius: calc(var(--tab-flare) - var(--tab-gap));
   corner-bottom-right-shape: round;
 }

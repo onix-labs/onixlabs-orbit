@@ -3,6 +3,17 @@
   <button type="button" class="strip__new" aria-label="New tab" data-testid="new-tab" (click)="newTab.emit()">
     <pebble-icon name="plus-square" duotone />
   </button>
+  <button
+    type="button"
+    class="strip__all"
+    aria-label="All tabs"
+    title="All tabs"
+    aria-haspopup="menu"
+    data-testid="all-tabs"
+    (click)="onAllTabs($event)"
+  >
+    <pebble-icon name="caret-down" />
+  </button>
   @if (isPrivate()) {
     <pebble-badge class="strip__private" [intent]="info" data-testid="private-badge">
       <pebble-icon name="spy" /> Private
@@ -80,15 +91,4 @@
       </li>
     }
   </ul>
-  <button
-    type="button"
-    class="strip__all"
-    aria-label="All tabs"
-    title="All tabs"
-    aria-haspopup="menu"
-    data-testid="all-tabs"
-    (click)="onAllTabs($event)"
-  >
-    <pebble-icon name="caret-down" />
-  </button>
 </div>
