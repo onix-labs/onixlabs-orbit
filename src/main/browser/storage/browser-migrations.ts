@@ -58,4 +58,11 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The side panel’s width and folded sections',
     statements: ['CREATE TABLE browser_layout (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
   },
+  {
+    version: 108,
+    description: 'Site icons, for bookmarks',
+    statements: [
+      'CREATE TABLE site_icons (host TEXT PRIMARY KEY, icon_url TEXT NOT NULL, source_url TEXT NOT NULL, updated_at INTEGER NOT NULL)',
+    ],
+  },
 ];

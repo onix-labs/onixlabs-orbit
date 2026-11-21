@@ -145,6 +145,8 @@ export enum IpcChannel {
   BrowserExportBookmarks = 'browser:export-bookmarks',
   BrowserEditTabBookmark = 'browser:edit-tab-bookmark',
   BrowserBookmarksChanged = 'browser:bookmarks-changed',
+  BrowserGetSiteIcons = 'browser:get-site-icons',
+  BrowserSiteIconsChanged = 'browser:site-icons-changed',
   BrowserListSitePermissions = 'browser:list-site-permissions',
   BrowserSetSitePermission = 'browser:set-site-permission',
   BrowserRemoveSitePermission = 'browser:remove-site-permission',

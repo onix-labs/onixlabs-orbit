@@ -3,6 +3,7 @@ import type { PageViewFactory } from './page-view-factory';
 import type { TabEvents } from './tab-events';
 import type { TabIdSource } from './tab-id-source';
 import type { ZoomLevels } from './zoom-levels';
+import type { SiteIconRecorder } from './icons/site-icon-recorder';
 
 /**
  * What a window's tab manager works with.
@@ -18,5 +19,7 @@ export interface TabManagerDependencies {
   readonly events: TabEvents;
   readonly history: HistoryRecorder;
   readonly zoom: ZoomLevels;
+  /** Learns sites' icons from the pages shown, for bookmarks. */
+  readonly siteIcons: SiteIconRecorder;
   readonly isPrivate: boolean;
 }

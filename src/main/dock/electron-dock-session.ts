@@ -9,7 +9,7 @@ import { composeDockClientHints } from './compose-dock-client-hints';
 import { composeDockUserAgent } from './compose-dock-user-agent';
 import type { CookieJar } from './cookie-jar';
 import { DockSession } from './dock-session';
-import { toIconDataUrl } from './to-icon-data-url';
+import { toIconDataUrl } from '../net/to-icon-data-url';
 import { withDockClientHints } from './with-dock-client-hints';
 
 // Permissions a docked app gets without asking while the browser has not taken over its

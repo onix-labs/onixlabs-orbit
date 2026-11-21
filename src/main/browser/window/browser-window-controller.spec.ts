@@ -50,6 +50,7 @@ import { ClipboardWriter } from './clipboard-writer';
 import { DockedAppPages } from './docked-app-pages';
 import { ShellEvents } from './shell-events';
 import { WindowShell } from './window-shell';
+import { NoSiteIconRecorder } from '../icons/no-site-icon-recorder';
 
 class NoSurfaces extends PopupSurfaceFactory {
   public create(): PopupSurface {
@@ -319,6 +320,7 @@ describe('BrowserWindowController', (): void => {
       events: new RecordingTabEvents(),
       history: new RecordingHistory(),
       zoom: new MemoryZoomLevels(),
+      siteIcons: new NoSiteIconRecorder(),
       isPrivate: false,
     });
     dockedPages = new FakeDockedPages();

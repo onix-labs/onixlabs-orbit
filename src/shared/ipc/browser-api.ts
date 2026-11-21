@@ -36,6 +36,8 @@ import type { UserAgentRule } from '../browser/user-agent-rule';
 import type { UserAgentRuleEntry } from '../browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '../browser/user-agent-rule-host-request';
 import type { WindowLock } from '../browser/window-lock';
+import type { SiteIcon } from '../browser/site-icon';
+import type { SiteIconsListener } from '../browser/site-icons-listener';
 import type { Suggestion } from '../popups/suggestion';
 import type { Unsubscribe } from './unsubscribe';
 
@@ -80,6 +82,8 @@ export interface BrowserApi {
   exportBookmarks(): Promise<boolean>;
   editTabBookmark(request: TabAnchorRequest): Promise<void>;
   onBookmarksChanged(listener: BookmarksListener): Unsubscribe;
+  getSiteIcons(): Promise<ReadonlyArray<SiteIcon>>;
+  onSiteIconsChanged(listener: SiteIconsListener): Unsubscribe;
   listSitePermissions(): Promise<ReadonlyArray<SitePermissionEntry>>;
   setSitePermission(entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>>;
   removeSitePermission(key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>>;

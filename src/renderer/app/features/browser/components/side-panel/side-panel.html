@@ -7,8 +7,8 @@
       data-testid="side-panel-tabs-toggle"
       (click)="showsTabs.set(!showsTabs())"
     >
-      <pebble-icon [name]="showsTabs() ? 'chevron-down' : 'chevron-right'" />
       Tabs
+      <pebble-icon class="panel__chevron" [name]="showsTabs() ? 'chevron-down' : 'chevron-right'" />
     </button>
     @if (showsTabs()) {
       <ul class="panel__tabs">
@@ -53,11 +53,15 @@
       data-testid="side-panel-bookmarks-toggle"
       (click)="showsBookmarks.set(!showsBookmarks())"
     >
-      <pebble-icon [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />
       Bookmarks
+      <pebble-icon class="panel__chevron" [name]="showsBookmarks() ? 'chevron-down' : 'chevron-right'" />
     </button>
     @if (showsBookmarks()) {
-      <app-bookmark-tree [nodes]="[bookmarks().bar, bookmarks().other]" (open)="openBookmark.emit($event)" />
+      <app-bookmark-tree
+        [nodes]="[bookmarks().bar, bookmarks().other]"
+        [icons]="siteIcons()"
+        (open)="openBookmark.emit($event)"
+      />
     }
   </section>
 </aside>

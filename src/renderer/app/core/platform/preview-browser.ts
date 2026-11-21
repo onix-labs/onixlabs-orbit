@@ -55,6 +55,8 @@ import { UserAgentPreset } from '@shared/browser/user-agent-preset';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
+import type { SiteIcon } from '@shared/browser/site-icon';
+import type { SiteIconsListener } from '@shared/browser/site-icons-listener';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { Suggestion } from '@shared/popups/suggestion';
@@ -104,6 +106,8 @@ export class PreviewBrowser implements BrowserApi {
   private permissions: Array<SitePermissionEntry> = [];
   private readonly listeners: Set<BrowserStateListener> = new Set<BrowserStateListener>();
   private readonly bookmarkListeners: Set<BookmarksListener> = new Set<BookmarksListener>();
+  private readonly siteIconListeners: Set<SiteIconsListener> = new Set<SiteIconsListener>();
+  private siteIcons: ReadonlyArray<SiteIcon> = [];
   private readonly shellListeners: Set<ShellCommandListener> = new Set<ShellCommandListener>();
   private readonly suggestionListeners: Set<SuggestionListener> = new Set<SuggestionListener>();
 
@@ -358,6 +362,22 @@ export class PreviewBrowser implements BrowserApi {
 
   public onBookmarksChanged(listener: BookmarksListener): Unsubscribe {
     return this.listen(this.bookmarkListeners, listener);
+  }
+
+  public async getSiteIcons(): Promise<ReadonlyArray<SiteIcon>> {
+    return Promise.resolve(this.siteIcons);
+  }
+
+  public onSiteIconsChanged(listener: SiteIconsListener): Unsubscribe {
+    return this.listen(this.siteIconListeners, listener);
+  }
+
+  /** Sets the kept site icons, as the main process would once it has them. */
+  public setSiteIcons(icons: ReadonlyArray<SiteIcon>): void {
+    this.siteIcons = icons;
+    for (const listener of this.siteIconListeners) {
+      listener(icons);
+    }
   }
 
   public async listSitePermissions(): Promise<ReadonlyArray<SitePermissionEntry>> {

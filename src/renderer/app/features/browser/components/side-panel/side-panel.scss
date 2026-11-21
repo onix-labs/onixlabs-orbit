@@ -8,6 +8,10 @@
 .panel {
   @include pebble.surface;
 
+  // A raised panel without the light and dark lines along its top and bottom.
+  --pebble-edge-top: transparent;
+  --pebble-edge-bottom: transparent;
+
   box-sizing: border-box;
   height: 100%;
   padding: var(--pebble-space-2);
@@ -34,6 +38,11 @@
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+// The chevron sits at the far end of the heading, past its name.
+.panel__chevron {
+  margin-left: auto;
 }
 
 .panel__tabs {

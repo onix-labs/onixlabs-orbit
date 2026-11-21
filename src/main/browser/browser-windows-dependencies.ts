@@ -19,6 +19,7 @@ import type { SuggestionService } from './suggestions/suggestion-service';
 import type { TabIdSource } from './tab-id-source';
 import type { ZoomLevels } from './zoom-levels';
 import type { DockedAppPages } from './window/docked-app-pages';
+import type { SiteIconRecorder } from './icons/site-icon-recorder';
 
 /**
  * What the browser's windows work with.
@@ -41,6 +42,7 @@ export interface BrowserWindowsDependencies {
   readonly bookmarkFiles: BookmarkFiles;
   readonly suggestions: SuggestionService;
   readonly zoom: ZoomLevels;
+  readonly siteIcons: SiteIconRecorder;
   readonly recorder: SessionRecorder;
   readonly cleaner: BrowsingDataCleaner;
   /** Keeps pages in notes and to-dos, through those parts' actions. */

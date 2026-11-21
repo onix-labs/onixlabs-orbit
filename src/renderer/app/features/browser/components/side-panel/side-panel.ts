@@ -30,6 +30,10 @@ export class SidePanel {
   public readonly tabs: InputSignal<ReadonlyArray<TabState>> = input.required<ReadonlyArray<TabState>>();
   public readonly activeTabId: InputSignal<TabId | undefined> = input<TabId | undefined>(undefined);
   public readonly bookmarks: InputSignal<Bookmarks> = input.required<Bookmarks>();
+  /** Site icons by host, for the bookmarks. */
+  public readonly siteIcons: InputSignal<ReadonlyMap<string, string>> = input<ReadonlyMap<string, string>>(
+    new Map<string, string>(),
+  );
   public readonly isLocked: InputSignal<boolean> = input<boolean>(false);
   public readonly activate: OutputEmitterRef<TabId> = output<TabId>();
   public readonly closeTab: OutputEmitterRef<TabId> = output<TabId>();

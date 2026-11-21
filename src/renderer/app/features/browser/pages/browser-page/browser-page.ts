@@ -90,6 +90,7 @@ export class BrowserPage implements OnInit {
   protected readonly lock: Signal<WindowLock>;
   protected readonly findResult: Signal<FindResult | undefined>;
   protected readonly bookmarks: Signal<Bookmarks>;
+  protected readonly siteIcons: Signal<ReadonlyMap<string, string>>;
   protected readonly isBookmarked: Signal<boolean>;
   protected readonly isSidePanelOpen: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly layout: Signal<BrowserLayout>;
@@ -117,6 +118,7 @@ export class BrowserPage implements OnInit {
     this.lock = store.lock;
     this.findResult = store.findResult;
     this.bookmarks = bookmarksState.bookmarks;
+    this.siteIcons = bookmarksState.siteIcons;
     this.layout = layoutState.layout;
     this.isBookmarked = computed<boolean>((): boolean => {
       const tab: TabState | undefined = store.activeTab();

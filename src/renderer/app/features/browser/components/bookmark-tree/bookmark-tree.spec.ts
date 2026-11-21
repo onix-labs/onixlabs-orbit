@@ -37,4 +37,25 @@ describe('BookmarkTree', (): void => {
     queryByTestId(fixture, 'tree-mail')?.click();
     expect(seen).toEqual(['https://mail.example/']);
   });
+
+  it('shows a bookmark’s site icon, and the bookmark mark where it has none', async (): Promise<void> => {
+    fixture.componentRef.setInput('nodes', [
+      ...nodes,
+      { id: 'docs', kind: BookmarkKind.Bookmark, title: 'Docs', url: 'https://docs.example/a', children: [] },
+      { id: 'blog', kind: BookmarkKind.Bookmark, title: 'Blog', url: 'https://blog.example/', children: [] },
+    ]);
+    fixture.componentRef.setInput('icons', new Map<string, string>([['docs.example', 'data:image/png;base64,AAAA']]));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'tree-docs')?.querySelector('img')?.getAttribute('src')).toBe(
+      'data:image/png;base64,AAAA',
+    );
+    expect(queryByTestId(fixture, 'tree-blog')?.querySelector('img')).toBeNull();
+  });
+
+  it('passes the icons down into folders', async (): Promise<void> => {
+    fixture.componentRef.setInput('icons', new Map<string, string>([['mail.example', 'data:image/png;base64,AAAA']]));
+    queryByTestId(fixture, 'tree-work')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'tree-mail')?.querySelector('img')).not.toBeNull();
+  });
 });

@@ -660,6 +660,9 @@ export class TabManager extends PageReports {
       isAudible: state.isAudible,
     };
     this.record(entry, state);
+    if (state.faviconUrl !== undefined && entry.state.error === undefined) {
+      this.dependencies.siteIcons.seen(state.url, state.faviconUrl);
+    }
     this.changed();
   }
 

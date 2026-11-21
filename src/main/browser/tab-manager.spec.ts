@@ -13,6 +13,7 @@ import { TabIdSource } from './tab-id-source';
 import { TabManager } from './tab-manager';
 import { FakePageViewFactory } from './testing/fake-page-view-factory';
 import { RecordingHistory } from './testing/recording-history';
+import { RecordingSiteIcons } from './testing/recording-site-icons';
 import { RecordingTabEvents } from './testing/recording-tab-events';
 
 const home: string = 'https://home.example/';
@@ -23,6 +24,7 @@ describe('TabManager', (): void => {
   let events: RecordingTabEvents;
   let history: RecordingHistory;
   let zoom: MemoryZoomLevels;
+  let siteIcons: RecordingSiteIcons;
   let tabs: TabManager;
   let newTabUrl: string | undefined;
 
@@ -31,6 +33,7 @@ describe('TabManager', (): void => {
     events = new RecordingTabEvents();
     history = new RecordingHistory();
     zoom = new MemoryZoomLevels();
+    siteIcons = new RecordingSiteIcons();
     newTabUrl = undefined;
     tabs = new TabManager({
       views,
@@ -41,6 +44,7 @@ describe('TabManager', (): void => {
       events,
       history,
       zoom,
+      siteIcons,
       isPrivate: false,
     });
   });
@@ -290,6 +294,12 @@ describe('TabManager', (): void => {
       tabs.run(id(0), TabCommand.Back);
       tabs.run(id(0), TabCommand.ReloadIgnoringCache);
       expect(views.at(0).commands).toEqual(['back', 'reload-ignoring-cache']);
+    });
+
+    it('passes on the icon a page shows, for bookmarks', (): void => {
+      tabs.ensureTab();
+      views.at(0).report({ url: 'https://home.example/welcome', faviconUrl: 'https://home.example/icon.png' });
+      expect(siteIcons.seenIcons).toEqual(['https://home.example/welcome https://home.example/icon.png']);
     });
 
     it('reports what the page says about itself', (): void => {

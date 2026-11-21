@@ -12,6 +12,7 @@ import { exportBookmarksContract } from '@shared/ipc/contracts/export-bookmarks-
 import { findContract } from '@shared/ipc/contracts/find-contract';
 import { findResultContract } from '@shared/ipc/contracts/find-result-contract';
 import { getBookmarksContract } from '@shared/ipc/contracts/get-bookmarks-contract';
+import { getSiteIconsContract } from '@shared/ipc/contracts/get-site-icons-contract';
 import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state-contract';
 import { getSignInWindowStateContract } from '@shared/ipc/contracts/get-sign-in-window-state-contract';
 import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
@@ -48,6 +49,7 @@ import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agen
 import { updateBrowserLayoutContract } from '@shared/ipc/contracts/update-browser-layout-contract';
 import { removeUserAgentRuleContract } from '@shared/ipc/contracts/remove-user-agent-rule-contract';
 import { setUserAgentRuleContract } from '@shared/ipc/contracts/set-user-agent-rule-contract';
+import { siteIconsChangedContract } from '@shared/ipc/contracts/site-icons-changed-contract';
 
 import { createEmptyInvoker } from './create-empty-invoker';
 import { createInvoker } from './create-invoker';
@@ -98,6 +100,8 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     exportBookmarks: createEmptyInvoker(port, exportBookmarksContract),
     editTabBookmark: createInvoker(port, editTabBookmarkContract),
     onBookmarksChanged: createSubscriber(port, bookmarksChangedContract),
+    getSiteIcons: createEmptyInvoker(port, getSiteIconsContract),
+    onSiteIconsChanged: createSubscriber(port, siteIconsChangedContract),
     listSitePermissions: createEmptyInvoker(port, listSitePermissionsContract),
     setSitePermission: createInvoker(port, setSitePermissionContract),
     removeSitePermission: createInvoker(port, removeSitePermissionContract),

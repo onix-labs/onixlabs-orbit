@@ -27,6 +27,7 @@ import type { BrowsingDataChoice } from './window/browsing-data-choice';
 import { ControllerTabEvents } from './window/controller-tab-events';
 import { ElectronClipboardWriter } from './window/electron-clipboard-writer';
 import { ElectronWindowShell } from './window/electron-window-shell';
+import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
 
 /**
@@ -258,6 +259,7 @@ export class BrowserWindows extends BrowserCommands {
       events: tabEvents,
       history: isPrivate ? new NoHistoryRecorder() : this.history,
       zoom: isPrivate ? new MemoryZoomLevels() : this.dependencies.zoom,
+      siteIcons: isPrivate ? new NoSiteIconRecorder() : this.dependencies.siteIcons,
       isPrivate,
     });
     const controller: BrowserWindowController = new BrowserWindowController({

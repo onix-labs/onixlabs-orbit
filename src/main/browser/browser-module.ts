@@ -15,6 +15,8 @@ import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
 import { WebSessionKind } from '../web/web-session-kind';
 import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
+import { getSiteIconsContract } from '@shared/ipc/contracts/get-site-icons-contract';
+import { siteIconsChangedContract } from '@shared/ipc/contracts/site-icons-changed-contract';
 import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-declined-contract';
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import { NewTabShows } from '@shared/models/new-tab-shows';
@@ -22,6 +24,10 @@ import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import type { SearchSettings } from '@shared/browser/search-settings';
 import type { MenuCommand } from '@shared/menus/menu-command';
+import { SiteIcons } from './icons/site-icons';
+import { SiteIconStore } from './icons/site-icon-store';
+import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
+import { bookmarkUrls } from './bookmarks/bookmark-urls';
 import { BrowserActions } from './actions/browser-actions';
 import { PageHandoff } from './actions/page-handoff';
 import { WindowsActionTarget } from './actions/windows-action-target';
@@ -42,6 +48,7 @@ import { BrowserLayoutStore } from './layout/browser-layout-store';
 import { NeoImporter } from './neo-import/neo-importer';
 import { NodeNeoFiles } from './neo-import/node-neo-files';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
+import type { SiteIcon } from '@shared/browser/site-icon';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
 import { collectAccelerators } from './menus/collect-accelerators';
@@ -119,7 +126,14 @@ export class BrowserModule extends FeatureModule {
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
     const layout: BrowserLayoutStore = new BrowserLayoutStore(context.database, context.logger);
+    const siteIcons: SiteIcons = new SiteIcons(
+      new SiteIconStore(context.database),
+      // A session of its own, kept in memory: icons are fetched without the user's cookies.
+      new ElectronSiteIconFetcher(sessions.fromPartition('orbit-site-icons')),
+      context.logger,
+    );
     await Promise.all([
+      siteIcons.load(),
       bookmarks.load(),
       permissions.load(),
       zoom.load(),
@@ -140,6 +154,10 @@ export class BrowserModule extends FeatureModule {
     );
     bookmarks.onChanged((tree: Bookmarks): void => {
       context.events.publish(bookmarksChangedContract, tree);
+      siteIcons.fillFor(bookmarkUrls(tree));
+    });
+    siteIcons.onChanged((icons: ReadonlyArray<SiteIcon>): void => {
+      context.events.publish(siteIconsChangedContract, icons);
     });
 
     const browserSession: Session = sessions.fromPartition('persist:browser');
@@ -212,7 +230,8 @@ export class BrowserModule extends FeatureModule {
       ),
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
-      cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, context.logger),
+      cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, siteIcons, context.logger),
+      siteIcons,
       handoff: new PageHandoff(context.actions),
       homePage: (): string => context.settings.settings.homePage,
       newTabUrl: (): string | undefined =>
@@ -229,6 +248,10 @@ export class BrowserModule extends FeatureModule {
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);
+    context.ipc.handle(getSiteIconsContract, async (): Promise<ReadonlyArray<SiteIcon>> =>
+      Promise.resolve(siteIcons.icons),
+    );
+    siteIcons.fillFor(bookmarkUrls(bookmarks.bookmarks));
     new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout, neo).register(
       context.ipc,
     );

@@ -5,10 +5,11 @@ import type { HistoryStore } from '../history/history-store';
 import type { SitePermissionStore } from '../permissions/site-permission-store';
 import type { BrowsingDataChoice } from '../window/browsing-data-choice';
 import type { StoredZoomLevels } from '../zoom/stored-zoom-levels';
+import type { SiteIcons } from '../icons/site-icons';
 
 /**
- * Clears what the browser keeps: history, cookies and site data, the cache, permission answers and
- * zoom levels, as the user chose.
+ * Clears what the browser keeps: history, cookies and site data, the cache (with the kept site
+ * icons), permission answers and zoom levels, as the user chose.
  */
 export class BrowsingDataCleaner {
   public constructor(
@@ -16,6 +17,7 @@ export class BrowsingDataCleaner {
     private readonly history: HistoryStore,
     private readonly permissions: SitePermissionStore,
     private readonly zoom: StoredZoomLevels,
+    private readonly siteIcons: SiteIcons,
     private readonly logger: AppLogger,
   ) {}
 
@@ -28,7 +30,7 @@ export class BrowsingDataCleaner {
       work.push(this.session.clearStorageData());
     }
     if (choice.cache) {
-      work.push(this.session.clearCache());
+      work.push(this.session.clearCache(), this.siteIcons.clear());
     }
     if (choice.permissions) {
       work.push(this.permissions.clear());

@@ -14,13 +14,18 @@
           <pebble-icon [name]="isOpen ? 'chevron-down' : 'chevron-right'" />
           <pebble-icon name="folder" />
         } @else {
+          @let icon = nodeIcons().get(node.id);
           <span class="tree__indent"></span>
-          <pebble-icon name="bookmark" />
+          @if (icon) {
+            <img class="tree__favicon" [src]="icon" alt="" width="16" height="16" />
+          } @else {
+            <pebble-icon name="bookmark" />
+          }
         }
         <span class="tree__title">{{ node.title }}</span>
       </button>
       @if (node.kind === folder && isOpen) {
-        <app-bookmark-tree class="tree__children" [nodes]="node.children" (open)="forward($event)" />
+        <app-bookmark-tree class="tree__children" [nodes]="node.children" [icons]="icons()" (open)="forward($event)" />
       }
     </li>
   }
