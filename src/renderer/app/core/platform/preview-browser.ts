@@ -48,6 +48,9 @@ import { searchUrlOf } from '@shared/browser/search-url-of';
 import type { BrowserLayout } from '@shared/browser/browser-layout';
 import { defaultBrowserLayout } from '@shared/browser/default-browser-layout';
 import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
+import type { NeoImportRequest } from '@shared/browser/neo-import-request';
+import type { NeoImportResult } from '@shared/browser/neo-import-result';
+import { NeoImportStatus } from '@shared/browser/neo-import-status';
 import { UserAgentPreset } from '@shared/browser/user-agent-preset';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
@@ -70,6 +73,17 @@ export class PreviewBrowser implements BrowserApi {
   public searchSettings: SearchSettings = defaultSearchSettings;
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
+  public readonly neoImports: Array<NeoImportRequest> = [];
+  /** What the next import from Neo answers. */
+  public neoResult: NeoImportResult = {
+    status: NeoImportStatus.Imported,
+    folder: '/Users/you/Library/Application Support/Neo',
+    bookmarks: 3,
+    skippedBookmarks: 0,
+    visits: 12,
+    skippedVisits: 1,
+    dockedApps: [{ name: 'Team chat', homeUrl: 'https://chat.example/', isMuted: false }],
+  };
   public readonly shownMenus: Array<string> = [];
 
   private tabs: Array<TabState> = [];
@@ -380,6 +394,11 @@ export class PreviewBrowser implements BrowserApi {
   public async updateSearchSettings(settings: SearchSettings): Promise<SearchSettings> {
     this.searchSettings = settings;
     return Promise.resolve(settings);
+  }
+
+  public async importFromNeo(request: NeoImportRequest): Promise<NeoImportResult> {
+    this.neoImports.push(request);
+    return Promise.resolve(this.neoResult);
   }
 
   public async getLayout(): Promise<BrowserLayout> {

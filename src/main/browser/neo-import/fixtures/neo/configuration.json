@@ -1,0 +1,17 @@
+{
+  "homepage": "https://duckduckgo.com/",
+  "searchEngine": "https://duckduckgo.com/?q=%s",
+  "searchSuggestions": true,
+  "dockedViews": [
+    {
+      "baseUrl": "https://web.whatsapp.com/",
+      "icon": "https://web.whatsapp.com/favicon.ico",
+      "title": "WhatsApp",
+      "partition": "persist:dock-1"
+    },
+    { "baseUrl": "https://chat.example/", "icon": "", "title": "Chat", "name": "Team chat", "muted": true },
+    { "baseUrl": "file:///Applications", "icon": "", "title": "Not a site" }
+  ],
+  "userAgentOverrides": [],
+  "pagesFollowTheme": true
+}

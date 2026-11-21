@@ -13,6 +13,7 @@ const droppedVariables: ReadonlyArray<string> = [
   'ELECTRON_RUN_AS_NODE',
   'ORBIT_FAKE_AI',
   'ORBIT_FAKE_SCREENS',
+  'ORBIT_NEO_DATA_DIR',
   'ORBIT_ICLOUD_CALDAV_URL',
   'ORBIT_USER_DATA_DIR',
 ];

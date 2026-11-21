@@ -8,6 +8,8 @@ import type { HistoryEntry } from '@shared/browser/history-entry';
 import type { HistoryEntryRequest } from '@shared/browser/history-entry-request';
 import type { HistoryQuery } from '@shared/browser/history-query';
 import type { MoveBookmarkRequest } from '@shared/browser/move-bookmark-request';
+import type { NeoImportRequest } from '@shared/browser/neo-import-request';
+import type { NeoImportResult } from '@shared/browser/neo-import-result';
 import type { MoveTabRequest } from '@shared/browser/move-tab-request';
 import type { NavigateRequest } from '@shared/browser/navigate-request';
 import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-folder-request';
@@ -41,6 +43,7 @@ import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state
 import { getSearchSettingsContract } from '@shared/ipc/contracts/get-search-settings-contract';
 import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
 import { importBookmarksContract } from '@shared/ipc/contracts/import-bookmarks-contract';
+import { importFromNeoContract } from '@shared/ipc/contracts/import-from-neo-contract';
 import { listSitePermissionsContract } from '@shared/ipc/contracts/list-site-permissions-contract';
 import { moveBookmarkContract } from '@shared/ipc/contracts/move-bookmark-contract';
 import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
@@ -77,6 +80,7 @@ import { defaultUserAgentOverrides } from '../../browser/identity/default-user-a
 import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
 import type { UserAgentRuleStore } from '../../browser/identity/user-agent-rule-store';
 import type { BrowserLayoutStore } from '../../browser/layout/browser-layout-store';
+import type { NeoImporter } from '../../browser/neo-import/neo-importer';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
@@ -96,6 +100,7 @@ export class BrowserHandlers {
     private readonly search: SearchSettingsStore,
     private readonly userAgentRules: UserAgentRuleStore,
     private readonly layout: BrowserLayoutStore,
+    private readonly neo: NeoImporter,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -274,6 +279,9 @@ export class BrowserHandlers {
       this.bookmarks.remove(request.id),
     );
     registry.handle(importBookmarksContract, async (): Promise<number> => this.windows.importBookmarks());
+    registry.handle(importFromNeoContract, async (request: NeoImportRequest): Promise<NeoImportResult> =>
+      this.neo.import(request),
+    );
     registry.handle(exportBookmarksContract, async (): Promise<boolean> => this.windows.exportBookmarks());
   }
 

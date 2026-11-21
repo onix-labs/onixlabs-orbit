@@ -3,10 +3,12 @@ import type { HistoryQuery } from '@shared/browser/history-query';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
+import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
 import { likePattern } from '../storage/like-pattern';
 import { numberOf } from '../storage/number-of';
 import { textOf } from '../storage/text-of';
+import type { ImportedVisit } from './imported-visit';
 import type { VisitedPage } from './visited-page';
 
 /**
@@ -25,6 +27,23 @@ export class HistoryStore {
         parameters: [url, title, this.now()],
       },
     ]);
+  }
+
+  /**
+   * Adds visits made elsewhere (in Neo), at the times they were made, leaving out any already here
+   * (the same address at the same moment), so importing twice adds nothing the second time.
+   * @param visits The visits.
+   * @returns Returns how many were added.
+   */
+  public async importVisits(visits: ReadonlyArray<ImportedVisit>): Promise<number> {
+    const before: number = await this.count();
+    await this.database.transaction(
+      visits.map((visit: ImportedVisit): SqliteStatement => ({
+        sql: 'INSERT INTO history_visits (url, title, visited_at) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM history_visits WHERE url = ? AND visited_at = ?)',
+        parameters: [visit.url, visit.title, visit.visitedAt, visit.url, visit.visitedAt],
+      })),
+    );
+    return (await this.count()) - before;
   }
 
   /** Gives the latest visit to an address the title the page told after it was recorded. */
@@ -85,5 +104,14 @@ export class HistoryStore {
 
   public async clear(): Promise<void> {
     await this.database.transaction([{ sql: 'DELETE FROM history_visits', parameters: [] }]);
+  }
+
+  private async count(): Promise<number> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT COUNT(*) AS total FROM history_visits',
+      [],
+    );
+    const [row] = rows;
+    return row === undefined ? 0 : numberOf(row, 'total');
   }
 }

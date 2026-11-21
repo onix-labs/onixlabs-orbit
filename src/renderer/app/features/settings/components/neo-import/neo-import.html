@@ -1,0 +1,64 @@
+<pebble-card>
+  <h2 class="neo-import__heading">Import from Neo</h2>
+  <p class="neo-import__text">
+    Brings Neo’s bookmarks into a folder of their own and its history into Orbit’s, once. Neo’s files are only read.
+  </p>
+  <button type="button" pebble-button data-testid="import-from-neo" [disabled]="isBusy()" (click)="import(false)">
+    <pebble-icon name="download" /> Import from Neo…
+  </button>
+  @if (result(); as done) {
+    @switch (done.status) {
+      @case (statuses.NotFound) {
+        <div class="neo-import__result" role="status" data-testid="neo-import-result">
+          <p class="neo-import__text">Neo’s data isn’t in {{ done.folder }}.</p>
+          <button
+            type="button"
+            pebble-button
+            data-testid="choose-neo-folder"
+            [disabled]="isBusy()"
+            (click)="import(true)"
+          >
+            Choose Folder…
+          </button>
+        </div>
+      }
+      @default {
+        <div class="neo-import__result" role="status" data-testid="neo-import-result">
+          <p class="neo-import__text">
+            Imported {{ done.bookmarks }} {{ done.bookmarks === 1 ? 'bookmark' : 'bookmarks' }} and {{ done.visits }}
+            {{ done.visits === 1 ? 'visit' : 'visits' }} from {{ done.folder }}.
+            @if (done.skippedBookmarks + done.skippedVisits > 0) {
+              Already in Orbit, so left out: {{ done.skippedBookmarks }}
+              {{ done.skippedBookmarks === 1 ? 'bookmark' : 'bookmarks' }}, {{ done.skippedVisits }}
+              {{ done.skippedVisits === 1 ? 'visit' : 'visits' }}.
+            }
+          </p>
+        </div>
+      }
+    }
+  }
+  @if (candidates().length > 0) {
+    <div class="neo-import__dock" data-testid="neo-dock-candidates">
+      <p class="neo-import__text">Neo had these websites docked. Dock them here too?</p>
+      @for (candidate of candidates(); track candidate.homeUrl) {
+        <pebble-checkbox
+          [value]="isChosen(candidate)"
+          [attr.data-testid]="'neo-dock-' + candidate.name"
+          (valueChange)="choose(candidate, $event)"
+        >
+          {{ candidate.name }} <span class="neo-import__address">{{ candidate.homeUrl }}</span>
+        </pebble-checkbox>
+      }
+      <button
+        type="button"
+        pebble-button
+        [variant]="primary"
+        data-testid="dock-neo-apps"
+        [disabled]="isBusy() || chosen().size === 0"
+        (click)="dockChosen()"
+      >
+        Dock Selected Apps
+      </button>
+    </div>
+  }
+</pebble-card>

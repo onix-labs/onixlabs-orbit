@@ -154,6 +154,7 @@ export enum IpcChannel {
   BrowserSetUserAgentRule = 'browser:set-user-agent-rule',
   BrowserRemoveUserAgentRule = 'browser:remove-user-agent-rule',
   BrowserGetLayout = 'browser:get-layout',
+  BrowserImportFromNeo = 'browser:import-from-neo',
   BrowserUpdateLayout = 'browser:update-layout',
   SignInWindowGetState = 'sign-in-window:get-state',
   SignInWindowStateChanged = 'sign-in-window:state-changed',

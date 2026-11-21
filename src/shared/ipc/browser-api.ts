@@ -11,6 +11,8 @@ import type { HistoryEntry } from '../browser/history-entry';
 import type { HistoryEntryRequest } from '../browser/history-entry-request';
 import type { HistoryQuery } from '../browser/history-query';
 import type { MoveBookmarkRequest } from '../browser/move-bookmark-request';
+import type { NeoImportRequest } from '../browser/neo-import-request';
+import type { NeoImportResult } from '../browser/neo-import-result';
 import type { MoveTabRequest } from '../browser/move-tab-request';
 import type { NavigateRequest } from '../browser/navigate-request';
 import type { NewBookmarkFolderRequest } from '../browser/new-bookmark-folder-request';
@@ -74,6 +76,7 @@ export interface BrowserApi {
   moveBookmark(request: MoveBookmarkRequest): Promise<Bookmarks>;
   removeBookmark(request: BookmarkRequest): Promise<Bookmarks>;
   importBookmarks(): Promise<number>;
+  importFromNeo(request: NeoImportRequest): Promise<NeoImportResult>;
   exportBookmarks(): Promise<boolean>;
   editTabBookmark(request: TabAnchorRequest): Promise<void>;
   onBookmarksChanged(listener: BookmarksListener): Unsubscribe;

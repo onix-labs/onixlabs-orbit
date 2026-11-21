@@ -16,6 +16,7 @@ import { getBrowserStateContract } from '@shared/ipc/contracts/get-browser-state
 import { getSignInWindowStateContract } from '@shared/ipc/contracts/get-sign-in-window-state-contract';
 import { hideSuggestionsContract } from '@shared/ipc/contracts/hide-suggestions-contract';
 import { importBookmarksContract } from '@shared/ipc/contracts/import-bookmarks-contract';
+import { importFromNeoContract } from '@shared/ipc/contracts/import-from-neo-contract';
 import { listSitePermissionsContract } from '@shared/ipc/contracts/list-site-permissions-contract';
 import { moveBookmarkContract } from '@shared/ipc/contracts/move-bookmark-contract';
 import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
@@ -93,6 +94,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     moveBookmark: createInvoker(port, moveBookmarkContract),
     removeBookmark: createInvoker(port, removeBookmarkContract),
     importBookmarks: createEmptyInvoker(port, importBookmarksContract),
+    importFromNeo: createInvoker(port, importFromNeoContract),
     exportBookmarks: createEmptyInvoker(port, exportBookmarksContract),
     editTabBookmark: createInvoker(port, editTabBookmarkContract),
     onBookmarksChanged: createSubscriber(port, bookmarksChangedContract),

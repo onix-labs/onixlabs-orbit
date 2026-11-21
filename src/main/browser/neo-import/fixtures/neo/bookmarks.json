@@ -1,0 +1,30 @@
+[
+  {
+    "id": "1b4c0c1e-0d5f-4f7e-9d0a-000000000001",
+    "kind": "bookmark",
+    "title": "ONIXLabs",
+    "url": "https://onixlabs.io/",
+    "icon": "https://onixlabs.io/favicon.ico"
+  },
+  {
+    "id": "1b4c0c1e-0d5f-4f7e-9d0a-000000000002",
+    "kind": "folder",
+    "title": "Reading",
+    "children": [
+      {
+        "id": "1b4c0c1e-0d5f-4f7e-9d0a-000000000003",
+        "kind": "bookmark",
+        "title": "Example",
+        "url": "https://example.com/"
+      },
+      {
+        "id": "1b4c0c1e-0d5f-4f7e-9d0a-000000000004",
+        "kind": "bookmark",
+        "title": "A file",
+        "url": "file:///etc/hosts"
+      }
+    ]
+  },
+  { "id": "1b4c0c1e-0d5f-4f7e-9d0a-000000000005", "kind": "folder", "title": "Empty", "children": [] },
+  { "id": "broken", "kind": "bookmark" }
+]

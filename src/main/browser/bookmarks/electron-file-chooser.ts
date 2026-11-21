@@ -18,6 +18,14 @@ export class ElectronFileChooser extends FileChooser {
     return result.canceled ? undefined : result.filePaths[0];
   }
 
+  public async chooseFolder(title: string): Promise<string | undefined> {
+    const options: Electron.OpenDialogOptions = { title, properties: ['openDirectory', 'showHiddenFiles'] };
+    const window: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const result: OpenDialogReturnValue =
+      window === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(window, options);
+    return result.canceled ? undefined : result.filePaths[0];
+  }
+
   public async chooseToSave(title: string, defaultName: string): Promise<string | undefined> {
     const options: Electron.SaveDialogOptions = {
       title,

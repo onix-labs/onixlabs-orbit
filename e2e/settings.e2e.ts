@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { BrowserSite } from './browser-site';
@@ -154,5 +158,49 @@ test('gives a site the identity chosen in Site compatibility, and lists the buil
   } finally {
     await orbit.dispose();
     await site.stop();
+  }
+});
+
+test('imports Neo’s bookmarks and history once, and docks the apps Neo had', async (): Promise<void> => {
+  // A folder shaped like Neo's, which an unpackaged Orbit is pointed at instead of Neo's own.
+  const neo: string = await mkdtemp(join(tmpdir(), 'orbit-neo-'));
+  await writeFile(
+    join(neo, 'bookmarks.json'),
+    JSON.stringify([
+      { id: 'a', kind: 'bookmark', title: 'Neo bookmark', url: 'https://neo.example/' },
+      {
+        id: 'b',
+        kind: 'folder',
+        title: 'Reading',
+        children: [{ id: 'c', kind: 'bookmark', title: 'Article', url: 'https://neo.example/article' }],
+      },
+    ]),
+  );
+  await writeFile(
+    join(neo, 'history.json'),
+    JSON.stringify([{ url: 'https://neo.example/visited', title: 'Visited in Neo', visitedAt: 1_763_459_000_000 }]),
+  );
+  await writeFile(
+    join(neo, 'configuration.json'),
+    JSON.stringify({ dockedViews: [{ baseUrl: 'https://chat.neo.example/', icon: '', title: 'Neo chat' }] }),
+  );
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_NEO_DATA_DIR: neo });
+  try {
+    await openBrowserSettings(orbit.window);
+    await orbit.window.getByTestId('import-from-neo').click();
+    await expect(orbit.window.getByTestId('neo-import-result')).toContainText('Imported 2 bookmarks and 1 visit');
+    await orbit.window.getByTestId('import-from-neo').click();
+    await expect(orbit.window.getByTestId('neo-import-result')).toContainText('Imported 0 bookmarks and 0 visits');
+    await expect(orbit.window.getByTestId('neo-import-result')).toContainText('so left out: 2 bookmarks, 1 visit');
+    await expect(orbit.window.getByTestId('neo-dock-Neo chat')).toBeVisible();
+    await orbit.window.getByTestId('dock-neo-apps').click();
+    await expect(orbit.window.getByTestId('dock-app-Neo chat')).toBeVisible();
+
+    await orbit.window.getByTestId('part-browser').click();
+    await new OrbitUi(orbit).go('orbit://bookmarks');
+    await expect(orbit.window.getByTestId('bookmarks-page')).toContainText('Imported from Neo');
+  } finally {
+    await orbit.dispose();
+    await rm(neo, { recursive: true, force: true });
   }
 });

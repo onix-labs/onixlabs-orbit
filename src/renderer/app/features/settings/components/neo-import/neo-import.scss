@@ -1,0 +1,30 @@
+:host {
+  display: block;
+}
+
+.neo-import__heading {
+  margin: 0 0 var(--pebble-space-2);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.neo-import__text {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.neo-import__result,
+.neo-import__dock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pebble-space-2);
+  margin-top: var(--pebble-space-3);
+}
+
+.neo-import__address {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

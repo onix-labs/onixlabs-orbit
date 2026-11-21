@@ -38,6 +38,8 @@ import { effectiveUserAgentRules } from './identity/effective-user-agent-rules';
 import { UserAgentPolicy } from './identity/user-agent-policy';
 import { UserAgentRuleStore } from './identity/user-agent-rule-store';
 import { BrowserLayoutStore } from './layout/browser-layout-store';
+import { NeoImporter } from './neo-import/neo-importer';
+import { NodeNeoFiles } from './neo-import/node-neo-files';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
@@ -122,6 +124,16 @@ export class BrowserModule extends FeatureModule {
       layout.load(),
     ]);
     const searchUrl: () => string = (): string => search.searchUrl();
+    // The end-to-end tests point the importer at a fixture folder; a packaged Orbit reads Neo's own.
+    const neoOverride: string | undefined = context.appInfo.isPackaged ? undefined : process.env['ORBIT_NEO_DATA_DIR'];
+    const neo: NeoImporter = new NeoImporter(
+      new NodeNeoFiles(),
+      new ElectronFileChooser(),
+      bookmarks,
+      history,
+      neoOverride === undefined || neoOverride === '' ? join(app.getPath('appData'), 'Neo') : neoOverride,
+      context.logger,
+    );
     bookmarks.onChanged((tree: Bookmarks): void => {
       context.events.publish(bookmarksChangedContract, tree);
     });
@@ -210,7 +222,9 @@ export class BrowserModule extends FeatureModule {
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);
-    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout).register(context.ipc);
+    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout, neo).register(
+      context.ipc,
+    );
     signInWindows.register(context.ipc);
 
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());
