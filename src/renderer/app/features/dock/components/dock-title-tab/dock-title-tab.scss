@@ -1,0 +1,65 @@
+@use 'pebble/mixins' as pebble;
+
+// In the title strip, as the browser's tabs are: the window is dragged by the empty space, so only
+// the tab opts out.
+:host {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+// Lined up as the browser's strip lines up its tabs, so switching modes doesn't move the tab's
+// edge (the browser's new-tab button stands where the app's icon would otherwise start).
+.strip {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0 var(--pebble-space-3) 0 calc(var(--pebble-space-1) + var(--pebble-radius-sm));
+  box-sizing: border-box;
+}
+
+.tab {
+  @include pebble.joined-tab;
+
+  --pebble-icon-size: 1rem;
+
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 1 26rem;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+  padding: 0 var(--pebble-space-1) 0 var(--pebble-space-3);
+  font-size: var(--pebble-text-sm);
+  -webkit-app-region: no-drag;
+}
+
+.tab__icon {
+  flex: none;
+}
+
+.tab__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--pebble-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab__buttons {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.tab__button {
+  @include pebble.icon-button(1.5rem);
+
+  &:focus-visible {
+    outline: 2px solid var(--pebble-focus);
+    outline-offset: 1px;
+  }
+}

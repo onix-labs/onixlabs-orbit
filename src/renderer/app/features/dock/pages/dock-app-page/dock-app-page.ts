@@ -1,4 +1,6 @@
+import { TemplatePortal } from '@angular/cdk/portal';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -9,38 +11,40 @@ import {
   type OnInit,
   type Signal,
   signal,
+  type TemplateRef,
   untracked,
+  viewChild,
+  ViewContainerRef,
   type WritableSignal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
-import { ButtonSize } from '@pebble/components/button/button-size';
-import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { EmptyState } from '@pebble/components/empty-state/empty-state';
-import { Icon } from '@pebble/components/icon/icon';
 import type { PageBounds } from '@shared/browser/page-bounds';
-import { DockAppCommand } from '@shared/dock/dock-app-command';
+import type { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 
 import { AppPath } from '../../../../app-path';
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
+import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { PageArea } from '../../../browser/components/page-area/page-area';
-import { DockAppIcon } from '../../components/dock-app-icon/dock-app-icon';
+import { DockTitleTab } from '../../components/dock-title-tab/dock-title-tab';
 import { DockDialogs } from '../../services/dock-dialogs';
 import { DockStore } from '../../services/dock-store';
 
 const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
 
 /**
- * App mode: one docked app's page, drawn by the main process over the page area, under a small bar
- * with its name and its back, forward, reload and home buttons. The page is hidden while a dialog
- * or another of the window's overlays (the downloads popover) is open, since pages draw over
- * everything.
+ * App mode: one docked app's page, drawn by the main process over the page area on a raised tile,
+ * with the app as the title strip's only tab (claimed through `TitleStripSlot`, as the browser
+ * puts its tabs there), carrying its back, forward, reload, home and settings buttons. The page is
+ * hidden while a dialog or another of the window's overlays (the downloads popover) is open, since
+ * pages draw over everything.
  */
 @Component({
   selector: 'app-dock-app-page',
-  imports: [RouterLink, Button, EmptyState, Icon, PageArea, DockAppIcon],
+  imports: [RouterLink, Button, EmptyState, PageArea, DockTitleTab],
   templateUrl: './dock-app-page.html',
   styleUrl: './dock-app-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,19 +55,19 @@ export class DockAppPage implements OnInit {
 
   protected readonly app: Signal<DockAppState | undefined>;
   protected readonly isLoaded: Signal<boolean>;
-  protected readonly commands: typeof DockAppCommand = DockAppCommand;
-  protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
-  protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly appsPath: AppPath = AppPath.Apps;
 
   private readonly isCovered: WritableSignal<boolean> = signal<boolean>(false);
   private lastBounds: PageBounds | undefined = undefined;
   private shownId: DockAppId | undefined = undefined;
+  private readonly titleTab: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTab');
 
   public constructor(
     private readonly store: DockStore,
     private readonly dialogs: DockDialogs,
     private readonly overlays: OpenOverlays,
+    titleStrip: TitleStripSlot,
+    viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
   ) {
     this.app = computed<DockAppState | undefined>((): DockAppState | undefined => store.find(this.appId()));
@@ -80,8 +84,20 @@ export class DockAppPage implements OnInit {
         this.sync(appId, isCovered);
       });
     });
+    // The app is the title strip's only tab while it shows, as in Neo.
+    let portal: TemplatePortal | undefined = undefined;
+    afterNextRender((): void => {
+      const template: TemplateRef<unknown> | undefined = this.titleTab();
+      if (template !== undefined) {
+        portal = new TemplatePortal(template, viewContainer);
+        titleStrip.claim(portal);
+      }
+    });
     // Pages are drawn over the window, so they must be hidden explicitly when app mode ends.
     destroyRef.onDestroy((): void => {
+      if (portal !== undefined) {
+        titleStrip.release(portal);
+      }
       if (this.shownId !== undefined) {
         void store.placePage(this.shownId, hiddenBounds);
       }

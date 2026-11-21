@@ -577,3 +577,57 @@
   @include surface($radius);
   box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-md);
 }
+
+/// The tab in the title strip that shows, drawn as the raised tile's own surface reaching up into
+/// the strip, its bottom corners flaring out into the tile's top edge, with a light edge over the
+/// top, down both sides and round the flares. Shared by the browser's active tab and a docked app's
+/// tab. The flare's radius is `--tab-flare` (small radius by default).
+///
+/// Each flare is a small box whose shape is a quarter circle: transparent, with its rounded corner's
+/// border drawing the curve of the edge, and a spread shadow filling the rest of the box with the
+/// tile's surface. The edge is a solid colour: the light edge is translucent in the dark theme, and
+/// would look lighter over the tab than over the darker strip under the flares.
+@mixin joined-tab {
+  --tab-flare: var(--pebble-radius-sm);
+  --tab-edge: var(--pebble-border-width);
+  --tab-edge-colour: var(--pebble-edge-light-on-surface);
+
+  box-sizing: border-box;
+  height: calc(2.25rem + var(--tab-edge));
+  margin-bottom: calc(-1 * var(--tab-edge));
+  border: var(--tab-edge) solid var(--tab-edge-colour);
+  border-bottom: none;
+  border-radius: var(--pebble-radius-md) var(--pebble-radius-md) 0 0;
+  background: var(--pebble-surface);
+  color: var(--pebble-heading);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    box-sizing: border-box;
+    width: var(--tab-flare);
+    height: var(--tab-flare);
+    border-bottom: var(--tab-edge) solid var(--tab-edge-colour);
+    background: transparent;
+    box-shadow: 0 0 0 var(--tab-flare) var(--pebble-surface);
+    // Only the box's own area: the shadow outside the quarter circle fills it, and nothing beyond.
+    clip-path: inset(0);
+    pointer-events: none;
+  }
+
+  // Ending where the tab's padding begins puts the box's right edge, and so the top of the curve, in
+  // the tab's own left border; the box's fill covers that border below it.
+  &::before {
+    right: 100%;
+    border-right: var(--tab-edge) solid var(--tab-edge-colour);
+    border-bottom-right-radius: var(--tab-flare);
+  }
+
+  &::after {
+    left: 100%;
+    border-left: var(--tab-edge) solid var(--tab-edge-colour);
+    border-bottom-left-radius: var(--tab-flare);
+  }
+}

@@ -1,74 +1,11 @@
+<ng-template #titleTab>
+  @if (app(); as current) {
+    <app-dock-title-tab [app]="current" (runCommand)="run($event)" (edit)="edit()" />
+  }
+</ng-template>
+
 @if (app(); as current) {
-  <div class="app" data-testid="dock-app-page">
-    <header class="app__bar">
-      <app-dock-app-icon [app]="current" />
-      <div class="app__titles">
-        <h1 class="app__name">{{ current.name }}</h1>
-        <span class="app__title">{{ current.title }}</span>
-      </div>
-      <button
-        type="button"
-        pebble-button
-        [variant]="ghost"
-        [size]="small"
-        aria-label="Back"
-        title="Back"
-        data-testid="dock-back"
-        [disabled]="!current.canGoBack"
-        (click)="run(commands.Back)"
-      >
-        <pebble-icon name="arrow-left" />
-      </button>
-      <button
-        type="button"
-        pebble-button
-        [variant]="ghost"
-        [size]="small"
-        aria-label="Forward"
-        title="Forward"
-        data-testid="dock-forward"
-        [disabled]="!current.canGoForward"
-        (click)="run(commands.Forward)"
-      >
-        <pebble-icon name="arrow-right" />
-      </button>
-      <button
-        type="button"
-        pebble-button
-        [variant]="ghost"
-        [size]="small"
-        aria-label="Reload"
-        title="Reload"
-        data-testid="dock-reload"
-        (click)="run(commands.Reload)"
-      >
-        <pebble-icon name="refresh" />
-      </button>
-      <button
-        type="button"
-        pebble-button
-        [variant]="ghost"
-        [size]="small"
-        aria-label="Home"
-        title="Home"
-        data-testid="dock-home"
-        (click)="run(commands.Home)"
-      >
-        <pebble-icon name="home" />
-      </button>
-      <button
-        type="button"
-        pebble-button
-        [variant]="ghost"
-        [size]="small"
-        [attr.aria-label]="'Edit ' + current.name"
-        [attr.title]="'Edit ' + current.name"
-        data-testid="dock-edit"
-        (click)="edit()"
-      >
-        <pebble-icon name="settings" />
-      </button>
-    </header>
+  <div class="app" data-testid="dock-app-page" [attr.aria-label]="current.name">
     <app-page-area class="app__page" (boundsChange)="place($event)" />
   </div>
 } @else if (isLoaded()) {

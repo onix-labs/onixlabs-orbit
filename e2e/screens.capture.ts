@@ -104,6 +104,8 @@ for (const scheme of ['light', 'dark']) {
       await dialog.getByRole('button', { name: 'Add', exact: true }).click();
       await expect(orbit.window.getByTestId('dock-app-Test chat')).toBeVisible();
       await orbit.window.waitForTimeout(2000);
+      // App mode: the app is the title strip's only tab, joined to its tile.
+      await shot('app-mode');
       await go(orbit.window, 'apps');
       await shot('apps-list');
       await go(orbit.window, 'browser');

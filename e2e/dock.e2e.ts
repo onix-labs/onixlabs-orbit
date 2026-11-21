@@ -19,7 +19,9 @@ test('docks a site, shows it in app mode, and keeps it across a restart', async 
   try {
     await dockByAddress(first.window, 'Test chat', site.url);
     await expect(first.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
-    await expect(first.window.getByTestId('dock-app-page')).toContainText('Test chat');
+    // The app is the title strip's only tab, its page on the tile under it.
+    await expect(first.window.getByTestId('title-strip').getByTestId('dock-title-tab')).toContainText('Test chat');
+    await expect(first.window.getByTestId('tab-strip')).toHaveCount(0);
     // Away to another part and back from the side strip: the app is still running, and shows.
     await first.window.getByTestId('part-mail').click();
     await expect(first.window).toHaveURL(/\/mail$/);
@@ -49,7 +51,7 @@ test('reads the unread count from the site title, app badge and notifications', 
   try {
     await dockByAddress(orbit.window, 'Test chat', site.url);
     // The title says 3 and the badge 5; the site's own larger count wins.
-    // The open app's header shows the same badge, so read the one on the dock.
+    // The app's tab in the title strip shows the same badge, so read the one on the dock.
     await expect(orbit.window.getByTestId('dock-app-Test chat').getByTestId('dock-unread')).toHaveText('5');
     await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat, 5 unread');
   } finally {

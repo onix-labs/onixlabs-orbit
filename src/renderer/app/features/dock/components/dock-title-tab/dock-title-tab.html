@@ -1,0 +1,61 @@
+@let current = app();
+<div class="strip" data-testid="dock-title-strip">
+  <div class="tab" [attr.title]="current.title" data-testid="dock-title-tab">
+    <app-dock-app-icon class="tab__icon" [app]="current" />
+    <span class="tab__name">{{ current.name }}</span>
+    <span class="tab__buttons">
+      <button
+        type="button"
+        class="tab__button"
+        aria-label="Back"
+        title="Back"
+        data-testid="dock-back"
+        [disabled]="!current.canGoBack"
+        (click)="runCommand.emit(commands.Back)"
+      >
+        <pebble-icon name="arrow-left" />
+      </button>
+      <button
+        type="button"
+        class="tab__button"
+        aria-label="Forward"
+        title="Forward"
+        data-testid="dock-forward"
+        [disabled]="!current.canGoForward"
+        (click)="runCommand.emit(commands.Forward)"
+      >
+        <pebble-icon name="arrow-right" />
+      </button>
+      <button
+        type="button"
+        class="tab__button"
+        aria-label="Reload"
+        title="Reload"
+        data-testid="dock-reload"
+        (click)="runCommand.emit(commands.Reload)"
+      >
+        <pebble-icon name="refresh" />
+      </button>
+      <button
+        type="button"
+        class="tab__button"
+        aria-label="Home"
+        title="Home"
+        data-testid="dock-home"
+        (click)="runCommand.emit(commands.Home)"
+      >
+        <pebble-icon name="home" />
+      </button>
+      <button
+        type="button"
+        class="tab__button"
+        [attr.aria-label]="'Edit ' + current.name"
+        [attr.title]="'Edit ' + current.name"
+        data-testid="dock-edit"
+        (click)="edit.emit()"
+      >
+        <pebble-icon name="settings" />
+      </button>
+    </span>
+  </div>
+</div>
