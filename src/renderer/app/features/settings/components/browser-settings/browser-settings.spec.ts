@@ -36,6 +36,24 @@ describe('BrowserSettings', (): void => {
     expect(queryByTestId(fixture, 'custom-search-url')).toBeUndefined();
   });
 
+  it('says where suggestions come from, and that a custom engine gives none', async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'search-suggestions-note')?.textContent).toContain('to DuckDuckGo');
+    const select: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'search-engine')?.querySelector(
+      'select',
+    );
+    if (select === null || select === undefined) {
+      throw new Error('No search engine choice.');
+    }
+    select.value = SearchEngine.Google;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'search-suggestions-note')?.textContent).toContain('to Google');
+    select.value = SearchEngine.Custom;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'search-suggestions-note')?.textContent).toContain('a custom engine gives none');
+  });
+
   it('keeps what new tabs show', async (): Promise<void> => {
     const select: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'new-tab-shows')?.querySelector(
       'select',

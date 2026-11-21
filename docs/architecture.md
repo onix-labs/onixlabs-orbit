@@ -169,9 +169,10 @@ window reports.
   and how to search (`SearchSettingsStore`).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
-  `browser.search-web`. Suggestions come from DuckDuckGo's API in a cookie-less session, and only
-  while the user leaves them on; with them off (and in private windows) nothing typed leaves the
-  computer.
+  `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint
+  (`suggestionEndpoints`: DuckDuckGo, Google, Bing, Brave, Ecosia; Startpage and custom engines have
+  none) in a cookie-less session, and only while the user leaves them on; with them off (and in
+  private windows) nothing typed leaves the computer.
   Private windows keep nothing on disk, are never listed, read or touched by agents, and their
   session is unregistered when they close.
 

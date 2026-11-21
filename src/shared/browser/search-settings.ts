@@ -9,6 +9,9 @@ export interface SearchSettings {
   readonly engine: SearchEngine;
   /** The custom search page, with `%s` where the words go; used when `engine` is custom. */
   readonly customUrl: string;
-  /** Send what is typed in the address bar to DuckDuckGo for suggestions. Bookmarks and history are suggested either way. */
+  /**
+   * Send what is typed in the address bar to the search engine for suggestions (engines that have
+   * them; see `suggestionEndpoints`). Bookmarks and history are suggested either way.
+   */
   readonly suggestionsEnabled: boolean;
 }

@@ -57,7 +57,7 @@ import { SessionStore } from './session/session-store';
 import { SignInWindows } from './sign-in/sign-in-windows';
 import type { SignInWindowsSlot } from './sign-in/sign-in-windows-slot';
 import { browserMigrations } from './storage/browser-migrations';
-import { DuckDuckGoSuggestions } from './suggestions/duck-duck-go-suggestions';
+import { EngineSuggestions } from './suggestions/engine-suggestions';
 import { ElectronHttpFetcher } from './suggestions/electron-http-fetcher';
 import { SuggestionService } from './suggestions/suggestion-service';
 import { TabIdSource } from './tab-id-source';
@@ -171,8 +171,13 @@ export class BrowserModule extends FeatureModule {
       suggestions: new SuggestionService(
         history,
         bookmarks,
-        // Suggestions are fetched in a session of their own: no cookies, nothing shared with pages.
-        new DuckDuckGoSuggestions(new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')), context.logger),
+        // Suggestions are fetched from the engine in use, in a session of their own: no cookies,
+        // nothing shared with pages.
+        new EngineSuggestions(
+          new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')),
+          (): SearchSettings => search.settings,
+          context.logger,
+        ),
         (): SearchSettings => search.settings,
       ),
       zoom,

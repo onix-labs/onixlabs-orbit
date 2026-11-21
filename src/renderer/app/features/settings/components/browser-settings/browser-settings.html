@@ -58,7 +58,7 @@
       (valueChange)="setSuggestions($event)"
     >
       Suggest searches as I type
-      <span class="browser-settings__muted">(sends what you type in the address bar to DuckDuckGo)</span>
+      <span class="browser-settings__muted" data-testid="search-suggestions-note">{{ suggestionsNote() }}</span>
     </pebble-switch>
   </div>
   <div class="browser-settings__actions">

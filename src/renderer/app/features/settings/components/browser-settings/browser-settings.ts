@@ -32,6 +32,7 @@ import { isSearchTemplate } from '@shared/browser/is-search-template';
 import { SearchEngine } from '@shared/browser/search-engine';
 import { searchEngineNames } from '@shared/browser/search-engine-names';
 import type { SearchSettings } from '@shared/browser/search-settings';
+import { suggestionEndpoints } from '@shared/browser/suggestion-endpoints';
 import { NewTabShows } from '@shared/models/new-tab-shows';
 
 import { AppPath } from '../../../../app-path';
@@ -77,6 +78,8 @@ export class BrowserSettings implements OnInit {
   protected readonly engine: WritableSignal<SearchEngine> = signal<SearchEngine>(SearchEngine.DuckDuckGo);
   protected readonly suggestionsEnabled: WritableSignal<boolean> = signal<boolean>(true);
   protected readonly isCustom: Signal<boolean>;
+  /** Where suggestions come from, as the switch's note says it: the engine, or nowhere. */
+  protected readonly suggestionsNote: Signal<string>;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
 
   public constructor(
@@ -99,6 +102,15 @@ export class BrowserSettings implements OnInit {
       ]),
     });
     this.isCustom = computed<boolean>((): boolean => this.engine() === SearchEngine.Custom);
+    this.suggestionsNote = computed<string>((): string => {
+      const engine: SearchEngine = this.engine();
+      if (suggestionEndpoints[engine] === undefined) {
+        return engine === SearchEngine.Custom
+          ? '(a custom engine gives none; bookmarks and history are still suggested)'
+          : `(${searchEngineNames[engine]} gives none; bookmarks and history are still suggested)`;
+      }
+      return `(sends what you type in the address bar to ${searchEngineNames[engine]})`;
+    });
   }
 
   public ngOnInit(): void {
