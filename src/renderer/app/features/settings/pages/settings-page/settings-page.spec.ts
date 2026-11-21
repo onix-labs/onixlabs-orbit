@@ -31,6 +31,16 @@ describe('SettingsPage', (): void => {
     await expect(bridge.settings.get()).resolves.toMatchObject({ colorScheme: ColorScheme.Dark });
   });
 
+  it('lets web pages stop following Orbit’s theme', async (): Promise<void> => {
+    const toggle: HTMLInputElement | null | undefined = queryByTestId(fixture, 'pages-follow-theme')?.querySelector(
+      'input',
+    );
+    expect(toggle?.checked).toBe(true);
+    toggle?.click();
+    await fixture.whenStable();
+    await expect(bridge.settings.get()).resolves.toMatchObject({ pagesFollowTheme: false });
+  });
+
   it('shows the app version', (): void => {
     const about: HTMLElement | undefined = queryByTestId(fixture, 'about');
     expect(about?.textContent).toContain('0.0.0-preview');

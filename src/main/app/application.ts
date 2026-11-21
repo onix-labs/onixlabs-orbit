@@ -1,7 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ColorScheme } from '@shared/models/color-scheme';
 import type { AppInfo } from '@shared/models/app-info';
 import { isPlatformName } from '@shared/models/is-platform-name';
 import type { OrbitSettings } from '@shared/models/orbit-settings';
@@ -42,11 +41,13 @@ import { Migrator } from '../storage/migrator';
 import { WorkerDatabase } from '../storage/worker-database';
 import { WebSessions } from '../web/web-sessions';
 import { AppWindows } from '../windows/app-windows';
+import { windowBackgroundFor } from '../windows/window-background-for';
 import { WindowFactory } from '../windows/window-factory';
 import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
+import { themeSourceFor } from './theme-source-for';
 
 // How long quitting waits for the parts to stop.
 const stopTimeout: number = 5000;
@@ -114,6 +115,7 @@ export class Application {
     const windows: AppWindows = new AppWindows(
       new WindowFactory(join(__dirname, 'preload.js')),
       this.usesDevServer ? `${devServerOrigin}/` : `${appOrigin}/`,
+      (): string => windowBackgroundFor(settings.settings.colorScheme, nativeTheme.shouldUseDarkColors),
     );
     this.windows = windows;
     const context: FeatureContext = {
@@ -198,7 +200,7 @@ export class Application {
   }
 
   private applyColorScheme(settings: OrbitSettings): void {
-    nativeTheme.themeSource = settings.colorScheme === ColorScheme.System ? 'system' : settings.colorScheme;
+    nativeTheme.themeSource = themeSourceFor(settings);
   }
 
   private appInfo(): AppInfo {

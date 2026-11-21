@@ -15,6 +15,14 @@
             (valueChange)="chooseColorScheme($event)"
           />
         </div>
+        <pebble-switch
+          data-testid="pages-follow-theme"
+          [value]="pagesFollowTheme()"
+          (valueChange)="setPagesFollowTheme($event)"
+        >
+          Web pages follow Orbit’s theme
+          <span class="settings__muted">(when off, sites see your Mac’s own light or dark setting)</span>
+        </pebble-switch>
       </pebble-card>
     </pebble-tab>
 

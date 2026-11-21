@@ -1,5 +1,5 @@
 import { PopupMode } from '@shared/popups/popup-mode';
-import { type BrowserWindow, nativeTheme } from 'electron';
+import type { BrowserWindow } from 'electron';
 
 import type { AppWindowListener } from './app-window-listener';
 import type { ChildWindowOptions } from './child-window-options';
@@ -11,10 +11,21 @@ import type { WindowFactory } from './window-factory';
 export class AppWindows {
   private readonly listeners: Array<AppWindowListener> = [];
 
+  /**
+   * @param factory Makes the windows.
+   * @param pageUrl Where Orbit's pages are served.
+   * @param background The colour a new window is filled with before its page draws.
+   */
   public constructor(
     private readonly factory: WindowFactory,
     private readonly pageUrl: string,
+    private readonly background: () => string,
   ) {}
+
+  /** The colour a new window is filled with before its page draws, matching Orbit's scheme. */
+  public backgroundColour(): string {
+    return this.background();
+  }
 
   public onOpened(listener: AppWindowListener): void {
     this.listeners.push(listener);
@@ -30,7 +41,7 @@ export class AppWindows {
     const window: BrowserWindow = this.factory.create({
       width: 1280,
       height: 820,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#212529' : '#d8dde2',
+      backgroundColor: this.background(),
     });
     window.once('ready-to-show', (): void => {
       window.show();

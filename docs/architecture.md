@@ -132,7 +132,12 @@ A title strip the window is dragged by (the browser's tabs when the browser show
 name; the approval tray's button while something waits; the downloads button), and a side strip
 (Browser, Mail with its unread badge, Calendar, To-dos, Notes, Assistant; the dock's apps; Settings).
 On macOS the window buttons sit at the title strip's left; the tab strip leaves them 5rem. Pop-up
-and sign-in windows draw only their page. Settings is one page of tabs: Appearance, Accounts,
+and sign-in windows draw only their page. Electron's `nativeTheme.themeSource` is app-wide (no session or page can be given another
+`prefers-color-scheme` short of attaching the debugger to each page), so Settings › Appearance's
+"Web pages follow Orbit's theme" (on by default) sets it from Orbit's scheme, or leaves it with the
+system's when off (`themeSourceFor`); Orbit's own pages apply the chosen scheme themselves
+(`data-color-scheme`), and new windows are filled with its colour (`windowBackgroundFor`), so only
+web pages, native menus and file dialogs follow the system then. Settings is one page of tabs: Appearance, Accounts,
 Browser (home page, search engine, site permissions, clearing data), Downloads (a link to the
 downloads page, which keeps its settings), Assistant (links to its own pages) and About; `?section=`
 opens a tab.

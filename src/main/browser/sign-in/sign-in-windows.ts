@@ -4,7 +4,6 @@ import type { SignInWindowState } from '@shared/browser/sign-in-window-state';
 import {
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
-  nativeTheme,
   type WebContents,
   webContents,
   WebContentsView,
@@ -75,13 +74,7 @@ export class SignInWindows extends SignInWindowOpener {
     const window: BrowserWindow = this.windows.openChild(
       parent,
       'browser/sign-in-window',
-      signInWindowSize(
-        parent.getBounds(),
-        options.width,
-        options.height,
-        stripHeight,
-        nativeTheme.shouldUseDarkColors ? '#212529' : '#d8dde2',
-      ),
+      signInWindowSize(parent.getBounds(), options.width, options.height, stripHeight, this.windows.backgroundColour()),
     );
     const view: WebContentsView = new WebContentsView({ webContents: page });
     window.contentView.addChildView(view);

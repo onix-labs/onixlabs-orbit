@@ -9,4 +9,5 @@ export interface SettingsUpdate {
   readonly homePage?: string | undefined;
   readonly newTabShows?: NewTabShows | undefined;
   readonly isSideStripShown?: boolean | undefined;
+  readonly pagesFollowTheme?: boolean | undefined;
 }

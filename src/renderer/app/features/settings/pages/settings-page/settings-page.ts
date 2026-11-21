@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   resource,
   type ResourceRef,
   type Signal,
@@ -14,6 +15,7 @@ import { Card } from '@pebble/components/card/card';
 import { Icon } from '@pebble/components/icon/icon';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
+import { Switch } from '@pebble/components/switch/switch';
 import { Tab } from '@pebble/components/tab/tab';
 import { Tabs } from '@pebble/components/tabs/tabs';
 import type { DownloadSettings } from '@shared/downloads/download-settings';
@@ -39,7 +41,7 @@ import { SettingsSection } from './settings-section';
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, Button, Card, Icon, SegmentedControl, Tab, Tabs, AccountsSettings, BrowserSettings],
+  imports: [RouterLink, Button, Card, Icon, SegmentedControl, Switch, Tab, Tabs, AccountsSettings, BrowserSettings],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,6 +49,7 @@ import { SettingsSection } from './settings-section';
 export class SettingsPage {
   protected readonly colorSchemeOptions: ReadonlyArray<SegmentedOption> = colorSchemeOptions;
   protected readonly colorScheme: Signal<ColorScheme>;
+  protected readonly pagesFollowTheme: Signal<boolean>;
   protected readonly appInfo: ResourceRef<AppInfo | undefined>;
   protected readonly downloads: ResourceRef<DownloadSettings | undefined>;
   protected readonly sections: typeof SettingsSection = SettingsSection;
@@ -62,6 +65,7 @@ export class SettingsPage {
     bridge: OrbitBridge,
   ) {
     this.colorScheme = settings.colorScheme;
+    this.pagesFollowTheme = computed<boolean>((): boolean => settings.settings().pagesFollowTheme);
     this.appInfo = resource<AppInfo, undefined>({ loader: async (): Promise<AppInfo> => bridge.app.getInfo() });
     this.downloads = resource<DownloadSettings, undefined>({
       loader: async (): Promise<DownloadSettings> => bridge.downloads.getSettings(),
@@ -77,6 +81,10 @@ export class SettingsPage {
   protected choose(section: string): void {
     this.section.set(section);
     void this.router.navigate([], { queryParams: { section }, replaceUrl: true });
+  }
+
+  protected async setPagesFollowTheme(value: boolean): Promise<void> {
+    await this.settings.update({ pagesFollowTheme: value });
   }
 
   protected async chooseColorScheme(value: string): Promise<void> {

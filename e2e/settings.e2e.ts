@@ -22,6 +22,25 @@ test('switches the colour scheme between light, dark and the system’s', async 
   }
 });
 
+test('keeps web pages on the system’s theme when they should not follow Orbit’s', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const themeSource = async (): Promise<string> =>
+    orbit.application.evaluate(({ nativeTheme }): string => nativeTheme.themeSource);
+  try {
+    await orbit.window.getByTestId('part-settings').click();
+    await orbit.window.getByText('Dark', { exact: true }).click();
+    await expect.poll(themeSource).toBe('dark');
+    // The native input is hidden behind the switch drawn for it, so the switch is clicked.
+    await orbit.window.getByTestId('pages-follow-theme').click();
+    await expect(orbit.window.getByTestId('pages-follow-theme').getByRole('switch')).not.toBeChecked();
+    await expect.poll(themeSource).toBe('system');
+    // Orbit's own pages keep the scheme chosen.
+    await expect(orbit.window.locator('html')).toHaveAttribute('data-color-scheme', 'dark');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('shows the pretend account on the Accounts tab', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
