@@ -80,6 +80,12 @@ html.pebble * {
   }
 }
 
+// On the page itself, a recessed control sinks to the well, a shade below the page; a surface resets
+// this for what sits inside it.
+html.pebble {
+  --pebble-recess: var(--pebble-well);
+}
+
 html.pebble,
 html.pebble body {
   background: var(--pebble-bg);

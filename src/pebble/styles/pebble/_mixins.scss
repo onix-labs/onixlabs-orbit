@@ -18,6 +18,8 @@
 @mixin surface($radius: md) {
   --pebble-edge-top: var(--pebble-edge-light);
   --pebble-edge-bottom: var(--pebble-edge-dark);
+  // What a recessed control inside this surface sinks to: a shade below the surface.
+  --pebble-recess: var(--pebble-surface-alt);
   border: none;
   border-radius: var(--pebble-radius-#{$radius});
   corner-shape: var(--pebble-corner-shape);
@@ -36,7 +38,9 @@
   border: none;
   border-radius: var(--pebble-radius-#{$radius});
   corner-shape: var(--pebble-corner-shape);
-  background: var(--pebble-surface-alt);
+  // A shade below whatever it sits on: the page's well on the page, a surface's own shade inside a
+  // surface (see the surface mixin). Lighter than its surroundings, it would read as raised.
+  background: var(--pebble-recess, var(--pebble-surface-alt));
   box-shadow: var(--pebble-edge-shadow);
 }
 
