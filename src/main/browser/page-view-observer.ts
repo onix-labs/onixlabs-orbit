@@ -28,4 +28,7 @@ export abstract class PageViewObserver {
   public abstract found(result: FoundInPage): void;
 
   public abstract contextMenuRequested(request: PageContextMenuRequest): void;
+
+  /** The pointer moved onto a link (its address) or off one (`''`). */
+  public abstract targetUrlChanged(url: string): void;
 }

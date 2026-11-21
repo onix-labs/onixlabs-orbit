@@ -61,7 +61,11 @@ export class AppWindows {
    * @returns Returns the window; its page loads in the background.
    */
   public openPopup(parent: BrowserWindow, mode: PopupMode): BrowserWindow {
-    const window: BrowserWindow = this.factory.createPopup(parent, mode === PopupMode.Interactive);
+    const window: BrowserWindow = this.factory.createPopup(
+      parent,
+      mode === PopupMode.Interactive,
+      mode === PopupMode.Status,
+    );
     void this.loadQuietly(window, this.urlFor('popup', { mode }));
     return window;
   }

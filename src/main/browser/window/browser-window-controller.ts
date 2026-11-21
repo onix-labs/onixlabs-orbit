@@ -45,6 +45,7 @@ import type { BrowserWindowDependencies } from './browser-window-dependencies';
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
 const keptNoticeMs: number = 4000;
+const statusInset: number = 4;
 
 /**
  * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
@@ -91,6 +92,7 @@ export class BrowserWindowController {
     this.pageBounds = bounds;
     if (!bounds.isVisible) {
       this.dependencies.popups.hideSuggestions();
+      this.dependencies.popups.hideStatus();
     }
     return this.dependencies.tabs.setBounds(bounds);
   }
@@ -168,6 +170,28 @@ export class BrowserWindowController {
       }),
     );
     this.runPageMenu(tabId, request, choice);
+  }
+
+  /**
+   * Shows the address of the link under the pointer in a small pill over the bottom-left of the page,
+   * as browsers do, or hides it. It is drawn in the status pop-up, as the page covers the window.
+   * @param url The link's address, or `''` when the pointer left it.
+   */
+  public showLinkPreview(url: string): void {
+    if (url === '' || !this.pageBounds.isVisible) {
+      this.dependencies.popups.hideStatus();
+      return;
+    }
+    this.dependencies.popups.showStatus(
+      // Just inside the page's rounded corner.
+      {
+        x: this.pageBounds.x + statusInset,
+        y: this.pageBounds.y + this.pageBounds.height - statusInset,
+        width: 0,
+        height: 0,
+      },
+      url,
+    );
   }
 
   public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {

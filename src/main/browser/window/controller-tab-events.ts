@@ -33,4 +33,8 @@ export class ControllerTabEvents extends TabEvents {
   public contextMenuRequested(tabId: TabId, request: PageContextMenuRequest): void {
     void this.controller?.showPageMenu(tabId, request);
   }
+
+  public targetUrlChanged(url: string): void {
+    this.controller?.showLinkPreview(url);
+  }
 }

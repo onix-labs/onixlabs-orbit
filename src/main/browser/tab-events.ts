@@ -13,4 +13,7 @@ export abstract class TabEvents {
   public abstract found(result: FindResult): void;
 
   public abstract contextMenuRequested(tabId: TabId, request: PageContextMenuRequest): void;
+
+  /** The pointer moved onto a link in the tab showing (its address) or off one (`''`). */
+  public abstract targetUrlChanged(url: string): void;
 }

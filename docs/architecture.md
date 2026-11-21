@@ -156,7 +156,11 @@ window reports.
   Orbit window on the `/popup` route; content is sent, measured, then placed. Menus, dialogs,
   address suggestions and notices all go through them. A menu line may show a picture (a favicon)
   and a second button (a tab's close), as the list of tabs from the chevron at the end of the tab
-  strip does; closing a tab there shows the list again.
+  strip does; closing a tab there shows the list again. A third window, made on first use, shows
+  the hovered link's address in a pill just inside the page's bottom-left corner (from Chromium's
+  `update-target-url`); the pointer passes through it (`setIgnoreMouseEvents`), so it never takes a
+  hover from the page. The zoom, when not 100%, is a button in the address bar that resets it: it
+  must take clicks, and the address bar is the one place over the page area the page never covers.
 - **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
   are drawn by the window in the page's place. Certificate errors can't be bypassed.
 - **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides by header

@@ -234,6 +234,16 @@ describe('TabManager', (): void => {
   });
 
   describe('pages', (): void => {
+    it('passes on the link under the pointer in the tab showing only, and clears it on a switch', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(1).observer?.targetUrlChanged('https://b.example/next');
+      views.at(0).observer?.targetUrlChanged('https://home.example/other');
+      tabs.activate(id(0));
+      // Opening the second tab switched to it, which clears too.
+      expect(events.targetUrls).toEqual(['', 'https://b.example/next', '']);
+    });
+
     it('draws only the active page, at the reported bounds', (): void => {
       tabs.ensureTab();
       tabs.setBounds(bounds);

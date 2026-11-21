@@ -23,14 +23,16 @@ const shortestNoticeMs: number = 1000;
 const longestNoticeMs: number = 15_000;
 
 /**
- * The pop-ups of one Orbit window, ported from Neo: an interactive window for menus and dialogs, and
- * a passive one for address suggestions and notices, which must never take the keyboard from the
- * page or the address bar. Web pages are drawn over everything in the window, so anything that must
- * appear over a page is drawn here instead.
+ * The pop-ups of one Orbit window, ported from Neo: an interactive window for menus and dialogs, a
+ * passive one for address suggestions and notices, which must never take the keyboard from the page
+ * or the address bar, and a status one for the hovered link's address, which the pointer passes
+ * through. Web pages are drawn over everything in the window, so anything that must appear over a
+ * page is drawn here instead.
  */
 export class PopupHost {
   private readonly interactive: PopupWindow;
   private readonly passive: PopupWindow;
+  private readonly status: PopupWindow;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public constructor(
@@ -40,12 +42,15 @@ export class PopupHost {
   ) {
     this.interactive = new PopupWindow(factory, parent, PopupMode.Interactive, now);
     this.passive = new PopupWindow(factory, parent, PopupMode.Passive, now);
+    // Made on first use: only windows whose pages have links need it.
+    this.status = new PopupWindow(factory, parent, PopupMode.Status, now);
     // A pop-up belongs where it opened; once the window moves or changes, it no longer lines up.
     parent.onDisplaced((): void => {
       this.dismissAll();
     });
     parent.onBlur((): void => {
       this.passive.dismiss();
+      this.status.dismiss();
     });
   }
 
@@ -56,7 +61,7 @@ export class PopupHost {
   }
 
   public owns(contentsId: number): boolean {
-    return this.interactive.owns(contentsId) || this.passive.owns(contentsId);
+    return this.interactive.owns(contentsId) || this.passive.owns(contentsId) || this.status.owns(contentsId);
   }
 
   /** Where the pointer is, in the window's content, for menus opened at it. */
@@ -212,6 +217,31 @@ export class PopupHost {
     });
   }
 
+  /**
+   * Shows a one-line status over the foot of the page, such as the address of the link under the
+   * pointer, or changes it in place while it shows. It never takes the keyboard or the pointer.
+   * @param anchor Where its bottom-left corner goes, in the window's content.
+   * @param text What it says.
+   */
+  public showStatus(anchor: PopupAnchor, text: string): void {
+    const build: (sequence: number) => PopupContent = (sequence: number): PopupContent => ({
+      kind: PopupKind.Status,
+      sequence,
+      text,
+    });
+    if (this.status.isVisible) {
+      this.status.update(build);
+      return;
+    }
+    this.status.present(build, this.toScreen(anchor), PopupPlacement.AboveStart, (): void => {
+      // A status answers nothing.
+    });
+  }
+
+  public hideStatus(): void {
+    this.status.dismiss();
+  }
+
   public contentFor(contentsId: number): PopupContent | undefined {
     return this.windowFor(contentsId)?.currentContent();
   }
@@ -227,12 +257,14 @@ export class PopupHost {
   public dismissAll(): void {
     this.interactive.dismiss();
     this.passive.dismiss();
+    this.status.dismiss();
   }
 
   public dispose(): void {
     this.clearNoticeTimer();
     this.interactive.dispose();
     this.passive.dispose();
+    this.status.dispose();
   }
 
   private toScreen(anchor: PopupAnchor): ScreenRectangle {
@@ -243,6 +275,9 @@ export class PopupHost {
   private windowFor(contentsId: number): PopupWindow | undefined {
     if (this.interactive.owns(contentsId)) {
       return this.interactive;
+    }
+    if (this.status.owns(contentsId)) {
+      return this.status;
     }
     return this.passive.owns(contentsId) ? this.passive : undefined;
   }

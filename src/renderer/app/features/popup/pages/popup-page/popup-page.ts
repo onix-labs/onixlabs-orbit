@@ -14,6 +14,7 @@ import type { PopupContent } from '@shared/popups/popup-content';
 import { PopupDialog } from '../../components/popup-dialog/popup-dialog';
 import { PopupMenu } from '../../components/popup-menu/popup-menu';
 import { PopupNotice } from '../../components/popup-notice/popup-notice';
+import { PopupStatus } from '../../components/popup-status/popup-status';
 import { PopupSuggestions } from '../../components/popup-suggestions/popup-suggestions';
 import { PopupSession } from '../../services/popup-session';
 
@@ -23,7 +24,7 @@ import { PopupSession } from '../../services/popup-session';
  */
 @Component({
   selector: 'app-popup-page',
-  imports: [PopupMenu, PopupDialog, PopupSuggestions, PopupNotice],
+  imports: [PopupMenu, PopupDialog, PopupSuggestions, PopupNotice, PopupStatus],
   templateUrl: './popup-page.html',
   styleUrl: './popup-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -134,6 +134,16 @@ class ScriptedPopups extends PopupHost {
     // Not drawn in these tests.
   }
 
+  public readonly statuses: Array<string> = [];
+
+  public override showStatus(anchor: PopupAnchor, text: string): void {
+    this.statuses.push(`${String(anchor.x)},${String(anchor.y)} ${text}`);
+  }
+
+  public override hideStatus(): void {
+    this.statuses.push('hidden');
+  }
+
   public override hideSuggestions(): void {
     // Not drawn in these tests.
   }
@@ -551,6 +561,15 @@ describe('BrowserWindowController', (): void => {
   it('never opens the developer tools in a packaged app', async (): Promise<void> => {
     await controller.runAppCommand(AppCommand.InspectPage, 0);
     expect(views.at(0).commands).not.toContain('inspect');
+  });
+
+  it('shows the hovered link’s address at the foot of the page while the page shows', (): void => {
+    controller.setBounds({ x: 80, y: 100, width: 800, height: 600, isVisible: true });
+    controller.showLinkPreview('https://linked.example/');
+    controller.showLinkPreview('');
+    controller.setBounds({ x: 80, y: 100, width: 800, height: 600, isVisible: false });
+    controller.showLinkPreview('https://linked.example/');
+    expect(popups.statuses).toEqual(['84,696 https://linked.example/', 'hidden', 'hidden', 'hidden']);
   });
 
   it('tells the user the zoom after zooming', async (): Promise<void> => {

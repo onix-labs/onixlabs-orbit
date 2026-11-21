@@ -22,4 +22,6 @@ export abstract class PageReports {
   public abstract pageFound(entry: TabEntry, result: FoundInPage): void;
 
   public abstract pageContextMenu(entry: TabEntry, request: PageContextMenuRequest): void;
+
+  public abstract pageTargetUrl(entry: TabEntry, url: string): void;
 }

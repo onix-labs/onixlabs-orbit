@@ -672,3 +672,75 @@ test('lists every tab from the chevron, switches to one and closes another there
     await site.stop();
   }
 });
+
+test('shows a hovered link’s address over the foot of the page, and the zoom to reset', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/links'));
+    const page: Page = await ui.webPage('/links');
+    await page.locator('#blank').hover();
+    const status: Page = await ui.statusPopup();
+    await expect(status.getByTestId('popup-status')).toHaveText(site.url('/b'));
+    // Web pages are native views, so where the pill is drawn is checked against the page's own
+    // bounds: its window must sit inside the page, at its bottom-left corner.
+    const placement: ReadonlyArray<number> = await orbit.application.evaluate(
+      ({ BrowserWindow, WebContentsView }, pageUrl: string): Array<number> => {
+        const all: Array<BrowserWindow> = BrowserWindow.getAllWindows();
+        const pill: BrowserWindow | undefined = all.find((window: BrowserWindow): boolean =>
+          window.webContents.getURL().includes('/popup?mode=status'),
+        );
+        const main: BrowserWindow | undefined = all.find(
+          (window: BrowserWindow): boolean => window.getParentWindow() === null,
+        );
+        let pageBox: Rectangle | undefined = undefined;
+        for (const child of main?.contentView.children ?? []) {
+          if (child instanceof WebContentsView && child.webContents.getURL() === pageUrl) {
+            pageBox = child.getBounds();
+          }
+        }
+        if (pill === undefined || main === undefined || pageBox === undefined) {
+          return [];
+        }
+        const content: Rectangle = main.getContentBounds();
+        const pillBox: Rectangle = pill.getBounds();
+        // The pill's panel sits 12px inside its window (the shadow's margin).
+        return [
+          pill.isVisible() ? 1 : 0,
+          pillBox.x + 12 - (content.x + pageBox.x),
+          content.y + pageBox.y + pageBox.height - (pillBox.y + pillBox.height - 12),
+          pillBox.width - 24,
+          pageBox.width,
+        ];
+      },
+      site.url('/links'),
+    );
+    expect(placement[0], 'the pill shows').toBe(1);
+    expect(placement[1], 'the pill starts just inside the page’s left edge').toBe(4);
+    expect(placement[2], 'the pill ends just inside the page’s bottom edge').toBe(4);
+    expect(placement[3] ?? 0, 'the pill is narrower than the page').toBeLessThan(placement[4] ?? 0);
+    await status.screenshot({ path: 'test-results/shots/link-preview-pill.png' });
+    await orbit.window.screenshot({ path: 'test-results/shots/link-preview-window.png' });
+    await page.locator('h1').hover();
+    await expect
+      .poll(async (): Promise<boolean> =>
+        orbit.application.evaluate(({ BrowserWindow }): boolean =>
+          BrowserWindow.getAllWindows().some(
+            (window: BrowserWindow): boolean =>
+              window.webContents.getURL().includes('/popup?mode=status') && window.isVisible(),
+          ),
+        ),
+      )
+      .toBe(false);
+
+    await expect(orbit.window.getByTestId('zoom-reset')).toHaveCount(0);
+    await ui.chooseMenuItem('View', 'Zoom In');
+    await expect(orbit.window.getByTestId('zoom-reset')).toHaveText('110%');
+    await orbit.window.getByTestId('zoom-reset').click();
+    await expect(orbit.window.getByTestId('zoom-reset')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

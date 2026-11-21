@@ -60,6 +60,11 @@ export class OrbitUi {
     return this.windowWhere((page: Page): boolean => page.url().includes('/popup?mode=interactive'));
   }
 
+  /** The status pop-up window (the hovered link's address) once Orbit has made it. */
+  public async statusPopup(): Promise<Page> {
+    return this.windowWhere((page: Page): boolean => page.url().includes('/popup?mode=status'));
+  }
+
   /** The web page (a tab, a docked app, a sign-in window) whose address contains `part`. */
   public async webPage(part: string): Promise<Page> {
     return this.windowWhere((page: Page): boolean => !page.url().startsWith('app://') && page.url().includes(part));

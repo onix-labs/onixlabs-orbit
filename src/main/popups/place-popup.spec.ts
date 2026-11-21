@@ -51,6 +51,13 @@ describe('placePopup', (): void => {
     expect(placed.y + 8).toBe(300);
   });
 
+  it('puts a status over its anchor, at the anchor’s left', (): void => {
+    const pageFoot: ScreenRectangle = { x: 100, y: 700, width: 0, height: 0 };
+    const placed: ScreenRectangle = placePopup(pageFoot, 316, 44, PopupPlacement.AboveStart, workArea, 8);
+    expect(placed.x + 8).toBe(100);
+    expect(placed.y + 44 - 8).toBe(700);
+  });
+
   it('never makes the pop-up taller than the screen', (): void => {
     const placed: ScreenRectangle = placePopup(button, 216, 2000, PopupPlacement.BelowStart, workArea, 8);
     expect(placed.height).toBe(875 + 16);

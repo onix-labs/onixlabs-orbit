@@ -48,4 +48,8 @@ export class DockPageObserver extends PageViewObserver {
   public contextMenuRequested(_request: PageContextMenuRequest): void {
     // The page menu belongs to the browser's windows, which a docked app is not drawn by.
   }
+
+  public targetUrlChanged(_url: string): void {
+    // The link address is shown over the browser's pages only.
+  }
 }

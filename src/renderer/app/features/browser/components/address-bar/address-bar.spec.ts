@@ -112,6 +112,19 @@ describe('AddressBar', (): void => {
     expect(document.activeElement).toBe(address());
   });
 
+  it('shows the zoom when it isn’t 100%, and resets it when clicked', async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'zoom-reset')).toBeUndefined();
+    fixture.componentRef.setInput('tab', { ...tab(), zoomFactor: 1.25 });
+    await fixture.whenStable();
+    const seen: Array<TabCommand> = [];
+    fixture.componentInstance.runCommand.subscribe((command: TabCommand): void => {
+      seen.push(command);
+    });
+    expect(queryByTestId(fixture, 'zoom-reset')?.textContent.trim()).toBe('125%');
+    queryByTestId(fixture, 'zoom-reset')?.click();
+    expect(seen).toEqual([TabCommand.ZoomReset]);
+  });
+
   it('emits the reload command', (): void => {
     const seen: Array<TabCommand> = [];
     fixture.componentInstance.runCommand.subscribe((command: TabCommand): void => {

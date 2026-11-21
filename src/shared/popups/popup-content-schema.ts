@@ -63,4 +63,9 @@ export const popupContentSchema: ZodType<PopupContent> = z.discriminatedUnion('k
     icon: z.string().max(64).optional(),
     buttons: z.array(buttonSchema).max(3),
   }),
+  z.strictObject({
+    kind: z.literal(PopupKind.Status),
+    sequence,
+    text: z.string().max(4000),
+  }),
 ]);

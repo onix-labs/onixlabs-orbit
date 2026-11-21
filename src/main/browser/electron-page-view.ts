@@ -297,6 +297,9 @@ export class ElectronPageView extends PageView {
         canGoForward: this.contents.navigationHistory.canGoForward(),
       });
     });
+    this.contents.on('update-target-url', (_event: Electron.Event, url: string): void => {
+      this.observer?.targetUrlChanged(url);
+    });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
       // A source view's links go to other source views.
       if (!isTabUrl(event.url)) {

@@ -12,6 +12,7 @@ export class RecordingTabEvents extends TabEvents {
   public readonly states: Array<BrowserState> = [];
   public readonly findResults: Array<FindResult> = [];
   public readonly menus: Array<PageContextMenuRequest> = [];
+  public readonly targetUrls: Array<string> = [];
 
   public changed(state: BrowserState): void {
     this.states.push(state);
@@ -23,5 +24,9 @@ export class RecordingTabEvents extends TabEvents {
 
   public contextMenuRequested(_tabId: TabId, request: PageContextMenuRequest): void {
     this.menus.push(request);
+  }
+
+  public targetUrlChanged(url: string): void {
+    this.targetUrls.push(url);
   }
 }

@@ -13,5 +13,8 @@
     @case (kinds.Notice) {
       <app-popup-notice [content]="shown" />
     }
+    @case (kinds.Status) {
+      <app-popup-status [content]="shown" />
+    }
   }
 }

@@ -612,6 +612,8 @@ export class TabManager extends PageReports {
   private show(id: TabId): void {
     if (this.activeId !== undefined && this.activeId !== id) {
       this.tabs.get(this.activeId)?.view.hide();
+      // The link the pointer was on went with the page.
+      this.dependencies.events.targetUrlChanged('');
     }
     this.activeId = id;
     const entry: TabEntry | undefined = this.tabs.get(id);
@@ -700,6 +702,14 @@ export class TabManager extends PageReports {
 
   public pageFound(entry: TabEntry, result: FoundInPage): void {
     this.dependencies.events.found({ tabId: entry.state.id, ...result });
+  }
+
+  public pageTargetUrl(entry: TabEntry, url: string): void {
+    // A page in the background can still report the pointer leaving a link; only the tab showing
+    // has a link under the pointer.
+    if (entry.state.id === this.activeId) {
+      this.dependencies.events.targetUrlChanged(url);
+    }
   }
 
   public pageContextMenu(entry: TabEntry, request: PageContextMenuRequest): void {

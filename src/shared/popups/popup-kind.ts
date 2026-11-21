@@ -6,4 +6,5 @@ export enum PopupKind {
   Dialog = 'dialog',
   Suggestions = 'suggestions',
   Notice = 'notice',
+  Status = 'status',
 }

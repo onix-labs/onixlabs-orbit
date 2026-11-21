@@ -36,10 +36,12 @@ export class WindowFactory {
    * must appear above a web page. Its preload exposes only the pop-up API.
    * @param parent The window it belongs to.
    * @param isInteractive Whether it may take the keyboard; suggestions and notices never do.
+   * @param ignoresPointer Whether the pointer passes through it to the page under it, as for the
+   * link address shown at the foot of the page while the pointer is on the link.
    * @returns Returns the hidden window.
    */
-  public createPopup(parent: BrowserWindow, isInteractive: boolean): BrowserWindow {
-    return new BrowserWindow({
+  public createPopup(parent: BrowserWindow, isInteractive: boolean, ignoresPointer: boolean = false): BrowserWindow {
+    const window: BrowserWindow = new BrowserWindow({
       parent,
       show: false,
       frame: false,
@@ -58,6 +60,10 @@ export class WindowFactory {
       height: 1,
       webPreferences: this.hardened(this.popupPreloadPath, false),
     });
+    if (ignoresPointer) {
+      window.setIgnoreMouseEvents(true);
+    }
+    return window;
   }
 
   /**

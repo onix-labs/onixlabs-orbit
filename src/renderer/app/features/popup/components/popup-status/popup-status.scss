@@ -1,0 +1,21 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  // Long addresses are cut short at the end, as other browsers do, rather than cover the page.
+  max-width: 36rem;
+}
+
+.popup-status {
+  @include pebble.floating(sm);
+
+  margin: 0;
+  padding: var(--pebble-space-1) var(--pebble-space-3);
+  overflow: hidden;
+  border-radius: var(--pebble-radius-pill);
+  corner-shape: round;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

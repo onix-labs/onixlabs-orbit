@@ -45,4 +45,8 @@ export class TabObserver extends PageViewObserver {
   public contextMenuRequested(request: PageContextMenuRequest): void {
     this.reports.pageContextMenu(this.entry, request);
   }
+
+  public targetUrlChanged(url: string): void {
+    this.reports.pageTargetUrl(this.entry, url);
+  }
 }

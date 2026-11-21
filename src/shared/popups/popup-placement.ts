@@ -11,4 +11,6 @@ export enum PopupPlacement {
   BelowCenter = 'below-center',
   /** Beside the pointer, as context menus open. */
   Pointer = 'pointer',
+  /** Over the anchor, starting at its left edge: the link address at the foot of the page. */
+  AboveStart = 'above-start',
 }
