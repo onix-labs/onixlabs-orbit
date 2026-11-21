@@ -13,7 +13,7 @@ import { DownloadsStore } from '../../services/downloads-store';
 import type { DownloadSettingsControls } from './download-settings-controls';
 
 /**
- * Where downloads go, whether to ask each time, and whether to open safe files when they finish.
+ * Where downloads go, whether to ask each time, and whether to open documents, pictures and media when they finish.
  * Each change is saved at once.
  */
 @Component({

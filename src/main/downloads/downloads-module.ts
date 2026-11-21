@@ -12,6 +12,7 @@ import { DownloadManager } from './download-manager';
 import { DownloadSettingsStore } from './download-settings-store';
 import { DownloadStore } from './download-store';
 import { DownloadsHandlers } from './downloads-handlers';
+import { ElectronDownloadConfirmer } from './electron-download-confirmer';
 import { ElectronDownloadFiles } from './electron-download-files';
 import { ElectronDownloadNotifier } from './electron-download-notifier';
 import { ElectronDownloadSession } from './electron-download-session';
@@ -39,6 +40,7 @@ export class DownloadsModule extends FeatureModule {
       store: new DownloadStore(context.database),
       settings,
       files: new ElectronDownloadFiles(),
+      confirmer: new ElectronDownloadConfirmer(),
       notifier: new ElectronDownloadNotifier(),
       focus: new ElectronWindowFocus(),
       reporter: new PublishingDownloadReporter(context.events),

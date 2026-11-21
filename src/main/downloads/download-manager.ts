@@ -10,6 +10,7 @@ import { DownloadState } from '@shared/downloads/download-state';
 import { isActiveDownload } from '@shared/downloads/is-active-download';
 import { isDangerousDownload } from '@shared/downloads/is-dangerous-download';
 import { isFinishedDownload } from '@shared/downloads/is-finished-download';
+import { isPassiveDownload } from '@shared/downloads/is-passive-download';
 
 import { WebSessionKind } from '../web/web-session-kind';
 import type { AttachedDownloadSession } from './attached-download-session';
@@ -19,6 +20,8 @@ import type { DownloadManagerServices } from './download-manager-services';
 import { DownloadNotFoundError } from './download-not-found-error';
 import { DownloadOutcome } from './download-outcome';
 import { DownloadUpdate } from './download-update';
+import { keepPrompt } from './keep-prompt';
+import { openPrompt } from './open-prompt';
 import type { StoredDownload } from './stored-download';
 import { TrackedDownload } from './tracked-download';
 import { uniqueFileName } from './unique-file-name';
@@ -148,12 +151,18 @@ export class DownloadManager {
         await this.retry(tracked);
         break;
       case DownloadCommand.Open:
+        if (tracked.isDangerous && !(await this.services.confirmer.confirm(openPrompt(tracked.fileName)))) {
+          break;
+        }
         await this.services.files.open(tracked.savePath);
         break;
       case DownloadCommand.Reveal:
         this.services.files.reveal(tracked.savePath);
         break;
       case DownloadCommand.Keep:
+        if (!(await this.services.confirmer.confirm(keepPrompt(tracked.fileName)))) {
+          break;
+        }
         tracked.handle?.resume();
         this.changeState(tracked, DownloadState.Progressing);
         break;
@@ -402,7 +411,13 @@ export class DownloadManager {
     if (this.services.focus.focusedWindowId() === undefined) {
       this.services.notifier.notify('Download finished', tracked.fileName);
     }
-    if (this.services.settings.settings.openSafeFilesWhenDone && !tracked.isDangerous) {
+    // Only documents, pictures and media open by themselves: anything that can run code, install
+    // something or open other files waits for the user to open it.
+    if (
+      this.services.settings.settings.openSafeFilesWhenDone &&
+      !tracked.isDangerous &&
+      isPassiveDownload(tracked.fileName)
+    ) {
       this.services.files.open(tracked.savePath).catch((error: unknown): void => {
         this.services.logger.warn('downloads', 'Could not open a finished download.', error);
       });

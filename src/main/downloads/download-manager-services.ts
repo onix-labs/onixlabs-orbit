@@ -1,5 +1,6 @@
 import type { AppLogger } from '../logging/app-logger';
 import type { Clock } from './clock';
+import type { DownloadConfirmer } from './download-confirmer';
 import type { DownloadFiles } from './download-files';
 import type { DownloadNotifier } from './download-notifier';
 import type { DownloadReporter } from './download-reporter';
@@ -16,6 +17,7 @@ export interface DownloadManagerServices {
   readonly store: DownloadStore;
   readonly settings: DownloadSettingsStore;
   readonly files: DownloadFiles;
+  readonly confirmer: DownloadConfirmer;
   readonly notifier: DownloadNotifier;
   readonly focus: WindowFocus;
   readonly reporter: DownloadReporter;

@@ -11,6 +11,7 @@ import { orbitMigrations } from '../storage/migrations/orbit-migrations';
 import { Migrator } from '../storage/migrator';
 import { WebSessionKind } from '../web/web-session-kind';
 import { Clock } from './clock';
+import { DownloadConfirmer } from './download-confirmer';
 import type { DownloadDoneListener } from './download-done-listener';
 import { DownloadFiles } from './download-files';
 import { DownloadHandle } from './download-handle';
@@ -19,6 +20,7 @@ import { DownloadManager } from './download-manager';
 import { downloadMigrations } from './download-migrations';
 import { DownloadNotifier } from './download-notifier';
 import { DownloadOutcome } from './download-outcome';
+import type { DownloadPrompt } from './download-prompt';
 import { DownloadReporter } from './download-reporter';
 import { DownloadSession } from './download-session';
 import { DownloadSettingsStore } from './download-settings-store';
@@ -245,6 +247,16 @@ class FakeReporter extends DownloadReporter {
   }
 }
 
+class FakeConfirmer extends DownloadConfirmer {
+  public readonly asked: Array<string> = [];
+  public answer: boolean = true;
+
+  public async confirm(prompt: DownloadPrompt): Promise<boolean> {
+    this.asked.push(prompt.message);
+    return Promise.resolve(this.answer);
+  }
+}
+
 class FakeClock extends Clock {
   public time: number = 1_000_000;
 
@@ -264,6 +276,7 @@ describe('DownloadManager', (): void => {
   let store: DownloadStore;
   let settings: DownloadSettingsStore;
   let files: FakeFiles;
+  let confirmer: FakeConfirmer;
   let notifier: FakeNotifier;
   let focus: FakeFocus;
   let reporter: FakeReporter;
@@ -277,6 +290,7 @@ describe('DownloadManager', (): void => {
       store,
       settings,
       files,
+      confirmer,
       notifier,
       focus,
       reporter,
@@ -301,6 +315,7 @@ describe('DownloadManager', (): void => {
     settings = new DownloadSettingsStore(database, '/Users/me/Downloads');
     await settings.load();
     files = new FakeFiles();
+    confirmer = new FakeConfirmer();
     notifier = new FakeNotifier();
     focus = new FakeFocus();
     reporter = new FakeReporter();
@@ -416,11 +431,17 @@ describe('DownloadManager', (): void => {
   });
 
   it('opens safe files when they finish only if the user asked', async (): Promise<void> => {
-    session.start(new FakeHandle('https://example.com/a.zip', 'a.zip')).finish(DownloadOutcome.Completed);
+    session.start(new FakeHandle('https://example.com/a.pdf', 'a.pdf')).finish(DownloadOutcome.Completed);
     expect(files.opened).toEqual([]);
     await settings.update({ openSafeFilesWhenDone: true });
-    session.start(new FakeHandle('https://example.com/b.zip', 'b.zip')).finish(DownloadOutcome.Completed);
-    expect(files.opened).toEqual(['/Users/me/Downloads/b.zip']);
+    session.start(new FakeHandle('https://example.com/b.pdf', 'b.pdf')).finish(DownloadOutcome.Completed);
+    expect(files.opened).toEqual(['/Users/me/Downloads/b.pdf']);
+  });
+
+  it('never opens archives or other active files by itself', async (): Promise<void> => {
+    await settings.update({ openSafeFilesWhenDone: true });
+    session.start(new FakeHandle('https://example.com/a.zip', 'a.zip')).finish(DownloadOutcome.Completed);
+    expect(files.opened).toEqual([]);
   });
 
   it('holds a dangerous file and asks the focused window', async (): Promise<void> => {
@@ -435,6 +456,33 @@ describe('DownloadManager', (): void => {
     expect(only().state).toBe(DownloadState.Completed);
     // Dangerous files are never opened automatically.
     expect(files.opened).toEqual([]);
+  });
+
+  it('keeps a dangerous file only once the user agrees in a system dialog', async (): Promise<void> => {
+    const handle: FakeHandle = session.start(new FakeHandle('https://example.com/setup', 'setup.pkg', ''));
+    confirmer.answer = false;
+    await manager.run({ id: only().id, command: DownloadCommand.Keep });
+    expect(confirmer.asked).toEqual(['Keep “setup.pkg”?']);
+    expect(handle.paused).toBe(true);
+    expect(only().state).toBe(DownloadState.AwaitingConfirmation);
+  });
+
+  it('asks in a system dialog before opening a dangerous file', async (): Promise<void> => {
+    const handle: FakeHandle = session.start(new FakeHandle('https://example.com/setup', 'setup.pkg', ''));
+    await manager.run({ id: only().id, command: DownloadCommand.Keep });
+    handle.finish(DownloadOutcome.Completed);
+    confirmer.answer = false;
+    await manager.run({ id: only().id, command: DownloadCommand.Open });
+    expect(files.opened).toEqual([]);
+    confirmer.answer = true;
+    await manager.run({ id: only().id, command: DownloadCommand.Open });
+    expect(files.opened).toEqual(['/Users/me/Downloads/setup.pkg']);
+  });
+
+  it('opens a safe file without asking', async (): Promise<void> => {
+    session.start(new FakeHandle('https://example.com/a.pdf', 'a.pdf')).finish(DownloadOutcome.Completed);
+    await manager.run({ id: only().id, command: DownloadCommand.Open });
+    expect(confirmer.asked).toEqual([]);
   });
 
   it('throws away a dangerous file the user discards', async (): Promise<void> => {
