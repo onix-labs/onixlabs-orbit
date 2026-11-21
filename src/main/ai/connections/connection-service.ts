@@ -4,6 +4,7 @@ import type { AiConnectionId } from '@shared/ai/ai-connection-id';
 import type { AiPresetInfo } from '@shared/ai/ai-preset-info';
 import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
+import { isSameAiServer } from '@shared/ai/is-same-ai-server';
 import type { UpdateConnectionRequest } from '@shared/ai/update-connection-request';
 import { redactSecrets } from '@shared/redaction/redact-secrets';
 
@@ -72,6 +73,10 @@ export class ConnectionService {
     };
     if (request.apiKey !== undefined) {
       await this.secrets.save(connectionKeyName(connection.id), request.apiKey);
+    } else if (!isSameAiServer(current.baseUrl, request.baseUrl)) {
+      // A key only ever goes to the server it was typed for; otherwise anything able to edit a
+      // connection could redirect the key to a server of its choosing.
+      await this.secrets.delete(connectionKeyName(connection.id));
     }
     await this.store.save(connection, this.clock.now().toISOString());
     return this.toPublic(connection);

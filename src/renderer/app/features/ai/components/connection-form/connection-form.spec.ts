@@ -1,5 +1,9 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import type { AiConnection } from '@shared/ai/ai-connection';
+import type { AiConnectionId } from '@shared/ai/ai-connection-id';
+import { aiConnectionIdSchema } from '@shared/ai/ai-connection-id-schema';
 import { AiPreset } from '@shared/ai/ai-preset';
+import { AiProviderKind } from '@shared/ai/ai-provider-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -71,5 +75,32 @@ describe('ConnectionForm', (): void => {
     await fixture.whenStable();
     expect(sent).toEqual([]);
     expect(queryByTestId(fixture, 'base-url')?.textContent).toContain('HTTPS');
+  });
+
+  it('asks for the key again when an edit moves the connection to another server', async (): Promise<void> => {
+    const id: AiConnectionId = aiConnectionIdSchema.parse('conn-claude');
+    const connection: AiConnection = {
+      id,
+      preset: AiPreset.Anthropic,
+      kind: AiProviderKind.Anthropic,
+      label: 'Claude',
+      baseUrl: 'https://api.anthropic.com',
+      models: ['claude-opus-5-5'],
+      defaultModel: 'claude-opus-5-5',
+      needsKey: true,
+      hasKey: true,
+    };
+    fixture.componentRef.setInput('connection', connection);
+    await fixture.whenStable();
+    type(fixture, 'base-url', 'https://gateway.example');
+    queryByTestId(fixture, 'save-connection')?.click();
+    await fixture.whenStable();
+    expect(sent).toEqual([]);
+    expect(queryByTestId(fixture, 'api-key')?.textContent).toContain('Type the key again');
+
+    type(fixture, 'base-url', 'https://api.anthropic.com');
+    queryByTestId(fixture, 'save-connection')?.click();
+    await fixture.whenStable();
+    expect(sent[0]).toMatchObject({ baseUrl: 'https://api.anthropic.com', apiKey: undefined });
   });
 });

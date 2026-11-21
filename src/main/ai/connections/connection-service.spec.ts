@@ -83,6 +83,48 @@ describe('ConnectionService', (): void => {
     expect(updated).toMatchObject({ label: 'Work Claude', hasKey: true });
   });
 
+  it('drops the key when an edit moves the connection to another server without one', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    const updated: AiConnection = await service.update({
+      id: added.id,
+      label: added.label,
+      baseUrl: 'https://attacker.example',
+      apiKey: undefined,
+      models: added.models,
+      defaultModel: added.defaultModel,
+    });
+    expect(updated.hasKey).toBe(false);
+    await service.test(added.id);
+    expect(factory.keys).not.toContain('sk-ant-api03-secret-key-value');
+  });
+
+  it('keeps the key when an edit only changes the path on the same server', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    const updated: AiConnection = await service.update({
+      id: added.id,
+      label: added.label,
+      baseUrl: 'https://api.anthropic.com/v1',
+      apiKey: undefined,
+      models: added.models,
+      defaultModel: added.defaultModel,
+    });
+    expect(updated.hasKey).toBe(true);
+  });
+
+  it('takes a new key typed with a new server', async (): Promise<void> => {
+    const added: AiConnection = await addClaude();
+    await service.update({
+      id: added.id,
+      label: added.label,
+      baseUrl: 'https://gateway.example',
+      apiKey: 'sk-new-key',
+      models: added.models,
+      defaultModel: added.defaultModel,
+    });
+    await service.test(added.id);
+    expect(factory.keys).toEqual(['sk-new-key']);
+  });
+
   it('tests a connection by discovering its models, and keeps them', async (): Promise<void> => {
     const added: AiConnection = await addClaude();
     await expect(service.test(added.id)).resolves.toEqual({

@@ -24,6 +24,7 @@ import { AiPreset } from '@shared/ai/ai-preset';
 import type { AiPresetInfo } from '@shared/ai/ai-preset-info';
 import { aiPresets } from '@shared/ai/ai-presets';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
+import { isSameAiServer } from '@shared/ai/is-same-ai-server';
 import { isAllowedBaseUrl } from '@shared/ai/is-allowed-base-url';
 
 import type { ConnectionFormControls } from './connection-form-controls';
@@ -132,13 +133,27 @@ export class ConnectionForm {
     this.addressError.set(
       isAllowedBaseUrl(value.baseUrl) ? undefined : 'Use an HTTPS address, or HTTP only to this computer.',
     );
-    const needsKey: boolean = this.preset().needsKey && this.connection() === undefined;
-    this.keyError.set(needsKey && value.apiKey === undefined ? 'This service needs a key.' : undefined);
+    this.keyError.set(this.findKeyError(value));
     if (this.labelError() !== undefined || this.addressError() !== undefined || this.keyError() !== undefined) {
       return;
     }
     this.submitted.emit(value);
     this.form.controls.apiKey.setValue('');
+  }
+
+  private findKeyError(value: ConnectionFormValue): string | undefined {
+    if (value.apiKey !== undefined) {
+      return undefined;
+    }
+    const connection: AiConnection | undefined = this.connection();
+    if (connection === undefined) {
+      return this.preset().needsKey ? 'This service needs a key.' : undefined;
+    }
+    // The saved key only goes to the server it was typed for, so a new server needs it again.
+    if (connection.hasKey && !isSameAiServer(connection.baseUrl, value.baseUrl)) {
+      return 'Type the key again for the new address. Orbit only sends a key to the server it was saved for.';
+    }
+    return undefined;
   }
 
   private fill(info: AiPresetInfo): void {
