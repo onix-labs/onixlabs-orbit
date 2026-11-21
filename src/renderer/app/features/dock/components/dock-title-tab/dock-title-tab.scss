@@ -38,6 +38,9 @@
 }
 
 .tab__icon {
+  // The app's icon is the size of a favicon in a browser tab (16px), not the side strip's size.
+  --dock-icon-size: 1rem;
+
   flex: none;
 }
 
