@@ -28,13 +28,14 @@ import { BookmarkFiles } from './bookmarks/bookmark-files';
 import { BookmarkStore } from './bookmarks/bookmark-store';
 import { ElectronFileChooser } from './bookmarks/electron-file-chooser';
 import { BrowserWindows } from './browser-windows';
-import { composeClientHints } from './compose-client-hints';
-import { composeUserAgent } from './compose-user-agent';
 import { BrowsingDataCleaner } from './data/browsing-data-cleaner';
 import { HistoryStore } from './history/history-store';
+import { composeBrowserIdentities } from './identity/compose-browser-identities';
 import { defaultUserAgentOverrides } from './identity/default-user-agent-overrides';
+import { effectiveUserAgentRules } from './identity/effective-user-agent-rules';
 import { UserAgentPolicy } from './identity/user-agent-policy';
-import { UserAgentPreset } from './identity/user-agent-preset';
+import { UserAgentRuleStore } from './identity/user-agent-rule-store';
+import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
 import { collectAccelerators } from './menus/collect-accelerators';
@@ -90,15 +91,10 @@ export class BrowserModule extends FeatureModule {
       brandName: 'Orbit',
       brandVersion: app.getVersion(),
     };
+    const userAgentRules: UserAgentRuleStore = new UserAgentRuleStore(context.database);
     const userAgents: UserAgentPolicy = new UserAgentPolicy(
-      {
-        [UserAgentPreset.Orbit]: { userAgent: composeUserAgent(parts), clientHints: composeClientHints(parts) },
-        [UserAgentPreset.Chromium]: {
-          userAgent: composeUserAgent(parts, false),
-          clientHints: composeClientHints(parts, false),
-        },
-      },
-      defaultUserAgentOverrides,
+      composeBrowserIdentities(parts),
+      (): ReadonlyArray<UserAgentRule> => effectiveUserAgentRules(defaultUserAgentOverrides, userAgentRules.rules),
     );
 
     const history: HistoryStore = new HistoryStore(context.database);
@@ -107,7 +103,7 @@ export class BrowserModule extends FeatureModule {
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
-    await Promise.all([bookmarks.load(), permissions.load(), zoom.load(), search.load()]);
+    await Promise.all([bookmarks.load(), permissions.load(), zoom.load(), search.load(), userAgentRules.load()]);
     const searchUrl: () => string = (): string => search.searchUrl();
     bookmarks.onChanged((tree: Bookmarks): void => {
       context.events.publish(bookmarksChangedContract, tree);
@@ -196,7 +192,7 @@ export class BrowserModule extends FeatureModule {
     windows.start(await sessionStore.load());
 
     new PopupHandlers(popupHosts).register(context.ipc);
-    new BrowserHandlers(windows, history, bookmarks, permissions, search).register(context.ipc);
+    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules).register(context.ipc);
     signInWindows.register(context.ipc);
 
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());

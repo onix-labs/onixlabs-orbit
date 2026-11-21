@@ -64,7 +64,12 @@ export class BrowserSite {
     const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
       const url: URL = new URL(request.url ?? '/', 'http://127.0.0.1');
       const known: string | undefined = pages.get(url.pathname);
-      if (url.pathname === '/search') {
+      if (url.pathname === '/ua') {
+        // Says which browser the request claimed to be, for the site compatibility test.
+        const agent: string = (request.headers['user-agent'] ?? '').replace(/[<>&]/g, '');
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(page('User-Agent', `<h1>User-Agent</h1><p id="agent">${agent}</p>`));
+      } else if (url.pathname === '/search') {
         const words: string = (url.searchParams.get('q') ?? '').replace(/[<>&]/g, '');
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(page(`Results for ${words}`, `<h1>Results for ${words}</h1>`));

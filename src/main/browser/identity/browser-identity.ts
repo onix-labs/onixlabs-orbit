@@ -5,5 +5,6 @@ import type { ClientHintHeaders } from '../client-hint-headers';
  */
 export interface BrowserIdentity {
   readonly userAgent: string;
-  readonly clientHints: ClientHintHeaders;
+  /** The client hints, or `undefined` for an identity that sends none (Safari's). */
+  readonly clientHints: ClientHintHeaders | undefined;
 }

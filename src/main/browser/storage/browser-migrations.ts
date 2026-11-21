@@ -46,4 +46,11 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'How the browser searches: the engine, and whether to ask for suggestions',
     statements: ['CREATE TABLE browser_search_settings (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
   },
+  {
+    version: 106,
+    description: 'The sites the user gives another User-Agent, over Orbit’s built-in ones',
+    statements: [
+      'CREATE TABLE user_agent_rules (host TEXT PRIMARY KEY, preset TEXT NOT NULL, created_at INTEGER NOT NULL)',
+    ],
+  },
 ];

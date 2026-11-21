@@ -28,6 +28,7 @@ import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
+import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -41,7 +42,19 @@ import { SettingsSection } from './settings-section';
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, Button, Card, Icon, SegmentedControl, Switch, Tab, Tabs, AccountsSettings, BrowserSettings],
+  imports: [
+    RouterLink,
+    Button,
+    Card,
+    Icon,
+    SegmentedControl,
+    Switch,
+    Tab,
+    Tabs,
+    AccountsSettings,
+    BrowserSettings,
+    SiteCompatibility,
+  ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

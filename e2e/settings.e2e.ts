@@ -133,3 +133,26 @@ test('searches with the engine chosen in Settings, kept across a restart', async
     await site.stop();
   }
 });
+
+test('gives a site the identity chosen in Site compatibility, and lists the built-in rule', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await openBrowserSettings(orbit.window);
+    await expect(orbit.window.getByTestId('user-agent-rule-web.whatsapp.com')).toContainText('Built in');
+    await orbit.window.getByTestId('user-agent-rule-host').locator('input').fill('127.0.0.1');
+    await orbit.window.getByTestId('user-agent-rule-preset').locator('select').selectOption('safari');
+    await orbit.window.getByTestId('add-user-agent-rule').click();
+    await expect(orbit.window.getByTestId('user-agent-rule-127.0.0.1')).toBeVisible();
+
+    await orbit.window.getByTestId('part-browser').click();
+    await ui.go(site.url('/ua'));
+    const page: Page = await ui.webPage('/ua');
+    await expect(page.locator('#agent')).toContainText('Version/18.0 Safari/605.1.15');
+    await expect(page.locator('#agent')).not.toContainText('Orbit');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

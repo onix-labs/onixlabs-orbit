@@ -156,8 +156,12 @@ window reports.
   address suggestions and notices all go through them.
 - **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
   are drawn by the window in the page's place. Certificate errors can't be bypassed.
-- **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides (WhatsApp
-  gets plain Chromium) by header rewriting, so a form post is never re-sent as a plain load.
+- **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides by header
+  rewriting, so a form post is never re-sent as a plain load. A site can be given Orbit's,
+  Chromium's (without Orbit's name), Chrome's or Safari's identity (Safari's sends no client hints).
+  Orbit's built-in rules (WhatsApp gets plain Chromium) and the user's own (migration 106,
+  `UserAgentRuleStore`, host or `*.domain`) are edited in Settings › Browser › Site compatibility;
+  a user rule for a built-in site replaces it, and is read at every request.
 - **Sign-in pop-ups**: a sized `window.open` opens a real child window keeping `window.opener`,
   under a read-only address strip (origin and padlock).
 - **Screen sharing**: Chromium asks for `display-capture` before `getDisplayMedia` picks a screen,
@@ -170,8 +174,8 @@ window reports.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
-- **Storage** (100–105): history, the bookmark tree, permission answers, zoom per site, the session,
-  and how to search (`SearchSettingsStore`).
+- **Storage** (100–106): history, the bookmark tree, permission answers, zoom per site, the session,
+  how to search (`SearchSettingsStore`), and the user's User-Agent rules.
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint

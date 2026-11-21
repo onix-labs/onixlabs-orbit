@@ -29,6 +29,9 @@ import type { TabAnchorRequest } from '../browser/tab-anchor-request';
 import type { TabCommandRequest } from '../browser/tab-command-request';
 import type { TabRequest } from '../browser/tab-request';
 import type { UpdateBookmarkRequest } from '../browser/update-bookmark-request';
+import type { UserAgentRule } from '../browser/user-agent-rule';
+import type { UserAgentRuleEntry } from '../browser/user-agent-rule-entry';
+import type { UserAgentRuleHostRequest } from '../browser/user-agent-rule-host-request';
 import type { WindowLock } from '../browser/window-lock';
 import type { Suggestion } from '../popups/suggestion';
 import type { Unsubscribe } from './unsubscribe';
@@ -78,6 +81,9 @@ export interface BrowserApi {
   clearBrowsingData(): Promise<void>;
   getSearchSettings(): Promise<SearchSettings>;
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
+  listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>>;
+  setUserAgentRule(rule: UserAgentRule): Promise<ReadonlyArray<UserAgentRuleEntry>>;
+  removeUserAgentRule(request: UserAgentRuleHostRequest): Promise<ReadonlyArray<UserAgentRuleEntry>>;
   getSignInWindowState(): Promise<SignInWindowState>;
   onSignInWindowStateChanged(listener: SignInWindowStateListener): Unsubscribe;
 }

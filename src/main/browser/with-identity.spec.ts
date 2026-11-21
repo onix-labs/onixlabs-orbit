@@ -19,6 +19,16 @@ describe('withIdentity', (): void => {
     ).toEqual({ 'Content-Type': 'application/json', 'User-Agent': identity.userAgent, ...identity.clientHints });
   });
 
+  it('takes the client hints away for an identity that sends none', (): void => {
+    expect(
+      withIdentity(
+        'https://legacy.example/',
+        { 'Sec-CH-UA': '"Electron"', 'sec-ch-ua-platform': '"macOS"', Accept: '*/*' },
+        { userAgent: 'Safari', clientHints: undefined },
+      ),
+    ).toEqual({ Accept: '*/*', 'User-Agent': 'Safari' });
+  });
+
   it('only sets the User-Agent on an insecure request', (): void => {
     expect(withIdentity('http://example.com/', {}, identity)).toEqual({ 'User-Agent': identity.userAgent });
   });

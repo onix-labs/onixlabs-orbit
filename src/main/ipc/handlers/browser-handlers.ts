@@ -22,6 +22,9 @@ import type { TabAnchorRequest } from '@shared/browser/tab-anchor-request';
 import type { TabCommandRequest } from '@shared/browser/tab-command-request';
 import type { TabRequest } from '@shared/browser/tab-request';
 import type { UpdateBookmarkRequest } from '@shared/browser/update-bookmark-request';
+import type { UserAgentRule } from '@shared/browser/user-agent-rule';
+import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
+import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
@@ -58,11 +61,17 @@ import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
 import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
+import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
+import { removeUserAgentRuleContract } from '@shared/ipc/contracts/remove-user-agent-rule-contract';
+import { setUserAgentRuleContract } from '@shared/ipc/contracts/set-user-agent-rule-contract';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 import type { BookmarkStore } from '../../browser/bookmarks/bookmark-store';
 import type { BrowserWindows } from '../../browser/browser-windows';
 import type { HistoryStore } from '../../browser/history/history-store';
+import { defaultUserAgentOverrides } from '../../browser/identity/default-user-agent-overrides';
+import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
+import type { UserAgentRuleStore } from '../../browser/identity/user-agent-rule-store';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
@@ -80,6 +89,7 @@ export class BrowserHandlers {
     private readonly bookmarks: BookmarkStore,
     private readonly permissions: SitePermissionStore,
     private readonly search: SearchSettingsStore,
+    private readonly userAgentRules: UserAgentRuleStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -87,6 +97,7 @@ export class BrowserHandlers {
     this.registerPopups(registry);
     this.registerHistory(registry);
     this.registerSearch(registry);
+    this.registerUserAgentRules(registry);
     this.registerBookmarks(registry);
     this.registerPermissions(registry);
   }
@@ -189,6 +200,28 @@ export class BrowserHandlers {
     );
     registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
       this.search.update(settings),
+    );
+  }
+
+  private registerUserAgentRules(registry: IpcRegistry): void {
+    const list: () => ReadonlyArray<UserAgentRuleEntry> = (): ReadonlyArray<UserAgentRuleEntry> =>
+      listUserAgentRules(defaultUserAgentOverrides, this.userAgentRules.rules);
+    registry.handle(listUserAgentRulesContract, async (): Promise<ReadonlyArray<UserAgentRuleEntry>> =>
+      Promise.resolve(list()),
+    );
+    registry.handle(
+      setUserAgentRuleContract,
+      async (rule: UserAgentRule): Promise<ReadonlyArray<UserAgentRuleEntry>> => {
+        await this.userAgentRules.set(rule);
+        return list();
+      },
+    );
+    registry.handle(
+      removeUserAgentRuleContract,
+      async (request: UserAgentRuleHostRequest): Promise<ReadonlyArray<UserAgentRuleEntry>> => {
+        await this.userAgentRules.remove(request.host);
+        return list();
+      },
     );
   }
 

@@ -1,0 +1,55 @@
+<pebble-card>
+  <h2 class="site-compatibility__heading">Site compatibility</h2>
+  <p class="site-compatibility__intro">
+    Orbit tells websites it is Orbit. A few only work in browsers they know; give them another identity here. Use
+    <code>*.example.com</code> for a domain and its subdomains. Pages loaded from now on get it.
+  </p>
+  <ul class="site-compatibility__rules" aria-label="Sites with another identity" data-testid="user-agent-rules">
+    @for (rule of rules(); track rule.host) {
+      <li class="site-compatibility__rule" [attr.data-testid]="'user-agent-rule-' + rule.host">
+        <span class="site-compatibility__host">
+          {{ rule.host }}
+          @if (rule.builtInPreset !== undefined) {
+            <pebble-badge [intent]="info">Built in</pebble-badge>
+          }
+        </span>
+        <pebble-select
+          class="site-compatibility__preset"
+          hideLabel
+          [label]="'Identity for ' + rule.host"
+          [options]="presets"
+          [value]="rule.preset"
+          (valueChange)="choose(rule, $event)"
+        />
+        @if (rule.isUserRule) {
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [attr.data-testid]="'remove-user-agent-rule-' + rule.host"
+            (click)="remove(rule)"
+          >
+            <pebble-icon [name]="rule.builtInPreset === undefined ? 'trash' : 'arrow-back-up'" />
+            {{ rule.builtInPreset === undefined ? 'Remove' : 'Reset' }}
+          </button>
+        }
+      </li>
+    }
+  </ul>
+  <form class="site-compatibility__add" [formGroup]="form" (ngSubmit)="add()">
+    <pebble-text-field
+      class="site-compatibility__field"
+      label="Site"
+      placeholder="example.com or *.example.com"
+      formControlName="host"
+      data-testid="user-agent-rule-host"
+      [error]="
+        form.controls.host.touched && form.controls.host.invalid
+          ? 'Enter a host such as example.com, or *.example.com for its subdomains too'
+          : undefined
+      "
+    />
+    <pebble-select label="Identity" formControlName="preset" data-testid="user-agent-rule-preset" [options]="presets" />
+    <button type="submit" pebble-button [variant]="primary" data-testid="add-user-agent-rule">Add Site</button>
+  </form>
+</pebble-card>

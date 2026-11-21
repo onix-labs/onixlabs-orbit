@@ -1,11 +1,8 @@
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 
 import { composeUserAgent } from '../browser/compose-user-agent';
+import { safariUserAgent } from '../browser/identity/safari-user-agent';
 import type { UserAgentParts } from '../browser/user-agent-parts';
-
-// Safari's User-Agent has been frozen at this form since Safari 18.
-const safariUserAgent: string =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 
 /**
  * Builds the User-Agent a docked app sends. Orbit's own is the default; Chrome's is Orbit's

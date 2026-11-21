@@ -45,6 +45,11 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import { defaultSearchSettings } from '@shared/browser/default-search-settings';
 import type { SearchSettings } from '@shared/browser/search-settings';
 import { searchUrlOf } from '@shared/browser/search-url-of';
+import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
+import { UserAgentPreset } from '@shared/browser/user-agent-preset';
+import type { UserAgentRule } from '@shared/browser/user-agent-rule';
+import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
+import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { Suggestion } from '@shared/popups/suggestion';
@@ -61,6 +66,7 @@ export class PreviewBrowser implements BrowserApi {
   public readonly history: Array<HistoryEntry> = [];
   public readonly opened: Array<OpenWindowRequest> = [];
   public searchSettings: SearchSettings = defaultSearchSettings;
+  public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public readonly shownMenus: Array<string> = [];
 
   private tabs: Array<TabState> = [];
@@ -368,6 +374,23 @@ export class PreviewBrowser implements BrowserApi {
     return Promise.resolve(settings);
   }
 
+  public async listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>> {
+    return Promise.resolve(this.userAgentLines());
+  }
+
+  public async setUserAgentRule(rule: UserAgentRule): Promise<ReadonlyArray<UserAgentRuleEntry>> {
+    this.userAgentRules = [
+      ...this.userAgentRules.filter((kept: UserAgentRule): boolean => kept.host !== rule.host),
+      rule,
+    ];
+    return Promise.resolve(this.userAgentLines());
+  }
+
+  public async removeUserAgentRule(request: UserAgentRuleHostRequest): Promise<ReadonlyArray<UserAgentRuleEntry>> {
+    this.userAgentRules = this.userAgentRules.filter((kept: UserAgentRule): boolean => kept.host !== request.host);
+    return Promise.resolve(this.userAgentLines());
+  }
+
   public async getSignInWindowState(): Promise<SignInWindowState> {
     return Promise.resolve({
       url: 'https://accounts.example.com/signin',
@@ -454,5 +477,10 @@ export class PreviewBrowser implements BrowserApi {
       listener(state);
     }
     return state;
+  }
+
+  // As the browser lists them, with WhatsApp's built-in rule.
+  private userAgentLines(): ReadonlyArray<UserAgentRuleEntry> {
+    return listUserAgentRules([{ host: 'web.whatsapp.com', preset: UserAgentPreset.Chromium }], this.userAgentRules);
   }
 }
