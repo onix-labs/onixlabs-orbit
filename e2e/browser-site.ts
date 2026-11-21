@@ -27,6 +27,25 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
     ),
   ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
+  [
+    '/share',
+    page(
+      'Share',
+      `<h1>Share</h1><button id="share">Share screen</button><p id="result">waiting</p>
+       <script>
+         document.querySelector('#share').addEventListener('click', async () => {
+           const result = document.querySelector('#result');
+           try {
+             const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+             result.textContent = 'sharing ' + stream.getVideoTracks().length;
+             stream.getTracks().forEach((track) => track.stop());
+           } catch (error) {
+             result.textContent = 'refused ' + error.name;
+           }
+         });
+       </script>`,
+    ),
+  ],
   ['/sign-in', page('Sign in to Test', '<h1>Sign in</h1><form><input name="user"><button>Go</button></form>')],
 ]);
 

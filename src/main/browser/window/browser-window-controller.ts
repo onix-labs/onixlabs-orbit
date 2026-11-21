@@ -34,6 +34,7 @@ import { spellingSuggestionIndex } from '../menus/spelling-suggestion-index';
 import { TabMenuCommand } from '../menus/tab-menu-command';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import type { PageView } from '../page-view';
+import type { ScreenSource } from '../permissions/screen-source';
 import type { SavedTabs } from '../saved-tabs';
 import type { BrowserWindowDependencies } from './browser-window-dependencies';
 
@@ -253,6 +254,61 @@ export class BrowserWindowController {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * Asks which screen or window a site may be shown, over its page.
+   * @param site The site.
+   * @param sources What could be shared; the first is offered.
+   * @returns Returns the id of the source chosen, or `undefined` when the user shared nothing.
+   */
+  public async chooseScreen(site: string, sources: ReadonlyArray<ScreenSource>): Promise<string | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `${site} wants to share your screen`,
+        icon: 'monitor',
+        message: 'Choose what it may see. It sees it until you stop sharing on the page.',
+        fields: [
+          {
+            id: 'source',
+            kind: DialogFieldKind.Select,
+            label: 'Share',
+            value: sources[0]?.id ?? '',
+            options: sources.map((source: ScreenSource): DialogOption => ({ value: source.id, label: source.name })),
+          },
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'share', label: 'Share', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    return result?.buttonId === 'share' ? result.values['source'] : undefined;
+  }
+
+  /**
+   * Asks whether a site may share a screen or window, before the system's picker asks which.
+   * @param site The site.
+   * @returns Returns whether the user said it may.
+   */
+  public async confirmScreenShare(site: string): Promise<boolean> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `${site} wants to share your screen`,
+        icon: 'monitor',
+        message: 'You choose what it may see next. It sees it until you stop sharing on the page.',
+        fields: [],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'continue', label: 'Continue', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    return result?.buttonId === 'continue';
   }
 
   /** Explains, over the page, why a passkey request was declined. */

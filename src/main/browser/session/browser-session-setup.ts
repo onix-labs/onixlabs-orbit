@@ -1,22 +1,25 @@
-import type { Session, WebContents } from 'electron';
+import { type Session, type WebContents, webContents } from 'electron';
 
 import type { AppLogger } from '../../logging/app-logger';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
 import type { PermissionGate } from '../permissions/permission-gate';
+import type { ScreenShareGate } from '../permissions/screen-share-gate';
+import type { ScreenSource } from '../permissions/screen-source';
 import { withIdentity } from '../with-identity';
 import type { PagePreloads } from './page-preloads';
 
 /**
  * Sets up a browser session, ordinary or private, the same way: Orbit's identity on every request
  * (per site, by header, so form posts are never re-sent as plain loads), permissions through the
- * gate, and the page preloads.
+ * gate, screen sharing through the system's picker or Orbit's, and the page preloads.
  */
 export class BrowserSessionSetup {
   public constructor(
     private readonly userAgents: UserAgentPolicy,
     private readonly preloads: PagePreloads,
     private readonly passkeys: PasskeySupport,
+    private readonly screens: ScreenShareGate,
     private readonly logger: AppLogger,
   ) {}
 
@@ -43,8 +46,9 @@ export class BrowserSessionSetup {
   }
 
   /**
-   * Answers a session's permission requests through the gate, as the browser's own are. Docked
-   * apps' sessions get this alone: they keep their own identity and preload.
+   * Answers a session's permission requests through the gate, and its screen-sharing requests by
+   * asking which screen or window, as the browser's own are. Docked apps' sessions get this alone:
+   * they keep their own identity and preload.
    * @param session The session.
    * @param gate What answers its requests.
    * @param refused Permissions refused outright, without asking.
@@ -65,6 +69,10 @@ export class BrowserSessionSetup {
           callback(false);
           return;
         }
+        if (permission === 'display-capture') {
+          void this.permitScreenShare(contents, details, callback);
+          return;
+        }
         void this.answer(gate, contents, permission, details, callback);
       },
     );
@@ -78,6 +86,55 @@ export class BrowserSessionSetup {
         !refused.has(permission) &&
         gate.check(details.requestingUrl ?? contents?.getURL() ?? requestingOrigin, permission, details.mediaType),
     );
+    // Where the system has its own picker (macOS 15 and later) it asks, and this handler is never
+    // called; elsewhere Orbit asks. Nothing is shared without the user choosing it.
+    session.setDisplayMediaRequestHandler(
+      (
+        request: Electron.DisplayMediaRequestHandlerHandlerRequest,
+        callback: (streams: Electron.Streams | null) => void,
+      ): void => {
+        void this.shareScreen(request, callback);
+      },
+      { useSystemPicker: true },
+    );
+  }
+
+  private async permitScreenShare(
+    contents: WebContents,
+    details: Electron.PermissionRequest | Electron.MediaAccessPermissionRequest,
+    callback: (granted: boolean) => void,
+  ): Promise<void> {
+    const origin: unknown = Reflect.get(details, 'securityOrigin');
+    try {
+      const granted: boolean = await this.screens.permit({
+        contentsId: contents.id,
+        origin: typeof origin === 'string' ? origin : details.requestingUrl,
+      });
+      if (!granted) {
+        this.logger.info('browser', `Refused screen sharing for ${details.requestingUrl}.`);
+      }
+      callback(granted);
+    } catch (error: unknown) {
+      this.logger.warn('browser', 'Could not ask about screen sharing.', error);
+      callback(false);
+    }
+  }
+
+  private async shareScreen(
+    request: Electron.DisplayMediaRequestHandlerHandlerRequest,
+    callback: (streams: Electron.Streams | null) => void,
+  ): Promise<void> {
+    const contents: WebContents | undefined = request.frame === null ? undefined : webContents.fromFrame(request.frame);
+    try {
+      const source: ScreenSource | undefined =
+        contents === undefined
+          ? undefined
+          : await this.screens.choose({ contentsId: contents.id, origin: request.securityOrigin });
+      callback(source === undefined ? null : { video: { id: source.id, name: source.name } });
+    } catch (error: unknown) {
+      this.logger.warn('browser', 'Could not offer screen sharing.', error);
+      callback(null);
+    }
   }
 
   private async answer(

@@ -50,7 +50,8 @@ in every line.
 Electron's `userData` at it and moves the Downloads folder inside it, so the end-to-end tests touch
 nothing of the user's. `ORBIT_FAKE_AI=1` (also unpackaged only) swaps every AI provider for an echo, and
 `ORBIT_ICLOUD_CALDAV_URL` (unpackaged only) points iCloud at a local stand-in server; the password
-then goes only to that server's own origin.
+then goes only to that server's own origin. `ORBIT_FAKE_SCREENS=1` (unpackaged only) offers one
+made-up screen to share, as the container's virtual display can't be captured.
 
 ## How the parts fit together
 
@@ -154,6 +155,13 @@ window reports.
   gets plain Chromium) by header rewriting, so a form post is never re-sent as a plain load.
 - **Sign-in pop-ups**: a sized `window.open` opens a real child window keeping `window.opener`,
   under a read-only address strip (origin and padlock).
+- **Screen sharing**: Chromium asks for `display-capture` before `getDisplayMedia` picks a screen,
+  and that permission is the only check on `getUserMedia` with a `chromeMediaSource` (which names
+  its own screen), so it is never given without asking (`ScreenShareGate`). Where macOS 15's own
+  picker is used (`useSystemPicker`) the user confirms the site, then picks there; elsewhere the user
+  picks a screen or window from `desktopCapturer` in Orbit's prompt, and that choice answers the
+  display-media request. Every request asks; nothing is remembered. Browser, private and docked-app
+  sessions all get it (`BrowserSessionSetup.applyPermissions`).
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

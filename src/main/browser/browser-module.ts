@@ -1,3 +1,4 @@
+import { release } from 'node:os';
 import { join } from 'node:path';
 
 import { app, BrowserWindow, session as sessions, type Session, type WebContents, webContents } from 'electron';
@@ -42,7 +43,11 @@ import { ElectronPageTextSender } from './page-text/electron-page-text-sender';
 import { PageTextReader } from './page-text/page-text-reader';
 import { PasskeyNotices } from './passkeys/passkey-notices';
 import { UnavailablePasskeySupport } from './passkeys/unavailable-passkey-support';
+import { ElectronScreenSources } from './permissions/electron-screen-sources';
 import { PermissionGate } from './permissions/permission-gate';
+import { hasSystemScreenPicker } from './permissions/has-system-screen-picker';
+import { ScreenShareGate } from './permissions/screen-share-gate';
+import { TestScreenSources } from './permissions/test-screen-sources';
 import { SitePermissionStore } from './permissions/site-permission-store';
 import { WindowPermissionPrompter } from './permissions/window-permission-prompter';
 import { BrowserSessionSetup } from './session/browser-session-setup';
@@ -125,13 +130,22 @@ export class BrowserModule extends FeatureModule {
       userAgents,
       { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
       new UnavailablePasskeySupport(),
+      new ScreenShareGate(
+        // Only an unpackaged app run by the end-to-end tests may be offered a made-up screen.
+        !context.appInfo.isPackaged && process.env['ORBIT_FAKE_SCREENS'] === '1'
+          ? new TestScreenSources()
+          : new ElectronScreenSources(),
+        prompter,
+        hasSystemScreenPicker(process.platform, release()),
+        context.logger,
+      ),
       context.logger,
     );
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
     sessionSetup.apply(browserSession, gate);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
-    // Docked apps ask for permissions as the browser's pages do, in the window showing them, and
-    // share the browser's remembered answers for their sites.
+    // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
+    // window showing them, and share the browser's remembered answers for their sites.
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
       if (entry.kind === WebSessionKind.DockApp) {
         sessionSetup.applyPermissions(entry.session, gate, refusedForDockedApps);

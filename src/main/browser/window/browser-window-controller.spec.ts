@@ -31,6 +31,7 @@ import { HistoryStore } from '../history/history-store';
 import { AppCommand } from '../menus/app-command';
 import { MemoryZoomLevels } from '../memory-zoom-levels';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
+import type { ScreenSource } from '../permissions/screen-source';
 import type { WindowPlacement } from '../session/window-placement';
 import { browserMigrations } from '../storage/browser-migrations';
 import { SearchSuggestionSource } from '../suggestions/search-suggestion-source';
@@ -462,6 +463,22 @@ describe('BrowserWindowController', (): void => {
     });
     popups.dialogAnswer = undefined;
     await expect(controller.askPermission('https://meet.example', [SitePermission.Camera])).resolves.toBeUndefined();
+  });
+
+  it('asks which screen to share, and shares nothing unless Share is pressed', async (): Promise<void> => {
+    const sources: ReadonlyArray<ScreenSource> = [
+      { id: 'screen:0:0', name: 'Entire screen' },
+      { id: 'window:2:0', name: 'Notes' },
+    ];
+    popups.dialogAnswer = { buttonId: 'share', values: { source: 'window:2:0' } };
+    await expect(controller.chooseScreen('meet.example', sources)).resolves.toBe('window:2:0');
+    expect(popups.dialogs[0]).toMatchObject({ title: 'meet.example wants to share your screen' });
+    popups.dialogAnswer = { buttonId: 'cancel', values: { source: 'window:2:0' } };
+    await expect(controller.chooseScreen('meet.example', sources)).resolves.toBeUndefined();
+    popups.dialogAnswer = { buttonId: 'continue', values: {} };
+    await expect(controller.confirmScreenShare('meet.example')).resolves.toBe(true);
+    popups.dialogAnswer = undefined;
+    await expect(controller.confirmScreenShare('meet.example')).resolves.toBe(false);
   });
 
   it('bookmarks the page, then files it in the folder chosen', async (): Promise<void> => {

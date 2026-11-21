@@ -610,3 +610,31 @@ test('moves a tab to a new window and closes the tabs to its right from its menu
     await site.stop();
   }
 });
+
+test('asks which screen to share, and shares nothing until the user chooses', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  // The container's virtual display can't be captured, so Orbit offers a made-up screen.
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_FAKE_SCREENS: '1' });
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/share'));
+    const page: Page = await ui.webPage('/share');
+    await page.locator('#share').click();
+    let popup: Page = await ui.interactivePopup();
+    await expect(popup.getByText('wants to share your screen')).toBeVisible();
+    await expect(page.locator('#result')).toHaveText('waiting');
+    await popup.getByTestId('dialog-cancel').click();
+    await expect(page.locator('#result')).toHaveText(/^refused/);
+
+    await page.locator('#share').click();
+    popup = await ui.interactivePopup();
+    await expect(popup.getByTestId('field-source')).toBeVisible();
+    await popup.getByTestId('dialog-share').click();
+    // Given the permission, Chromium tries to capture the made-up screen, which fails differently.
+    await expect(page.locator('#result')).not.toHaveText('waiting');
+    await expect(page.locator('#result')).not.toHaveText('refused NotAllowedError');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

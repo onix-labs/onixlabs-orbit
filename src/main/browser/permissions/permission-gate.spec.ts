@@ -30,6 +30,14 @@ class ScriptedPrompter extends PermissionPrompter {
   public answerNow(): void {
     this.release?.();
   }
+
+  public async chooseScreen(): Promise<string | undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  public async confirmScreenShare(): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 }
 
 describe('PermissionGate', (): void => {
