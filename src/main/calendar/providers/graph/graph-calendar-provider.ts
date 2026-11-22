@@ -20,7 +20,9 @@ import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
 import type { HttpClient } from '../../http/http-client';
 import type { HttpResponse } from '../../http/http-response';
+import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
+import { EventField } from '../../storage/event-field';
 import { CalendarProvider } from '../calendar-provider';
 import type { RemoteCalendar } from '../remote-calendar';
 import type { RemoteDelete } from '../remote-delete';
@@ -79,6 +81,16 @@ const eventFields: string = [
   'seriesMasterId',
   'originalStartTimeZone',
 ].join(',');
+
+/** Where each part of an event goes in Graph's event body. */
+const graphKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventField, ReadonlyArray<string>>([
+  [EventField.Title, ['subject']],
+  [EventField.Notes, ['body']],
+  [EventField.Location, ['location']],
+  [EventField.Times, ['start', 'end', 'isAllDay']],
+  [EventField.Attendees, ['attendees']],
+  [EventField.Reminder, ['isReminderOn', 'reminderMinutesBeforeStart']],
+]);
 
 const responseActions: ReadonlyMap<InvitationResponse, string> = new Map<InvitationResponse, string>([
   [InvitationResponse.Accept, 'accept'],
@@ -272,8 +284,13 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
-        // One occurrence has no repeat of its own; a single event's is sent only when it changed.
-        graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed,
+        // and only the parts the user changed go, so what Orbit doesn't show is kept.
+        onlyChangedFields(
+          graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
+          graphKeys,
+          write.fields,
+        ),
         write.etag,
       );
       return this.writeResult(response);
@@ -290,11 +307,15 @@ export class GraphCalendarProvider extends CalendarProvider {
     const start: number = (masterStart ?? 0) + (newStart ?? 0) - (originalStart ?? 0);
     const end: number = start + (parseInstant(write.event.end) ?? newStart ?? 0) - (newStart ?? 0);
     // The repeat, when it changed, is written from the series' own first start.
-    const body: Record<string, unknown> = graphEventBody(
-      isMoved
-        ? { ...write.event, start: formatInstant(start), end: formatInstant(end) }
-        : { ...write.event, start: masterData.start, end: masterData.end },
-      write.repeat,
+    const body: Record<string, unknown> = onlyChangedFields(
+      graphEventBody(
+        isMoved
+          ? { ...write.event, start: formatInstant(start), end: formatInstant(end) }
+          : { ...write.event, start: masterData.start, end: masterData.end },
+        write.repeat,
+      ),
+      graphKeys,
+      write.fields,
     );
     if (!isMoved) {
       delete body['start'];

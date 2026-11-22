@@ -112,8 +112,8 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
       properties.push(property);
     }
   }
-  const components: Array<IcsComponent> = [];
-  if (event.reminderMinutes !== undefined) {
+  const components: Array<IcsComponent> = [...(write.preservedComponents ?? [])];
+  if (write.preservedComponents === undefined && event.reminderMinutes !== undefined) {
     components.push({
       name: 'VALARM',
       properties: [

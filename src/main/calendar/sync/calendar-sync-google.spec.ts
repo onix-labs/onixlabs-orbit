@@ -275,4 +275,50 @@ describe('CalendarSync with Google', (): void => {
       '2026-12-14T11:00:00.000Z Team sync (new time)',
     ]);
   });
+
+  it('keeps the formatted notes, colour and both reminders Google has when only the title changes', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Dentist',
+      description: '<b>Bring</b> the form',
+      colorId: '5',
+      visibility: 'private',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 1440 },
+        ],
+      },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Dentist (check-up)' }),
+    });
+    await sync.syncNow();
+
+    expect(
+      server.sent('PATCH').map((request: HttpRequest): ReadonlyArray<string> => Object.keys(bodyOf(request))),
+    ).toEqual([['summary']]);
+    expect(server.item(id)?.fields).toMatchObject({
+      summary: 'Dentist (check-up)',
+      description: '<b>Bring</b> the form',
+      colorId: '5',
+      visibility: 'private',
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 1440 },
+        ],
+      },
+    });
+  });
 });

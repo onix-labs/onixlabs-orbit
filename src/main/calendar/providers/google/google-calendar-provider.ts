@@ -16,7 +16,9 @@ import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
 import type { HttpClient } from '../../http/http-client';
 import type { HttpResponse } from '../../http/http-response';
+import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
+import { EventField } from '../../storage/event-field';
 import { CalendarProvider } from '../calendar-provider';
 import { nearestCalendarColor } from '../nearest-calendar-color';
 import type { RemoteCalendar } from '../remote-calendar';
@@ -66,6 +68,15 @@ const maximumPages: number = 50;
 const maximumRetries: number = 2;
 /** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
 const fullSyncInterval: number = 24 * 60 * 60_000;
+/** Where each part of an event goes in Google's event body. */
+const googleKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventField, ReadonlyArray<string>>([
+  [EventField.Title, ['summary']],
+  [EventField.Notes, ['description']],
+  [EventField.Location, ['location']],
+  [EventField.Times, ['start', 'end']],
+  [EventField.Attendees, ['attendees']],
+  [EventField.Reminder, ['reminders']],
+]);
 const writableRoles: ReadonlySet<string> = new Set<string>(['owner', 'writer']);
 const rateLimitReasons: ReadonlySet<string> = new Set<string>(['rateLimitExceeded', 'userRateLimitExceeded']);
 
@@ -181,8 +192,18 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${url}?sendUpdates=all`,
-        // One occurrence has no repeat of its own; a single event's is sent only when it changed.
-        googleEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat, current.attendees ?? []),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed,
+        // and only the parts the user changed go, so what Orbit doesn't show (formatted notes,
+        // colours, other reminders) is kept.
+        onlyChangedFields(
+          googleEventBody(
+            write.event,
+            write.event.isSeriesInstance ? undefined : write.repeat,
+            current.attendees ?? [],
+          ),
+          googleKeys,
+          write.fields,
+        ),
         write.etag,
       );
       return this.writeResult(response);
@@ -190,7 +211,11 @@ export class GoogleCalendarProvider extends CalendarProvider {
     // A change to the whole series moves the series by as much as this occurrence moved.
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GoogleEventDto = await this.getEvent(account, calendar, seriesId);
-    const body: Record<string, unknown> = googleEventBody(write.event, write.repeat, master.attendees ?? []);
+    const body: Record<string, unknown> = onlyChangedFields(
+      googleEventBody(write.event, write.repeat, master.attendees ?? []),
+      googleKeys,
+      write.fields,
+    );
     const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
     const newStart: number | undefined = parseInstant(write.event.start);
     const masterStart: number | undefined = parseInstant(master.start?.dateTime ?? '');

@@ -341,4 +341,43 @@ describe('CalendarSync with Outlook', (): void => {
       'Lunch with Sam',
     ]);
   });
+
+  it('keeps the categories, sensitivity and reminder Outlook has when only the title changes', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Board meeting',
+      body: { contentType: 'html', content: '<p><b>Agenda</b></p>' },
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+      location: { displayName: 'Room 4', address: { street: '1 High Street' } },
+      categories: ['Red category', 'Board'],
+      sensitivity: 'private',
+      showAs: 'busy',
+      isReminderOn: true,
+      reminderMinutesBeforeStart: 1440,
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Board meeting (moved room)' }),
+    });
+    await sync.syncNow();
+
+    expect(
+      server.sent('PATCH').map((request: HttpRequest): ReadonlyArray<string> => Object.keys(bodyOf(request))),
+    ).toEqual([['subject']]);
+    expect(server.item(id)?.fields).toMatchObject({
+      subject: 'Board meeting (moved room)',
+      body: { contentType: 'html', content: '<p><b>Agenda</b></p>' },
+      location: { displayName: 'Room 4', address: { street: '1 High Street' } },
+      categories: ['Red category', 'Board'],
+      sensitivity: 'private',
+      showAs: 'busy',
+      isReminderOn: true,
+      reminderMinutesBeforeStart: 1440,
+    });
+  });
 });

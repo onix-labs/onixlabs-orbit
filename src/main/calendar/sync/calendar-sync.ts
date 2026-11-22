@@ -488,6 +488,7 @@ export class CalendarSync {
       scope: entry.payload.scope ?? EditScope.Series,
       originalStart: entry.payload.originalStart,
       repeat: entry.payload.repeat,
+      fields: entry.payload.fields,
     });
     await this.applyResult(
       record.event.isSeriesInstance ||

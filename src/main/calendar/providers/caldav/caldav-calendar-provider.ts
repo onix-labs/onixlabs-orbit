@@ -289,7 +289,13 @@ export class CalDavCalendarProvider extends CalendarProvider {
       const preserved: ReadonlyArray<IcsProperty> | undefined =
         index < 0 ? undefined : previous?.components[index]?.properties;
       const sequence: number = index < 0 ? 0 : (previous?.events[index]?.sequence ?? 0) + 1;
-      return { event: toIcsEventData(event, sequence), preserved };
+      // The alarms stay as the server had them unless the user changed the reminder Orbit shows.
+      const keepsAlarms: boolean = index >= 0 && previous?.events[index]?.reminderMinutes === event.reminderMinutes;
+      return {
+        event: toIcsEventData(event, sequence),
+        preserved,
+        preservedComponents: keepsAlarms ? previous?.components[index]?.components : undefined,
+      };
     });
     const text: string = writeIcsCalendar(writes, { now: Date.now() });
     const url: string =

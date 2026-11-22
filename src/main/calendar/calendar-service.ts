@@ -46,12 +46,14 @@ import type { BusyInterval } from './free-time/busy-interval';
 import { findFreeSlots } from './free-time/find-free-slots';
 import type { FindFreeTimeRequest } from './find-free-time-request';
 import type { ImportInvitationResult } from './import-invitation-result';
+import { changedFieldsOf } from './mapping/changed-fields-of';
 import { toIcsEventData } from './mapping/to-ics-event-data';
 import { toOccurrence } from './mapping/to-occurrence';
 import { CalendarReadOnlyError } from './providers/subscription/calendar-read-only-error';
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
+import { EventField } from './storage/event-field';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
 import type { RepeatChange } from './storage/repeat-change';
@@ -240,7 +242,10 @@ export class CalendarService {
         reminderMinutes: request.draft.reminderMinutes,
         updatedAt: this.now(),
       };
-      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, { scope: EditScope.Occurrence });
+      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
+        scope: EditScope.Occurrence,
+        fields: [EventField.Reminder],
+      });
       return event;
     }
     if (existing.event.calendarId !== calendar.id) {
@@ -263,6 +268,7 @@ export class CalendarService {
       scope: request.scope,
       originalStart: existing.event.start,
       repeat,
+      fields: changedFieldsOf(existing.event, moved),
     });
     return moved;
   }

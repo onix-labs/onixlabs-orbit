@@ -1,7 +1,9 @@
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import { EditScope } from '@shared/calendar/models/edit-scope';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CalendarProvider } from '../providers/calendar-provider';
@@ -9,6 +11,7 @@ import { CalDavCalendarProvider } from '../providers/caldav/caldav-calendar-prov
 import type { CalendarRecord } from '../storage/calendar-record';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { createTestSync } from '../testing/create-test-sync';
+import { draftOfEvent } from '../testing/draft-of-event';
 import { FakeAccountDirectory } from '../testing/fake-account-directory';
 import { FakeCalDavServer } from '../testing/fake-caldav-server';
 import { testAccounts } from '../testing/test-accounts';
@@ -121,5 +124,58 @@ describe('CalendarSync with iCloud', (): void => {
     expect(server.reports('sync-collection')).toHaveLength(1);
     expect(server.reports('calendar-query')).toHaveLength(2);
     expect(await titles()).toEqual(['2026-11-25 Quiz', '2026-11-27 Dinner']);
+  });
+
+  it('keeps the categories, privacy and both alarms iCloud has when only the title changes', async (): Promise<void> => {
+    server.put(
+      'review.ics',
+      [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'BEGIN:VEVENT',
+        'UID:review@icloud.com',
+        'SUMMARY:Review',
+        'DTSTART;TZID=Europe/London:20261126T100000',
+        'DTEND;TZID=Europe/London:20261126T110000',
+        'CATEGORIES:Work,Important',
+        'CLASS:PRIVATE',
+        'TRANSP:OPAQUE',
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        'TRIGGER:-PT10M',
+        'DESCRIPTION:Soon',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:EMAIL',
+        'TRIGGER:-P1D',
+        'SUMMARY:Tomorrow',
+        'DESCRIPTION:Tomorrow',
+        'ATTENDEE:mailto:matthew@icloud.com',
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Review (with Sam)' }),
+    });
+    await sync.syncNow();
+
+    const written: string = (server.object('review.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('SUMMARY:Review (with Sam)');
+    expect(written).toContain('CATEGORIES:Work,Important');
+    expect(written).toContain('CLASS:PRIVATE');
+    expect(written).toContain('TRANSP:OPAQUE');
+    expect(written.match(/BEGIN:VALARM/g)).toHaveLength(2);
+    expect(written).toContain('ACTION:EMAIL');
   });
 });

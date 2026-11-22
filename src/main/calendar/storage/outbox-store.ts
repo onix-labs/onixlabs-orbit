@@ -7,6 +7,7 @@ import type { ZodSafeParseResult } from 'zod';
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
 import type { OutboxEntry } from './outbox-entry';
+import type { EventField } from './event-field';
 import { OutboxOperation } from './outbox-operation';
 import type { OutboxPayload } from './outbox-payload';
 import { outboxPayloadSchema } from './outbox-payload-schema';
@@ -47,13 +48,24 @@ export class OutboxStore {
       (entry: OutboxEntry): boolean => entry.operation !== OutboxOperation.Respond,
     );
     if (operation === OutboxOperation.Update && waitingChange !== undefined) {
-      // The waiting change sends the event as it is by then; only a new repeat must be carried
-      // over, as an update sends the repeat only when told it changed.
-      if (payload.repeat !== undefined && waitingChange.operation === OutboxOperation.Update) {
+      // The waiting change sends the event as it is by then; what it is told changed must grow to
+      // cover this change too, as an update sends only those parts (and the repeat only when told).
+      if (waitingChange.operation === OutboxOperation.Update) {
+        const fields: ReadonlyArray<EventField> | undefined =
+          waitingChange.payload.fields === undefined || payload.fields === undefined
+            ? undefined
+            : [...new Set<EventField>([...waitingChange.payload.fields, ...payload.fields])];
         await this.database.transaction([
           {
             sql: 'UPDATE calendar_outbox SET payload = ? WHERE id = ?',
-            parameters: [JSON.stringify({ ...waitingChange.payload, repeat: payload.repeat }), waitingChange.id],
+            parameters: [
+              JSON.stringify({
+                ...waitingChange.payload,
+                repeat: payload.repeat ?? waitingChange.payload.repeat,
+                fields,
+              }),
+              waitingChange.id,
+            ],
           },
         ]);
       }
