@@ -1,3 +1,4 @@
+import type { CertificateGate } from './certificates/certificate-gate';
 import type { HistoryRecorder } from './history-recorder';
 import type { PageViewFactory } from './page-view-factory';
 import type { TabEvents } from './tab-events';
@@ -22,4 +23,6 @@ export interface TabManagerDependencies {
   /** Learns sites' icons from the pages shown, for bookmarks. */
   readonly siteIcons: SiteIconRecorder;
   readonly isPrivate: boolean;
+  /** The certificates the user chose to trust, for this window's kind (ordinary or this private one). */
+  readonly certificates: CertificateGate;
 }

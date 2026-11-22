@@ -71,7 +71,12 @@
   <div class="browser__page">
     <app-page-area class="browser__area" (boundsChange)="placePage($event)" />
     @if (shown?.error; as error) {
-      <app-error-page class="browser__own" [error]="error" (retry)="run(commands.Reload)" />
+      <app-error-page
+        class="browser__own"
+        [error]="error"
+        (retry)="run(commands.Reload)"
+        (proceed)="proceedPastCertificate()"
+      />
     } @else {
       @switch (shown?.internalPage) {
         @case (pages.NewTab) {

@@ -1,4 +1,5 @@
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { CertificateProblem } from '@shared/browser/certificate-problem';
 import { InternalPage } from '@shared/browser/internal-page';
 import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -7,6 +8,8 @@ import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { CertificateGate } from './certificates/certificate-gate';
+import { HstsHosts } from './certificates/hsts-hosts';
 import { MemoryZoomLevels } from './memory-zoom-levels';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { TabIdSource } from './tab-id-source';
@@ -46,6 +49,7 @@ describe('TabManager', (): void => {
       zoom,
       siteIcons,
       isPrivate: false,
+      certificates: new CertificateGate(new HstsHosts()),
     });
   });
 
@@ -366,6 +370,37 @@ describe('TabManager', (): void => {
       expect(views.at(0).loaded.at(-1)).toBe('https://nowhere.example/');
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
       expect(views.at(0).visibleAt).toEqual(bounds);
+    });
+
+    it('carries on past a certificate only where its error page offered it', (): void => {
+      tabs.ensureTab();
+      const problem: CertificateProblem = {
+        error: 'net::ERR_CERT_AUTHORITY_INVALID',
+        subject: 'router.home',
+        issuer: 'router.home',
+        validFrom: 0,
+        validUntil: 1,
+        fingerprint: 'sha256/AAAA',
+        canProceed: false,
+      };
+      views.at(0).observer?.loadFailed({
+        code: -202,
+        description: 'ERR_CERT_AUTHORITY_INVALID',
+        url: 'https://router.home/',
+        certificate: problem,
+      });
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home]);
+
+      views.at(0).observer?.loadFailed({
+        code: -202,
+        description: 'ERR_CERT_AUTHORITY_INVALID',
+        url: 'https://router.home/',
+        certificate: { ...problem, canProceed: true },
+      });
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home, 'https://router.home/']);
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
     });
 
     it('shows a crashed page in its place, and reloads it', (): void => {

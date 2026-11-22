@@ -50,6 +50,8 @@ export interface BrowserApi {
   newTab(request: NewTabRequest): Promise<BrowserState>;
   closeTab(request: TabRequest): Promise<BrowserState>;
   activateTab(request: TabRequest): Promise<BrowserState>;
+  /** Carries on to a site whose certificate failed, for this session, where its error page allows. */
+  proceedPastCertificate(request: TabRequest): Promise<BrowserState>;
   navigate(request: NavigateRequest): Promise<BrowserState>;
   runCommand(request: TabCommandRequest): Promise<BrowserState>;
   setPageBounds(bounds: PageBounds): Promise<BrowserState>;

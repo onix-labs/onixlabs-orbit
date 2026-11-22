@@ -30,7 +30,7 @@ export function describePageError(kind: PageErrorKind, host: string): PageErrorT
         heading: 'This connection isn’t private',
         advice:
           `Orbit can’t confirm this really is ${host}: its security certificate isn’t valid. Someone may be ` +
-          'trying to read what you send it, so Orbit won’t open it.',
+          'trying to read what you send it.',
       };
     case PageErrorKind.Blocked:
       return {

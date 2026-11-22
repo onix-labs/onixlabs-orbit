@@ -1,5 +1,7 @@
 import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
+import type { CertificateProblem } from '@shared/browser/certificate-problem';
+
 import type { AppLogger } from '../logging/app-logger';
 import { AppLinkKind } from './app-links/app-link-kind';
 import { classifyAppLink } from './app-links/classify-app-link';
@@ -9,6 +11,7 @@ import { chooseFavicon } from './icons/choose-favicon';
 import type { UserAgentSource } from './identity/user-agent-source';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
+import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
 import type { SignInCredentials } from './page-prompts/sign-in-credentials';
@@ -38,6 +41,8 @@ export class ElectronPageView extends PageView {
   // Set while the page is asked to close, until it closes or the user chooses to stay.
   private pendingClose: (() => void) | undefined = undefined;
   private pendingStayed: (() => void) | undefined = undefined;
+  // The certificate the main page's last load failed on, for its error page.
+  private certificateProblem: { readonly url: string; readonly problem: CertificateProblem } | undefined = undefined;
   // The document the page is on its way to, until it arrives or fails.
   private arrivingUrl: string | undefined = undefined;
   private readonly unload: PageUnloadGuard;
@@ -341,7 +346,10 @@ export class ElectronPageView extends PageView {
       (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean): void => {
         if (isMainFrame) {
           this.arrivingUrl = undefined;
-          this.observer?.loadFailed({ code, description, url });
+          const problem: CertificateProblem | undefined =
+            this.certificateProblem?.url === url ? this.certificateProblem.problem : undefined;
+          this.certificateProblem = undefined;
+          this.observer?.loadFailed({ code, description, url, certificate: problem });
         }
       },
     );
@@ -443,6 +451,30 @@ export class ElectronPageView extends PageView {
       ): void => {
         event.preventDefault();
         void this.signIn(details, authInfo, callback);
+      },
+    );
+    this.contents.on(
+      'certificate-error',
+      (
+        event: Electron.Event,
+        url: string,
+        error: string,
+        certificate: Electron.Certificate,
+        callback: (isTrusted: boolean) => void,
+        isMainFrame: boolean,
+      ): void => {
+        // Refused unless the user chose to carry on to this site with this certificate; a frame's
+        // never is. The main page's is kept to show on Orbit's error page.
+        const decision: CertificateDecision | undefined = this.delegates.certificates?.decide(url, error, certificate);
+        if (decision?.trust === true && isMainFrame) {
+          event.preventDefault();
+          callback(true);
+          return;
+        }
+        if (isMainFrame && decision !== undefined) {
+          this.certificateProblem = { url, problem: decision.problem };
+        }
+        callback(false);
       },
     );
     this.contents.on('will-prevent-unload', (event: Electron.Event): void => {

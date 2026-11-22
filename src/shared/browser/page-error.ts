@@ -1,3 +1,4 @@
+import type { CertificateProblem } from './certificate-problem';
 import type { PageErrorKind } from './page-error-kind';
 
 /**
@@ -10,4 +11,6 @@ export interface PageError {
   /** Chromium's name for the error, such as `ERR_NAME_NOT_RESOLVED`. */
   readonly description: string;
   readonly url: string;
+  /** For a certificate error: the certificate, and whether the user may carry on. */
+  readonly certificate?: CertificateProblem | undefined;
 }

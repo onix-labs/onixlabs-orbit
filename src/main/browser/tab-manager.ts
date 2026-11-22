@@ -3,6 +3,7 @@ import { classifyLoadError } from '@shared/browser/classify-load-error';
 import { InternalPage } from '@shared/browser/internal-page';
 import { internalPageUrl } from '@shared/browser/internal-page-url';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { PageError } from '@shared/browser/page-error';
 import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
 import { resolveAddress } from '@shared/browser/resolve-address';
@@ -263,6 +264,25 @@ export class TabManager extends PageReports {
   public reopenableUrl(id: TabId): string | undefined {
     const entry: TabEntry | undefined = this.tabs.get(id);
     return entry === undefined ? undefined : (entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url);
+  }
+
+  /**
+   * Carries on to a site whose certificate failed, as the user chose on its error page: trusts that
+   * certificate for the site until Orbit quits (or the private window closes), and loads it again.
+   * Refused where the error page offered no such choice, checked again now.
+   * @param id The tab.
+   * @returns Returns the window's tabs.
+   */
+  public proceedPastCertificate(id: TabId): BrowserState {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    const error: PageError | undefined = entry?.state.error;
+    if (entry === undefined || error?.certificate?.canProceed !== true) {
+      return this.state;
+    }
+    if (this.dependencies.certificates.proceed(error.url, error.certificate)) {
+      this.loadInto(entry, error.url);
+    }
+    return this.changed();
   }
 
   public reopenClosed(): BrowserState {
@@ -721,6 +741,7 @@ export class TabManager extends PageReports {
         code: failure.code,
         description: failure.description,
         url: failure.url,
+        certificate: failure.certificate,
       },
     };
     this.placeActive();

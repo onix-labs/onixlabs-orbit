@@ -1,4 +1,5 @@
 import type { AppLinkHandler } from './app-links/app-link-handler';
+import type { CertificateGate } from './certificates/certificate-gate';
 import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 
 /**
@@ -8,4 +9,9 @@ import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 export interface PageDelegates {
   readonly appLinks: AppLinkHandler;
   readonly prompts: PagePromptHandler;
+  /**
+   * Decides about certificates Chromium can't trust. Without it (as for docked apps), every such
+   * certificate is refused.
+   */
+  readonly certificates?: CertificateGate | undefined;
 }

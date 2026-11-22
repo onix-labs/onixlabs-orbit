@@ -29,6 +29,7 @@ import { ElectronClipboardWriter } from './window/electron-clipboard-writer';
 import { ElectronWindowShell } from './window/electron-window-shell';
 import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
+import { CertificateGate } from './certificates/certificate-gate';
 import type { WindowRequest } from './window-request';
 import { WindowRequests } from './window-requests';
 
@@ -246,6 +247,10 @@ export class BrowserWindows extends BrowserCommands {
     const tabEvents: ControllerTabEvents = new ControllerTabEvents(shellEvents, (state: BrowserState): void => {
       this.record(id, state);
     });
+    // A private window's choices to carry on past a certificate go with it.
+    const certificates: CertificateGate = isPrivate
+      ? new CertificateGate(this.dependencies.hsts)
+      : this.dependencies.certificates;
     const tabs: TabManager = new TabManager({
       views: new ElectronPageViewFactory(
         window,
@@ -255,6 +260,7 @@ export class BrowserWindows extends BrowserCommands {
         {
           appLinks: isPrivate ? this.dependencies.privateAppLinks() : this.dependencies.appLinks,
           prompts: this.dependencies.prompts,
+          certificates,
         },
         this.dependencies.logger,
       ),
@@ -267,6 +273,7 @@ export class BrowserWindows extends BrowserCommands {
       zoom: isPrivate ? new MemoryZoomLevels() : this.dependencies.zoom,
       siteIcons: isPrivate ? new NoSiteIconRecorder() : this.dependencies.siteIcons,
       isPrivate,
+      certificates,
     });
     const controller: BrowserWindowController = new BrowserWindowController({
       shell,

@@ -96,6 +96,14 @@ export class BrowserStore implements OnDestroy {
     this.current.set(await this.bridge.browser.closeTab({ tabId }));
   }
 
+  /** Carries on to the active tab's site past its certificate error, as its error page allows. */
+  public async proceedPastCertificate(): Promise<void> {
+    const tabId: TabId | undefined = this.current().activeTabId;
+    if (tabId !== undefined) {
+      this.current.set(await this.bridge.browser.proceedPastCertificate({ tabId }));
+    }
+  }
+
   public async activate(tabId: TabId): Promise<void> {
     this.current.set(await this.bridge.browser.activateTab({ tabId }));
   }

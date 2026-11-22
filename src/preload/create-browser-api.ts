@@ -1,5 +1,6 @@
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { proceedPastCertificateContract } from '@shared/ipc/contracts/proceed-past-certificate-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
 import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
 import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
@@ -68,6 +69,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     newTab: createInvoker(port, newTabContract),
     closeTab: createInvoker(port, closeTabContract),
     activateTab: createInvoker(port, activateTabContract),
+    proceedPastCertificate: createInvoker(port, proceedPastCertificateContract),
     navigate: createInvoker(port, navigateContract),
     runCommand: createInvoker(port, runTabCommandContract),
     setPageBounds: createInvoker(port, setPageBoundsContract),

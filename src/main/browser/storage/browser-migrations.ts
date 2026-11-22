@@ -72,4 +72,11 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE browser_app_link_answers (origin TEXT NOT NULL, scheme TEXT NOT NULL, PRIMARY KEY (origin, scheme))',
     ],
   },
+  {
+    version: 110,
+    description: 'The sites that asked for secure connections only (HSTS), as Orbit has seen them',
+    statements: [
+      'CREATE TABLE browser_hsts_hosts (host TEXT PRIMARY KEY, include_subdomains INTEGER NOT NULL, expires_at INTEGER NOT NULL)',
+    ],
+  },
 ];

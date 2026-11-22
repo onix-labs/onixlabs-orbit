@@ -30,6 +30,7 @@ import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { proceedPastCertificateContract } from '@shared/ipc/contracts/proceed-past-certificate-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
 import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
 import { clearBrowsingDataContract } from '@shared/ipc/contracts/clear-browsing-data-contract';
@@ -132,6 +133,11 @@ export class BrowserHandlers {
     );
     registry.handle(closeTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).tabs.close(request.tabId)),
+    );
+    registry.handle(
+      proceedPastCertificateContract,
+      async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
+        Promise.resolve(this.window(sender).tabs.proceedPastCertificate(request.tabId)),
     );
     registry.handle(activateTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).tabs.activate(request.tabId)),

@@ -141,6 +141,10 @@ export class PreviewBrowser implements BrowserApi {
     return Promise.resolve(this.changed());
   }
 
+  public async proceedPastCertificate(_request: TabRequest): Promise<BrowserState> {
+    return Promise.resolve(this.changed());
+  }
+
   public async activateTab(request: TabRequest): Promise<BrowserState> {
     this.activeTabId = request.tabId;
     return Promise.resolve(this.changed());

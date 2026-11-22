@@ -186,6 +186,10 @@ export class BrowserPage implements OnInit {
     await this.store.run(command);
   }
 
+  protected async proceedPastCertificate(): Promise<void> {
+    await this.store.proceedPastCertificate();
+  }
+
   protected placePage(bounds: PageBounds): void {
     this.lastBounds = bounds;
     this.showPage(this.overlays.isOpen());

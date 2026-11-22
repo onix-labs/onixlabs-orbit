@@ -1,6 +1,8 @@
 import { type Session, type WebContents, webContents } from 'electron';
 
 import type { AppLogger } from '../../logging/app-logger';
+import type { HstsHostStore } from '../certificates/hsts-host-store';
+import { strictTransportSecurity } from '../certificates/strict-transport-security';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
 import type { PermissionGate } from '../permissions/permission-gate';
@@ -23,7 +25,13 @@ export class BrowserSessionSetup {
     private readonly logger: AppLogger,
   ) {}
 
-  public apply(session: Session, gate: PermissionGate): void {
+  /**
+   * @param session The session.
+   * @param gate What answers its permission requests.
+   * @param hsts Where the sites asking for secure connections only are kept; private windows' sessions
+   * keep nothing.
+   */
+  public apply(session: Session, gate: PermissionGate, hsts?: HstsHostStore): void {
     session.setUserAgent(this.userAgents.default.userAgent);
     session.webRequest.onBeforeSendHeaders(
       (
@@ -39,6 +47,9 @@ export class BrowserSessionSetup {
       },
     );
     this.applyPermissions(session, gate);
+    if (hsts !== undefined) {
+      this.followHsts(session, hsts);
+    }
     session.registerPreloadScript({ type: 'frame', filePath: this.preloads.page });
     if (!this.passkeys.isAvailable) {
       session.registerPreloadScript({ type: 'frame', filePath: this.preloads.passkeyGuard });
@@ -96,6 +107,27 @@ export class BrowserSessionSetup {
         void this.shareScreen(request, callback);
       },
       { useSystemPicker: true },
+    );
+  }
+
+  // Notes the sites that ask for secure connections only (sent over one), so a certificate error on
+  // them is never offered as passable. Nothing about the response is changed.
+  private followHsts(session: Session, hsts: HstsHostStore): void {
+    session.webRequest.onHeadersReceived(
+      (
+        details: Electron.OnHeadersReceivedListenerDetails,
+        callback: (response: Electron.HeadersReceivedResponse) => void,
+      ): void => {
+        callback({});
+        const header: string | undefined = strictTransportSecurity(details.responseHeaders);
+        if (header === undefined || !details.url.startsWith('https:')) {
+          return;
+        }
+        const host: string = new URL(details.url).hostname;
+        void hsts.record(host, header).catch((error: unknown): void => {
+          this.logger.warn('browser', 'Could not keep a site’s secure-connections-only request.', error);
+        });
+      },
     );
   }
 

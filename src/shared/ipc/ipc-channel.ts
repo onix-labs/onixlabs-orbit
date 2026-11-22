@@ -13,6 +13,7 @@ export enum IpcChannel {
   BrowserNewTab = 'browser:new-tab',
   BrowserCloseTab = 'browser:close-tab',
   BrowserActivateTab = 'browser:activate-tab',
+  BrowserProceedPastCertificate = 'browser:proceed-past-certificate',
   BrowserNavigate = 'browser:navigate',
   BrowserRunCommand = 'browser:run-command',
   BrowserSetPageBounds = 'browser:set-page-bounds',

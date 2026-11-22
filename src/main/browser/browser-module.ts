@@ -26,6 +26,8 @@ import type { SearchSettings } from '@shared/browser/search-settings';
 import type { MenuCommand } from '@shared/menus/menu-command';
 import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
 import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
+import { CertificateGate } from './certificates/certificate-gate';
+import { HstsHostStore } from './certificates/hsts-host-store';
 import { AppLinkGate } from './app-links/app-link-gate';
 import type { AppLinksSlot } from './app-links/app-links-slot';
 import { ElectronAppLauncher } from './app-links/electron-app-launcher';
@@ -141,6 +143,7 @@ export class BrowserModule extends FeatureModule {
     const bookmarks: BookmarkStore = new BookmarkStore(context.database);
     const permissions: SitePermissionStore = new SitePermissionStore(context.database);
     const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
+    const hsts: HstsHostStore = new HstsHostStore(context.database);
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
@@ -156,6 +159,7 @@ export class BrowserModule extends FeatureModule {
       bookmarks.load(),
       permissions.load(),
       appLinkAnswers.load(),
+      hsts.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -254,7 +258,7 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageActivatedContract, (_payload: undefined, message: PageMessage): void => {
       activations.record(message.senderId);
     });
-    sessionSetup.apply(browserSession, gate);
+    sessionSetup.apply(browserSession, gate, hsts);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
     // window showing them, and share the browser's remembered answers for their sites.
@@ -282,6 +286,8 @@ export class BrowserModule extends FeatureModule {
       privateAppLinks: (): AppLinkGate =>
         new AppLinkGate(activations, new MemoryAppLinkAnswers(), appLinkPrompter, launcher, context.logger),
       prompts: pagePrompts,
+      certificates: new CertificateGate(hsts),
+      hsts,
       history,
       bookmarks,
       bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
@@ -304,6 +310,7 @@ export class BrowserModule extends FeatureModule {
         history,
         permissions,
         appLinkAnswers,
+        hsts,
         zoom,
         siteIcons,
         context.logger,

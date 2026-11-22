@@ -44,6 +44,8 @@ import { FakePageViewFactory } from '../testing/fake-page-view-factory';
 import { RecordingHistory } from '../testing/recording-history';
 import { RecordingTabEvents } from '../testing/recording-tab-events';
 import { BrowserCommands } from './browser-commands';
+import { CertificateGate } from '../certificates/certificate-gate';
+import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import { ClipboardWriter } from './clipboard-writer';
@@ -327,6 +329,7 @@ describe('BrowserWindowController', (): void => {
       zoom: new MemoryZoomLevels(),
       siteIcons: new NoSiteIconRecorder(),
       isPrivate: false,
+      certificates: new CertificateGate(new HstsHosts()),
     });
     dockedPages = new FakeDockedPages();
     controller = new BrowserWindowController({

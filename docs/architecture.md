@@ -184,7 +184,7 @@ window reports.
   hover from the page. The zoom, when not 100%, is a button in the address bar that resets it: it
   must take clicks, and the address bar is the one place over the page area the page never covers.
 - **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
-  are drawn by the window in the page's place. Certificate errors can't be bypassed.
+  are drawn by the window in the page's place.
 - **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides by header
   rewriting, so a form post is never re-sent as a plain load. A site can be given Orbit's,
   Chromium's (without Orbit's name), Chrome's or Safari's identity (Safari's sends no client hints).
@@ -221,6 +221,14 @@ window reports.
   site; a page's own words are shown quoted, on one line and cut short; only the page in front
   asks, one prompt at a time, and from a page's third prompt the user may stop it asking
   (`PagePromptGuard`). Docked apps borrow them (`PagePromptsSlot`).
+- **Certificates** (`certificates/`): a main page's certificate error shows Orbit's error page with
+  the certificate (issued to and by, dates, SHA-256 fingerprint, the problem). For an unknown
+  authority, a wrong name or an out-of-date certificate it offers "Continue to … (unsafe)", which
+  trusts that certificate for that site until Orbit quits (a private window's choice goes with the
+  window). Never for revoked, weak or pinned-against certificates, a frame's, a docked app's, or a
+  site that asked for secure connections only: Electron doesn't expose Chromium's HSTS list, so
+  Orbit keeps the `Strict-Transport-Security` headers ordinary windows see (migration 110, cleared
+  with site data) and treats Chromium's secure-only top-level domains (`.dev`, `.app`, …) as such.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -235,9 +243,9 @@ window reports.
   times, leaving out addresses already bookmarked and visits already recorded, so a second import
   adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
   ones ticked.
-- **Storage** (100–109): history, the bookmark tree, permission answers, zoom per site, the session,
-  how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108) and the sites
-  allowed to open other apps (109).
+- **Storage** (100–110): history, the bookmark tree, permission answers, zoom per site, the session,
+  how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108), the sites
+  allowed to open other apps (109) and the sites that asked for secure connections only (110).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint

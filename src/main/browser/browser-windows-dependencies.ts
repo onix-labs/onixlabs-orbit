@@ -8,6 +8,8 @@ import type { AppWindows } from '../windows/app-windows';
 import type { PageHandoff } from './actions/page-handoff';
 import type { AppLinkHandler } from './app-links/app-link-handler';
 import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
+import type { CertificateGate } from './certificates/certificate-gate';
+import type { HstsHosts } from './certificates/hsts-hosts';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -45,6 +47,10 @@ export interface BrowserWindowsDependencies {
   readonly privateAppLinks: () => AppLinkHandler;
   /** Asks the user what pages need them for: HTTP sign-in, leaving a page, a page that is stuck. */
   readonly prompts: PagePromptHandler;
+  /** The certificates the user chose to trust in ordinary windows, until Orbit quits. */
+  readonly certificates: CertificateGate;
+  /** The sites that asked for secure connections only, which private windows consult too. */
+  readonly hsts: HstsHosts;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;
