@@ -6,7 +6,7 @@
   (dragover)="allowDrop($event)"
   (drop)="dropFiles($event)"
 >
-  <pebble-dialog [heading]="heading">
+  <pebble-dialog hideClose [heading]="heading">
     <fieldset class="compose__fields" [disabled]="isBusy()">
       <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
       <app-address-field

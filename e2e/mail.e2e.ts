@@ -166,6 +166,21 @@ test('suggests people the user has heard from as an address is typed', async ():
   }
 });
 
+test('keeps the compose window open while other mail is read', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('Subject').fill('Still writing');
+    await row(orbit, 'Dinner on Saturday?').click();
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Dinner on Saturday?');
+    await expect(dialog.getByLabel('Subject')).toHaveValue('Still writing');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps a message whose send failed, says why, and saves it as a draft', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {

@@ -1,4 +1,5 @@
-import { Dialog, type DialogRef } from '@angular/cdk/dialog';
+import { Dialog, DialogConfig, type DialogRef } from '@angular/cdk/dialog';
+import { Overlay } from '@angular/cdk/overlay';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,7 +25,6 @@ import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
-import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
@@ -101,11 +101,12 @@ export class MailPage implements OnInit {
   protected readonly isSearching: Signal<boolean>;
   protected readonly emptyHeading: Signal<string>;
   protected readonly modes: typeof ComposeMode = ComposeMode;
+  private composeRef: DialogRef<ComposeAction, ComposeDialog> | undefined = undefined;
 
   public constructor(
     protected readonly store: MailStore,
-    private readonly dialogs: PebbleDialog,
     private readonly dialog: Dialog,
+    private readonly overlay: Overlay,
     private readonly links: MailLinkOpener,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
@@ -168,7 +169,8 @@ export class MailPage implements OnInit {
 
   protected async compose(mode: ComposeMode, link?: MailtoDraft): Promise<void> {
     const message: MailMessage | undefined = mode === ComposeMode.New ? undefined : this.store.message();
-    if (mode !== ComposeMode.New && message === undefined) {
+    // One message at a time: a second would hide behind the first.
+    if ((mode !== ComposeMode.New && message === undefined) || this.composeRef !== undefined) {
       return;
     }
     const writable: ReadonlyArray<ConnectedAccount> = this.store
@@ -187,13 +189,34 @@ export class MailPage implements OnInit {
       outbox: this.store,
       signatures,
     };
-    // The dialog sends or saves before it closes, so nothing is left to do with what it closes with.
-    const ref: DialogRef<ComposeAction, ComposeDialog> = this.dialogs.open<
-      ComposeAction,
+    this.composeRef = this.dialog.open<ComposeAction, ComposeDialogData, ComposeDialog>(
+      ComposeDialog,
+      this.composeConfig(data),
+    );
+    // The window sends or saves before it closes, so nothing is left to do with what it closes with.
+    await firstValueFrom(this.composeRef.closed);
+    this.composeRef = undefined;
+  }
+
+  // The compose window sits at the bottom right without a backdrop, so the mail behind it can be
+  // read (and J and K still move through it) while a message is written.
+  private composeConfig(
+    data: ComposeDialogData,
+  ): DialogConfig<ComposeDialogData, DialogRef<ComposeAction, ComposeDialog>> {
+    const config: DialogConfig<ComposeDialogData, DialogRef<ComposeAction, ComposeDialog>> = new DialogConfig<
       ComposeDialogData,
-      ComposeDialog
-    >(ComposeDialog, { data, label: 'Write a message', width: '44rem', disableClose: true });
-    await firstValueFrom(ref.closed);
+      DialogRef<ComposeAction, ComposeDialog>
+    >();
+    config.data = data;
+    config.ariaLabel = 'Write a message';
+    config.ariaModal = false;
+    config.hasBackdrop = false;
+    config.disableClose = true;
+    config.panelClass = ['pebble-dialog-pane', 'mail-compose-pane'];
+    config.positionStrategy = this.overlay.position().global().bottom('1rem').right('1rem');
+    config.autoFocus = 'first-tabbable';
+    config.restoreFocus = true;
+    return config;
   }
 
   protected async openLink(url: string): Promise<void> {
@@ -217,7 +240,10 @@ export class MailPage implements OnInit {
       target instanceof HTMLTextAreaElement ||
       target instanceof HTMLSelectElement ||
       (target instanceof HTMLElement && target.isContentEditable);
-    if (typing || this.dialog.openDialogs.length > 0) {
+    const isModalOpen: boolean = this.dialog.openDialogs.some(
+      (ref: DialogRef): boolean => ref.config.ariaModal !== false,
+    );
+    if (typing || isModalOpen) {
       return;
     }
     const shortcut: MailShortcut | undefined = mailShortcutForKey(event);

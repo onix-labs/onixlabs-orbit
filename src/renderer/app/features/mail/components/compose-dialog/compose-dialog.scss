@@ -1,5 +1,23 @@
 :host {
+  // A window of its own beside the mail, not over it: it can be made larger or smaller from its
+  // corner, and the mail behind it can still be read.
+  --pebble-dialog-height: 100%;
+
   display: block;
+  box-sizing: border-box;
+  width: 44rem;
+  max-width: calc(100vw - 2rem);
+  height: min(42rem, calc(100vh - 2rem));
+  min-width: 24rem;
+  min-height: 22rem;
+  max-height: calc(100vh - 2rem);
+  overflow: hidden;
+  resize: both;
+}
+
+.compose {
+  display: block;
+  height: 100%;
 }
 
 .compose__fields {
