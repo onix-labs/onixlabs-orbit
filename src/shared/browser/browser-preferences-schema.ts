@@ -1,0 +1,11 @@
+import { z, type ZodType } from 'zod';
+
+import type { BrowserPreferences } from './browser-preferences';
+import { PdfHandling } from './pdf-handling';
+
+/**
+ * Checks {@link BrowserPreferences}.
+ */
+export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObject({
+  pdfs: z.enum(PdfHandling),
+});

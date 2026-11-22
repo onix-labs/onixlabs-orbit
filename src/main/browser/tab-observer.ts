@@ -38,6 +38,10 @@ export class TabObserver extends PageViewObserver {
     this.reports.pageNavigated(this.entry, url);
   }
 
+  public fullScreenChanged(isFullScreen: boolean): void {
+    this.reports.pageFullScreen(this.entry, isFullScreen);
+  }
+
   public crashed(reason: string): void {
     this.reports.pageCrashed(this.entry, reason);
   }

@@ -79,4 +79,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE browser_hsts_hosts (host TEXT PRIMARY KEY, include_subdomains INTEGER NOT NULL, expires_at INTEGER NOT NULL)',
     ],
   },
+  {
+    version: 111,
+    description: 'The browser’s own preferences, such as what PDF links do',
+    statements: ['CREATE TABLE browser_preferences (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
+  },
 ];

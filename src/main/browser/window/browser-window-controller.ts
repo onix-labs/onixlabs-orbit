@@ -50,6 +50,8 @@ import type { BrowserWindowDependencies } from './browser-window-dependencies';
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
 const keptNoticeMs: number = 4000;
+const fullScreenNoticeMs: number = 3000;
+const fullScreenSettleMs: number = 800;
 const statusInset: number = 4;
 // Enough of a link to see where it goes; the rest is the page's to pad.
 const appLinkShown: number = 160;
@@ -553,6 +555,20 @@ export class BrowserWindowController {
    */
   public composeMail(mailto: string): void {
     this.dependencies.events.composeMail(mailto);
+  }
+
+  /** Says, over the page gone full screen, how to come back. */
+  public async explainFullScreen(): Promise<void> {
+    // Once the window has grown to the screen: a pop-up shown while it moves is put away.
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, fullScreenSettleMs);
+    });
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      message: 'Press Esc to leave full screen',
+      icon: 'arrows-maximize',
+      buttons: [],
+      durationMs: fullScreenNoticeMs,
+    });
   }
 
   /** Explains, over the page, why a passkey request was declined. */

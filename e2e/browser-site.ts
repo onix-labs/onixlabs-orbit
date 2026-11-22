@@ -109,6 +109,47 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        </script>`,
     ),
   ],
+  [
+    '/fullscreen',
+    page(
+      'Full screen',
+      `<h1>Full screen</h1><div id="player" style="width:320px;height:180px;background:#246"></div>
+       <button id="go">Full screen</button><p id="state">normal</p>
+       <script>
+         document.querySelector('#go').addEventListener('click', () => {
+           void document.querySelector('#player').requestFullscreen();
+         });
+         document.addEventListener('fullscreenchange', () => {
+           document.querySelector('#state').textContent = document.fullscreenElement ? 'full' : 'normal';
+         });
+       </script>`,
+    ),
+  ],
+  [
+    '/picture-in-picture',
+    page(
+      'Picture in picture',
+      `<h1>Picture in picture</h1><canvas id="canvas" width="160" height="90"></canvas><video id="video" muted></video>
+       <button id="pop">Pop out</button><p id="result">waiting</p>
+       <script>
+         const canvas = document.querySelector('#canvas');
+         const context = canvas.getContext('2d');
+         setInterval(() => { context.fillStyle = '#' + Math.floor(Math.random() * 4095).toString(16).padStart(3, '0'); context.fillRect(0, 0, 160, 90); }, 50);
+         const video = document.querySelector('#video');
+         video.srcObject = canvas.captureStream(20);
+         void video.play();
+         document.querySelector('#pop').addEventListener('click', async () => {
+           const result = document.querySelector('#result');
+           try {
+             await video.requestPictureInPicture();
+             result.textContent = 'popped out ' + String(document.pictureInPictureElement === video);
+           } catch (error) {
+             result.textContent = 'refused ' + error.name;
+           }
+         });
+       </script>`,
+    ),
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',
@@ -131,6 +172,30 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   ['/sign-in', page('Sign in to Test', '<h1>Sign in</h1><form><input name="user"><button>Go</button></form>')],
 ]);
+
+// A one-page PDF that says hello, with its cross-reference table worked out.
+function tinyPdf(): Buffer {
+  const objects: ReadonlyArray<string> = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    '<< /Length 44 >>\nstream\nBT /F1 24 Tf 40 60 Td (Hello PDF) Tj ET\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let body: string = '%PDF-1.4\n';
+  const offsets: Array<number> = [];
+  objects.forEach((object: string, index: number): void => {
+    offsets.push(body.length);
+    body += `${String(index + 1)} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref: number = body.length;
+  body += `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f \n`;
+  for (const offset of offsets) {
+    body += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(xref)}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}
 
 // Answers each request the browser's end-to-end tests make, over HTTP or HTTPS.
 function answer(request: IncomingMessage, response: ServerResponse): void {
@@ -156,6 +221,9 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
     response.end(
       page('Framed', `<h1>Framed</h1><iframe src="http://localhost:${port}/prompt" width="600" height="300"></iframe>`),
     );
+  } else if (url.pathname === '/doc.pdf') {
+    response.writeHead(200, { 'Content-Type': 'application/pdf' });
+    response.end(tinyPdf());
   } else if (url.pathname === '/ua') {
     // Says which browser the request claimed to be, for the site compatibility test.
     const agent: string = (request.headers['user-agent'] ?? '').replace(/[<>&]/g, '');

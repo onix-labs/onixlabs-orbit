@@ -28,6 +28,8 @@ import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-cont
 import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
 import { CertificateGate } from './certificates/certificate-gate';
 import { HstsHostStore } from './certificates/hsts-host-store';
+import { BrowserPreferencesStore } from './preferences/browser-preferences-store';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import { AppLinkGate } from './app-links/app-link-gate';
 import type { AppLinksSlot } from './app-links/app-links-slot';
 import { ElectronAppLauncher } from './app-links/electron-app-launcher';
@@ -144,6 +146,7 @@ export class BrowserModule extends FeatureModule {
     const permissions: SitePermissionStore = new SitePermissionStore(context.database);
     const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
     const hsts: HstsHostStore = new HstsHostStore(context.database);
+    const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
@@ -160,6 +163,7 @@ export class BrowserModule extends FeatureModule {
       permissions.load(),
       appLinkAnswers.load(),
       hsts.load(),
+      preferences.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -211,6 +215,7 @@ export class BrowserModule extends FeatureModule {
         context.logger,
       ),
       context.logger,
+      (): BrowserPreferences => preferences.preferences,
     );
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
     // Links to other apps follow only a key or pointer press the page preload saw.
@@ -336,9 +341,17 @@ export class BrowserModule extends FeatureModule {
       Promise.resolve(siteIcons.icons),
     );
     siteIcons.fillFor(bookmarkUrls(bookmarks.bookmarks));
-    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout, neo).register(
-      context.ipc,
-    );
+    new BrowserHandlers(
+      windows,
+      history,
+      bookmarks,
+      permissions,
+      search,
+      userAgentRules,
+      layout,
+      neo,
+      preferences,
+    ).register(context.ipc);
     signInWindows.register(context.ipc);
 
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());

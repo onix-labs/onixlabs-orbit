@@ -21,6 +21,7 @@ import type { NewTabRequest } from '../browser/new-tab-request';
 import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
+import type { BrowserPreferences } from '../browser/browser-preferences';
 import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
 import type { SignInWindowStateListener } from '../browser/sign-in-window-state-listener';
@@ -92,6 +93,9 @@ export interface BrowserApi {
   clearBrowsingData(): Promise<void>;
   getSearchSettings(): Promise<SearchSettings>;
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
+  /** The browser's own preferences, such as what PDF links do. */
+  getPreferences(): Promise<BrowserPreferences>;
+  updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences>;
   getLayout(): Promise<BrowserLayout>;
   updateLayout(layout: BrowserLayout): Promise<BrowserLayout>;
   listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>>;

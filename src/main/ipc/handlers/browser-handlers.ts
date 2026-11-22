@@ -84,6 +84,10 @@ import type { BrowserLayoutStore } from '../../browser/layout/browser-layout-sto
 import type { NeoImporter } from '../../browser/neo-import/neo-importer';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
+import type { BrowserPreferencesStore } from '../../browser/preferences/browser-preferences-store';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
+import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
 import type { IpcInvocation } from '../ipc-invocation';
 import type { IpcRegistry } from '../ipc-registry';
@@ -102,6 +106,7 @@ export class BrowserHandlers {
     private readonly userAgentRules: UserAgentRuleStore,
     private readonly layout: BrowserLayoutStore,
     private readonly neo: NeoImporter,
+    private readonly preferences: BrowserPreferencesStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -228,6 +233,13 @@ export class BrowserHandlers {
     );
     registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
       this.search.update(settings),
+    );
+    registry.handle(getBrowserPreferencesContract, async (): Promise<BrowserPreferences> =>
+      Promise.resolve(this.preferences.preferences),
+    );
+    registry.handle(
+      updateBrowserPreferencesContract,
+      async (preferences: BrowserPreferences): Promise<BrowserPreferences> => this.preferences.update(preferences),
     );
   }
 

@@ -229,6 +229,13 @@ window reports.
   site that asked for secure connections only: Electron doesn't expose Chromium's HSTS list, so
   Orbit keeps the `Strict-Transport-Security` headers ordinary windows see (migration 110, cleared
   with site data) and treats Chromium's secure-only top-level domains (`.dev`, `.app`, …) as such.
+- **Full screen, PDFs and pop-out video**: a page going full screen (a video's button) fills the
+  whole window and the window the screen, with a notice "Press Esc to leave full screen"; Esc (which
+  Electron handles) brings the page back to its place and the window to its size. Pages run with
+  `plugins` on for Chromium's PDF viewer only (`pageWebPreferences`, its spec holds the rest of
+  the page's settings in place); Settings › Downloads › PDF links can make PDFs download instead
+  (the tab's own PDF response is marked as an attachment; a framed PDF never is). Picture-in-picture
+  works as Chromium has it.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -243,9 +250,10 @@ window reports.
   times, leaving out addresses already bookmarked and visits already recorded, so a second import
   adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
   ones ticked.
-- **Storage** (100–110): history, the bookmark tree, permission answers, zoom per site, the session,
+- **Storage** (100–111): history, the bookmark tree, permission answers, zoom per site, the session,
   how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108), the sites
-  allowed to open other apps (109) and the sites that asked for secure connections only (110).
+  allowed to open other apps (109), the sites that asked for secure connections only (110) and the
+  browser's preferences (111, `BrowserPreferencesStore`: what PDF links do).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint

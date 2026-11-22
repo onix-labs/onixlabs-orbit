@@ -33,6 +33,9 @@ export abstract class PageViewObserver {
    */
   public abstract crashed(reason: string): void;
 
+  /** The page went full screen (a video's button), filling the window, or came back from it. */
+  public abstract fullScreenChanged(isFullScreen: boolean): void;
+
   public abstract contextMenuRequested(request: PageContextMenuRequest): void;
 
   /** The pointer moved onto a link (its address) or off one (`''`). */

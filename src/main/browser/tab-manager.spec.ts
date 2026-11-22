@@ -403,6 +403,16 @@ describe('TabManager', (): void => {
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
     });
 
+    it('says how to leave full screen only for the tab showing', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(0).observer?.fullScreenChanged(true);
+      expect(events.fullScreens).toBe(0);
+      views.at(1).observer?.fullScreenChanged(true);
+      views.at(1).observer?.fullScreenChanged(false);
+      expect(events.fullScreens).toBe(1);
+    });
+
     it('shows a crashed page in its place, and reloads it', (): void => {
       tabs.ensureTab();
       tabs.setBounds(bounds);

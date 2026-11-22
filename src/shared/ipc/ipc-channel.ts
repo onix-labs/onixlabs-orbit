@@ -154,6 +154,8 @@ export enum IpcChannel {
   BrowserClearBrowsingData = 'browser:clear-browsing-data',
   BrowserGetSearchSettings = 'browser:get-search-settings',
   BrowserUpdateSearchSettings = 'browser:update-search-settings',
+  BrowserGetPreferences = 'browser:get-preferences',
+  BrowserUpdatePreferences = 'browser:update-preferences',
   BrowserListUserAgentRules = 'browser:list-user-agent-rules',
   BrowserSetUserAgentRule = 'browser:set-user-agent-rule',
   BrowserRemoveUserAgentRule = 'browser:remove-user-agent-rule',

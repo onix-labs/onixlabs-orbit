@@ -34,6 +34,10 @@ export class ControllerTabEvents extends TabEvents {
     void this.controller?.showPageMenu(tabId, request);
   }
 
+  public fullScreenEntered(): void {
+    void this.controller?.explainFullScreen();
+  }
+
   public targetUrlChanged(url: string): void {
     this.controller?.showLinkPreview(url);
   }

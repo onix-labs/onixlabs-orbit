@@ -13,6 +13,11 @@ export class RecordingTabEvents extends TabEvents {
   public readonly findResults: Array<FindResult> = [];
   public readonly menus: Array<PageContextMenuRequest> = [];
   public readonly targetUrls: Array<string> = [];
+  public fullScreens: number = 0;
+
+  public fullScreenEntered(): void {
+    this.fullScreens++;
+  }
 
   public changed(state: BrowserState): void {
     this.states.push(state);

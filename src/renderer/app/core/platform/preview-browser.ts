@@ -1,3 +1,5 @@
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import type { AnchorRequest } from '@shared/browser/anchor-request';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import { BookmarkKind } from '@shared/browser/bookmark-kind';
@@ -73,6 +75,7 @@ export class PreviewBrowser implements BrowserApi {
   public readonly history: Array<HistoryEntry> = [];
   public readonly opened: Array<OpenWindowRequest> = [];
   public searchSettings: SearchSettings = defaultSearchSettings;
+  public preferences: BrowserPreferences = defaultBrowserPreferences;
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
   public readonly neoImports: Array<NeoImportRequest> = [];
@@ -418,6 +421,15 @@ export class PreviewBrowser implements BrowserApi {
   public async updateSearchSettings(settings: SearchSettings): Promise<SearchSettings> {
     this.searchSettings = settings;
     return Promise.resolve(settings);
+  }
+
+  public async getPreferences(): Promise<BrowserPreferences> {
+    return Promise.resolve(this.preferences);
+  }
+
+  public async updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences> {
+    this.preferences = preferences;
+    return Promise.resolve(preferences);
   }
 
   public async importFromNeo(request: NeoImportRequest): Promise<NeoImportResult> {

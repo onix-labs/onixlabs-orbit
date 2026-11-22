@@ -771,6 +771,12 @@ export class TabManager extends PageReports {
     this.changed();
   }
 
+  public pageFullScreen(entry: TabEntry, isFullScreen: boolean): void {
+    if (isFullScreen && entry.state.id === this.activeId) {
+      this.dependencies.events.fullScreenEntered();
+    }
+  }
+
   public pageNavigationStarted(entry: TabEntry, url: string): void {
     if (entry.state.error !== undefined) {
       entry.state = { ...entry.state, error: undefined, url };

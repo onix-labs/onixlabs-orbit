@@ -30,6 +30,7 @@ import { SettingsState } from '../../../../core/settings/settings-state';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
+import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
@@ -58,6 +59,7 @@ import { SettingsSection } from './settings-section';
     AccountsSettings,
     BrowserSettings,
     NeoImport,
+    PdfSettings,
     SiteCompatibility,
   ],
   templateUrl: './settings-page.html',

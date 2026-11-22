@@ -13,6 +13,7 @@ import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
+import { pageWebPreferences } from './page-web-preferences';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
 import type { SignInCredentials } from './page-prompts/sign-in-credentials';
 import { UnresponsiveChoice } from './page-prompts/unresponsive-choice';
@@ -38,6 +39,13 @@ export class ElectronPageView extends PageView {
   private faviconUrl: string | undefined = undefined;
   private isClosed: boolean = false;
   private isUnresponsive: boolean = false;
+  // Full screen, as a video's button asks: the page fills the window, and the window the screen.
+  private isFullScreen: boolean = false;
+  private wasWindowFullScreen: boolean = false;
+  private shownBounds: ViewBounds | undefined = undefined;
+  private readonly refill: () => void = (): void => {
+    this.fillWindow();
+  };
   // Set while the page is asked to close, until it closes or the user chooses to stay.
   private pendingClose: (() => void) | undefined = undefined;
   private pendingStayed: (() => void) | undefined = undefined;
@@ -68,19 +76,7 @@ export class ElectronPageView extends PageView {
     preload?: string,
   ) {
     super();
-    this.view = new WebContentsView({
-      webPreferences: {
-        session,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        nodeIntegrationInSubFrames: false,
-        webviewTag: false,
-        safeDialogs: true,
-        spellcheck: true,
-        ...(preload === undefined ? {} : { preload }),
-      },
-    });
+    this.view = new WebContentsView({ webPreferences: { ...pageWebPreferences(preload), session } });
     this.contents = this.view.webContents;
     this.contentsId = this.contents.id;
     this.view.setBorderRadius(cornerRadius);
@@ -157,6 +153,12 @@ export class ElectronPageView extends PageView {
   }
 
   public show(bounds: ViewBounds): void {
+    this.shownBounds = bounds;
+    if (this.isFullScreen) {
+      this.fillWindow();
+      return;
+    }
+    this.wasWindowFullScreen = this.window?.isFullScreen() === true;
     // Round each edge, not the size: rounding the size on its own can leave the right or bottom edge a
     // pixel short of the page area, so the padding round the page would differ from side to side.
     const left: number = Math.round(bounds.x);
@@ -171,6 +173,7 @@ export class ElectronPageView extends PageView {
   }
 
   public hide(): void {
+    this.shownBounds = undefined;
     this.view.setVisible(false);
   }
 
@@ -506,6 +509,13 @@ export class ElectronPageView extends PageView {
         }
       },
     );
+    // Esc leaves full screen by itself (Electron handles the key), firing the event below.
+    this.contents.on('enter-html-full-screen', (): void => {
+      this.enterFullScreen();
+    });
+    this.contents.on('leave-html-full-screen', (): void => {
+      this.leaveFullScreen();
+    });
     this.contents.on('unresponsive', (): void => {
       this.isUnresponsive = true;
       void this.askAboutUnresponsive();
@@ -539,6 +549,55 @@ export class ElectronPageView extends PageView {
       this.logger.warn('browser', 'Could not ask for a sign-in.', error);
       callback();
     }
+  }
+
+  // The page covers the whole window (tabs, side strip and all) and the window the whole screen,
+  // until the page leaves full screen (Esc, or its own button).
+  private enterFullScreen(): void {
+    const window: BrowserWindow | undefined = this.window;
+    if (this.isFullScreen || window === undefined || window.isDestroyed()) {
+      return;
+    }
+    this.isFullScreen = true;
+    window.on('resize', this.refill);
+    if (!window.isFullScreen()) {
+      window.setFullScreen(true);
+    }
+    this.fillWindow();
+    this.observer?.fullScreenChanged(true);
+  }
+
+  // Everything comes back as it was: the page in its place, the window as large as it was.
+  private leaveFullScreen(): void {
+    if (!this.isFullScreen) {
+      return;
+    }
+    this.isFullScreen = false;
+    const window: BrowserWindow | undefined = this.window;
+    if (window !== undefined && !window.isDestroyed()) {
+      window.off('resize', this.refill);
+      if (!this.wasWindowFullScreen && window.isFullScreen()) {
+        window.setFullScreen(false);
+      }
+    }
+    this.view.setBorderRadius(cornerRadius);
+    if (this.shownBounds === undefined) {
+      this.view.setVisible(false);
+    } else {
+      this.show(this.shownBounds);
+    }
+    this.observer?.fullScreenChanged(false);
+  }
+
+  private fillWindow(): void {
+    const window: BrowserWindow | undefined = this.window;
+    if (!this.isFullScreen || window === undefined || window.isDestroyed()) {
+      return;
+    }
+    const [width = 0, height = 0] = window.getContentSize();
+    this.view.setBorderRadius(0);
+    this.view.setBounds({ x: 0, y: 0, width, height });
+    this.view.setVisible(true);
   }
 
   private async askAboutUnresponsive(): Promise<void> {

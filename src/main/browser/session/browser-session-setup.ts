@@ -3,6 +3,8 @@ import { type Session, type WebContents, webContents } from 'electron';
 import type { AppLogger } from '../../logging/app-logger';
 import type { HstsHostStore } from '../certificates/hsts-host-store';
 import { strictTransportSecurity } from '../certificates/strict-transport-security';
+import { pdfDownloadHeaders } from '../preferences/pdf-download-headers';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
 import type { PermissionGate } from '../permissions/permission-gate';
@@ -23,6 +25,7 @@ export class BrowserSessionSetup {
     private readonly passkeys: PasskeySupport,
     private readonly screens: ScreenShareGate,
     private readonly logger: AppLogger,
+    private readonly preferences: () => BrowserPreferences,
   ) {}
 
   /**
@@ -47,9 +50,7 @@ export class BrowserSessionSetup {
       },
     );
     this.applyPermissions(session, gate);
-    if (hsts !== undefined) {
-      this.followHsts(session, hsts);
-    }
+    this.watchResponses(session, hsts);
     session.registerPreloadScript({ type: 'frame', filePath: this.preloads.page });
     if (!this.passkeys.isAvailable) {
       session.registerPreloadScript({ type: 'frame', filePath: this.preloads.passkeyGuard });
@@ -110,17 +111,23 @@ export class BrowserSessionSetup {
     );
   }
 
-  // Notes the sites that ask for secure connections only (sent over one), so a certificate error on
-  // them is never offered as passable. Nothing about the response is changed.
-  private followHsts(session: Session, hsts: HstsHostStore): void {
+  // A session has one listener for responses: it makes a PDF page download when the user chose
+  // that, and notes the sites that ask for secure connections only (sent over one), so a
+  // certificate error on them is never offered as passable.
+  private watchResponses(session: Session, hsts: HstsHostStore | undefined): void {
     session.webRequest.onHeadersReceived(
       (
         details: Electron.OnHeadersReceivedListenerDetails,
         callback: (response: Electron.HeadersReceivedResponse) => void,
       ): void => {
-        callback({});
+        const headers: Record<string, Array<string>> | undefined = pdfDownloadHeaders(
+          this.preferences().pdfs,
+          details.resourceType,
+          details.responseHeaders,
+        );
+        callback(headers === undefined ? {} : { responseHeaders: headers });
         const header: string | undefined = strictTransportSecurity(details.responseHeaders);
-        if (header === undefined || !details.url.startsWith('https:')) {
+        if (hsts === undefined || header === undefined || !details.url.startsWith('https:')) {
           return;
         }
         const host: string = new URL(details.url).hostname;
