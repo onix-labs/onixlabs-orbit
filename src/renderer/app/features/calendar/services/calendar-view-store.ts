@@ -9,6 +9,7 @@ import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
@@ -58,6 +59,8 @@ export class CalendarViewStore {
     ReadonlyArray<CalendarOccurrence>
   >([]);
   public readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Reminders that are due, snoozed or were missed. */
+  public readonly reminders: WritableSignal<ReadonlyArray<ReminderItem>> = signal<ReadonlyArray<ReminderItem>>([]);
   /** True while a span beyond the usual window is being fetched from the accounts. */
   public readonly isLoadingRange: WritableSignal<boolean> = signal<boolean>(false);
   /** Changes that did not reach the user's accounts, waiting on the user. */
@@ -122,14 +125,16 @@ export class CalendarViewStore {
   public async refresh(): Promise<void> {
     const request: number = ++this.request;
     try {
-      const [calendars, settings, status, invitations, unsent] = await Promise.all([
+      const [calendars, settings, status, invitations, unsent, reminders] = await Promise.all([
         this.bridge.calendar.listCalendars(),
         this.bridge.calendar.getSettings(),
         this.bridge.calendar.getSyncStatus(),
         this.bridge.calendar.listInvitations(),
         this.bridge.calendar.listUnsent(),
+        this.bridge.calendar.listReminders(),
       ]);
       this.unsent.set(unsent);
+      this.reminders.set(reminders);
       this.calendars.set(calendars);
       this.settings.set(settings);
       this.status.set(status);
@@ -209,6 +214,23 @@ export class CalendarViewStore {
       result = await this.bridge.calendar.respond(request);
     });
     return result;
+  }
+
+  /** Opens a meeting's link in the system's browser (HTTPS only, checked again by the main process). */
+  public async openLink(url: string): Promise<void> {
+    await this.bridge.app.openExternal({ url });
+  }
+
+  public async snoozeReminder(reminder: ReminderItem, minutes: number): Promise<boolean> {
+    return this.attempt('Orbit could not snooze the reminder.', async (): Promise<void> => {
+      await this.bridge.calendar.snoozeReminder({ reminderKey: reminder.key, minutes });
+    });
+  }
+
+  public async dismissReminder(reminder: ReminderItem): Promise<boolean> {
+    return this.attempt('Orbit could not dismiss the reminder.', async (): Promise<void> => {
+      await this.bridge.calendar.dismissReminder({ reminderKey: reminder.key });
+    });
   }
 
   public async resolveUnsent(request: ResolveUnsentRequest): Promise<boolean> {

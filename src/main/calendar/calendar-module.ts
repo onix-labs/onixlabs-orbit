@@ -145,6 +145,9 @@ export class CalendarModule extends FeatureModule {
       scheduler,
       logger: context.logger,
       post,
+      changed: (): void => {
+        context.events.publish(calendarChangedContract, { reason: 'reminders' });
+      },
     });
     await service.ensureLocalCalendar();
     // A new account's calendars show without waiting for the next sync, and a removed account's go.
@@ -179,6 +182,8 @@ export class CalendarModule extends FeatureModule {
   private watchForReturn(sync: CalendarSync): () => void {
     const onResume: () => void = (): void => {
       sync.wake();
+      // What came due while the computer slept is summed up at once, not on the next tick.
+      void this.reminders?.check();
     };
     const onFocus: () => void = (): void => {
       sync.windowFocused();

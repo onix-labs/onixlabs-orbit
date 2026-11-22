@@ -1,5 +1,7 @@
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import { ReminderState } from '@shared/calendar/models/reminder-state';
+import { calendarDismissReminderContract } from '@shared/ipc/contracts/calendar-dismiss-reminder-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CalendarRecord } from '../storage/calendar-record';
@@ -83,5 +85,61 @@ describe('ReminderService', (): void => {
     bed.clock.time = Date.parse('2026-11-20T11:00:00Z');
     await reminders.check();
     expect(notifier.shown).toEqual([]);
+  });
+
+  it('brings a reminder snoozed for an hour back an hour later, after its event began', async (): Promise<void> => {
+    bed.clock.time = Date.parse('2026-11-20T09:45:00Z');
+    await reminders.check();
+    notifier.snoozeLast(60);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    bed.clock.time = Date.parse('2026-11-20T10:44:00Z');
+    await reminders.check();
+    expect(notifier.shown).toHaveLength(1);
+    bed.clock.time = Date.parse('2026-11-20T10:45:10Z');
+    await reminders.check();
+
+    expect(notifier.shown).toHaveLength(2);
+    expect(notifier.shown[1]).toMatchObject({ title: 'Call with Sam', minutesUntil: -45 });
+  });
+
+  it('says what was missed while the computer slept, once', async (): Promise<void> => {
+    bed.clock.time = Date.parse('2026-11-20T10:20:00Z');
+
+    await reminders.check();
+    await reminders.check();
+
+    expect(notifier.shown).toEqual([]);
+    expect(notifier.missed).toEqual([[expect.objectContaining({ title: 'Call with Sam', minutesUntil: -20 })]]);
+    expect(await reminders.list()).toMatchObject([{ title: 'Call with Sam', state: ReminderState.Missed }]);
+  });
+
+  it('forgets reminders missed more than half a day ago', async (): Promise<void> => {
+    bed.clock.time = Date.parse('2026-11-21T00:00:00Z');
+    await reminders.check();
+    expect(notifier.missed).toEqual([]);
+  });
+
+  it('lists what is due and snoozed until dismissed', async (): Promise<void> => {
+    bed.clock.time = Date.parse('2026-11-20T09:45:00Z');
+    await reminders.check();
+    const [due] = await reminders.list();
+    expect(due).toMatchObject({ state: ReminderState.Due, title: 'Call with Sam', start: '2026-11-20T10:00:00.000Z' });
+
+    await reminders.snooze(due?.key ?? '', 10);
+    expect(await reminders.list()).toMatchObject([
+      { state: ReminderState.Snoozed, snoozedUntil: '2026-11-20T09:55:00.000Z' },
+    ]);
+
+    await reminders.dismiss(due?.key ?? '');
+    expect(await reminders.list()).toEqual([]);
+  });
+
+  it('only lets a window name a reminder by its key', (): void => {
+    expect(calendarDismissReminderContract.request.safeParse({ reminderKey: 'k' }).success).toBe(true);
+    expect(calendarDismissReminderContract.request.safeParse({ reminderKey: '' }).success).toBe(false);
+    expect(calendarDismissReminderContract.request.safeParse({ reminderKey: 'k', sql: 'x' }).success).toBe(false);
+    expect(calendarDismissReminderContract.request.safeParse({ reminderKey: 'k'.repeat(5000) }).success).toBe(false);
   });
 });

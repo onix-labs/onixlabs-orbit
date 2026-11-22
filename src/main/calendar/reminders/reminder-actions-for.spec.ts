@@ -25,11 +25,17 @@ describe('reminderActionsFor', (): void => {
       ReminderAction.Join,
       ReminderAction.SnoozeFive,
       ReminderAction.SnoozeFifteen,
+      ReminderAction.SnoozeHour,
+      ReminderAction.SnoozeUntilStart,
     ]);
   });
 
   it('offers only the snoozes without a link', (): void => {
-    expect(reminderActionsFor(notice(''), policy)).toEqual([ReminderAction.SnoozeFive, ReminderAction.SnoozeFifteen]);
+    expect(reminderActionsFor({ ...notice(''), minutesUntil: 0 }, policy)).toEqual([
+      ReminderAction.SnoozeFive,
+      ReminderAction.SnoozeFifteen,
+      ReminderAction.SnoozeHour,
+    ]);
   });
 
   it('never offers to open a link that is not plain HTTPS', (): void => {

@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { ReminderState } from '@shared/calendar/models/reminder-state';
 import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
@@ -137,6 +138,34 @@ describe('CalendarPage', (): void => {
 
     expect(preview.resolved).toEqual([{ id: 7, resolution: UnsentResolution.Retry }]);
     expect(queryByTestId(fixture, 'unsent-changes')).toBeUndefined();
+  });
+
+  it('lists reminders that are due or missed, and dismisses one', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    const [event] = store.visibleOccurrences();
+    if (!(bridge.calendar instanceof PreviewCalendar) || event === undefined) {
+      throw new Error('No preview calendar.');
+    }
+    bridge.calendar.reminders = [
+      {
+        key: 'r1',
+        state: ReminderState.Missed,
+        eventId: event.eventId,
+        title: 'Standup',
+        start: event.start,
+        onlineMeetingUrl: 'https://teams.microsoft.com/l/meetup-join/abc',
+      },
+    ];
+    await store.refresh();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'reminder-list')?.textContent).toContain('Missed');
+    expect(queryByTestId(fixture, 'reminder-join')).toBeDefined();
+    queryByTestId(fixture, 'reminder-dismiss')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'reminder-list')).toBeUndefined();
   });
 
   it('leaves keys typed into fields alone', (): void => {

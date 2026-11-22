@@ -325,8 +325,13 @@ the view: after a clash both versions with Keep mine and Keep the account's, oth
 Discard, with the event marked "Not saved to your account" meanwhile. Changes made to a new series
 before Outlook or Google had it (a deleted date, a changed occurrence) are sent as soon as their
 occurrences are listed. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
-posted; reminders are desktop notifications with snooze, and Join for a meeting with an HTTPS
-link. Calendars are checked again on waking from sleep and when an Orbit window comes to the front
+posted; reminders are desktop notifications shown by the main process (so they need no window
+open), with Join for a meeting with an HTTPS link and snoozes of 5 and 15 minutes, an hour, and
+until it starts; a snooze always comes back at the chosen time. Reminders missed while Orbit was
+away (asleep, or not running) within the last 12 hours come in one "while you were away"
+notification, checked again on waking. The calendar lists what is due, snoozed or missed, with
+Join, Open, Snooze and Dismiss (migration 304). Whether Orbit keeps running in the menu bar when its
+windows close is the app shell's decision, not the calendar's. Calendars are checked again on waking from sleep and when an Orbit window comes to the front
 (at most every two minutes). A range query reads only the series that may reach it: each row keeps
 when its series ends at the latest and which occurrence a changed one replaces (migration 302).
 Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and

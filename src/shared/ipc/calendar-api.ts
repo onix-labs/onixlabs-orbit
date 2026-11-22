@@ -3,6 +3,7 @@ import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence'
 import type { CalendarSettings } from '../calendar/models/calendar-settings';
 import type { CalendarSummary } from '../calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '../calendar/models/calendar-sync-status';
+import type { ReminderItem } from '../calendar/models/reminder-item';
 import type { UnsentChange } from '../calendar/models/unsent-change';
 import type { CalendarChangeListener } from '../calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '../calendar/requests/calendar-request';
@@ -13,6 +14,7 @@ import type { ExportResult } from '../calendar/requests/export-result';
 import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
 import type { ImportResult } from '../calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '../calendar/requests/occurrence-range-request';
+import type { ReminderRequest } from '../calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '../calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '../calendar/requests/respond-request';
 import type { RespondResult } from '../calendar/requests/respond-result';
@@ -45,6 +47,9 @@ export interface CalendarApi {
   getSettings(): Promise<CalendarSettings>;
   updateSettings(settings: CalendarSettings): Promise<CalendarSettings>;
   snoozeReminder(request: SnoozeRequest): Promise<void>;
+  /** The reminders that are due, snoozed or were missed. */
+  listReminders(): Promise<ReadonlyArray<ReminderItem>>;
+  dismissReminder(request: ReminderRequest): Promise<void>;
   /** Changes that did not reach the user's accounts, for them to settle. */
   listUnsent(): Promise<ReadonlyArray<UnsentChange>>;
   /** Fetches a span beyond the usual window from the accounts, for the view the user went to. */

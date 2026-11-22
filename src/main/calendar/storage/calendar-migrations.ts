@@ -102,4 +102,12 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
       'CREATE INDEX calendar_fetched_ranges_calendar ON calendar_fetched_ranges (calendar_id, start_ms)',
     ],
   },
+  {
+    version: 304,
+    description: 'Reminders missed while Orbit was away, and those the user dismissed',
+    statements: [
+      'ALTER TABLE calendar_reminders ADD COLUMN was_missed INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE calendar_reminders ADD COLUMN dismissed_at INTEGER',
+    ],
+  },
 ];

@@ -12,6 +12,7 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
@@ -37,6 +38,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
@@ -332,6 +334,19 @@ export class PreviewCalendar implements CalendarApi {
 
   public async ensureRange(request: OccurrenceRangeRequest): Promise<void> {
     this.ensured.push(request);
+    await Promise.resolve();
+  }
+
+  /** Reminders to list; tests put them here. */
+  public reminders: Array<ReminderItem> = [];
+
+  public async listReminders(): Promise<ReadonlyArray<ReminderItem>> {
+    return Promise.resolve([...this.reminders]);
+  }
+
+  public async dismissReminder(request: ReminderRequest): Promise<void> {
+    this.reminders = this.reminders.filter((item: ReminderItem): boolean => item.key !== request.reminderKey);
+    this.changed('reminders');
     await Promise.resolve();
   }
 

@@ -1,9 +1,13 @@
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
+import { ReminderState } from '@shared/calendar/models/reminder-state';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 
+import type { ReminderMark } from '../storage/reminder-mark';
 import type { CancelTask } from '../support/cancel-task';
+import type { ReminderNotice } from './reminder-notice';
 import type { ReminderServiceDependencies } from './reminder-service-dependencies';
 import type { UpcomingReminder } from './upcoming-reminder';
 
@@ -12,8 +16,13 @@ const tick: number = 30_000;
 const refreshEvery: number = 10 * minute;
 /** The longest reminder lead Orbit allows: four weeks. */
 const longestLead: number = 28 * 24 * 60 * minute;
-/** A reminder missed while the computer slept still shows if its event started this recently. */
+/** A reminder shown this late after its event began still counts as on time. */
 const grace: number = 5 * minute;
+/**
+ * A reminder missed while Orbit was away (the computer asleep, Orbit not running) is listed in the
+ * "while you were away" summary if its event began within this long.
+ */
+const missedWindow: number = 12 * 60 * minute;
 /** Agents hear that a meeting is about to start this long before it does. */
 const startingSoon: number = 10 * minute;
 
@@ -56,26 +65,96 @@ export class ReminderService {
    */
   public async snooze(key: string, minutes: number): Promise<void> {
     await this.deps.notices.snoozeReminder(key, this.deps.clock.now() + minutes * minute);
+    this.deps.changed?.();
   }
 
-  /** Checks for due reminders now. */
+  /**
+   * Checks for due reminders now. A snoozed one comes back at the chosen time, whenever its event
+   * began; one missed while Orbit was away goes in a single "while you were away" summary.
+   */
   public async check(): Promise<void> {
     const now: number = this.deps.clock.now();
     if (now - this.refreshedAt >= refreshEvery) {
       await this.refresh(now);
     }
-    const handled: ReadonlyMap<string, number | undefined> = await this.deps.notices.reminders();
+    const marks: ReadonlyMap<string, ReminderMark> = await this.deps.notices.reminders();
+    const missed: Array<UpcomingReminder> = [];
+    let changed: boolean = false;
     for (const reminder of this.upcoming) {
       this.announceStartingSoon(reminder, now);
-      const isHandled: boolean = handled.has(reminder.key);
-      const snoozedUntil: number | undefined = handled.get(reminder.key);
-      const isDue: boolean = isHandled ? snoozedUntil !== undefined && snoozedUntil <= now : reminder.fireAt <= now;
-      if (!isDue || now > reminder.start + grace) {
+      const mark: ReminderMark | undefined = marks.get(reminder.key);
+      if (mark?.snoozedUntil !== undefined) {
+        if (mark.snoozedUntil <= now) {
+          await this.deps.notices.markReminderFired(reminder.key, now);
+          this.show(reminder, now);
+          changed = true;
+        }
         continue;
       }
-      await this.deps.notices.markReminderFired(reminder.key, now);
-      this.show(reminder, now);
+      if (mark !== undefined || reminder.fireAt > now) {
+        continue;
+      }
+      if (now <= reminder.start + grace) {
+        await this.deps.notices.markReminderFired(reminder.key, now);
+        this.show(reminder, now);
+        changed = true;
+      } else if (now <= reminder.start + missedWindow) {
+        await this.deps.notices.markReminderFired(reminder.key, now, true);
+        missed.push(reminder);
+        changed = true;
+      }
     }
+    if (missed.length > 0) {
+      this.deps.notifier.showMissed(
+        missed.map((reminder: UpcomingReminder): ReminderNotice => this.noticeOf(reminder, now)),
+      );
+    }
+    if (changed) {
+      this.deps.changed?.();
+    }
+  }
+
+  /**
+   * The reminders to list: shown and not yet dismissed while their event lasts, snoozed, or
+   * missed while Orbit was away.
+   */
+  public async list(): Promise<ReadonlyArray<ReminderItem>> {
+    const now: number = this.deps.clock.now();
+    if (now - this.refreshedAt >= refreshEvery) {
+      await this.refresh(now);
+    }
+    const marks: ReadonlyMap<string, ReminderMark> = await this.deps.notices.reminders();
+    const zone: string = this.deps.viewTimeZone();
+    return this.upcoming.flatMap((reminder: UpcomingReminder): ReadonlyArray<ReminderItem> => {
+      const mark: ReminderMark | undefined = marks.get(reminder.key);
+      if (mark === undefined || mark.dismissedAt !== undefined) {
+        return [];
+      }
+      const isSnoozed: boolean = mark.snoozedUntil !== undefined && mark.snoozedUntil > now;
+      const hasEnded: boolean = eventTimeRange(reminder.occurrence.end, zone) <= now;
+      if (!isSnoozed && (mark.firedAt === undefined || (hasEnded && !mark.wasMissed))) {
+        return [];
+      }
+      const { occurrence } = reminder;
+      return [
+        {
+          key: reminder.key,
+          state: isSnoozed ? ReminderState.Snoozed : mark.wasMissed ? ReminderState.Missed : ReminderState.Due,
+          eventId: occurrence.eventId,
+          title: occurrence.title,
+          start: occurrence.start,
+          occurrenceStart: occurrence.occurrenceStart,
+          onlineMeetingUrl: occurrence.onlineMeetingUrl,
+          snoozedUntil: isSnoozed ? new Date(mark.snoozedUntil ?? now).toISOString() : undefined,
+        },
+      ];
+    });
+  }
+
+  /** Takes a reminder off the list. */
+  public async dismiss(key: string): Promise<void> {
+    await this.deps.notices.dismissReminder(key, this.deps.clock.now());
+    this.deps.changed?.();
   }
 
   private schedule(): void {
@@ -94,7 +173,10 @@ export class ReminderService {
   }
 
   private async refresh(now: number): Promise<void> {
-    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.deps.occurrences(now - grace, now + longestLead);
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.deps.occurrences(
+      now - missedWindow,
+      now + longestLead,
+    );
     const zone: string = this.deps.viewTimeZone();
     this.upcoming = occurrences.flatMap((occurrence: CalendarOccurrence): ReadonlyArray<UpcomingReminder> => {
       if (occurrence.myResponse === ResponseStatus.Declined) {
@@ -116,21 +198,22 @@ export class ReminderService {
   }
 
   private show(reminder: UpcomingReminder, now: number): void {
+    this.deps.notifier.show(this.noticeOf(reminder, now), (minutes: number): void => {
+      void this.snooze(reminder.key, minutes);
+    });
+  }
+
+  private noticeOf(reminder: UpcomingReminder, now: number): ReminderNotice {
     const { occurrence } = reminder;
-    this.deps.notifier.show(
-      {
-        key: reminder.key,
-        title: occurrence.title,
-        start: occurrence.start,
-        isAllDay: occurrence.isAllDay,
-        location: occurrence.location,
-        onlineMeetingUrl: occurrence.onlineMeetingUrl,
-        minutesUntil: Math.round((reminder.start - now) / minute),
-      },
-      (minutes: number): void => {
-        void this.snooze(reminder.key, minutes);
-      },
-    );
+    return {
+      key: reminder.key,
+      title: occurrence.title,
+      start: occurrence.start,
+      isAllDay: occurrence.isAllDay,
+      location: occurrence.location,
+      onlineMeetingUrl: occurrence.onlineMeetingUrl,
+      minutesUntil: Math.round((reminder.start - now) / minute),
+    };
   }
 
   private announceStartingSoon(reminder: UpcomingReminder, now: number): void {

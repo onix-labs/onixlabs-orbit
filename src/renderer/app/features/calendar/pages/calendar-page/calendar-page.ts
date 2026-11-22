@@ -29,7 +29,10 @@ import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-s
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
@@ -62,6 +65,7 @@ import { MonthGrid } from '../../components/month-grid/month-grid';
 import { SettingsDialog } from '../../components/settings-dialog/settings-dialog';
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
+import { ReminderList } from '../../components/reminder-list/reminder-list';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
@@ -91,6 +95,7 @@ const tick: number = 30_000;
     Notice,
     TimeGrid,
     UnsentChanges,
+    ReminderList,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -120,6 +125,7 @@ export class CalendarPage implements OnInit {
   protected readonly accountsNotice: Signal<string>;
   protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
   protected readonly isLoadingRange: Signal<boolean>;
+  protected readonly reminders: Signal<ReadonlyArray<ReminderItem>>;
 
   public constructor(
     private readonly store: CalendarViewStore,
@@ -145,6 +151,7 @@ export class CalendarPage implements OnInit {
     this.error = store.error;
     this.unsent = store.unsent;
     this.isLoadingRange = store.isLoadingRange;
+    this.reminders = store.reminders;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
@@ -227,6 +234,27 @@ export class CalendarPage implements OnInit {
 
   protected async syncNow(): Promise<void> {
     await this.store.syncNow();
+  }
+
+  protected async snoozeReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.snoozeReminder(reminder, 15);
+  }
+
+  protected async dismissReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.dismissReminder(reminder);
+  }
+
+  /** Goes to the reminder's day, where its event is. */
+  protected openReminder(reminder: ReminderItem): void {
+    const date: CivilDate =
+      (/^\d{4}-\d{2}-\d{2}$/.test(reminder.start) ? parseCivilDate(reminder.start) : undefined) ??
+      civilDateOf(Date.parse(reminder.start), this.timeZone());
+    this.store.goTo(date);
+    this.store.setView(CalendarViewKind.Day);
+  }
+
+  protected async joinReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.openLink(reminder.onlineMeetingUrl);
   }
 
   protected async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {

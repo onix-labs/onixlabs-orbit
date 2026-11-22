@@ -12,6 +12,8 @@ const labels: ReadonlyMap<ReminderAction, string> = new Map<ReminderAction, stri
   [ReminderAction.Join, 'Join'],
   [ReminderAction.SnoozeFive, 'Snooze 5 minutes'],
   [ReminderAction.SnoozeFifteen, 'Snooze 15 minutes'],
+  [ReminderAction.SnoozeHour, 'Snooze 1 hour'],
+  [ReminderAction.SnoozeUntilStart, 'Remind me when it starts'],
 ]);
 
 /**
@@ -65,10 +67,40 @@ export class ElectronReminderNotifier extends ReminderNotifier {
         case ReminderAction.SnoozeFifteen:
           snooze(15);
           return;
+        case ReminderAction.SnoozeHour:
+          snooze(60);
+          return;
+        case ReminderAction.SnoozeUntilStart:
+          snooze(Math.max(1, notice.minutesUntil));
+          return;
         case undefined:
           return;
       }
     });
+    notification.on('click', (): void => {
+      this.openCalendar();
+    });
+    notification.on('close', (): void => {
+      this.showing.delete(notification);
+    });
+    notification.show();
+  }
+
+  public showMissed(notices: ReadonlyArray<ReminderNotice>): void {
+    if (!Notification.isSupported() || notices.length === 0) {
+      return;
+    }
+    const lines: ReadonlyArray<string> = notices.map((notice: ReminderNotice): string =>
+      notice.isAllDay
+        ? `${notice.title || 'Event'} (today)`
+        : `${notice.title || 'Event'}, began ${String(Math.max(1, -notice.minutesUntil))} min ago`,
+    );
+    const notification: Notification = new Notification({
+      title:
+        notices.length === 1 ? 'Missed while you were away' : `${String(notices.length)} missed while you were away`,
+      body: lines.slice(0, 4).join('\n') + (lines.length > 4 ? `\nand ${String(lines.length - 4)} more` : ''),
+    });
+    this.showing.add(notification);
     notification.on('click', (): void => {
       this.openCalendar();
     });
