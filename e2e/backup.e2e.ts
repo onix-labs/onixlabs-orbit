@@ -1,9 +1,11 @@
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { expect, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { OrbitUi } from './orbit-ui';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function openBackupSettings(window: Page): Promise<void> {
@@ -48,6 +50,35 @@ test('backs up from Settings, and offers the backup when the database is damaged
     expect(await readdir(join(first.dataFolder, 'Damaged data'))).toHaveLength(1);
   } finally {
     await second.dispose();
+  }
+});
+
+test('keeps notes as plain files in a chosen folder, following changes, renames and deletions', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const chosen: string = await mkdtemp(join(tmpdir(), 'orbit-e2e-mirror-'));
+  const copy: string = join(await realpath(chosen), 'Orbit Notes');
+  const files = async (): Promise<ReadonlyArray<string>> => (await readdir(copy)).sort();
+  try {
+    await writeNote(orbit.window, '# Shopping\n\nMilk');
+    await openBackupSettings(orbit.window);
+    await new OrbitUi(orbit).chooseInFileDialogs(chosen);
+    await orbit.window.getByTestId('choose-notes-mirror').click();
+    await expect(orbit.window.getByTestId('notes-mirror-folder')).toContainText('Orbit Notes');
+    expect(await readFile(join(copy, 'Shopping.md'), 'utf8')).toContain('Milk');
+
+    await orbit.window.getByTestId('part-notes').click();
+    await orbit.window.getByTestId('note-Shopping').click();
+    await orbit.window.getByTestId('note-body').fill('# Groceries\n\nMilk and eggs');
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+    await expect.poll(files, { timeout: 10_000 }).toEqual(['Groceries.md']);
+    expect(await readFile(join(copy, 'Groceries.md'), 'utf8')).toContain('Milk and eggs');
+
+    await orbit.window.getByTestId('note-menu').click();
+    await orbit.window.getByTestId('trash-note').click();
+    await expect.poll(files, { timeout: 10_000 }).toEqual([]);
+  } finally {
+    await orbit.dispose();
+    await rm(chosen, { recursive: true, force: true });
   }
 });
 

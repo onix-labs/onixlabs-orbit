@@ -134,11 +134,11 @@ export class NoteStore {
   public async forExport(notebookId: NotebookId | undefined): Promise<ReadonlyArray<Note>> {
     const rows: ReadonlyArray<SqliteRow> =
       notebookId === undefined
-        ? await this.database.query(`SELECT ${noteColumns} FROM notes n WHERE n.state != ? ORDER BY n.title`, [
+        ? await this.database.query(`SELECT ${noteColumns} FROM notes n WHERE n.state != ? ORDER BY n.title, n.seq`, [
             NoteState.Trashed,
           ])
         : await this.database.query(
-            `SELECT ${noteColumns} FROM notes n WHERE n.state != ? AND n.notebook_id IN (${notebookSubtreeSql}) ORDER BY n.title`,
+            `SELECT ${noteColumns} FROM notes n WHERE n.state != ? AND n.notebook_id IN (${notebookSubtreeSql}) ORDER BY n.title, n.seq`,
             [NoteState.Trashed, notebookId],
           );
     return rows.map((row: SqliteRow): Note => this.rows.note(row));

@@ -1,4 +1,6 @@
 import type { NotesApi } from '@shared/ipc/notes-api';
+import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
+import type { NotesMirrorStatusListener } from '@shared/notes/notes-mirror-status-listener';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request';
 import type { Attachment } from '@shared/notes/attachment';
@@ -60,6 +62,8 @@ export class PreviewNotes implements NotesApi {
   private readonly revisions: Array<NoteRevisionDetail> = [];
   private readonly images: Map<AttachmentId, AttachmentData> = new Map<AttachmentId, AttachmentData>();
   private readonly listeners: Set<NotesChangedListener> = new Set<NotesChangedListener>();
+  private readonly mirrorListeners: Set<NotesMirrorStatusListener> = new Set<NotesMirrorStatusListener>();
+  private mirror: NotesMirrorStatus = { folder: undefined, lastSyncedAt: undefined, lastError: undefined, notes: 0 };
   private clock: number = Date.parse('2026-11-20T09:00:00.000Z');
   private nextRevision: number = 1;
 
@@ -359,11 +363,44 @@ export class PreviewNotes implements NotesApi {
     return Promise.resolve(undefined);
   }
 
+  public async getMirror(): Promise<NotesMirrorStatus> {
+    return Promise.resolve(this.mirror);
+  }
+
+  public async chooseMirrorFolder(): Promise<NotesMirrorStatus> {
+    this.mirror = {
+      folder: '/Users/preview/iCloud Drive/Orbit Notes',
+      lastSyncedAt: new Date().toISOString(),
+      lastError: undefined,
+      notes: this.notes.size,
+    };
+    return this.announceMirror();
+  }
+
+  public async stopMirror(): Promise<NotesMirrorStatus> {
+    this.mirror = { folder: undefined, lastSyncedAt: undefined, lastError: undefined, notes: 0 };
+    return this.announceMirror();
+  }
+
+  public onMirrorChanged(listener: NotesMirrorStatusListener): Unsubscribe {
+    this.mirrorListeners.add(listener);
+    return (): void => {
+      this.mirrorListeners.delete(listener);
+    };
+  }
+
   public onChanged(listener: NotesChangedListener): Unsubscribe {
     this.listeners.add(listener);
     return (): void => {
       this.listeners.delete(listener);
     };
+  }
+
+  private async announceMirror(): Promise<NotesMirrorStatus> {
+    for (const listener of this.mirrorListeners) {
+      listener(this.mirror);
+    }
+    return Promise.resolve(this.mirror);
   }
 
   private inScope(note: Note, scope: NoteScope): boolean {

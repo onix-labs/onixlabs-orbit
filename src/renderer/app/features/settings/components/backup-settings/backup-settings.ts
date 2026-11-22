@@ -31,6 +31,7 @@ import { BackupReason } from '@shared/backup/backup-reason';
 import { DatabaseHealth } from '@shared/backup/database-health';
 import { formatBytes } from '@shared/downloads/format-bytes';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 
@@ -44,7 +45,7 @@ const reasonLabels: ReadonlyMap<BackupReason, string> = new Map<BackupReason, st
 /**
  * Settings › Backup: where Orbit backs up its database, how often and how many it keeps, how it
  * has been going (with a clear warning when backups fail or the data is damaged), "Back up now",
- * and the backups to restore from.
+ * the backups to restore from, and the plain-file copy of the notes.
  */
 @Component({
   selector: 'app-backup-settings',
@@ -59,7 +60,6 @@ export class BackupSettings implements OnInit {
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly danger: Intent = Intent.Danger;
   protected readonly warning: Intent = Intent.Warning;
-  protected readonly neutral: Intent = Intent.Neutral;
   protected readonly frequencyOptions: ReadonlyArray<SegmentedOption> = [
     { value: BackupFrequency.Hourly, label: 'Every hour' },
     { value: BackupFrequency.Daily, label: 'Every day' },
@@ -72,6 +72,9 @@ export class BackupSettings implements OnInit {
     undefined,
   );
   protected readonly isBackingUp: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly mirror: WritableSignal<NotesMirrorStatus | undefined> = signal<NotesMirrorStatus | undefined>(
+    undefined,
+  );
   protected readonly isDamaged: Signal<boolean> = computed<boolean>(
     (): boolean => this.overview()?.status.databaseHealth === DatabaseHealth.Damaged,
   );
@@ -92,9 +95,16 @@ export class BackupSettings implements OnInit {
     const unsubscribe: Unsubscribe = this.bridge.backup.onChanged((overview: BackupOverview): void => {
       this.overview.set(overview);
     });
-    this.destroyRef.onDestroy(unsubscribe);
+    const unsubscribeMirror: Unsubscribe = this.bridge.notes.onMirrorChanged((status: NotesMirrorStatus): void => {
+      this.mirror.set(status);
+    });
+    this.destroyRef.onDestroy((): void => {
+      unsubscribe();
+      unsubscribeMirror();
+    });
     this.pendingTasks.run(async (): Promise<void> => {
       this.overview.set(await this.bridge.backup.getOverview());
+      this.mirror.set(await this.bridge.notes.getMirror());
     });
   }
 
@@ -146,6 +156,18 @@ export class BackupSettings implements OnInit {
     } finally {
       this.isBackingUp.set(false);
     }
+  }
+
+  protected async chooseMirrorFolder(): Promise<void> {
+    try {
+      this.mirror.set(await this.bridge.notes.chooseMirrorFolder());
+    } catch {
+      this.toasts.show('Orbit could not use that folder. Choose another.', Intent.Danger);
+    }
+  }
+
+  protected async stopMirror(): Promise<void> {
+    this.mirror.set(await this.bridge.notes.stopMirror());
   }
 
   protected async restore(backup: BackupEntry): Promise<void> {

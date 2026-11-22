@@ -21,6 +21,10 @@ export class FakeNotesDialogs extends NotesDialogs {
     return Promise.resolve(this.answer);
   }
 
+  public async chooseMirrorFolder(_senderId: number): Promise<string | undefined> {
+    return Promise.resolve(this.answer);
+  }
+
   public async chooseExportFile(
     _senderId: number,
     suggestedName: string,

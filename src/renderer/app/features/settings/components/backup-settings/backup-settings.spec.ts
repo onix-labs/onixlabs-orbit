@@ -59,4 +59,15 @@ describe('BackupSettings', (): void => {
     expect(queryByTestId(fixture, 'backup-folder')?.textContent).toContain('iCloud Drive');
     expect(queryByTestId(fixture, 'backup-same-disk')).toBeUndefined();
   });
+
+  it('starts and stops the plain-file copy of the notes', async (): Promise<void> => {
+    await show();
+    expect(queryByTestId(fixture, 'notes-mirror-folder')).toBeUndefined();
+    queryByTestId(fixture, 'choose-notes-mirror')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'notes-mirror-folder')?.textContent).toContain('Orbit Notes');
+    queryByTestId(fixture, 'stop-notes-mirror')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'notes-mirror-folder')).toBeUndefined();
+  });
 });

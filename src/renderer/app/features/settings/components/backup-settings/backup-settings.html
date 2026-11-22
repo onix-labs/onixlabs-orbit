@@ -118,3 +118,54 @@
     }
   </pebble-list>
 </pebble-card>
+
+<pebble-card data-testid="notes-mirror">
+  <h2 class="backup__section">Notes as plain files</h2>
+  <p class="backup__lead">
+    Orbit can keep a folder of ordinary Markdown files with their pictures in step with your notes, within moments of
+    each change, so you can read them without Orbit. Point it at iCloud Drive, Dropbox or another drive for a second
+    copy. Orbit only writes this folder and never reads it back: changes made to the files there are overwritten.
+  </p>
+  @if (mirror(); as status) {
+    @if (status.lastError; as error) {
+      <pebble-notice heading="The notes folder isn’t up to date" data-testid="notes-mirror-failing" [intent]="danger">
+        {{ error }}
+      </pebble-notice>
+    }
+    @if (status.folder; as folder) {
+      <div class="backup__row">
+        <span class="backup__label">Kept in</span>
+        <span class="backup__muted" data-testid="notes-mirror-folder">{{ folder }}</span>
+      </div>
+      @if (status.lastSyncedAt; as syncedAt) {
+        <p class="backup__muted" data-testid="notes-mirror-synced">
+          {{ status.notes }} {{ status.notes === 1 ? 'note' : 'notes' }}, written {{ when(syncedAt) }}
+        </p>
+      }
+    }
+    <div class="backup__actions">
+      <button
+        type="button"
+        pebble-button
+        [size]="small"
+        data-testid="choose-notes-mirror"
+        (click)="chooseMirrorFolder()"
+      >
+        <pebble-icon name="folder" />
+        {{ status.folder === undefined ? 'Keep Notes as Files…' : 'Choose Another Folder…' }}
+      </button>
+      @if (status.folder !== undefined) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="ghost"
+          data-testid="stop-notes-mirror"
+          (click)="stopMirror()"
+        >
+          Stop
+        </button>
+      }
+    </div>
+  }
+</pebble-card>

@@ -11,13 +11,23 @@ import type { EventPublisher } from '../ipc/event-publisher';
  * user made on purpose (saving, or leaving the note), never of each autosave while typing.
  */
 export class NotesNotifier {
+  private readonly listeners: Set<() => void> = new Set<() => void>();
+
   public constructor(
     private readonly events: EventPublisher,
     private readonly orbitEvents: OrbitEvents,
   ) {}
 
+  /** Hears of every change, as windows do (the plain-file copy follows them). */
+  public listen(listener: () => void): void {
+    this.listeners.add(listener);
+  }
+
   public changed(noteId: NoteId | undefined): void {
     this.events.publish(notesChangedContract, { noteId });
+    for (const listener of this.listeners) {
+      listener();
+    }
   }
 
   public saved(note: Note, occurredAt: string): void {
