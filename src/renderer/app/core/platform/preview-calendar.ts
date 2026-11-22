@@ -41,6 +41,7 @@ import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-uns
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -319,6 +320,11 @@ export class PreviewCalendar implements CalendarApi {
   public async snoozeReminder(request: SnoozeRequest): Promise<void> {
     this.snoozed.push(request);
     await Promise.resolve();
+  }
+
+  /** The preview's account series are Orbit's own, so none needs fetching. */
+  public async getSeriesRule(_request: EventRequest): Promise<SeriesRuleResult> {
+    return Promise.resolve({});
   }
 
   public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {

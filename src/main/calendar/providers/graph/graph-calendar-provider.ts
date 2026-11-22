@@ -3,6 +3,13 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { addDays } from '@shared/calendar/time/add-days';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
+import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import { formatInstant } from '@shared/calendar/time/format-instant';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
@@ -20,6 +27,7 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
@@ -31,6 +39,10 @@ import type { GraphEventDto } from './graph-event-dto';
 import { graphEventDtoSchema } from './graph-event-dto-schema';
 import type { GraphPageDto } from './graph-page-dto';
 import { graphPageDtoSchema } from './graph-page-dto-schema';
+import type { GraphRecurrenceDto } from './graph-recurrence-dto';
+import { graphRecurrenceDtoSchema } from './graph-recurrence-dto-schema';
+import { graphRecurrenceRuleOf } from './graph-recurrence-rule-of';
+import type { GraphSeries } from './graph-series';
 import { mapGraphEvent } from './map-graph-event';
 
 const base: string = 'https://graph.microsoft.com/v1.0';
@@ -208,6 +220,41 @@ export class GraphCalendarProvider extends CalendarProvider {
     );
   }
 
+  public async fetchSeriesRule(
+    account: Account,
+    _calendar: CalendarRecord,
+    seriesRemoteId: string,
+  ): Promise<RecurrenceRule | undefined> {
+    const { master, recurrence } = await this.getSeries(account, seriesRemoteId);
+    return recurrence === undefined
+      ? undefined
+      : graphRecurrenceRuleOf(recurrence, master.isAllDay === true, this.zoneOf(master));
+  }
+
+  public async endSeries(account: Account, _calendar: CalendarRecord, end: RemoteSeriesEnd): Promise<void> {
+    const { master, recurrence } = await this.getSeries(account, end.seriesRemoteId);
+    if (recurrence === undefined) {
+      return;
+    }
+    const zone: string = this.zoneOf(master);
+    const before: CivilDate =
+      parseInstant(end.before) === undefined
+        ? (parseCivilDate(end.before) ?? civilDateOf(0, 'UTC'))
+        : civilDateOf(parseInstant(end.before) ?? 0, zone);
+    // Graph ends a series on a day, the last one an occurrence may fall on.
+    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(end.seriesRemoteId)}`, {
+      recurrence: {
+        pattern: recurrence.pattern,
+        range: {
+          ...recurrence.range,
+          type: 'endDate',
+          endDate: formatCivilDate(addDays(before, -1)),
+          numberOfOccurrences: 0,
+        },
+      },
+    });
+  }
+
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
     const action: string = responseActions.get(response.response) ?? 'accept';
     const remoteId: string = response.record.remoteId ?? '';
@@ -216,6 +263,24 @@ export class GraphCalendarProvider extends CalendarProvider {
       sendResponse: true,
     });
     return undefined;
+  }
+
+  private async getSeries(account: Account, id: string): Promise<GraphSeries> {
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/events/${encodeURIComponent(id)}?$select=${eventFields},recurrence`,
+    );
+    const body: unknown = this.json(response);
+    const master: GraphEventDto = graphEventDtoSchema.parse(body);
+    const recurrence: ZodSafeParseResult<GraphRecurrenceDto> = graphRecurrenceDtoSchema.safeParse(
+      typeof body === 'object' && body !== null && 'recurrence' in body ? body.recurrence : undefined,
+    );
+    return { master, recurrence: recurrence.success ? recurrence.data : undefined };
+  }
+
+  private zoneOf(master: GraphEventDto): string {
+    return ianaTimeZoneFor(master.originalStartTimeZone ?? undefined) ?? this.fallbackTimeZone();
   }
 
   private async getEvent(account: Account, id: string): Promise<GraphEventDto> {

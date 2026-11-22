@@ -17,6 +17,7 @@ import type { ResolveUnsentRequest } from '../calendar/requests/resolve-unsent-r
 import type { RespondRequest } from '../calendar/requests/respond-request';
 import type { RespondResult } from '../calendar/requests/respond-result';
 import type { SaveEventRequest } from '../calendar/requests/save-event-request';
+import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
 import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '../calendar/requests/update-calendar-request';
@@ -46,6 +47,8 @@ export interface CalendarApi {
   snoozeReminder(request: SnoozeRequest): Promise<void>;
   /** Changes that did not reach the user's accounts, for them to settle. */
   listUnsent(): Promise<ReadonlyArray<UnsentChange>>;
+  /** The repeat of the Outlook or Google series an occurrence belongs to. */
+  getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;
   onChanged(listener: CalendarChangeListener): Unsubscribe;
 }

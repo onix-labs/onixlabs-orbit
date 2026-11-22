@@ -1,6 +1,10 @@
 import type { Account } from '@shared/accounts/account';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { parseRecurrenceRule } from '@shared/calendar/recurrence/parse-recurrence-rule';
+import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import { formatInstant } from '@shared/calendar/time/format-instant';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
@@ -20,6 +24,8 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSeriesEnd } from '../remote-series-end';
+import { endedBefore } from '../../series/ended-before';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
@@ -213,6 +219,39 @@ export class GoogleCalendarProvider extends CalendarProvider {
       `${eventsOf(calendar)}/${encodeURIComponent(id)}?sendUpdates=all`,
       undefined,
       isSeries ? undefined : target.etag,
+    );
+  }
+
+  public async fetchSeriesRule(
+    account: Account,
+    calendar: CalendarRecord,
+    seriesRemoteId: string,
+  ): Promise<RecurrenceRule | undefined> {
+    const master: GoogleEventDto = await this.getEvent(account, calendar, seriesRemoteId);
+    const line: string | undefined = (master.recurrence ?? []).find((item: string): boolean => /^RRULE:/i.test(item));
+    const zone: string = master.start?.timeZone ?? this.fallbackTimeZone();
+    return line === undefined
+      ? undefined
+      : parseRecurrenceRule(line.slice(6), typeof master.start?.date === 'string', isTimeZone(zone) ? zone : 'UTC');
+  }
+
+  public async endSeries(account: Account, calendar: CalendarRecord, end: RemoteSeriesEnd): Promise<void> {
+    const master: GoogleEventDto = await this.getEvent(account, calendar, end.seriesRemoteId);
+    const isAllDay: boolean = typeof master.start?.date === 'string';
+    const zone: string = master.start?.timeZone ?? this.fallbackTimeZone();
+    const lines: ReadonlyArray<string> = master.recurrence ?? [];
+    const recurrence: ReadonlyArray<string> = lines.map((line: string): string => {
+      const rule: RecurrenceRule | undefined = /^RRULE:/i.test(line)
+        ? parseRecurrenceRule(line.slice(6), isAllDay, isTimeZone(zone) ? zone : 'UTC')
+        : undefined;
+      return rule === undefined ? line : `RRULE:${formatRecurrenceRule(endedBefore(rule, end.before))}`;
+    });
+    await this.send(
+      account,
+      'PATCH',
+      `${eventsOf(calendar)}/${encodeURIComponent(end.seriesRemoteId)}?sendUpdates=all`,
+      { recurrence },
+      master.etag ?? undefined,
     );
   }
 

@@ -46,9 +46,63 @@
     }
     @if (canRepeat) {
       <pebble-select label="Repeat" [options]="repeatOptions()" formControlName="repeat" data-testid="event-repeat" />
+      @if (isBuilder()) {
+        <div class="event-form__builder" data-testid="repeat-builder">
+          <div class="event-form__times">
+            <pebble-text-field
+              label="Every"
+              [type]="numberType"
+              formControlName="customInterval"
+              data-testid="repeat-interval"
+            />
+            <pebble-select
+              label="Unit"
+              [options]="frequencies"
+              formControlName="customFrequency"
+              data-testid="repeat-frequency"
+            />
+          </div>
+          @switch (customFrequency()) {
+            @case ('WEEKLY') {
+              <div class="event-form__weekdays" role="group" aria-label="On these days">
+                @for (toggle of weekdayToggles; track toggle.weekday) {
+                  <button
+                    type="button"
+                    class="event-form__weekday"
+                    [class.event-form__weekday--on]="customWeekdays().includes(toggle.weekday)"
+                    [attr.aria-pressed]="customWeekdays().includes(toggle.weekday)"
+                    [attr.aria-label]="toggle.label"
+                    [attr.data-testid]="'repeat-day-' + toggle.weekday"
+                    (click)="toggleWeekday(toggle.weekday)"
+                  >
+                    {{ toggle.short }}
+                  </button>
+                }
+              </div>
+            }
+            @case ('MONTHLY') {
+              <pebble-select
+                label="On"
+                [options]="monthlyOptions()"
+                formControlName="customMonthly"
+                data-testid="repeat-monthly"
+              />
+            }
+            @case ('YEARLY') {
+              <pebble-select
+                label="On"
+                [options]="monthlyOptions()"
+                formControlName="customMonthly"
+                data-testid="repeat-monthly"
+              />
+            }
+          }
+          <p class="event-form__sentence" data-testid="repeat-sentence">{{ repeatSentence() }}</p>
+        </div>
+      }
       @if (showsRepeatEnd()) {
         <div class="event-form__times">
-          <pebble-select label="Ends" [options]="repeatEnds" formControlName="repeatEnd" />
+          <pebble-select label="Ends" [options]="repeatEnds" formControlName="repeatEnd" data-testid="repeat-end" />
           @if (showsCount()) {
             <pebble-text-field label="Times" [type]="numberType" formControlName="repeatCount" />
           }

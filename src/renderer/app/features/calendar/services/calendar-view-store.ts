@@ -8,6 +8,7 @@ import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
@@ -172,6 +173,15 @@ export class CalendarViewStore {
 
   public async getEvent(eventId: CalendarEventId): Promise<CalendarEvent> {
     return this.bridge.calendar.getEvent({ eventId });
+  }
+
+  /** The repeat of an Outlook or Google series; `undefined` when it can't be fetched (offline). */
+  public async getSeriesRule(eventId: CalendarEventId): Promise<RecurrenceRule | undefined> {
+    try {
+      return (await this.bridge.calendar.getSeriesRule({ eventId })).rule;
+    } catch {
+      return undefined;
+    }
   }
 
   public async save(request: SaveEventRequest): Promise<boolean> {

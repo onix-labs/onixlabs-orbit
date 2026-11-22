@@ -218,6 +218,11 @@ export class FakeGoogleServer extends HttpClient {
       : '';
     const interval: number = Number(/INTERVAL=(\d+)/.exec(rule)?.[1] ?? '1');
     const count: number = Number(/COUNT=(\d+)/.exec(rule)?.[1] ?? '60');
+    const untilText: string | undefined = /UNTIL=(\d{8}T\d{6}Z)/.exec(rule)?.[1];
+    const until: number =
+      untilText === undefined
+        ? Number.POSITIVE_INFINITY
+        : Date.parse(untilText.replace(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/, '$1-$2-$3T$4:$5:$6Z'));
     const everyDays: number = (rule.includes('FREQ=DAILY') ? 1 : 7) * interval;
     const start: number = instantOf(master.fields['start']);
     const length: number = instantOf(master.fields['end']) - start;
@@ -225,6 +230,9 @@ export class FakeGoogleServer extends HttpClient {
     const instances: Array<Record<string, unknown>> = [];
     for (let index: number = 0; index < count; index++) {
       const originalStart: number = start + index * everyDays * day;
+      if (originalStart > until) {
+        break;
+      }
       const id: string = `${master.id}_${compact(originalStart)}`;
       const exception: FakeGoogleItem | undefined = this.exceptions.get(id);
       const deletedAt: number | undefined = this.deleted.get(id);

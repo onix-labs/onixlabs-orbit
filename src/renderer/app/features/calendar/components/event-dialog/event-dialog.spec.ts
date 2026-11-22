@@ -13,6 +13,8 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
+import { Weekday } from '@shared/calendar/time/weekday';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -161,5 +163,51 @@ describe('EventDialog', (): void => {
 
     expect(await calendar.isDisabled()).toBe(true);
     expect(await dialog.getBodyText()).toContain('stays in its own calendar');
+  });
+
+  it('builds a custom repeat and says it in words', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await select(dialog, 'Repeat')).choose('builder');
+    await (await field(dialog, 'Every')).setValue('2');
+    await (await select(dialog, 'Unit')).choose(RecurrenceFrequency.Weekly);
+    document.querySelector<HTMLElement>('[data-testid="repeat-day-TH"]')?.click();
+    await (await select(dialog, 'Ends')).choose('after');
+    await (await field(dialog, 'Times')).setValue('6');
+
+    expect(await dialog.getBodyText()).toContain('Every 2 weeks on Tue and Thu, 6 times');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: {
+        draft: {
+          recurrence: {
+            frequency: RecurrenceFrequency.Weekly,
+            interval: 2,
+            count: 6,
+            byDay: [{ weekday: Weekday.Tuesday }, { weekday: Weekday.Thursday }],
+          },
+        },
+      },
+    });
+  });
+
+  it('offers "this and following" for a repeating event', async (): Promise<void> => {
+    const standup: CalendarOccurrence | undefined = (
+      await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-23T00:00:00Z' })
+    ).find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Standup');
+    if (standup === undefined) {
+      throw new Error('No standup.');
+    }
+    const event: CalendarEvent = await preview.getEvent({ eventId: standup.eventId });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({ event, occurrence: standup });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLInputElement>('[data-testid="segment-following"]')?.click();
+    await (await field(dialog, 'Title')).setValue('Standup (new time)');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { eventId: event.id, scope: EditScope.Following, occurrenceStart: standup.occurrenceStart },
+    });
   });
 });

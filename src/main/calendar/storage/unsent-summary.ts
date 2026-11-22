@@ -17,5 +17,7 @@ export function unsentSummary(operation: OutboxOperation, title: string): string
       return `Deleted ${named}`;
     case OutboxOperation.Respond:
       return `Answered ${named}`;
+    case OutboxOperation.EndSeries:
+      return `Ended ${named} early`;
   }
 }

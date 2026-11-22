@@ -334,7 +334,13 @@ Outlook and Apple's Calendar do; a changed occurrence the user had moved keeps i
 one occurrence to another calendar copies it there as a one-off and removes only that date from
 the series; moving a whole series takes its changed and deleted occurrences along (to Outlook or
 Google only the pattern goes, as they take nothing else on creation), and a whole Outlook or Google
-series stays in its own calendar (the event window says so). `import-invitation` writes only to
+series stays in its own calendar (the event window says so). The event window's Custom… builder
+makes any repeat of every N days, weeks (on chosen weekdays), months or years (on the day, or the
+weekday, of the month), said back as a sentence. "This and following" ends the series a moment
+before the chosen occurrence and starts a new one from it, carrying later changed and deleted
+occurrences and the rest of a COUNT; for Outlook and Google the account's series is ended
+(`endSeries`) and a new one made. Opening one occurrence of an Outlook or Google series fetches its
+repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and changed. `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 

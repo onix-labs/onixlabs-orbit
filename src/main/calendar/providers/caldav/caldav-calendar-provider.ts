@@ -151,6 +151,16 @@ export class CalDavCalendarProvider extends CalendarProvider {
     );
   }
 
+  /** CalDAV series are expanded by Orbit, which has their rule already. */
+  public async fetchSeriesRule(): Promise<undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  /** CalDAV series are ended by writing the series itself, as any change to it. */
+  public async endSeries(): Promise<void> {
+    await Promise.reject(new CalendarHttpError('A CalDAV series is changed by writing it whole.', 400));
+  }
+
   public async respond(
     account: Account,
     calendar: CalendarRecord,

@@ -16,6 +16,7 @@ import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-uns
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -24,6 +25,7 @@ import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-d
 import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
+import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
 import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-settings-contract';
 import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
 import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
@@ -134,6 +136,9 @@ export class CalendarHandlers {
     registry.handle(calendarUpdateSettingsContract, async (settings: CalendarSettings): Promise<CalendarSettings> =>
       this.service.updateSettings(settings),
     );
+    registry.handle(calendarGetSeriesRuleContract, async (request: EventRequest): Promise<SeriesRuleResult> => ({
+      rule: await this.sync.fetchSeriesRule(request.eventId),
+    }));
     registry.handle(calendarListUnsentContract, async (): Promise<ReadonlyArray<UnsentChange>> =>
       this.service.listUnsent(),
     );

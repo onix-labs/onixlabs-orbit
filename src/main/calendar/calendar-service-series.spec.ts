@@ -8,12 +8,18 @@ import { EditScope } from '@shared/calendar/models/edit-scope';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { Weekday } from '@shared/calendar/time/weekday';
+import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
+import { writeIcsCalendar } from '@shared/calendar/ical/write-ics-calendar';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { parseRecurrenceRule } from '@shared/calendar/recurrence/parse-recurrence-rule';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import { SyncState } from './storage/sync-state';
+import { toIcsEventData } from './mapping/to-ics-event-data';
 import { CalendarTestBed } from './testing/calendar-test-bed';
+import { customPatterns } from './testing/custom-patterns';
 import { draftOf } from './testing/draft-of';
 import { draftOfEvent } from './testing/draft-of-event';
 import { testAccounts } from './testing/test-accounts';
@@ -206,4 +212,132 @@ describe('CalendarService with a repeating event', (): void => {
     ).rejects.toBeInstanceOf(CalendarStoreError);
     expect((await bed.service.getEvent(instance.id)).calendarId).toBe(outlook.id);
   });
+
+  it('changes "this and following", leaving earlier weeks untouched and carrying later exceptions', async (): Promise<void> => {
+    // Weekly from 16 November: the 23rd changed, the 30th deleted; split from 7 December, an hour later.
+    const series: CalendarEvent = await seriesWithExceptions('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z');
+    await bed.service.deleteEvent({
+      eventId: series.id,
+      scope: EditScope.Occurrence,
+      occurrenceStart: '2026-12-14T10:00:00.000Z',
+    });
+
+    await bed.service.saveEvent({
+      eventId: series.id,
+      scope: EditScope.Following,
+      occurrenceStart: '2026-12-07T10:00:00.000Z',
+      draft: draftOfEvent(series, {
+        title: 'Review (new time)',
+        start: '2026-12-07T11:00:00.000Z',
+        end: '2026-12-07T12:00:00.000Z',
+        recurrence: weekly,
+      }),
+    });
+
+    expect(await lines()).toEqual([
+      '2026-11-16T10:00:00.000Z Review',
+      '2026-11-23T10:00:00.000Z Review (with Sam)',
+      '2026-12-07T11:00:00.000Z Review (new time)',
+    ]);
+    const old: CalendarEvent = await bed.service.getEvent(series.id);
+    expect(old.recurrence?.count).toBeUndefined();
+    expect(old.recurrence?.until).toBe('2026-12-07T09:59:59.000Z');
+  });
+
+  it('keeps a counted series counted across the split', async (): Promise<void> => {
+    const series: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(local.id, {
+        title: 'Course',
+        start: '2026-11-16T18:00:00.000Z',
+        end: '2026-11-16T19:00:00.000Z',
+        recurrence: weekly,
+      }),
+    });
+
+    await bed.service.saveEvent({
+      eventId: series.id,
+      scope: EditScope.Following,
+      occurrenceStart: '2026-11-30T18:00:00.000Z',
+      draft: draftOfEvent(series, {
+        title: 'Course (room 2)',
+        start: '2026-11-30T18:00:00.000Z',
+        end: '2026-11-30T19:00:00.000Z',
+      }),
+    });
+
+    expect(await lines()).toEqual([
+      '2026-11-16T18:00:00.000Z Course',
+      '2026-11-23T18:00:00.000Z Course',
+      '2026-11-30T18:00:00.000Z Course (room 2)',
+      '2026-12-07T18:00:00.000Z Course (room 2)',
+      '2026-12-14T18:00:00.000Z Course (room 2)',
+    ]);
+  });
+
+  it('splits across the end of summer time without moving either part on the wall clock', async (): Promise<void> => {
+    // 10:00 in London every week from 12 October; split from 2 November (after the clocks went back).
+    const series: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(local.id, {
+        title: 'Review',
+        start: '2026-10-12T09:00:00.000Z',
+        end: '2026-10-12T10:00:00.000Z',
+        recurrence: { ...weekly, count: 6 },
+      }),
+    });
+
+    await bed.service.saveEvent({
+      eventId: series.id,
+      scope: EditScope.Following,
+      occurrenceStart: '2026-11-02T10:00:00.000Z',
+      draft: draftOfEvent(series, {
+        title: 'Review (later)',
+        start: '2026-11-02T11:00:00.000Z',
+        end: '2026-11-02T12:00:00.000Z',
+      }),
+    });
+
+    expect(await lines()).toEqual([
+      '2026-10-12T09:00:00.000Z Review',
+      '2026-10-19T09:00:00.000Z Review',
+      '2026-10-26T10:00:00.000Z Review',
+      '2026-11-02T11:00:00.000Z Review (later)',
+      '2026-11-09T11:00:00.000Z Review (later)',
+      '2026-11-16T11:00:00.000Z Review (later)',
+    ]);
+  });
+
+  it('deletes "this and following"', async (): Promise<void> => {
+    const series: CalendarEvent = await seriesWithExceptions('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z');
+
+    await bed.service.deleteEvent({
+      eventId: series.id,
+      scope: EditScope.Following,
+      occurrenceStart: '2026-11-23T10:00:00.000Z',
+    });
+
+    expect(await lines()).toEqual(['2026-11-16T10:00:00.000Z Review']);
+  });
+
+  it.each(customPatterns)(
+    'keeps %s on Orbit’s calendar and through an iCloud object',
+    async (text: string): Promise<void> => {
+      const rule: RecurrenceRule | undefined = parseRecurrenceRule(text, false, 'Europe/London');
+      const saved: CalendarEvent = await bed.service.saveEvent({
+        scope: EditScope.Series,
+        draft: draftOf(local.id, {
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T11:00:00.000Z',
+          recurrence: rule,
+        }),
+      });
+      const stored: CalendarEvent = await bed.service.getEvent(saved.id);
+      const written: string = writeIcsCalendar([{ event: toIcsEventData(stored, 0) }], { now: 0 });
+      const [read] = readIcsEvents(written, { fallbackTimeZone: 'UTC', ownEmails: [] }).events;
+
+      expect(stored.recurrence === undefined ? undefined : formatRecurrenceRule(stored.recurrence)).toBe(text);
+      expect(read?.recurrence === undefined ? undefined : formatRecurrenceRule(read.recurrence)).toBe(text);
+    },
+  );
 });

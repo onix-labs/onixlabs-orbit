@@ -274,6 +274,7 @@ export class CalendarPage implements OnInit {
       isAllDay: occurrence.isAllDay,
       event,
       occurrence,
+      seriesRule: event.isSeriesInstance && !event.isInvitation ? await this.store.getSeriesRule(event.id) : undefined,
     });
   }
 
@@ -419,7 +420,7 @@ export class CalendarPage implements OnInit {
   }
 
   private async openDialog(
-    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence'>,
+    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule'>,
   ): Promise<void> {
     const defaultCalendarId: CalendarId | undefined =
       this.settings().defaultCalendarId ??

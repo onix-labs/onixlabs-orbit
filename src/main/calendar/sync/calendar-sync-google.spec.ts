@@ -10,6 +10,8 @@ import { EditScope } from '@shared/calendar/models/edit-scope';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { Weekday } from '@shared/calendar/time/weekday';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { parseRecurrenceRule } from '@shared/calendar/recurrence/parse-recurrence-rule';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { HttpRequest } from '../http/http-request';
@@ -17,6 +19,7 @@ import type { CalendarProvider } from '../providers/calendar-provider';
 import { GoogleCalendarProvider } from '../providers/google/google-calendar-provider';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { createTestSync } from '../testing/create-test-sync';
+import { customPatterns } from '../testing/custom-patterns';
 import { draftOf } from '../testing/draft-of';
 import { draftOfEvent } from '../testing/draft-of-event';
 import { FakeGoogleServer } from '../testing/fake-google-server';
@@ -210,5 +213,66 @@ describe('CalendarSync with Google', (): void => {
     const [occurrence] = await occurrences();
     const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
     expect(event.notes).toBe('Agenda\nSee the doc (https://example.com/doc)');
+  });
+
+  it.each(customPatterns)(
+    'makes a series repeating %s and reads the same repeat back',
+    async (text: string): Promise<void> => {
+      await sync.syncNow();
+      const calendar: CalendarSummary = await googleCalendar();
+      const rule: RecurrenceRule | undefined = parseRecurrenceRule(text, false, 'Europe/London');
+      await bed.service.saveEvent({
+        scope: EditScope.Series,
+        draft: draftOf(calendar.id, {
+          title: 'Pattern',
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T11:00:00.000Z',
+          recurrence: rule,
+        }),
+      });
+      await sync.syncNow();
+      const [occurrence] = await occurrences();
+
+      const read: RecurrenceRule | undefined = await sync.fetchSeriesRule(occurrence?.eventId ?? bed.ids.eventId());
+
+      expect(read === undefined ? undefined : formatRecurrenceRule(read)).toBe(text);
+    },
+  );
+
+  it('changes "this and following" of a series, ending the old one and starting a new one', async (): Promise<void> => {
+    const seriesId: string = server.add({
+      summary: 'Team sync',
+      start: { dateTime: '2026-11-23T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-23T10:30:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      recurrence: ['RRULE:FREQ=WEEKLY;COUNT=6'],
+    });
+    await sync.syncNow();
+    const third: CalendarOccurrence | undefined = (await occurrences())[2];
+    const event: CalendarEvent = await bed.service.getEvent(third?.eventId ?? bed.ids.eventId());
+    const rule: RecurrenceRule | undefined = await sync.fetchSeriesRule(event.id);
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Following,
+      occurrenceStart: third?.start,
+      draft: draftOfEvent(event, {
+        title: 'Team sync (new time)',
+        start: '2026-12-07T11:00:00.000Z',
+        end: '2026-12-07T11:30:00.000Z',
+        recurrence: rule === undefined ? undefined : { ...rule, count: 2 },
+      }),
+    });
+    await sync.syncNow();
+
+    expect(server.instancesOf(seriesId).length === 2).toBe(true);
+    expect(
+      (await occurrences()).map((occurrence: CalendarOccurrence): string => `${occurrence.start} ${occurrence.title}`),
+    ).toEqual([
+      '2026-11-23T10:00:00.000Z Team sync',
+      '2026-11-30T10:00:00.000Z Team sync',
+      '2026-12-07T11:00:00.000Z Team sync (new time)',
+      '2026-12-14T11:00:00.000Z Team sync (new time)',
+    ]);
   });
 });

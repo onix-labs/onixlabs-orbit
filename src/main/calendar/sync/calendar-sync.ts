@@ -8,6 +8,7 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
@@ -173,6 +174,38 @@ export class CalendarSync {
     }
     if (removed > 0) {
       this.deps.changed('accounts');
+    }
+  }
+
+  /**
+   * The repeat of an Outlook or Google series, fetched from the account when the user opens one of
+   * its occurrences.
+   * @param eventId The occurrence.
+   * @returns Returns the rule, or `undefined` when it isn't such an occurrence or can't be fetched.
+   */
+  public async fetchSeriesRule(eventId: CalendarEventId): Promise<RecurrenceRule | undefined> {
+    const record: EventRecord | undefined = await this.deps.events.get(eventId);
+    const calendar: CalendarRecord | undefined =
+      record === undefined ? undefined : await this.deps.calendars.get(record.event.calendarId);
+    const account: Account | undefined = (await this.deps.accounts.list()).find(
+      (item: Account): boolean => item.id === calendar?.accountId,
+    );
+    const provider: CalendarProvider | undefined =
+      account === undefined ? undefined : this.deps.providers.get(account.provider);
+    if (
+      record?.seriesRemoteId === undefined ||
+      !record.event.isSeriesInstance ||
+      calendar === undefined ||
+      account === undefined ||
+      provider === undefined
+    ) {
+      return undefined;
+    }
+    try {
+      return await provider.fetchSeriesRule(account, calendar, record.seriesRemoteId);
+    } catch (error: unknown) {
+      this.deps.logger.warn('calendar', 'Could not fetch the repeat of a series.', error);
+      return undefined;
     }
   }
 
@@ -365,6 +398,15 @@ export class CalendarSync {
           etag: entry.payload.etag,
           seriesRemoteId: entry.payload.seriesRemoteId,
           scope: entry.payload.scope ?? EditScope.Series,
+        });
+      }
+      return;
+    }
+    if (entry.operation === OutboxOperation.EndSeries) {
+      if (entry.payload.seriesRemoteId !== undefined && entry.payload.originalStart !== undefined) {
+        await provider.endSeries(account, calendar, {
+          seriesRemoteId: entry.payload.seriesRemoteId,
+          before: entry.payload.originalStart,
         });
       }
       return;

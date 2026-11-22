@@ -6,15 +6,22 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import { Weekday } from '@shared/calendar/time/weekday';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { parseRecurrenceRule } from '@shared/calendar/recurrence/parse-recurrence-rule';
+import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { HttpRequest } from '../http/http-request';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import { GraphCalendarProvider } from '../providers/graph/graph-calendar-provider';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
+import type { CalendarRecord } from '../storage/calendar-record';
 import { createTestSync } from '../testing/create-test-sync';
+import { customPatterns } from '../testing/custom-patterns';
 import { draftOf } from '../testing/draft-of';
 import { draftOfEvent } from '../testing/draft-of-event';
+import type { FakeGraphItem } from '../testing/fake-graph-item';
 import { FakeGraphServer } from '../testing/fake-graph-server';
 import { testAccounts } from '../testing/test-accounts';
 import type { CalendarSync } from './calendar-sync';
@@ -201,5 +208,87 @@ describe('CalendarSync with Outlook', (): void => {
     expect(
       server.occurrencesOf(server.lastId()).map((item: Record<string, unknown>): unknown => item['subject']),
     ).toEqual(['Piano', 'Piano (exam)', 'Piano']);
+  });
+
+  it.each(customPatterns)(
+    'makes a series repeating %s and reads the same repeat back',
+    async (text: string): Promise<void> => {
+      await sync.syncNow();
+      const calendar: CalendarSummary = await accountCalendar();
+      const rule: RecurrenceRule | undefined = parseRecurrenceRule(text, false, 'Europe/London');
+      await bed.service.saveEvent({
+        scope: EditScope.Series,
+        draft: draftOf(calendar.id, {
+          title: 'Pattern',
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T11:00:00.000Z',
+          recurrence: rule,
+        }),
+      });
+      await sync.syncNow();
+      const [occurrence] = await occurrences();
+
+      const read: RecurrenceRule | undefined = await sync.fetchSeriesRule(occurrence?.eventId ?? bed.ids.eventId());
+
+      expect(read === undefined ? undefined : formatRecurrenceRule(read)).toBe(text);
+    },
+  );
+
+  it('changes "this and following" of a series, ending the old one and starting a new one', async (): Promise<void> => {
+    const seriesId: string = addWeeklySeries();
+    await sync.syncNow();
+    const third: CalendarOccurrence | undefined = (await occurrences())[2];
+    const event: CalendarEvent = await bed.service.getEvent(third?.eventId ?? bed.ids.eventId());
+    const rule: RecurrenceRule | undefined = await sync.fetchSeriesRule(event.id);
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Following,
+      occurrenceStart: third?.start,
+      draft: draftOfEvent(event, {
+        title: 'Team sync (new time)',
+        start: '2026-12-07T11:00:00.000Z',
+        end: '2026-12-07T11:30:00.000Z',
+        recurrence: rule === undefined ? undefined : { ...rule, count: 2 },
+      }),
+    });
+    await sync.syncNow();
+
+    expect(server.occurrencesOf(seriesId).length === 2).toBe(true);
+    expect(
+      (await occurrences()).map((occurrence: CalendarOccurrence): string => `${occurrence.start} ${occurrence.title}`),
+    ).toEqual([
+      '2026-11-23T10:00:00.000Z Team sync',
+      '2026-11-30T10:00:00.000Z Team sync',
+      '2026-12-07T11:00:00.000Z Team sync (new time)',
+      '2026-12-14T11:00:00.000Z Team sync (new time)',
+    ]);
+  });
+
+  it('asks the account for a repeat only for its own occurrences, and checks what comes back', async (): Promise<void> => {
+    const local: CalendarRecord = await bed.service.ensureLocalCalendar();
+    const own: CalendarEvent = await bed.service.saveEvent({ scope: EditScope.Series, draft: draftOf(local.id) });
+    const seriesId: string = addWeeklySeries();
+    await sync.syncNow();
+    const sent: number = server.requests.length;
+
+    expect(await sync.fetchSeriesRule(own.id)).toBeUndefined();
+    expect(server.requests).toHaveLength(sent);
+
+    const [occurrence] = await occurrences();
+    const item: FakeGraphItem | undefined = server.item(seriesId);
+    if (item === undefined) {
+      throw new Error('No series.');
+    }
+    Object.assign(item, {
+      fields: {
+        ...item.fields,
+        recurrence: { pattern: { type: 'weekly', interval: 100_000 }, range: { type: 'noEnd' } },
+      },
+    });
+    expect(await sync.fetchSeriesRule(occurrence?.eventId ?? bed.ids.eventId())).toBeUndefined();
+    expect(
+      calendarGetSeriesRuleContract.request.safeParse({ eventId: own.id, url: 'https://evil.example' }).success,
+    ).toBe(false);
   });
 });

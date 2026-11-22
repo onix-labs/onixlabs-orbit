@@ -6,4 +6,6 @@ export enum OutboxOperation {
   Update = 'update',
   Delete = 'delete',
   Respond = 'respond',
+  /** Ends a series the provider expands before one of its occurrences ("this and following"). */
+  EndSeries = 'end-series',
 }
