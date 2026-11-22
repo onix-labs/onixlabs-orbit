@@ -14,6 +14,7 @@
 //   npm run capture:screens                            every screen, light and dark, to test-results/shots
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { argv, exit } from 'node:process';
@@ -22,7 +23,8 @@ import { fileURLToPath } from 'node:url';
 // Anchored to this file, so it runs the same from any working directory.
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const image = 'onixlabs-orbit-e2e';
-const modules = 'onixlabs-orbit-e2e-node-modules';
+// One volume per checkout, so suites run from two worktrees at once never install over each other.
+const modules = `onixlabs-orbit-e2e-node-modules-${createHash('sha256').update(repo).digest('hex').slice(0, 12)}`;
 const nodeVersion = readFileSync(join(repo, '.nvmrc'), 'utf8').trim();
 
 /**
