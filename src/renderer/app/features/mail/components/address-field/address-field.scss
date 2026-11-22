@@ -1,0 +1,74 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.address__label {
+  @include pebble.field-label;
+}
+
+.address {
+  @include pebble.field;
+
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding-block: 0.3rem;
+}
+
+.address--invalid {
+  border-color: var(--pebble-danger);
+}
+
+.address__input {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  padding: 0.15rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.address__suggestions {
+  @include pebble.surface;
+
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + var(--pebble-space-1));
+  inset-inline: 0;
+  margin: 0;
+  padding: var(--pebble-space-1);
+  list-style: none;
+}
+
+.address__suggestion {
+  display: flex;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  cursor: pointer;
+}
+
+.address__suggestion--active {
+  background: var(--pebble-surface-alt);
+}
+
+.address__name {
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.address__email {
+  color: var(--pebble-text-muted);
+}
+
+.address__error {
+  @include pebble.field-error;
+}

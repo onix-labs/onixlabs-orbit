@@ -150,6 +150,22 @@ test('sends a message with two attachments, which arrive with it in Sent', async
   }
 });
 
+test('suggests people the user has heard from as an address is typed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    const to: Locator = dialog.getByLabel('To', { exact: true });
+    await to.pressSequentially('sam');
+    await expect(dialog.getByTestId('address-suggestion').first()).toContainText('sam.rivera@fastmail.example');
+    await to.press('Enter');
+    await expect(dialog.getByTestId('address-chip')).toHaveText(['Sam Rivera <sam.rivera@fastmail.example>']);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps a message whose send failed, says why, and saves it as a draft', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
@@ -198,7 +214,7 @@ test('replies with the original sender and subject filled in', async (): Promise
     await row(orbit, 'Dinner on Saturday?').click();
     await orbit.window.getByTestId('reply').click();
     const dialog: Locator = orbit.window.getByTestId('compose-dialog');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('Sam Rivera <sam.rivera@fastmail.example>');
+    await expect(dialog.getByTestId('address-chip')).toHaveText(['Sam Rivera <sam.rivera@fastmail.example>']);
     await expect(dialog.getByLabel('Subject')).toHaveValue('Re: Dinner on Saturday?');
     await dialog.getByTestId('compose-discard').click();
     await expect(dialog).toHaveCount(0);
@@ -245,6 +261,25 @@ test('lists accounts in Settings and signs in to Microsoft with Orbit’s own re
     // Orbit carries ONIXLabs' Microsoft registration, so it goes straight to the browser to sign in.
     await expect(orbit.window.getByTestId('signing-in')).toContainText('Microsoft’s sign-in page');
     await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('has its own Microsoft registration');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('sets a signature in Settings, which new messages end with', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
+    await orbit.window.getByTestId('signature-pretend').click();
+    const dialog: Locator = orbit.window.getByTestId('signature-dialog');
+    await dialog.getByLabel('Signature', { exact: true }).fill('Ada Lovelace\nAnalytical Engines');
+    await dialog.getByTestId('signature-save').click();
+    await expect(orbit.window.getByText('Signature saved')).toBeVisible();
+
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    await expect(orbit.window.getByTestId('mail-editor')).toContainText('Analytical Engines');
   } finally {
     await orbit.dispose();
   }

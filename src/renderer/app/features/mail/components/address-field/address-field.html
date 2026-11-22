@@ -1,0 +1,58 @@
+<label class="address__label" [for]="inputId">{{ label() }}</label>
+<div class="address" [class.address--invalid]="error() !== undefined">
+  @for (address of chips(); track $index) {
+    <pebble-chip
+      class="address__chip"
+      data-testid="address-chip"
+      removable
+      [intent]="isValid(address) ? neutral : danger"
+      [attr.title]="isValid(address) ? address.address : address.address + ' is not an email address'"
+      [removeLabel]="'Remove ' + address.address"
+      (removed)="remove($index)"
+    >
+      {{ labelOf(address) }}
+    </pebble-chip>
+  }
+  <input
+    #field
+    class="address__input"
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    aria-autocomplete="list"
+    [id]="inputId"
+    [placeholder]="chips().length === 0 ? placeholder() : ''"
+    [disabled]="disabled()"
+    [attr.aria-expanded]="suggestions().length > 0"
+    [attr.aria-controls]="listId"
+    [attr.aria-activedescendant]="activeId()"
+    [attr.aria-invalid]="error() !== undefined ? 'true' : null"
+    [attr.aria-describedby]="error() !== undefined ? errorId : null"
+    (input)="onInput($event)"
+    (keydown)="onKeydown($event)"
+    (blur)="onBlur($event)"
+  />
+  @if (suggestions().length > 0) {
+    <ul class="address__suggestions" role="listbox" data-testid="address-suggestions" [id]="listId">
+      @for (person of suggestions(); track person.address; let index = $index) {
+        <li
+          class="address__suggestion"
+          role="option"
+          data-testid="address-suggestion"
+          [id]="listId + '-' + index"
+          [class.address__suggestion--active]="index === active()"
+          [attr.aria-selected]="index === active()"
+          (mousedown)="choose(person, $event)"
+        >
+          @if (person.name !== '') {
+            <span class="address__name">{{ person.name }}</span>
+          }
+          <span class="address__email">{{ person.address }}</span>
+        </li>
+      }
+    </ul>
+  }
+</div>
+@if (error(); as message) {
+  <p class="address__error" [id]="errorId">{{ message }}</p>
+}

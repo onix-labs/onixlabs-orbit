@@ -9,6 +9,10 @@ function escapeText(text: string): string {
 
 // A line that would start a heading, list or quote when it shouldn't.
 function escapeLineStart(line: string): string {
+  // A line of only dashes or equals signs would turn the line above it into a heading.
+  if (/^\s*(-+|=+)\s*$/.test(line)) {
+    return line.replace(/^(\s*)/, '$1\\');
+  }
   return line.replace(/^(\s*)([#>+-]|\d+\.)(?=\s|$)/, (_match: string, space: string, mark: string): string =>
     mark.endsWith('.') ? `${space}${mark.slice(0, -1)}\\.` : `${space}\\${mark}`,
   );

@@ -20,6 +20,8 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
@@ -29,6 +31,7 @@ import type { AccountDirectory } from '../accounts/account-directory';
 import type { AttachmentSaver } from './attachments/attachment-saver';
 import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
+import type { MailContactStore } from './contacts/mail-contact-store';
 import type { AttachmentStaging } from './compose/attachment-staging';
 import type { OutgoingAttachment } from './compose/outgoing-attachment';
 import type { MailMessageDetail } from './cache/mail-message-detail';
@@ -60,6 +63,7 @@ export class MailService {
     private readonly onChanged: (accountId: AccountId | undefined) => Promise<void>,
     private readonly now: () => number,
     private readonly staging: AttachmentStaging,
+    private readonly contacts: MailContactStore,
   ) {}
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -278,6 +282,7 @@ export class MailService {
     const attachments: ReadonlyArray<OutgoingAttachment> = this.attachmentsOf(mail, account);
     await this.provider(account).send(mail, await this.original(mail), attachments);
     this.staging.release(mail.attachments ?? []);
+    await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
     this.syncSoon();
     return true;
   }
@@ -357,6 +362,18 @@ export class MailService {
   public async allowSenderImages(address: string): Promise<boolean> {
     await this.cache.trustSender(address, this.now());
     return true;
+  }
+
+  /**
+   * People to suggest for what the user typed in an address field, never their own accounts.
+   * @param request What was typed, and how many.
+   * @returns Returns them, most used first.
+   */
+  public async suggestAddresses(request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> {
+    const own: ReadonlyArray<string> = (await this.accounts.list()).map((account: Account): string =>
+      account.email.toLowerCase(),
+    );
+    return this.contacts.suggest(request.query, own, request.limit);
   }
 
   public async unreadCount(): Promise<number> {

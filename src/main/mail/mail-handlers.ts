@@ -16,9 +16,11 @@ import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
+import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
@@ -35,6 +37,7 @@ import type { SetLabelRequest } from '@shared/mail/set-label-request';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
+import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
 
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
@@ -84,6 +87,11 @@ export class MailHandlers {
     );
     registry.handle(discardMailAttachmentContract, async (request: StagedAttachmentRef): Promise<boolean> =>
       Promise.resolve(this.mail.discardAttachment(request.id)),
+    );
+    registry.handle(
+      suggestMailAddressesContract,
+      async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
+        this.mail.suggestAddresses(request),
     );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),

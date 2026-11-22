@@ -16,6 +16,19 @@
             <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
             <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
           }
+          @if (hasMail(account)) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Signature for ' + account.email"
+              [attr.data-testid]="'signature-' + account.provider"
+              (click)="editSignature(account)"
+            >
+              Signature
+            </button>
+          }
           <button
             type="button"
             pebble-button

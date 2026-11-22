@@ -21,6 +21,9 @@ import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
+import { listMailSignaturesContract } from '@shared/ipc/contracts/list-mail-signatures-contract';
+import { saveMailSignatureContract } from '@shared/ipc/contracts/save-mail-signature-contract';
+import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
@@ -30,6 +33,7 @@ import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailChange } from '@shared/mail/mail-change';
 import type { MailChangeListener } from '@shared/mail/mail-change-listener';
 import type { MailFolder } from '@shared/mail/mail-folder';
@@ -37,6 +41,7 @@ import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
@@ -45,6 +50,7 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
@@ -77,6 +83,15 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     stageMailAttachmentContract,
   );
   const discardAttachment: Invoker<StagedAttachmentRef, boolean> = createInvoker(port, discardMailAttachmentContract);
+  const listSignatures: Invoker<undefined, ReadonlyArray<MailSignature>> = createInvoker(
+    port,
+    listMailSignaturesContract,
+  );
+  const saveSignature: Invoker<MailSignature, boolean> = createInvoker(port, saveMailSignatureContract);
+  const suggestAddresses: Invoker<SuggestAddressesRequest, ReadonlyArray<MailAddress>> = createInvoker(
+    port,
+    suggestMailAddressesContract,
+  );
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
   const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
@@ -106,6 +121,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     setLabel: async (request: SetLabelRequest): Promise<boolean> => setLabel(request),
     stageAttachment: async (request: StageAttachmentRequest): Promise<StagedAttachment> => stageAttachment(request),
     discardAttachment: async (request: StagedAttachmentRef): Promise<boolean> => discardAttachment(request),
+    listSignatures: async (): Promise<ReadonlyArray<MailSignature>> => listSignatures(undefined),
+    saveSignature: async (signature: MailSignature): Promise<boolean> => saveSignature(signature),
+    suggestAddresses: async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
+      suggestAddresses(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
     send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),

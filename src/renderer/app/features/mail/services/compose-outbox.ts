@@ -3,11 +3,13 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
 
+import type { AddressBook } from './address-book';
+
 /**
  * Where the compose window sends what the user wrote. It waits for the answer, so the window stays
  * open (and the message intact) until the message has really gone.
  */
-export interface ComposeOutbox {
+export interface ComposeOutbox extends AddressBook {
   send(mail: OutgoingMail): Promise<MailSendResult>;
 
   /**

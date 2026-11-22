@@ -35,8 +35,11 @@ import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
+import { MailContactStore } from './contacts/mail-contact-store';
 import { AttachmentStaging } from './compose/attachment-staging';
 import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
+import { MailSignatureHandlers } from './compose/mail-signature-handlers';
+import { MailSignatureStore } from './compose/mail-signature-store';
 import { MailCopies } from './cross-part/mail-copies';
 import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
@@ -110,6 +113,7 @@ export class MailModule extends FeatureModule {
     const providers: MailProviderRegistry = new MailProviderRegistry(
       new OrbitMailProviderFactory(http, directory, new PretendMailbox(pretendAccount, new Date()), now),
     );
+    const contacts: MailContactStore = new MailContactStore(context.database, now);
     const details: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
@@ -124,6 +128,7 @@ export class MailModule extends FeatureModule {
       publishChange,
       context.logger,
       now,
+      contacts,
     );
     const scheduler: SyncScheduler = new SyncScheduler(
       new NodeSyncTimer(),
@@ -150,10 +155,13 @@ export class MailModule extends FeatureModule {
       publishChange,
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
+      contacts,
     );
 
+    const signatures: MailSignatureStore = new MailSignatureStore(context.database);
     manager.onRemoved(async (accountId: AccountId): Promise<void> => {
       await cache.clearAccount(accountId);
+      await signatures.forget(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -163,6 +171,7 @@ export class MailModule extends FeatureModule {
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
+    new MailSignatureHandlers(directory, signatures).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.
     new MailCrossPartHandlers(

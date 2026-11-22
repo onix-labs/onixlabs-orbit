@@ -2,8 +2,11 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import type { ConfirmOptions } from '@pebble/services/confirm-options';
+import { accountIdSchema } from '@shared/accounts/account-id-schema';
+import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailAddress } from '@shared/mail/mail-address';
 import { mailMessageIdSchema } from '@shared/mail/mail-message-id-schema';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
@@ -59,6 +62,14 @@ class ScriptedOutbox implements ComposeOutbox {
     const bytes: Uint8Array = await readFileBytes(file);
     const id: StagedAttachmentId = stagedAttachmentIdSchema.parse(`staged-${String(this.nextId++).padStart(32, '0')}`);
     return { id, name: file.name, contentType: file.type, size: bytes.byteLength };
+  }
+
+  public people: ReadonlyArray<MailAddress> = [];
+
+  public async suggestAddresses(query: string): Promise<ReadonlyArray<MailAddress>> {
+    return Promise.resolve(
+      this.people.filter((person: MailAddress): boolean => person.address.startsWith(query.toLowerCase())),
+    );
   }
 
   public async discardAttachment(id: StagedAttachmentId): Promise<void> {
@@ -320,6 +331,40 @@ describe('ComposeDialog', (): void => {
     expect(outbox.sent[0]).toMatchObject({ body: '2 * 3 = 6', isPlainText: true });
   });
 
+  it('turns typed addresses into chips, marking one that is not an address', async (): Promise<void> => {
+    type(fixture, 'To', 'ada@example.com, not-an-address,');
+    await fixture.whenStable();
+
+    const chips: ReadonlyArray<Element> = Array.from(
+      hostElement(fixture).querySelectorAll('[data-testid="address-chip"]'),
+    );
+    expect(chips.map((chip: Element): string => chip.textContent.trim())).toEqual([
+      'ada@example.com',
+      'not-an-address',
+    ]);
+    expect(chips.map((chip: Element): string | null => chip.getAttribute('data-intent'))).toEqual([
+      'neutral',
+      'danger',
+    ]);
+  });
+
+  it('suggests people as an address is typed, and takes one with Enter', async (): Promise<void> => {
+    outbox.people = [{ name: 'Sam Rivera', address: 'sam@example.com' }];
+    type(fixture, 'To', 'sa');
+    await vi.waitFor((): void => {
+      expect(hostElement(fixture).querySelectorAll('[data-testid="address-suggestion"]')).toHaveLength(1);
+    });
+    const field: HTMLInputElement | null = hostElement(fixture).querySelector('input[role="combobox"]');
+
+    field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(hostElement(fixture).querySelector('[data-testid="address-chip"]')?.textContent.trim()).toBe(
+      'Sam Rivera <sam@example.com>',
+    );
+    expect(hostElement(fixture).querySelectorAll('[data-testid="address-suggestion"]')).toHaveLength(0);
+  });
+
   it('saves a draft without recipients', async (): Promise<void> => {
     type(fixture, 'Subject', 'Later');
 
@@ -373,5 +418,73 @@ describe('ComposeDialog forwarding', (): void => {
     const fixture: ComponentFixture<ComposeDialog> = TestBed.createComponent(ComposeDialog);
     await fixture.whenStable();
     expect(hostElement(fixture).textContent).toContain('The forwarded message goes below what you write.');
+  });
+});
+
+describe('ComposeDialog with two accounts', (): void => {
+  const work: ConnectedAccount = {
+    ...pretendAccount,
+    id: accountIdSchema.parse('account-work'),
+    email: 'ada@work.example',
+    needsSignIn: false,
+  };
+
+  async function open(draft: ComposeDraft): Promise<[ComponentFixture<ComposeDialog>, ScriptedOutbox]> {
+    const outbox: ScriptedOutbox = new ScriptedOutbox();
+    const data: ComposeDialogData = {
+      draft,
+      accounts: [{ ...pretendAccount, needsSignIn: false }, work],
+      outbox,
+      signatures: [
+        { accountId: pretendAccount.id, text: 'Home Ada', isOnReplies: false },
+        { accountId: work.id, text: 'Work Ada', isOnReplies: false },
+      ],
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DIALOG_DATA, useValue: data },
+        { provide: DialogRef, useValue: new ClosingRef() },
+      ],
+    });
+    const fixture: ComponentFixture<ComposeDialog> = TestBed.createComponent(ComposeDialog);
+    await fixture.whenStable();
+    return [fixture, outbox];
+  }
+
+  function chooseAccount(fixture: ComponentFixture<ComposeDialog>, accountId: string): void {
+    const select: HTMLSelectElement | null = hostElement(fixture).querySelector('select');
+    if (select === null) {
+      throw new Error('No account choice.');
+    }
+    select.value = accountId;
+    select.dispatchEvent(new Event('change'));
+  }
+
+  it('swaps the signature when a new message changes account', async (): Promise<void> => {
+    const [fixture] = await open({ ...newDraft, body: '\n\n\\--\nHome Ada' });
+
+    chooseAccount(fixture, work.id);
+    await fixture.whenStable();
+
+    expect(hostElement(fixture).querySelector('[data-testid="mail-editor"]')?.textContent).toContain('Work Ada');
+    expect(hostElement(fixture).querySelector('[data-testid="mail-editor"]')?.textContent).not.toContain('Home Ada');
+  });
+
+  it('sends a reply from another account as a new message there', async (): Promise<void> => {
+    const [fixture, outbox] = await open({
+      ...newDraft,
+      mode: ComposeMode.Reply,
+      original: mailMessageIdSchema.parse('message-1'),
+      to: 'sam@example.com',
+      subject: 'Re: Plans',
+    });
+
+    chooseAccount(fixture, work.id);
+    queryByTestId(fixture, 'compose-send')?.click();
+    await vi.waitFor((): void => {
+      expect(outbox.sent).toHaveLength(1);
+    });
+
+    expect(outbox.sent[0]).toMatchObject({ accountId: work.id, mode: ComposeMode.New, original: undefined });
   });
 });

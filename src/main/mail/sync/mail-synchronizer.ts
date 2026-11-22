@@ -2,6 +2,7 @@ import type { Account } from '@shared/accounts/account';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -11,6 +12,7 @@ import { AccountSignInRequiredError } from '../../accounts/account-sign-in-requi
 import type { AccountStore } from '../../accounts/account-store';
 import type { AppLogger } from '../../logging/app-logger';
 import type { MailCacheStore } from '../cache/mail-cache-store';
+import type { MailContactStore } from '../contacts/mail-contact-store';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { NewMailAnnouncer } from '../new-mail-announcer';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
@@ -36,6 +38,7 @@ export class MailSynchronizer {
     private readonly onChanged: (accountId: AccountId) => Promise<void>,
     private readonly logger: AppLogger,
     private readonly now: () => number,
+    private readonly contacts: MailContactStore,
   ) {}
 
   public async syncAll(): Promise<void> {
@@ -85,6 +88,9 @@ export class MailSynchronizer {
       const inserted: ReadonlyArray<MailMessageSummary> = await this.cache.applySync(ref, result, this.now());
       changed = changed || result.changed.length > 0 || result.removed.length > 0;
       arrivals.push(...inserted);
+      await this.contacts.noteHeard(
+        inserted.flatMap((message: MailMessageSummary): ReadonlyArray<MailAddress> => [message.from, ...message.to]),
+      );
       cursor = result.cursor;
       if (!result.hasMore) {
         break;

@@ -3,11 +3,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   Inject,
   type Signal,
   signal,
   type WritableSignal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -29,18 +31,23 @@ import { isEmailAddress } from '@shared/mail/is-email-address';
 import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import { parseAddressList } from '@shared/mail/parse-address-list';
 
+import type { AddressBook } from '../../services/address-book';
 import { ComposeAction } from '../../services/compose-action';
 import { ComposeAttachments } from '../../services/compose-attachments';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import { describeSendFailure } from '../../services/describe-send-failure';
 import { formatFileSize } from '../../services/format-file-size';
+import { normalizeLines } from '../../services/normalize-lines';
+import { signatureBlock } from '../../services/signature-block';
 import { textToMailMarkdown } from '../../services/text-to-mail-markdown';
+import { AddressField } from '../address-field/address-field';
 import { MailEditor } from '../mail-editor/mail-editor';
 import type { ComposeFormControls } from './compose-form-controls';
 import { ComposeStatus } from './compose-status';
@@ -64,6 +71,7 @@ const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>(
   selector: 'app-compose-dialog',
   imports: [
     ReactiveFormsModule,
+    AddressField,
     Button,
     Chip,
     DialogShell,
@@ -102,15 +110,19 @@ export class ComposeDialog {
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly warning: Intent = Intent.Warning;
   protected readonly attachments: ComposeAttachments;
+  protected readonly book: AddressBook;
+  private previousAccountId: string;
 
   public constructor(
     formBuilder: NonNullableFormBuilder,
     @Inject(DIALOG_DATA) private readonly data: ComposeDialogData,
     private readonly dialogRef: DialogRef<ComposeAction>,
     private readonly confirm: PebbleConfirm,
+    destroyRef: DestroyRef,
   ) {
     const draft: ComposeDraft = data.draft;
     this.attachments = new ComposeAttachments(data.outbox);
+    this.book = data.outbox;
     this.heading = headings.get(draft.mode) ?? 'New message';
     // The mail service adds the forwarded message itself, so the box starts empty; say so.
     this.bodyHint = draft.mode === ComposeMode.Forward ? forwardHint : undefined;
@@ -127,10 +139,13 @@ export class ComposeDialog {
       body: formBuilder.control<string>(draft.body),
       isPlainText: formBuilder.control<boolean>(false),
     });
-    // A reply or forward goes from the account the original came to.
-    if (draft.mode !== ComposeMode.New) {
-      this.form.controls.accountId.disable();
-    }
+    // Changing the account a message is from changes the signature at its end, if it is untouched.
+    this.form.controls.accountId.valueChanges
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe((accountId: string): void => {
+        this.swapSignature(accountId);
+      });
+    this.previousAccountId = this.form.controls.accountId.value;
   }
 
   protected async send(): Promise<void> {
@@ -209,6 +224,25 @@ export class ComposeDialog {
       isPlainText ? htmlToText(renderMailMarkdown(body)).trim() : textToMailMarkdown(body),
     );
     this.form.controls.isPlainText.setValue(isPlainText);
+  }
+
+  private swapSignature(accountId: string): void {
+    const old: string = normalizeLines(this.signatureBlockOf(this.previousAccountId));
+    this.previousAccountId = accountId;
+    if (this.data.draft.mode !== ComposeMode.New) {
+      return;
+    }
+    const body: string = normalizeLines(this.form.controls.body.value);
+    if (old === '' ? body === '' : body.endsWith(old)) {
+      const kept: string = body.slice(0, body.length - old.length).trimEnd();
+      this.form.controls.body.setValue(`${kept}${this.signatureBlockOf(accountId)}`);
+    }
+  }
+
+  private signatureBlockOf(accountId: string): string {
+    return signatureBlock(
+      (this.data.signatures ?? []).find((signature: MailSignature): boolean => signature.accountId === accountId),
+    );
   }
 
   protected async filesPasted(files: ReadonlyArray<File>): Promise<void> {
@@ -302,10 +336,13 @@ export class ComposeDialog {
     ) {
       return undefined;
     }
+    // A reply sent from another account than the one it came to is a new message there: the other
+    // account can't name the original, so it goes without the thread's headers.
+    const isOwnAccount: boolean = account.id === this.data.draft.accountId;
     return {
       accountId: account.id,
-      mode: this.data.draft.mode,
-      original: this.data.draft.original,
+      mode: isOwnAccount ? this.data.draft.mode : ComposeMode.New,
+      original: isOwnAccount ? this.data.draft.original : undefined,
       to,
       cc,
       bcc,

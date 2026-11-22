@@ -13,6 +13,7 @@ import { OrbitEvents } from '../events/orbit-events';
 import { AttachmentSaver } from '../mail/attachments/attachment-saver';
 import { AttachmentStaging } from '../mail/compose/attachment-staging';
 import { createStagedAttachmentId } from '../mail/compose/create-staged-attachment-id';
+import { MailContactStore } from '../mail/contacts/mail-contact-store';
 import { MailCacheStore } from '../mail/cache/mail-cache-store';
 import { MailService } from '../mail/mail-service';
 import { MessageDetailLoader } from '../mail/message-detail-loader';
@@ -76,6 +77,7 @@ export class MailTestRig {
     const events: OrbitEvents = new OrbitEvents((): void => undefined);
     const loader: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
     const changes: Array<AccountId | undefined> = [];
+    const contacts: MailContactStore = new MailContactStore(database, now);
     const synchronizer: MailSynchronizer = new MailSynchronizer(
       accounts,
       cache,
@@ -87,6 +89,7 @@ export class MailTestRig {
       },
       createSilentLogger(),
       now,
+      contacts,
     );
     const saver: RecordingSaver = new RecordingSaver();
     const service: MailService = new MailService(
@@ -104,6 +107,7 @@ export class MailTestRig {
       },
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
+      contacts,
     );
     const posted: Array<OrbitEvent> = [];
     events.listen(undefined, (event: OrbitEvent): void => {

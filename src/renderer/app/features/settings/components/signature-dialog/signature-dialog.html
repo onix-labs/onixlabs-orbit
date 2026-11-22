@@ -1,0 +1,20 @@
+<form class="signature" data-testid="signature-dialog" [formGroup]="form" (ngSubmit)="save()">
+  <pebble-dialog [heading]="heading">
+    <div class="signature__fields">
+      <pebble-text-area
+        label="Signature"
+        formControlName="text"
+        hint="Added to the end of new messages from this account. Leave it empty for none."
+        [rows]="5"
+      />
+      <pebble-switch formControlName="isOnReplies">Add it to replies and forwards too</pebble-switch>
+      @if (failure(); as text) {
+        <p class="signature__failure" role="alert">{{ text }}</p>
+      }
+    </div>
+    <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions data-testid="signature-save" [variant]="primary">
+      Save
+    </button>
+  </pebble-dialog>
+</form>

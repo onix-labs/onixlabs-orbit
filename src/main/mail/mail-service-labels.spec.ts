@@ -33,6 +33,7 @@ import { MaskingEncryption } from '../testing/masking-encryption';
 import { AttachmentSaver } from './attachments/attachment-saver';
 import { AttachmentStaging } from './compose/attachment-staging';
 import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
+import { MailContactStore } from './contacts/mail-contact-store';
 import { MailCacheStore } from './cache/mail-cache-store';
 import type { CalendarReply } from './cross-part/calendar-reply';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
@@ -233,6 +234,7 @@ describe('MailService with Gmail labels', (): void => {
     provider = new LabelledProvider();
     const providers: MailProviderRegistry = new MailProviderRegistry(new OneProvider(provider));
     const loader: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
+    const contacts: MailContactStore = new MailContactStore(database, now);
     const synchronizer: MailSynchronizer = new MailSynchronizer(
       accounts,
       cache,
@@ -241,6 +243,7 @@ describe('MailService with Gmail labels', (): void => {
       async (_accountId: AccountId): Promise<void> => Promise.resolve(),
       createSilentLogger(),
       now,
+      contacts,
     );
     service = new MailService(
       directory,
@@ -254,6 +257,7 @@ describe('MailService with Gmail labels', (): void => {
       async (_accountId: AccountId | undefined): Promise<void> => Promise.resolve(),
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
+      contacts,
     );
     await synchronizer.syncAccount(gmail);
   });

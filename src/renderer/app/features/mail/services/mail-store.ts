@@ -13,6 +13,7 @@ import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import { groupConversations } from '@shared/mail/group-conversations';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
@@ -21,6 +22,7 @@ import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
@@ -443,6 +445,23 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.toasts.show('Message sent', Intent.Success);
     }
     return result;
+  }
+
+  public async suggestAddresses(query: string): Promise<ReadonlyArray<MailAddress>> {
+    try {
+      return await this.bridge.mail.suggestAddresses({ query: query.slice(0, 320), limit: 8 });
+    } catch {
+      return [];
+    }
+  }
+
+  /** Every account's signature; none when they can't be read. */
+  public async loadSignatures(): Promise<ReadonlyArray<MailSignature>> {
+    try {
+      return await this.bridge.mail.listSignatures();
+    } catch {
+      return [];
+    }
   }
 
   public async stageAttachment(file: File): Promise<StagedAttachment> {

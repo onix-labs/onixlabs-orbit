@@ -87,4 +87,17 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       'UPDATE mail_folders SET caught_up_at = synced_at WHERE synced_at IS NOT NULL',
     ],
   },
+  {
+    version: 203,
+    description: 'People the user has written to or heard from, for address suggestions',
+    statements: [
+      `CREATE TABLE mail_contacts (
+        address TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        uses INTEGER NOT NULL,
+        last_used_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX mail_contacts_by_use ON mail_contacts (uses DESC, last_used_at DESC)',
+    ],
+  },
 ];

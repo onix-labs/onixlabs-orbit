@@ -17,6 +17,7 @@ import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
@@ -28,6 +29,8 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
+import type { MailAddress } from '@shared/mail/mail-address';
 import { isStagedAttachmentId } from '@shared/mail/is-staged-attachment-id';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
@@ -50,6 +53,7 @@ export class PreviewMail implements MailApi {
   private readonly trustedSenders: Set<string> = new Set<string>();
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
   private nextStaged: number = 1;
+  private readonly signatures: Map<string, MailSignature> = new Map<string, MailSignature>();
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -155,6 +159,36 @@ export class PreviewMail implements MailApi {
 
   public async discardAttachment(request: StagedAttachmentRef): Promise<boolean> {
     return Promise.resolve(this.staged.delete(request.id));
+  }
+
+  public async suggestAddresses(request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> {
+    const typed: string = request.query.trim().toLowerCase();
+    const seen: Map<string, MailAddress> = new Map<string, MailAddress>();
+    for (const message of this.mailbox.allMessages()) {
+      for (const person of [message.from, ...message.to]) {
+        const matches: boolean =
+          person.address.toLowerCase().startsWith(typed) ||
+          person.name
+            .toLowerCase()
+            .split(/\s+/)
+            .some((word: string): boolean => word.startsWith(typed));
+        if (typed !== '' && matches && person.address !== pretendAccount.email) {
+          seen.set(person.address.toLowerCase(), person);
+        }
+      }
+    }
+    return Promise.resolve([...seen.values()].slice(0, request.limit));
+  }
+
+  public async listSignatures(): Promise<ReadonlyArray<MailSignature>> {
+    return Promise.resolve([
+      this.signatures.get(pretendAccount.id) ?? { accountId: pretendAccount.id, text: '', isOnReplies: false },
+    ]);
+  }
+
+  public async saveSignature(signature: MailSignature): Promise<boolean> {
+    this.signatures.set(signature.accountId, signature);
+    return Promise.resolve(true);
   }
 
   public async saveAttachment(request: AttachmentRequest): Promise<SavedAttachment> {

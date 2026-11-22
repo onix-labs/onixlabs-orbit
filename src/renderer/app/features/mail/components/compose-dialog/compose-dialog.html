@@ -9,9 +9,15 @@
   <pebble-dialog [heading]="heading">
     <fieldset class="compose__fields" [disabled]="isBusy()">
       <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
-      <pebble-text-field label="To" placeholder="name@example.com, …" formControlName="to" [error]="toError()" />
-      <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
-      <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
+      <app-address-field
+        label="To"
+        placeholder="name@example.com, …"
+        formControlName="to"
+        [book]="book"
+        [error]="toError()"
+      />
+      <app-address-field label="Cc" formControlName="cc" [book]="book" [error]="ccError()" />
+      <app-address-field label="Bcc" formControlName="bcc" [book]="book" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
       @if (form.controls.isPlainText.value) {
         <pebble-text-area

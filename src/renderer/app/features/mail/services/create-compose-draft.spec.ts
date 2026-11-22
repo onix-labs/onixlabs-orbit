@@ -1,5 +1,7 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailSignature } from '@shared/mail/mail-signature';
+import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
@@ -38,5 +40,23 @@ describe('createComposeDraft', (): void => {
   it('forwards with Fwd: and no recipients', (): void => {
     const draft: ComposeDraft = createComposeDraft(ComposeMode.Forward, roadmapReply(), pretendAccount, undefined);
     expect(draft).toMatchObject({ to: '', subject: 'Fwd: Re: Q4 roadmap review' });
+  });
+
+  it('ends a new message with the account’s signature, and a reply only when asked', (): void => {
+    const signature: MailSignature = { accountId: pretendAccount.id, text: 'Ada\n*Orbit*', isOnReplies: false };
+
+    const fresh: ComposeDraft = createComposeDraft(ComposeMode.New, undefined, pretendAccount, undefined, [signature]);
+    const reply: ComposeDraft = createComposeDraft(ComposeMode.Reply, roadmapReply(), pretendAccount, undefined, [
+      signature,
+    ]);
+    const replyWith: ComposeDraft = createComposeDraft(ComposeMode.Reply, roadmapReply(), pretendAccount, undefined, [
+      { ...signature, isOnReplies: true },
+    ]);
+
+    expect(fresh.body).toBe('\n\n\\--\nAda\n\\*Orbit\\*');
+    expect(renderMailMarkdown(fresh.body)).toContain('*Orbit*');
+    expect(renderMailMarkdown(fresh.body)).not.toContain('<h2');
+    expect(reply.body).toBe('');
+    expect(replyWith.body).toContain('Ada');
   });
 });

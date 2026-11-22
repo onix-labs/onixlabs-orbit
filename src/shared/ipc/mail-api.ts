@@ -5,11 +5,13 @@ import type { CopiedMessage } from '../mail/copied-message';
 import type { InvitationAnswer } from '../mail/invitation-answer';
 import type { FlagMessageRequest } from '../mail/flag-message-request';
 import type { ListMessagesRequest } from '../mail/list-messages-request';
+import type { MailAddress } from '../mail/mail-address';
 import type { MailChangeListener } from '../mail/mail-change-listener';
 import type { MailFolder } from '../mail/mail-folder';
 import type { MailMessage } from '../mail/mail-message';
 import type { MailMessageId } from '../mail/mail-message-id';
 import type { MailMessageSummary } from '../mail/mail-message-summary';
+import type { MailSignature } from '../mail/mail-signature';
 import type { MailSendResult } from '../mail/mail-send-result';
 import type { MarkReadRequest } from '../mail/mark-read-request';
 import type { MessageRef } from '../mail/message-ref';
@@ -19,6 +21,7 @@ import type { SavedAttachment } from '../mail/saved-attachment';
 import type { SearchMailRequest } from '../mail/search-mail-request';
 import type { SenderRequest } from '../mail/sender-request';
 import type { SetLabelRequest } from '../mail/set-label-request';
+import type { SuggestAddressesRequest } from '../mail/suggest-addresses-request';
 import type { StageAttachmentRequest } from '../mail/stage-attachment-request';
 import type { StagedAttachment } from '../mail/staged-attachment';
 import type { StagedAttachmentRef } from '../mail/staged-attachment-ref';
@@ -41,6 +44,10 @@ export interface MailApi {
   /** Keeps a file the user added to a message until it is sent; answers its id. */
   stageAttachment(request: StageAttachmentRequest): Promise<StagedAttachment>;
   discardAttachment(request: StagedAttachmentRef): Promise<boolean>;
+  listSignatures(): Promise<ReadonlyArray<MailSignature>>;
+  /** People the user has written to or heard from, for what they typed in an address field. */
+  suggestAddresses(request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>>;
+  saveSignature(signature: MailSignature): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
   /** Sends a message; a failed send answers why rather than throwing. */

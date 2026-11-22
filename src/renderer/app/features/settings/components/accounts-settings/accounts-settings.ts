@@ -1,3 +1,4 @@
+import type { DialogRef } from '@angular/cdk/dialog';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,6 +25,7 @@ import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import { AccountCapability } from '@shared/accounts/account-capability';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { googleClientIdPattern } from '@shared/accounts/google-client-id-pattern';
@@ -32,10 +34,13 @@ import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
 import type { SignInSettings } from '@shared/accounts/sign-in-settings';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
+import { SignatureDialog } from '../signature-dialog/signature-dialog';
+import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
 import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
 import type { SignInSetupControls } from './sign-in-setup-controls';
@@ -147,6 +152,31 @@ export class AccountsSettings implements OnInit {
 
   protected async cancel(): Promise<void> {
     await this.bridge.accounts.cancelSignIn();
+  }
+
+  protected hasMail(account: ConnectedAccount): boolean {
+    return account.capabilities.includes(AccountCapability.Mail);
+  }
+
+  /** Sets the signature the account's new messages end with. */
+  protected async editSignature(account: ConnectedAccount): Promise<void> {
+    let signatures: ReadonlyArray<MailSignature>;
+    try {
+      signatures = await this.bridge.mail.listSignatures();
+    } catch {
+      this.toasts.show('Orbit could not read the signature.', Intent.Danger);
+      return;
+    }
+    const signature: MailSignature = signatures.find(
+      (candidate: MailSignature): boolean => candidate.accountId === account.id,
+    ) ?? { accountId: account.id, text: '', isOnReplies: false };
+    const ref: DialogRef<boolean, SignatureDialog> = this.dialogs.open<boolean, SignatureDialogData, SignatureDialog>(
+      SignatureDialog,
+      { data: { email: account.email, signature }, label: `Signature for ${account.email}`, width: '32rem' },
+    );
+    if ((await firstValueFrom(ref.closed)) === true) {
+      this.toasts.show('Signature saved', Intent.Success);
+    }
   }
 
   protected async remove(account: ConnectedAccount): Promise<void> {

@@ -34,6 +34,7 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MailtoDraft } from '@shared/mail/mailto-draft';
 import { parseMailtoUrl } from '@shared/mail/parse-mailto-url';
 import { firstValueFrom } from 'rxjs';
@@ -178,11 +179,13 @@ export class MailPage implements OnInit {
       writable.find(
         (candidate: ConnectedAccount): boolean => candidate.id === this.store.selection().folder?.accountId,
       );
-    const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id);
+    const signatures: ReadonlyArray<MailSignature> = await this.store.loadSignatures();
+    const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id, signatures);
     const data: ComposeDialogData = {
-      draft: link === undefined ? draft : { ...draft, ...link },
+      draft: link === undefined ? draft : { ...draft, ...link, body: `${link.body}${draft.body}` },
       accounts: writable,
       outbox: this.store,
+      signatures,
     };
     // The dialog sends or saves before it closes, so nothing is left to do with what it closes with.
     const ref: DialogRef<ComposeAction, ComposeDialog> = this.dialogs.open<

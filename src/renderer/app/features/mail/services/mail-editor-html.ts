@@ -16,5 +16,8 @@ const editorConfig: Config = {
  */
 export function mailEditorHtml(markdown: string): string {
   const purifier: DOMPurify = createDOMPurify(window);
-  return purifier.sanitize(renderMailMarkdown(markdown), editorConfig);
+  // A message that starts with a blank line (one that ends with a signature) keeps an empty line
+  // at the top to write in, which Markdown alone would drop.
+  const room: string = /^\s*\n/.test(markdown) ? '<div><br></div>' : '';
+  return room + purifier.sanitize(renderMailMarkdown(markdown), editorConfig);
 }
