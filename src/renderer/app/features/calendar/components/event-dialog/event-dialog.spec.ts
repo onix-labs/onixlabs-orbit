@@ -4,6 +4,7 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Badge } from '@pebble/components/badge/badge';
 import { DialogHarness } from '@pebble/components/dialog-shell/testing/dialog-harness';
+import { SelectHarness } from '@pebble/components/select/testing/select-harness';
 import { TextFieldHarness } from '@pebble/components/text-field/testing/text-field-harness';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
@@ -30,6 +31,15 @@ async function field(dialog: DialogHarness, label: string): Promise<TextFieldHar
     }
   }
   throw new Error(`No field labelled ${label}.`);
+}
+
+async function select(dialog: DialogHarness, label: string): Promise<SelectHarness> {
+  for (const harness of await dialog.getAllHarnesses(SelectHarness)) {
+    if ((await harness.getLabel()) === label) {
+      return harness;
+    }
+  }
+  throw new Error(`No select labelled ${label}.`);
 }
 
 describe('EventDialog', (): void => {
@@ -132,5 +142,24 @@ describe('EventDialog', (): void => {
       action: EventDialogAction.Delete,
       remove: { eventId: event.id, scope: EditScope.Occurrence, occurrenceStart: standup.occurrenceStart },
     });
+  });
+
+  it('keeps a whole Outlook or Google series in its calendar, and lets one occurrence move', async (): Promise<void> => {
+    const standup: CalendarOccurrence | undefined = (
+      await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-23T00:00:00Z' })
+    ).find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Standup');
+    if (standup === undefined) {
+      throw new Error('No standup.');
+    }
+    const event: CalendarEvent = { ...(await preview.getEvent({ eventId: standup.eventId })), isSeriesInstance: true };
+    open({ event, occurrence: standup });
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const calendar: SelectHarness = await select(dialog, 'Calendar');
+    expect(await calendar.isDisabled()).toBe(false);
+
+    document.querySelector<HTMLInputElement>('[data-testid="segment-series"]')?.click();
+
+    expect(await calendar.isDisabled()).toBe(true);
+    expect(await dialog.getBodyText()).toContain('stays in its own calendar');
   });
 });

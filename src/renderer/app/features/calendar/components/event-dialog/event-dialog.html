@@ -119,6 +119,11 @@
         data-testid="event-calendar"
       />
     </div>
+    @if (isCalendarLocked()) {
+      <pebble-notice [intent]="info" data-testid="event-calendar-locked">
+        A whole repeating series stays in its own calendar here. To move one date, choose This event.
+      </pebble-notice>
+    }
 
     @if (isInvitation && !isReadOnly) {
       <ng-container ngProjectAs="[pebbleDialogActions]">

@@ -308,7 +308,18 @@ sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-speci
 only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
 only what changed (`isIncremental`), which the sync applies without dropping anything else. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
 server's ETag. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
-posted; reminders are desktop notifications with snooze. `import-invitation` writes only to
+posted; reminders are desktop notifications with snooze.
+
+Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
+repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.
+When a whole series Orbit expands (local, iCloud) moves, its deleted dates and changed occurrences
+move with it on the series' own wall clock (`shiftWithSeries`): 10:00 to 11:00 moves each to
+11:00 local time, either side of a clock change, and Monday to Tuesday moves each a day later, as
+Outlook and Apple's Calendar do; a changed occurrence the user had moved keeps its own time. Moving
+one occurrence to another calendar copies it there as a one-off and removes only that date from
+the series; moving a whole series takes its changed and deleted occurrences along (to Outlook or
+Google only the pattern goes, as they take nothing else on creation), and a whole Outlook or Google
+series stays in its own calendar (the event window says so). `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 

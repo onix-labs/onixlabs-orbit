@@ -8,7 +8,7 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Badge } from '@pebble/components/badge/badge';
 import { Button } from '@pebble/components/button/button';
@@ -164,6 +164,8 @@ export class EventDialog {
   protected readonly showsUntil: Signal<boolean>;
   protected readonly cannotInvite: Signal<boolean>;
   protected readonly canJoin: Signal<boolean>;
+  /** A whole Outlook or Google series stays in its calendar; one occurrence of it can move. */
+  protected readonly isCalendarLocked: Signal<boolean>;
 
   private readonly previousAttendees: ReadonlyArray<CalendarAttendee>;
   private readonly customRule: RecurrenceRule | undefined;
@@ -318,6 +320,22 @@ export class EventDialog {
       return this.attendees().length > 0 && chosen?.source === CalendarSourceKind.Local && !this.isInvitation;
     });
     this.canJoin = computed<boolean>((): boolean => /^https:\/\//i.test(this.meetingUrl()));
+    const scopeText: Signal<string> = toSignal(controls.scope.valueChanges, { initialValue: controls.scope.value });
+    const locksCalendar: boolean = event?.isSeriesInstance === true && !this.isInvitation && !this.isReadOnly;
+    this.isCalendarLocked = computed<boolean>(
+      (): boolean => locksCalendar && enumMemberOf(Object.values(EditScope), scopeText()) === EditScope.Series,
+    );
+    controls.scope.valueChanges.pipe(takeUntilDestroyed()).subscribe((scope: string): void => {
+      if (event === undefined || !locksCalendar) {
+        return;
+      }
+      if (enumMemberOf(Object.values(EditScope), scope) === EditScope.Series) {
+        controls.calendarId.setValue(event.calendarId);
+        controls.calendarId.disable();
+      } else {
+        controls.calendarId.enable();
+      }
+    });
   }
 
   protected cancel(): void {
