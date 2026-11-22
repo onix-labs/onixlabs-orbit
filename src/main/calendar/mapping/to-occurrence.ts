@@ -32,6 +32,7 @@ export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColo
     myResponse: event.myResponse,
     hasAttendees: event.attendees.length > 0,
     reminderMinutes: event.reminderMinutes,
+    showAs: event.showAs,
     color,
     isReadOnly: event.isReadOnly,
   };

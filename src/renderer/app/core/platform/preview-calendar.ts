@@ -462,6 +462,8 @@ export class PreviewCalendar implements CalendarApi {
       isSeriesInstance: false,
       attendees: this.attendeesOf(draft, []),
       reminderMinutes: draft.reminderMinutes,
+      showAs: draft.showAs,
+      isPrivate: draft.isPrivate,
       myResponse: ResponseStatus.None,
       isInvitation: false,
       isReadOnly: calendar?.isReadOnly ?? false,

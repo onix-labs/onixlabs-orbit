@@ -76,6 +76,8 @@ const googleKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<Event
   [EventField.Times, ['start', 'end']],
   [EventField.Attendees, ['attendees']],
   [EventField.Reminder, ['reminders']],
+  [EventField.ShowAs, ['transparency']],
+  [EventField.Privacy, ['visibility']],
 ]);
 const writableRoles: ReadonlySet<string> = new Set<string>(['owner', 'writer']);
 const rateLimitReasons: ReadonlySet<string> = new Set<string>(['rateLimitExceeded', 'userRateLimitExceeded']);

@@ -2,6 +2,7 @@ import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
 
 import type { RemoteEvent } from '../remote-event';
@@ -15,6 +16,14 @@ function instantOf(value: GraphDateTimeDto): string {
   const match: RegExpExecArray | null = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?/.exec(value.dateTime);
   return match === null ? value.dateTime : new Date(`${match[1] ?? ''}Z`).toISOString();
 }
+
+const graphShowAs: ReadonlyMap<string, ShowAs> = new Map<string, ShowAs>([
+  ['free', ShowAs.Free],
+  ['tentative', ShowAs.Tentative],
+  ['busy', ShowAs.Busy],
+  ['oof', ShowAs.Away],
+  ['workingElsewhere', ShowAs.Busy],
+]);
 
 function attendeeOf(dto: GraphAttendeeDto): CalendarAttendee {
   return {
@@ -59,6 +68,8 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
         ? undefined
         : { email: organizerAddress.toLowerCase(), name: dto.organizer?.emailAddress?.name ?? '' },
     reminderMinutes: dto.isReminderOn === true ? (dto.reminderMinutesBeforeStart ?? 15) : undefined,
+    showAs: graphShowAs.get(dto.showAs ?? ''),
+    isPrivate: dto.sensitivity === 'private' || dto.sensitivity === 'confidential' ? true : undefined,
     sequence: 0,
     isCancelled: dto.isCancelled === true,
     myResponse: isOrganizer ? ResponseStatus.None : graphResponse(dto.responseStatus?.response),

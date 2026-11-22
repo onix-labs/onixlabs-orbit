@@ -80,6 +80,8 @@ const eventFields: string = [
   'type',
   'seriesMasterId',
   'originalStartTimeZone',
+  'showAs',
+  'sensitivity',
 ].join(',');
 
 /** Where each part of an event goes in Graph's event body. */
@@ -90,6 +92,8 @@ const graphKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventF
   [EventField.Times, ['start', 'end', 'isAllDay']],
   [EventField.Attendees, ['attendees']],
   [EventField.Reminder, ['isReminderOn', 'reminderMinutesBeforeStart']],
+  [EventField.ShowAs, ['showAs']],
+  [EventField.Privacy, ['sensitivity']],
 ]);
 
 const responseActions: ReadonlyMap<InvitationResponse, string> = new Map<InvitationResponse, string>([

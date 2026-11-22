@@ -22,4 +22,7 @@ export const managedIcsProperties: ReadonlySet<string> = new Set<string>([
   'STATUS',
   'LAST-MODIFIED',
   'X-MICROSOFT-SKYPETEAMSMEETINGURL',
+  'TRANSP',
+  'CLASS',
+  'X-MICROSOFT-CDO-BUSYSTATUS',
 ]);

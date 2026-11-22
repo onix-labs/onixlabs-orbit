@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ResponseStatus } from '../models/response-status';
 import { RecurrenceFrequency } from '../models/recurrence-frequency';
+import { ShowAs } from '../models/show-as';
 import { recurrenceRuleSchema } from '../models/recurrence-rule-schema';
 import { Weekday } from '../time/weekday';
 import type { IcsEventData } from './ics-event-data';
@@ -187,5 +188,38 @@ describe('readIcsEvents', (): void => {
     expect(event?.recurrence?.byWeekNumber).toEqual([20]);
     expect(event?.recurrence?.original).toBeUndefined();
     expect(recurrenceRuleSchema.safeParse(event?.recurrence).success).toBe(true);
+  });
+
+  it('reads and writes how an event shows its time, and whether it is private', (): void => {
+    const text: string = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:away',
+      'DTSTART:20261120T090000Z',
+      'DTEND:20261120T170000Z',
+      'TRANSP:OPAQUE',
+      'X-MICROSOFT-CDO-BUSYSTATUS:OOF',
+      'CLASS:CONFIDENTIAL',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:free',
+      'DTSTART;VALUE=DATE:20261121',
+      'TRANSP:TRANSPARENT',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const [away, free] = readIcsEvents(text, { fallbackTimeZone: 'UTC', ownEmails: [] }).events;
+    expect(away).toMatchObject({ showAs: ShowAs.Away, isPrivate: true });
+    expect(free).toMatchObject({ showAs: ShowAs.Free, isPrivate: undefined });
+    const written: string = writeIcsCalendar(
+      [away, free].flatMap((event: IcsEventData | undefined): ReadonlyArray<{ readonly event: IcsEventData }> =>
+        event === undefined ? [] : [{ event }],
+      ),
+      { now: 0 },
+    );
+    expect(written).toContain('X-MICROSOFT-CDO-BUSYSTATUS:OOF');
+    expect(written).toContain('CLASS:PRIVATE');
+    expect(written).toContain('TRANSP:TRANSPARENT');
+    expect(written.match(/^TRANSP:/gm)).toHaveLength(2);
   });
 });

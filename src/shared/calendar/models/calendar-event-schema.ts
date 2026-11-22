@@ -1,5 +1,7 @@
 import { z, type ZodType } from 'zod';
 
+import { ShowAs } from './show-as';
+
 import { calendarAttendeeSchema } from './calendar-attendee-schema';
 import type { CalendarEvent } from './calendar-event';
 import { calendarEventIdSchema } from './calendar-event-id-schema';
@@ -33,6 +35,8 @@ export const calendarEventSchema: ZodType<CalendarEvent> = z.strictObject({
   attendees: z.array(calendarAttendeeSchema).max(1000),
   organizer: calendarPersonSchema.optional(),
   reminderMinutes: z.int().min(0).max(40_320).optional(),
+  showAs: z.enum(ShowAs).optional(),
+  isPrivate: z.boolean().optional(),
   myResponse: z.enum(ResponseStatus),
   isInvitation: z.boolean(),
   isReadOnly: z.boolean(),

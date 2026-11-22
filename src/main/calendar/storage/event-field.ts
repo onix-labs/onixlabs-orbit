@@ -12,4 +12,6 @@ export enum EventField {
   Times = 'times',
   Attendees = 'attendees',
   Reminder = 'reminder',
+  ShowAs = 'show-as',
+  Privacy = 'privacy',
 }

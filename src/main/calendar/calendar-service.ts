@@ -12,6 +12,7 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
@@ -660,6 +661,7 @@ export class CalendarService {
       .filter(
         (occurrence: CalendarOccurrence): boolean =>
           !occurrence.isAllDay &&
+          occurrence.showAs !== ShowAs.Free &&
           occurrence.myResponse !== ResponseStatus.Declined &&
           (request.calendarIds === undefined || request.calendarIds.includes(occurrence.calendarId)),
       )
@@ -1165,6 +1167,8 @@ export class CalendarService {
     | 'timeZone'
     | 'attendees'
     | 'reminderMinutes'
+    | 'showAs'
+    | 'isPrivate'
   > {
     return {
       title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
@@ -1184,6 +1188,8 @@ export class CalendarService {
           ResponseStatus.NeedsAction,
       })),
       reminderMinutes: draft.reminderMinutes,
+      showAs: draft.showAs,
+      isPrivate: draft.isPrivate,
     };
   }
 
@@ -1208,6 +1214,8 @@ export class CalendarService {
       attendees: data.attendees,
       organizer: data.organizer,
       reminderMinutes: data.reminderMinutes,
+      showAs: data.showAs,
+      isPrivate: data.isPrivate,
       myResponse: this.myResponseOf(data),
       isInvitation: data.isInvitation,
       isReadOnly: false,

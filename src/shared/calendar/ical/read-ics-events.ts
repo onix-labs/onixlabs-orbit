@@ -1,6 +1,7 @@
 import type { CalendarAttendee } from '../models/calendar-attendee';
 import type { CalendarPerson } from '../models/calendar-person';
 import { ResponseStatus } from '../models/response-status';
+import { ShowAs } from '../models/show-as';
 import type { RecurrenceRule } from '../models/recurrence-rule';
 import { parseRecurrenceRule } from '../recurrence/parse-recurrence-rule';
 import { addDays } from '../time/add-days';
@@ -20,6 +21,13 @@ import { parseIcsDateValue } from './parse-ics-date-value';
 import { parseIcsDuration } from './parse-ics-duration';
 import { responseStatusOfPartStat } from './response-status-of-part-stat';
 import { unescapeIcsText } from './unescape-ics-text';
+
+const icsShowAs: ReadonlyMap<string, ShowAs> = new Map<string, ShowAs>([
+  ['FREE', ShowAs.Free],
+  ['TENTATIVE', ShowAs.Tentative],
+  ['BUSY', ShowAs.Busy],
+  ['OOF', ShowAs.Away],
+]);
 
 function first(component: IcsComponent, name: string): IcsProperty | undefined {
   return component.properties.find((property: IcsProperty): boolean => property.name === name);
@@ -172,6 +180,12 @@ function readEvent(
     findMeetingLink(`${location}\n${notes}`) ??
     '';
   const sequence: number = Number(text(component, 'SEQUENCE') || '0');
+  const busyStatus: string = text(component, 'X-MICROSOFT-CDO-BUSYSTATUS').toUpperCase();
+  const transparency: string = text(component, 'TRANSP').toUpperCase();
+  const showAs: ShowAs | undefined =
+    icsShowAs.get(busyStatus) ??
+    (transparency === 'TRANSPARENT' ? ShowAs.Free : transparency === 'OPAQUE' ? ShowAs.Busy : undefined);
+  const privacy: string = text(component, 'CLASS').toUpperCase();
   return {
     uid,
     title: text(component, 'SUMMARY'),
@@ -190,6 +204,8 @@ function readEvent(
     attendees,
     organizer,
     reminderMinutes: reminderOf(component),
+    showAs,
+    isPrivate: privacy === 'PRIVATE' || privacy === 'CONFIDENTIAL' ? true : undefined,
     sequence: Number.isInteger(sequence) ? sequence : 0,
     isCancelled: text(component, 'STATUS').toUpperCase() === 'CANCELLED',
     myResponse: isInvitation ? (mine?.response ?? ResponseStatus.NeedsAction) : ResponseStatus.None,

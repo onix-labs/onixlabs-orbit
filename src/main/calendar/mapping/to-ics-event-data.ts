@@ -25,6 +25,8 @@ export function toIcsEventData(event: CalendarEvent, sequence: number): IcsEvent
     attendees: event.attendees,
     organizer: event.organizer,
     reminderMinutes: event.reminderMinutes,
+    showAs: event.showAs,
+    isPrivate: event.isPrivate,
     sequence,
     isCancelled: false,
     myResponse: event.myResponse,

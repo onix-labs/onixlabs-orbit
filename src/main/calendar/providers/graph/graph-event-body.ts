@@ -1,5 +1,6 @@
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import { formatIcsDateTime } from '@shared/calendar/ical/format-ics-date-time';
 import type { CivilDateTime } from '@shared/calendar/time/civil-date-time';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
@@ -45,7 +46,16 @@ export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | unde
     })),
     isReminderOn: event.reminderMinutes !== undefined,
     reminderMinutesBeforeStart: event.reminderMinutes ?? 0,
+    sensitivity: event.isPrivate === true ? 'private' : 'normal',
   };
+  if (event.showAs !== undefined) {
+    body['showAs'] = {
+      [ShowAs.Busy]: 'busy',
+      [ShowAs.Free]: 'free',
+      [ShowAs.Tentative]: 'tentative',
+      [ShowAs.Away]: 'oof',
+    }[event.showAs];
+  }
   if (repeat !== undefined) {
     body['recurrence'] =
       repeat.rule === undefined ? null : graphRecurrenceBody(repeat.rule, event.start, event.timeZone);

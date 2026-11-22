@@ -5,6 +5,8 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
+import { ShowAs } from '@shared/calendar/models/show-as';
+import type { FreeSlot } from '@shared/calendar/requests/free-slot';
 import { Weekday } from '@shared/calendar/time/weekday';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
@@ -379,5 +381,36 @@ describe('CalendarSync with Outlook', (): void => {
       isReminderOn: true,
       reminderMinutesBeforeStart: 1440,
     });
+  });
+
+  it('reads and writes whether an event shows as free or away, and whether it is private', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Holiday',
+      start: { dateTime: '2026-11-25T09:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T17:00:00.0000000', timeZone: 'UTC' },
+      showAs: 'oof',
+      sensitivity: 'private',
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ showAs: ShowAs.Away, isPrivate: true });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { showAs: ShowAs.Free, isPrivate: false }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ showAs: 'free', sensitivity: 'normal' });
+    expect(server.item(id)?.fields).toMatchObject({ showAs: 'free', sensitivity: 'normal' });
+    const slots: ReadonlyArray<FreeSlot> = await bed.service.findFreeTime({
+      start: '2026-11-25T09:00:00.000Z',
+      end: '2026-11-25T17:00:00.000Z',
+      durationMinutes: 60,
+      workingHoursOnly: false,
+    });
+    expect(slots[0]?.start).toBe('2026-11-25T09:00:00.000Z');
   });
 });

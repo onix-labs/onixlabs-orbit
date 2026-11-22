@@ -170,8 +170,12 @@
       }
     </div>
     <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
+    <pebble-checkbox formControlName="isPrivate" data-testid="event-private">
+      Private: people who share this calendar see only that the time is taken
+    </pebble-checkbox>
     <div class="event-form__times">
       <pebble-select label="Reminder" [options]="reminders" formControlName="reminder" />
+      <pebble-select label="Show as" [options]="showAsOptions()" formControlName="showAs" data-testid="event-show-as" />
       <pebble-select
         label="Calendar"
         [options]="calendarOptions"

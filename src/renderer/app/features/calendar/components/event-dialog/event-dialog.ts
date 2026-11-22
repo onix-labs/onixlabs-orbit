@@ -38,6 +38,7 @@ import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequenc
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -92,6 +93,8 @@ const ordinals: ReadonlyMap<number, string> = new Map<number, string>([
   [4, 'fourth'],
   [-1, 'last'],
 ]);
+/** Google keeps only busy and free. */
+const googleLacks: ReadonlySet<string> = new Set<string>([ShowAs.Tentative, ShowAs.Away]);
 const emailPattern: RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function dateOf(text: string, timeZone: string): CivilDate {
@@ -165,6 +168,8 @@ export class EventDialog {
   protected readonly organizer: string;
   /** The repeat came from another app with parts Orbit can't follow. */
   protected readonly isRepeatApproximate: boolean;
+  /** The ways the chosen calendar can show the time (Google keeps only busy and free). */
+  protected readonly showAsOptions: Signal<ReadonlyArray<SelectOption>>;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -288,6 +293,8 @@ export class EventDialog {
       attendee: formBuilder.control<string>(''),
       notes: formBuilder.control<string>(event?.notes ?? ''),
       reminder: formBuilder.control<string>(reminder === undefined ? '' : String(reminder)),
+      showAs: formBuilder.control<string>(event?.showAs ?? ''),
+      isPrivate: formBuilder.control<boolean>(event?.isPrivate === true),
       scope: formBuilder.control<string>(this.isRecurring ? EditScope.Occurrence : EditScope.Series),
     });
     if (this.isReadOnly || this.isInvitation) {
@@ -364,6 +371,21 @@ export class EventDialog {
     });
     this.canJoin = computed<boolean>((): boolean => /^https:\/\//i.test(this.meetingUrl()));
     this.isBuilder = computed<boolean>((): boolean => this.repeat() === RepeatChoice.Builder);
+    this.showAsOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> => {
+      const chosen: CalendarSummary | undefined = data.calendars.find(
+        (item: CalendarSummary): boolean => item.id === this.calendarId(),
+      );
+      const all: ReadonlyArray<SelectOption> = [
+        { value: '', label: 'Calendar’s default' },
+        { value: ShowAs.Busy, label: 'Busy' },
+        { value: ShowAs.Free, label: 'Free' },
+        { value: ShowAs.Tentative, label: 'Tentative' },
+        { value: ShowAs.Away, label: 'Away' },
+      ];
+      return chosen?.source === CalendarSourceKind.Google
+        ? all.filter((option: SelectOption): boolean => !googleLacks.has(option.value))
+        : all;
+    });
     const frequencyText: Signal<string> = toSignal(controls.customFrequency.valueChanges, {
       initialValue: controls.customFrequency.value,
     });
@@ -628,6 +650,8 @@ export class EventDialog {
         : undefined,
       attendees: this.attendees(),
       reminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
+      showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
+      isPrivate: value.isPrivate ? true : this.event?.isPrivate === undefined ? undefined : false,
     };
   }
 

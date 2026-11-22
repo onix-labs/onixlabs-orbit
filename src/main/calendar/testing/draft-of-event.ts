@@ -28,6 +28,8 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
       isOptional: attendee.isOptional,
     })),
     reminderMinutes: event.reminderMinutes,
+    showAs: event.showAs,
+    isPrivate: event.isPrivate,
     ...changes,
   };
 }

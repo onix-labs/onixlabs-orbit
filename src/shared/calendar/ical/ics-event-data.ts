@@ -2,6 +2,7 @@ import type { CalendarAttendee } from '../models/calendar-attendee';
 import type { CalendarPerson } from '../models/calendar-person';
 import type { RecurrenceRule } from '../models/recurrence-rule';
 import type { ResponseStatus } from '../models/response-status';
+import type { ShowAs } from '../models/show-as';
 
 /**
  * A VEVENT in Orbit's terms: what Orbit reads from, and writes to, iCalendar text.
@@ -24,6 +25,10 @@ export interface IcsEventData {
   readonly attendees: ReadonlyArray<CalendarAttendee>;
   readonly organizer?: CalendarPerson | undefined;
   readonly reminderMinutes?: number | undefined;
+  /** How the time shows to others looking for a free slot; `undefined` when the server says nothing (busy). */
+  readonly showAs?: ShowAs | undefined;
+  /** Details hidden from people who share the calendar. */
+  readonly isPrivate?: boolean | undefined;
   readonly sequence: number;
   readonly isCancelled: boolean;
   /** The user's own answer, found by matching their addresses among the attendees. */

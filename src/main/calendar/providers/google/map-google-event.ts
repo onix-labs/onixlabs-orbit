@@ -2,6 +2,7 @@ import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 
@@ -83,6 +84,9 @@ export function mapGoogleEvent(
     reminderMinutes: reminderOf(
       dto.reminders?.useDefault === false ? (dto.reminders.overrides ?? []) : calendar.defaultReminders,
     ),
+    // Google keeps busy or free alone.
+    showAs: dto.transparency === 'transparent' ? ShowAs.Free : dto.transparency === 'opaque' ? ShowAs.Busy : undefined,
+    isPrivate: dto.visibility === 'private' || dto.visibility === 'confidential' ? true : undefined,
     sequence: dto.sequence ?? 0,
     isCancelled: dto.status === 'cancelled',
     myResponse: isInvitation ? googleResponse(self?.responseStatus) : ResponseStatus.None,

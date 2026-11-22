@@ -271,6 +271,8 @@ export class CalendarActions {
       recurrence: event.recurrence,
       attendees: [],
       reminderMinutes: input.reminderMinutes ?? event.reminderMinutes,
+      showAs: event.showAs,
+      isPrivate: event.isPrivate,
     });
     return this.service.saveEvent({
       eventId: event.id,

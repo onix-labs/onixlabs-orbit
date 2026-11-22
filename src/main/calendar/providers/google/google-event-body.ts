@@ -1,5 +1,6 @@
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { ShowAs } from '@shared/calendar/models/show-as';
 import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
 
 import type { RepeatChange } from '../../storage/repeat-change';
@@ -55,6 +56,10 @@ export function googleEventBody(
       overrides: event.reminderMinutes === undefined ? [] : [{ method: 'popup', minutes: event.reminderMinutes }],
     },
   };
+  if (event.showAs !== undefined) {
+    body['transparency'] = event.showAs === ShowAs.Free ? 'transparent' : 'opaque';
+  }
+  body['visibility'] = event.isPrivate === true ? 'private' : 'default';
   if (repeat !== undefined) {
     body['recurrence'] = repeat.rule === undefined ? [] : [`RRULE:${formatRecurrenceRule(repeat.rule)}`];
   }

@@ -27,5 +27,8 @@ export interface EventFormControls {
   readonly attendee: FormControl<string>;
   readonly notes: FormControl<string>;
   readonly reminder: FormControl<string>;
+  /** A {@link ShowAs}, or empty for the server's default (busy). */
+  readonly showAs: FormControl<string>;
+  readonly isPrivate: FormControl<boolean>;
   readonly scope: FormControl<string>;
 }
