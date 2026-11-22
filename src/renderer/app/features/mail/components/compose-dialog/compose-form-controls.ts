@@ -10,4 +10,6 @@ export interface ComposeFormControls {
   readonly bcc: FormControl<string>;
   readonly subject: FormControl<string>;
   readonly body: FormControl<string>;
+  /** Sent as plain text, as typed, rather than formatted. */
+  readonly isPlainText: FormControl<boolean>;
 }

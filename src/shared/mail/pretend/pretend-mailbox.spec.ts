@@ -74,7 +74,7 @@ describe('PretendMailbox', (): void => {
     const message: MailMessage | undefined = mailbox.message(sent);
     expect(message?.folderId).toBe(mailbox.folderFor(MailFolderRole.Sent));
     expect(message?.threadId).toBe(original.threadId);
-    expect(message?.body.content).toBe('<p>Thanks &lt;b&gt;!&lt;/b&gt;</p>');
+    expect(message?.body.content.trim()).toBe('<p>Thanks &lt;b&gt;!&lt;/b&gt;</p>');
   });
 
   it('refuses to send to a .invalid address, keeping nothing in Sent', (): void => {

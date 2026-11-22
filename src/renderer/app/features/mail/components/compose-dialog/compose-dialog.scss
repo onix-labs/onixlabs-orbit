@@ -31,3 +31,9 @@
 .compose__file-input {
   display: none;
 }
+
+.compose__hint {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}

@@ -103,7 +103,7 @@ test('moves through the list with J and K, and marks what it opens as read', asy
   }
 });
 
-test('writes and sends a message, which lands in Sent', async (): Promise<void> => {
+test('writes a formatted message and sends it, arriving in Sent formatted', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await openMail(orbit);
@@ -112,11 +112,15 @@ test('writes and sends a message, which lands in Sent', async (): Promise<void> 
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('To', { exact: true }).fill('Ada Lovelace <ada@example.com>');
     await dialog.getByLabel('Subject').fill('Engines');
-    await dialog.getByLabel('Message', { exact: true }).fill('Hello **Ada**,\n\nHow is the engine?');
+    const editor: Locator = dialog.getByLabel('Message', { exact: true });
+    await editor.fill('How is the engine?');
+    await editor.press('ControlOrMeta+a');
+    await dialog.getByTestId('editor-bold').click();
     await dialog.getByTestId('compose-send').click();
     await expect(orbit.window.getByText('Message sent')).toBeVisible();
     await orbit.window.getByTestId('folder-sent').click();
-    await expect(row(orbit, 'Engines')).toHaveCount(1);
+    await row(orbit, 'Engines').click();
+    await expect(frame(orbit).locator('strong')).toHaveText('How is the engine?');
   } finally {
     await orbit.dispose();
   }
@@ -158,7 +162,7 @@ test('keeps a message whose send failed, says why, and saves it as a draft', asy
     await dialog.getByLabel('Message', { exact: true }).fill('This will not go.');
     await dialog.getByTestId('compose-send').click();
     await expect(dialog.getByTestId('compose-failure')).toContainText('would not send this message');
-    await expect(dialog.getByLabel('Message', { exact: true })).toHaveValue('This will not go.');
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveText('This will not go.');
 
     await dialog.getByTestId('compose-failure-save-draft').click();
     await expect(dialog).toHaveCount(0);
@@ -178,7 +182,7 @@ test('asks before discarding a message with something written', async (): Promis
     await dialog.getByLabel('Message', { exact: true }).fill('Half a thought');
     await dialog.getByTestId('compose-discard').click();
     await orbit.window.getByTestId('confirm-cancel').click();
-    await expect(dialog.getByLabel('Message', { exact: true })).toHaveValue('Half a thought');
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveText('Half a thought');
     await dialog.getByTestId('compose-discard').click();
     await orbit.window.getByTestId('confirm-ok').click();
     await expect(dialog).toHaveCount(0);

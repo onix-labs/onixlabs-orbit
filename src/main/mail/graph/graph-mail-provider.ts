@@ -9,10 +9,10 @@ import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import { outgoingHtml } from '@shared/mail/outgoing-html';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
-import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
@@ -190,7 +190,7 @@ export class GraphMailProvider extends MailProvider {
     original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment> = [],
   ): Promise<void> {
-    const html: string = renderMailMarkdown(mail.body);
+    const html: string = outgoingHtml(mail);
     const isNew: boolean = mail.mode === ComposeMode.New || original === undefined;
     if (isNew && attachments.length === 0) {
       await this.graph.postWithoutAnswer('/me/sendMail', {
@@ -238,7 +238,7 @@ export class GraphMailProvider extends MailProvider {
     original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment> = [],
   ): Promise<MailMessageId> {
-    return this.createDraft(mail, original, renderMailMarkdown(mail.body), attachments);
+    return this.createDraft(mail, original, outgoingHtml(mail), attachments);
   }
 
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {

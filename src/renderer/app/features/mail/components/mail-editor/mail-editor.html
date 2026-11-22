@@ -1,0 +1,115 @@
+<div class="editor__toolbar" role="toolbar" aria-label="Formatting">
+  <button
+    type="button"
+    pebble-button
+    title="Bold (⌘B)"
+    data-testid="editor-bold"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="bold()"
+  >
+    <pebble-icon name="bold" label="Bold" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    title="Italic (⌘I)"
+    data-testid="editor-italic"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="italic()"
+  >
+    <pebble-icon name="italic" label="Italic" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    title="Bulleted list (⇧⌘8)"
+    data-testid="editor-bulleted"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="bulleted()"
+  >
+    <pebble-icon name="list" label="Bulleted list" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    title="Numbered list (⇧⌘7)"
+    data-testid="editor-numbered"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="numbered()"
+  >
+    <pebble-icon name="list-numbers" label="Numbered list" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    title="Quote (⇧⌘9)"
+    data-testid="editor-quote"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="quote()"
+  >
+    <pebble-icon name="quote" label="Quote" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    title="Link (⌘K)"
+    data-testid="editor-link"
+    [size]="small"
+    [variant]="ghost"
+    [disabled]="disabled()"
+    (mousedown)="$event.preventDefault()"
+    (click)="startLink()"
+  >
+    <pebble-icon name="link" label="Link" />
+  </button>
+</div>
+@if (isLinking()) {
+  <div class="editor__link" data-testid="editor-link-row">
+    <input
+      #address
+      class="editor__link-input"
+      type="url"
+      aria-label="Link address"
+      placeholder="https://…"
+      data-testid="editor-link-address"
+      (keydown.enter)="$event.preventDefault(); addLink(address.value)"
+      (keydown.escape)="$event.stopPropagation(); cancelLink()"
+    />
+    <button type="button" pebble-button data-testid="editor-link-add" [size]="small" (click)="addLink(address.value)">
+      Add link
+    </button>
+    <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="cancelLink()">Cancel</button>
+    @if (linkProblem(); as problem) {
+      <p class="editor__problem">{{ problem }}</p>
+    }
+  </div>
+}
+<div
+  #surface
+  class="editor__surface"
+  role="textbox"
+  tabindex="0"
+  aria-multiline="true"
+  data-testid="mail-editor"
+  [attr.aria-label]="label()"
+  [attr.contenteditable]="disabled() ? 'false' : 'true'"
+  (input)="onInput()"
+  (paste)="onPaste($event)"
+  (keydown)="onKeydown($event)"
+  (blur)="onBlur()"
+></div>

@@ -24,6 +24,7 @@ export const outgoingMailSchema: ZodType<OutgoingMail> = z
       .max(998)
       .refine((subject: string): boolean => !/[\r\n]/.test(subject), 'A subject is one line.'),
     body: z.string().max(1024 * 1024),
+    isPlainText: z.boolean().optional(),
     attachments: z.array(stagedAttachmentIdSchema).max(100).optional(),
   })
   .refine(

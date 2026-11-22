@@ -13,14 +13,28 @@
       <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
       <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
-      <pebble-text-area
-        label="Message"
-        formControlName="body"
-        autoGrow
-        [hint]="bodyHint"
-        [rows]="10"
-        (paste)="pasteFiles($event)"
-      />
+      @if (form.controls.isPlainText.value) {
+        <pebble-text-area
+          label="Message"
+          formControlName="body"
+          autoGrow
+          [hint]="bodyHint"
+          [rows]="10"
+          (paste)="pasteFiles($event)"
+        />
+      } @else {
+        <app-mail-editor formControlName="body" label="Message" (filesPasted)="filesPasted($event)" />
+        @if (bodyHint; as hint) {
+          <p class="compose__hint">{{ hint }}</p>
+        }
+      }
+      <pebble-switch
+        data-testid="compose-plain-text"
+        [value]="form.controls.isPlainText.value"
+        (valueChange)="setPlainText($event)"
+      >
+        Plain text
+      </pebble-switch>
       <div class="compose__files" data-testid="compose-files">
         @for (file of attachments.files(); track file.id) {
           <pebble-chip

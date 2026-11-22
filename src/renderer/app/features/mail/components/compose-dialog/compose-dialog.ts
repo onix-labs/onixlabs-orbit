@@ -17,17 +17,20 @@ import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
 import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
+import { Switch } from '@pebble/components/switch/switch';
 import { TextArea } from '@pebble/components/text-area/text-area';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import { htmlToText } from '@shared/mail/html-to-text';
 import { isEmailAddress } from '@shared/mail/is-email-address';
 import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import { parseAddressList } from '@shared/mail/parse-address-list';
 
@@ -37,10 +40,12 @@ import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import { describeSendFailure } from '../../services/describe-send-failure';
 import { formatFileSize } from '../../services/format-file-size';
+import { textToMailMarkdown } from '../../services/text-to-mail-markdown';
+import { MailEditor } from '../mail-editor/mail-editor';
 import type { ComposeFormControls } from './compose-form-controls';
 import { ComposeStatus } from './compose-status';
 
-const formattingHint: string = 'Plain text. **Bold**, *italic*, lists and links work.';
+const forwardHint: string = 'The forwarded message goes below what you write.';
 
 const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>([
   [ComposeMode.New, 'New message'],
@@ -57,7 +62,19 @@ const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>(
  */
 @Component({
   selector: 'app-compose-dialog',
-  imports: [ReactiveFormsModule, Button, Chip, DialogShell, Icon, Notice, Select, TextArea, TextField],
+  imports: [
+    ReactiveFormsModule,
+    Button,
+    Chip,
+    DialogShell,
+    Icon,
+    MailEditor,
+    Notice,
+    Select,
+    Switch,
+    TextArea,
+    TextField,
+  ],
   templateUrl: './compose-dialog.html',
   styleUrl: './compose-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,7 +84,7 @@ export class ComposeDialog {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly form: FormGroup<ComposeFormControls>;
   protected readonly heading: string;
-  protected readonly bodyHint: string;
+  protected readonly bodyHint: string | undefined;
   protected readonly accountOptions: ReadonlyArray<SelectOption>;
   protected readonly toError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly ccError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
@@ -96,10 +113,7 @@ export class ComposeDialog {
     this.attachments = new ComposeAttachments(data.outbox);
     this.heading = headings.get(draft.mode) ?? 'New message';
     // The mail service adds the forwarded message itself, so the box starts empty; say so.
-    this.bodyHint =
-      draft.mode === ComposeMode.Forward
-        ? `${formattingHint} The forwarded message goes below what you write.`
-        : formattingHint;
+    this.bodyHint = draft.mode === ComposeMode.Forward ? forwardHint : undefined;
     this.accountOptions = data.accounts.map((account: ConnectedAccount): SelectOption => ({
       value: account.id,
       label: `${account.displayName} <${account.email}>`,
@@ -111,6 +125,7 @@ export class ComposeDialog {
       bcc: formBuilder.control<string>(draft.bcc),
       subject: formBuilder.control<string>(draft.subject),
       body: formBuilder.control<string>(draft.body),
+      isPlainText: formBuilder.control<boolean>(false),
     });
     // A reply or forward goes from the account the original came to.
     if (draft.mode !== ComposeMode.New) {
@@ -181,6 +196,23 @@ export class ComposeDialog {
       await this.attachments.discardAll();
       this.dialogRef.close();
     }
+  }
+
+  /**
+   * Moves what was written between the formatting editor and plain text, keeping its words: the
+   * formatting goes, and plain text's characters stay as typed.
+   * @param isPlainText Whether to write in plain text now.
+   */
+  protected setPlainText(isPlainText: boolean): void {
+    const body: string = this.form.controls.body.value;
+    this.form.controls.body.setValue(
+      isPlainText ? htmlToText(renderMailMarkdown(body)).trim() : textToMailMarkdown(body),
+    );
+    this.form.controls.isPlainText.setValue(isPlainText);
+  }
+
+  protected async filesPasted(files: ReadonlyArray<File>): Promise<void> {
+    await this.attachments.add(files);
   }
 
   protected sizeOf(file: StagedAttachment): string {
@@ -279,6 +311,7 @@ export class ComposeDialog {
       bcc,
       subject: this.form.controls.subject.value.replace(/[\r\n]+/g, ' '),
       body: this.form.controls.body.value,
+      ...(this.form.controls.isPlainText.value ? { isPlainText: true } : {}),
       ...(this.attachments.files().length === 0 ? {} : { attachments: this.attachments.ids() }),
     };
   }

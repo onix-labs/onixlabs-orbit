@@ -17,6 +17,7 @@ import type { MailMessage } from '../mail-message';
 import type { MailMessageId } from '../mail-message-id';
 import type { MailMessageSummary } from '../mail-message-summary';
 import type { MailThreadId } from '../mail-thread-id';
+import { outgoingHtml } from '../outgoing-html';
 import type { OutgoingMail } from '../outgoing-mail';
 import { parseIcsUid } from '../parse-ics-uid';
 import { pretendArrivals } from './pretend-arrivals';
@@ -84,10 +85,6 @@ function attachmentId(index: number): MailAttachmentId {
 function previewOf(body: MailBody): string {
   const text: string = body.kind === MailBodyKind.Html ? htmlToText(body.content) : body.content;
   return text.replace(/\s+/g, ' ').trim().slice(0, 200);
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /**
@@ -256,10 +253,7 @@ export class PretendMailbox {
     const original: MailMessage | undefined = mail.original === undefined ? undefined : this.message(mail.original);
     const body: MailBody = {
       kind: MailBodyKind.Html,
-      content: mail.body
-        .split(/\n{2,}/)
-        .map((paragraph: string): string => `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`)
-        .join(''),
+      content: outgoingHtml(mail),
     };
     const message: MailMessage = {
       accountId: this.account.id,

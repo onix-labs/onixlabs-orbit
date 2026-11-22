@@ -12,7 +12,9 @@ import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import { outgoingHtml } from '@shared/mail/outgoing-html';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import { outgoingText } from '@shared/mail/outgoing-text';
 
 import { buildMimeMessage } from '../compose/build-mime-message';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
@@ -456,8 +458,8 @@ export class GmailMailProvider extends MailProvider {
     original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment>,
   ): Promise<GmailOutgoing> {
-    let text: string = mail.body;
-    let html: string = renderMailMarkdown(mail.body);
+    let text: string = outgoingText(mail);
+    let html: string = outgoingHtml(mail);
     let inReplyTo: string | undefined;
     let references: string | undefined;
     if (original !== undefined && mail.mode !== ComposeMode.New) {

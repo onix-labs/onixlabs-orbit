@@ -89,6 +89,14 @@ const newDraft: ComposeDraft = {
 };
 
 function type(fixture: ComponentFixture<ComposeDialog>, label: string, value: string): void {
+  if (label === 'Message') {
+    const editor: HTMLElement | null = hostElement(fixture).querySelector('[data-testid="mail-editor"]');
+    if (editor !== null) {
+      editor.innerHTML = value;
+      editor.dispatchEvent(new Event('input'));
+      return;
+    }
+  }
   const field: HTMLInputElement | HTMLTextAreaElement | null =
     Array.from(hostElement(fixture).querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')).find(
       (candidate: HTMLInputElement | HTMLTextAreaElement): boolean =>
@@ -102,6 +110,9 @@ function type(fixture: ComponentFixture<ComposeDialog>, label: string, value: st
 }
 
 function valueOf(fixture: ComponentFixture<ComposeDialog>, label: string): string {
+  if (label === 'Message') {
+    return hostElement(fixture).querySelector('[data-testid="mail-editor"]')?.textContent ?? '';
+  }
   const field: HTMLInputElement | HTMLTextAreaElement | undefined = Array.from(
     hostElement(fixture).querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'),
   ).find(
@@ -139,7 +150,7 @@ describe('ComposeDialog', (): void => {
   function writeToAda(): void {
     type(fixture, 'To', 'Ada Lovelace <ada@example.com>');
     type(fixture, 'Subject', 'Hello');
-    type(fixture, 'Message', 'Hi **Ada**');
+    type(fixture, 'Message', 'Hi <b>Ada</b>');
   }
 
   it('will not send without a recipient', async (): Promise<void> => {
@@ -209,7 +220,7 @@ describe('ComposeDialog', (): void => {
     expect(ref.closed).toBe(false);
     expect(queryByTestId(fixture, 'compose-failure')?.textContent).toContain('Check your internet connection');
     expect(valueOf(fixture, 'To')).toBe('Ada Lovelace <ada@example.com>');
-    expect(valueOf(fixture, 'Message')).toBe('Hi **Ada**');
+    expect(valueOf(fixture, 'Message')).toBe('Hi Ada');
     queryByTestId(fixture, 'compose-retry')?.click();
     await fixture.whenStable();
     expect(outbox.sent).toHaveLength(1);
@@ -293,6 +304,20 @@ describe('ComposeDialog', (): void => {
     queryByTestId(fixture, 'compose-send')?.click();
     await fixture.whenStable();
     expect(outbox.sent).toHaveLength(0);
+  });
+
+  it('sends plain text as typed when the user switches to it', async (): Promise<void> => {
+    writeToAda();
+
+    hostElement(fixture).querySelector<HTMLInputElement>('[data-testid="compose-plain-text"] input')?.click();
+    await fixture.whenStable();
+    type(fixture, 'Message', '2 * 3 = 6');
+    queryByTestId(fixture, 'compose-send')?.click();
+    await vi.waitFor((): void => {
+      expect(outbox.sent).toHaveLength(1);
+    });
+
+    expect(outbox.sent[0]).toMatchObject({ body: '2 * 3 = 6', isPlainText: true });
   });
 
   it('saves a draft without recipients', async (): Promise<void> => {
