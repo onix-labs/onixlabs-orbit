@@ -163,21 +163,37 @@ export class ListSettingsDialog {
     });
   }
 
+  /**
+   * Deletes the list. A linked one is asked about twice: deleting it in Orbit, then whether to
+   * delete the service's copy too, which is kept unless the user says otherwise.
+   */
   protected async deleteList(): Promise<void> {
+    const service: string = this.linkedLabel();
+    const isLinked: boolean = this.list().link !== undefined;
     const isSure: boolean = await this.confirm.ask({
       heading: `Delete “${this.list().name}”?`,
-      message: this.list().link
-        ? 'Its to-dos are deleted from Orbit. The linked service keeps its own copy.'
+      message: isLinked
+        ? `Its to-dos are deleted from Orbit. ${service} keeps its own copy unless you choose to delete it there too.`
         : 'Its to-dos are deleted too. Export the list first to keep a copy.',
       confirmLabel: 'Delete list',
       destructive: true,
     });
-    if (isSure) {
-      await this.run(async (): Promise<void> => {
-        await this.store.deleteList(this.list().id);
-        this.dialogRef.close(true);
-      });
+    if (!isSure) {
+      return;
     }
+    const alsoAtService: boolean =
+      isLinked &&
+      (await this.confirm.ask({
+        heading: `Delete it in ${service} too?`,
+        message: `The list and every to-do in it are deleted in ${service} as well, on every device that uses it.`,
+        confirmLabel: `Delete in ${service}`,
+        cancelLabel: `Keep it in ${service}`,
+        destructive: true,
+      }));
+    await this.run(async (): Promise<void> => {
+      await this.store.deleteList(this.list().id, alsoAtService);
+      this.dialogRef.close(true);
+    });
   }
 
   protected async link(): Promise<void> {

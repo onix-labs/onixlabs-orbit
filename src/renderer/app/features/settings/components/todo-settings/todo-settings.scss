@@ -1,0 +1,31 @@
+pebble-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
+.todo-settings__section {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.todo-settings__lead,
+.todo-settings__muted {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.todo-settings__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pebble-space-3);
+}
+
+.todo-settings__label {
+  color: var(--pebble-text);
+}

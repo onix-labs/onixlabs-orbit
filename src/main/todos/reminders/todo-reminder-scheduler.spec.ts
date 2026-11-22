@@ -1,3 +1,5 @@
+import { SnoozeChoice } from '@shared/todos/snooze-choice';
+import { snoozeChoicesAt } from '@shared/todos/snooze-until';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import type { Todo } from '@shared/todos/todo';
@@ -9,13 +11,19 @@ import { TodoTestBed } from '../testing/todo-test-bed';
 import type { TodoNoticeActions } from './todo-notice-actions';
 import { TodoNotifier } from './todo-notifier';
 import type { TodoReminderNotice } from './todo-reminder-notice';
+import type { TodoReminderSummary } from './todo-reminder-summary';
 import { TodoReminderScheduler } from './todo-reminder-scheduler';
 
 class FakeNotifier extends TodoNotifier {
   public readonly shown: Array<[TodoReminderNotice, TodoNoticeActions]> = [];
+  public readonly summaries: Array<TodoReminderSummary> = [];
 
   public show(notice: TodoReminderNotice, actions: TodoNoticeActions): void {
     this.shown.push([notice, actions]);
+  }
+
+  public showSummary(summary: TodoReminderSummary, _open: () => void): void {
+    this.summaries.push(summary);
   }
 }
 
@@ -74,7 +82,7 @@ describe('TodoReminderScheduler', (): void => {
       reminderAt: '2026-11-20T09:59:00.000Z',
     });
     await scheduler.check();
-    notifier.shown[0]?.[1].snooze();
+    notifier.shown[0]?.[1].snooze(SnoozeChoice.TenMinutes);
     await settle();
     expect((await bed.store.getTodo(todo.id))?.reminderAt).toBe('2026-11-20T10:10:00.000Z');
     bed.clock.advance(10 * 60_000);
@@ -99,7 +107,7 @@ describe('TodoReminderScheduler', (): void => {
     expect(posted[0]).toMatchObject({ part: OrbitPartName.Todos, kind: 'todos.todo-due', subjectKey: todo.id });
   });
 
-  it('quietly passes over reminders and due days from long ago', async (): Promise<void> => {
+  it('mentions a reminder from long ago in a summary, and posts nothing to agents', async (): Promise<void> => {
     await bed.service.createTodo(list.id, {
       title: 'Ancient',
       due: { date: '2026-10-01', time: '09:00', timeZone: 'UTC' },
@@ -107,7 +115,48 @@ describe('TodoReminderScheduler', (): void => {
     });
     await scheduler.check();
     expect(notifier.shown).toEqual([]);
+    expect(notifier.summaries).toEqual([{ count: 1, titles: ['Ancient'] }]);
     expect(posted).toEqual([]);
+  });
+
+  it('shows reminders missed while Orbit was closed once, as a short summary', async (): Promise<void> => {
+    for (const [index, title] of ['Bins', 'Call mum', 'Water plants', 'Pay rent', 'Stretch'].entries()) {
+      await bed.service.createTodo(list.id, { title, reminderAt: `2026-11-20T0${String(index + 3)}:00:00.000Z` });
+    }
+    await bed.service.createTodo(list.id, { title: 'Right now', reminderAt: '2026-11-20T10:00:00.000Z' });
+
+    await scheduler.check();
+    await scheduler.check();
+
+    expect(notifier.summaries).toEqual([{ count: 5, titles: ['Bins', 'Call mum', 'Water plants'] }]);
+    expect(notifier.shown.map(([notice]: [TodoReminderNotice, TodoNoticeActions]): string => notice.title)).toEqual([
+      'Right now',
+    ]);
+  });
+
+  it('shows one missed reminder on its own, with its buttons', async (): Promise<void> => {
+    await bed.service.createTodo(list.id, { title: 'Only one', reminderAt: '2026-11-20T08:00:00.000Z' });
+    await scheduler.check();
+    expect(notifier.summaries).toEqual([]);
+    expect(notifier.shown[0]?.[0].title).toBe('Only one');
+  });
+
+  it('catches up as soon as the computer wakes', async (): Promise<void> => {
+    await bed.service.createTodo(list.id, { title: 'While asleep', reminderAt: '2026-11-20T11:00:00.000Z' });
+    bed.clock.advance(3 * 60 * 60_000);
+    scheduler.resumed();
+    await settle();
+    expect(notifier.shown[0]?.[0].title).toBe('While asleep');
+  });
+
+  it('offers snoozing until this evening only before five', async (): Promise<void> => {
+    await bed.service.createTodo(list.id, { title: 'Now', reminderAt: '2026-11-20T10:00:00.000Z' });
+    await scheduler.check();
+    const choices: ReadonlyArray<SnoozeChoice> = notifier.shown[0]?.[1].snoozeChoices ?? [];
+    expect(choices).toContain(SnoozeChoice.OneHour);
+    expect(choices).toContain(SnoozeChoice.Tomorrow);
+    expect(snoozeChoicesAt(new Date(2026, 10, 20, 17, 30))).not.toContain(SnoozeChoice.ThisEvening);
+    expect(snoozeChoicesAt(new Date(2026, 10, 20, 9, 0))).toContain(SnoozeChoice.ThisEvening);
   });
 
   it('checks on a timer until stopped', async (): Promise<void> => {

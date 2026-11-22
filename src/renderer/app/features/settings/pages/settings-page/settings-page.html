@@ -51,6 +51,10 @@
       <app-neo-import class="settings__next-card" />
     </pebble-tab>
 
+    <pebble-tab [value]="sections.Todos" label="To-dos" icon="checkbox">
+      <app-todo-settings />
+    </pebble-tab>
+
     <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
       <pebble-card>
         <h2 class="settings__section">Downloads</h2>

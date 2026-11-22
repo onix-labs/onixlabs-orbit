@@ -50,7 +50,7 @@ describe('SettingsPage', (): void => {
     const tabs: ReadonlyArray<string> = [...hostElement(fixture).querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (tab: HTMLElement): string => tab.textContent.trim(),
     );
-    expect(tabs).toEqual(['Appearance', 'Accounts', 'Browser', 'Downloads', 'Backup', 'Assistant', 'About']);
+    expect(tabs).toEqual(['Appearance', 'Accounts', 'Browser', 'To-dos', 'Downloads', 'Backup', 'Assistant', 'About']);
     await TestBed.inject(Router).navigate([], { queryParams: { section: 'accounts' } });
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'accounts-settings')?.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(

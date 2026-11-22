@@ -1,6 +1,8 @@
 import { addDays } from './add-days';
 import { addMonths } from './add-months';
 import { localDateOf } from './local-date-of';
+import type { QuickAddReminder } from './quick-add-reminder';
+import { QuickAddReminderKind } from './quick-add-reminder-kind';
 import type { QuickAddResult } from './quick-add-result';
 import { RepeatFrequency } from './repeat-frequency';
 import type { RepeatRule } from './repeat-rule';
@@ -85,6 +87,20 @@ const priorities: ReadonlyMap<string, TodoPriority> = new Map<string, TodoPriori
   ['!l', TodoPriority.Low],
 ]);
 
+// Minutes in each unit a "remind me" phrase may use.
+const reminderUnits: ReadonlyMap<string, number> = new Map<string, number>([
+  ['min', 1],
+  ['mins', 1],
+  ['minute', 1],
+  ['minutes', 1],
+  ['hr', 60],
+  ['hrs', 60],
+  ['hour', 60],
+  ['hours', 60],
+  ['day', 24 * 60],
+  ['days', 24 * 60],
+]);
+
 const flags: ReadonlySet<string> = new Set<string>(['!flag', '!flagged', '!important', '!star']);
 
 const weekdaysMondayToFriday: ReadonlyArray<Weekday> = [
@@ -98,7 +114,8 @@ const weekdaysMondayToFriday: ReadonlyArray<Weekday> = [
 /**
  * Reads a quick-add line such as "Call mum tomorrow 5pm !high #family" or "Bins out every monday":
  * the words it understands become the due day and time, the repeat, the priority (`!high`,
- * `!medium`, `!low`), the flag (`!flag`) and tags (`#tag`); the rest is the title. Days are read the
+ * `!medium`, `!low`), the flag (`!flag`), tags (`#tag`) and a reminder ("remind me at 4", "remind me
+ * 1 hour before", "remind me in 20 minutes", "no reminder"); the rest is the title. Days are read the
  * British way (25/12 is Christmas).
  * @param text What the user typed.
  * @param now The current instant, for "today" and "tomorrow".
@@ -120,6 +137,7 @@ class QuickAddParser {
   private repeat: RepeatRule | undefined = undefined;
   private priority: TodoPriority | undefined = undefined;
   private isFlagged: boolean = false;
+  private reminder: QuickAddReminder | undefined = undefined;
 
   public constructor(
     private readonly text: string,
@@ -150,6 +168,7 @@ class QuickAddParser {
       priority: this.priority,
       isFlagged: this.isFlagged,
       tags: this.tags,
+      reminder: this.reminder,
     };
   }
 
@@ -161,6 +180,10 @@ class QuickAddParser {
         this.tags.push(tag[1]);
       }
       return 1;
+    }
+    const reminder: number = this.matchReminder(index);
+    if (reminder > 0) {
+      return reminder;
     }
     const lower: string = this.lower[index] ?? '';
     const priority: TodoPriority | undefined = priorities.get(lower);
@@ -339,35 +362,109 @@ class QuickAddParser {
   }
 
   private matchTime(index: number): number {
+    const clock: [string, number] | undefined = this.clockAt(index, false);
+    if (clock === undefined) {
+      return 0;
+    }
+    this.time = clock[0];
+    return clock[1];
+  }
+
+  /**
+   * Reads "remind me at 4", "remind me 9:30am", "remind me 1 hour before", "remind me in 20
+   * minutes" and "no reminder". The time in the phrase is the reminder's, never the due time.
+   */
+  private matchReminder(index: number): number {
+    if (this.at(index) === 'no' && (this.at(index + 1) === 'reminder' || this.at(index + 1) === 'reminders')) {
+      this.reminder = { kind: QuickAddReminderKind.None };
+      return 2;
+    }
+    if (this.at(index) !== 'remind' || this.at(index + 1) !== 'me') {
+      return 0;
+    }
+    let cursor: number = index + 2;
+    if (this.at(cursor) === 'in') {
+      const span: [number, number] | undefined = this.spanAt(cursor + 1);
+      if (span !== undefined) {
+        this.reminder = { kind: QuickAddReminderKind.In, minutes: span[0] };
+        return 3 + span[1];
+      }
+    }
+    const before: [number, number] | undefined = this.spanAt(cursor);
+    if (before !== undefined && this.at(cursor + before[1]) === 'before') {
+      this.reminder = { kind: QuickAddReminderKind.Before, minutes: before[0] };
+      return 3 + before[1];
+    }
+    if (this.at(cursor) === 'at') {
+      cursor += 1;
+    }
+    const clock: [string, number] | undefined = this.clockAt(cursor, true);
+    if (clock !== undefined) {
+      this.reminder = { kind: QuickAddReminderKind.At, time: clock[0] };
+      return cursor - index + clock[1];
+    }
+    // "remind me" alone: the default reminder for the due day, which it gets anyway.
+    return 2;
+  }
+
+  /** "1 hour", "an hour", "15 minutes", "2 days": the minutes, and how many words it took. */
+  private spanAt(index: number): [number, number] | undefined {
+    const first: string = this.at(index);
+    const amount: number = first === 'a' || first === 'an' ? 1 : Number(first);
+    const unit: number | undefined = reminderUnits.get(this.at(index + 1));
+    if (!Number.isInteger(amount) || amount < 1 || amount > 999 || unit === undefined) {
+      return undefined;
+    }
+    return [amount * unit, 2];
+  }
+
+  /**
+   * A time of day at `index`: `5pm`, `5 pm`, `5:30pm`, `17:00`, `noon`. With `guessHalf`, a bare
+   * hour (`at 4`) is read as people mean it in a reminder: one to six in the afternoon.
+   * @returns Returns the time as `HH:MM` and how many words it took.
+   */
+  private clockAt(index: number, guessHalf: boolean): [string, number] | undefined {
     const word: string = this.at(index);
     if (word === 'noon' || word === 'midday') {
-      this.time = '12:00';
-      return 1;
+      return ['12:00', 1];
     }
     const twelveHour: RegExpExecArray | null = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/.exec(word);
     if (twelveHour !== null) {
-      return this.setTwelveHour(Number(twelveHour[1]), Number(twelveHour[2] ?? '0'), twelveHour[3] ?? 'am') ? 1 : 0;
+      const time: string | undefined = this.twelveHour(
+        Number(twelveHour[1]),
+        Number(twelveHour[2] ?? '0'),
+        twelveHour[3] ?? 'am',
+      );
+      return time === undefined ? undefined : [time, 1];
     }
     const spaced: RegExpExecArray | null = /^(\d{1,2})(?::(\d{2}))?$/.exec(word);
     const suffix: string = this.at(index + 1);
     if (spaced !== null && (suffix === 'am' || suffix === 'pm')) {
-      return this.setTwelveHour(Number(spaced[1]), Number(spaced[2] ?? '0'), suffix) ? 2 : 0;
+      const time: string | undefined = this.twelveHour(Number(spaced[1]), Number(spaced[2] ?? '0'), suffix);
+      return time === undefined ? undefined : [time, 2];
     }
     const twentyFour: RegExpExecArray | null = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(word);
     if (twentyFour !== null) {
-      this.time = `${(twentyFour[1] ?? '0').padStart(2, '0')}:${twentyFour[2] ?? '00'}`;
-      return 1;
+      const hour: number = Number(twentyFour[1] ?? '0');
+      const shifted: number = guessHalf && hour >= 1 && hour <= 6 ? hour + 12 : hour;
+      return [`${String(shifted).padStart(2, '0')}:${twentyFour[2] ?? '00'}`, 1];
     }
-    return 0;
+    const bare: RegExpExecArray | null = guessHalf ? /^(\d{1,2})$/.exec(word) : null;
+    if (bare !== null) {
+      const hour: number = Number(bare[1]);
+      if (hour >= 1 && hour <= 12) {
+        return [`${String(hour <= 6 ? hour + 12 : hour).padStart(2, '0')}:00`, 1];
+      }
+    }
+    return undefined;
   }
 
-  private setTwelveHour(hour: number, minute: number, half: string): boolean {
+  private twelveHour(hour: number, minute: number, half: string): string | undefined {
     if (hour < 1 || hour > 12 || minute > 59) {
-      return false;
+      return undefined;
     }
     const hours: number = (hour % 12) + (half === 'pm' ? 12 : 0);
-    this.time = `${String(hours).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    return true;
+    return `${String(hours).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   }
 
   private setDayMonth(day: number, month: number, year: string | undefined): boolean {

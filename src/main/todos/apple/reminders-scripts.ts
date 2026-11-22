@@ -3,7 +3,9 @@
  * `argv[0]` as JSON and prints JSON. Reading uses Reminders' bulk property getters (one Apple Event
  * per property, not per reminder), which keeps long lists quick.
  */
-export const remindersScripts: Readonly<Record<'lists' | 'createList' | 'pull' | 'write' | 'remove', string>> = {
+export const remindersScripts: Readonly<
+  Record<'lists' | 'createList' | 'pull' | 'write' | 'remove' | 'removeList', string>
+> = {
   lists: `function run(argv) {
   const app = Application('Reminders');
   const ids = app.lists.id();
@@ -100,5 +102,13 @@ export const remindersScripts: Readonly<Record<'lists' | 'createList' | 'pull' |
     if (reminder.exists()) { app.delete(reminder); }
   }
   return JSON.stringify({ missing: false, id: input.reminderId });
+}`,
+  removeList: `function run(argv) {
+  const input = JSON.parse(argv[0]);
+  const app = Application('Reminders');
+  const list = app.lists.byId(input.listId);
+  const missing = !list.exists();
+  if (!missing) { app.delete(list); }
+  return JSON.stringify({ missing: missing, id: input.listId });
 }`,
 };

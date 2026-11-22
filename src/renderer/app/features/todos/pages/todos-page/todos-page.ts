@@ -18,13 +18,11 @@ import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Kbd } from '@pebble/components/kbd/kbd';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { Intent } from '@pebble/core/intent';
-import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
-import { localDateOf } from '@shared/todos/local-date-of';
 import type { SmartListCounts } from '@shared/todos/smart-list-counts';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoChanges } from '@shared/todos/todo-changes';
@@ -55,6 +53,9 @@ import { TodosStore } from '../../services/todos-store';
  * right. Keyboard: N adds, / searches, ↑↓ (or J K) move, Space completes, ⌥↑↓ reorders, Delete
  * deletes, Esc closes, ⌘1–⌘5 pick the smart lists.
  */
+/** How long the Undo for a deletion is offered before the to-do is deleted. */
+const undoDelay: number = 8000;
+
 @Component({
   selector: 'app-todos-page',
   imports: [EmptyState, Kbd, SplitPane, TodoDetail, TodoListPane, TodoSidebar],
@@ -63,11 +64,12 @@ import { TodosStore } from '../../services/todos-store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(window:keydown)': 'onKeydown($event)',
+    '(window:focus)': 'onFocus()',
   },
 })
 export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly paneSizes: WritableSignal<ReadonlyArray<number>> = signal<ReadonlyArray<number>>([240, 440]);
-  protected readonly today: string = localDateOf(new Date());
+  protected readonly today: Signal<string>;
   protected readonly lists: Signal<ReadonlyArray<TodoListSummary>>;
   protected readonly counts: Signal<SmartListCounts>;
   protected readonly selection: Signal<TodoQuery>;
@@ -87,13 +89,13 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   public constructor(
     private readonly store: TodosStore,
     private readonly dialogs: PebbleDialog,
-    private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     @Inject(DOCUMENT) private readonly document: Document,
     private readonly route: ActivatedRoute,
     private readonly router: Router,
     private readonly destroyRef: DestroyRef,
   ) {
+    this.today = store.today;
     this.lists = store.lists;
     this.counts = store.counts;
     this.selection = store.selection;
@@ -125,6 +127,10 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       this.listPane().focusQuickAdd();
     });
+  }
+
+  protected onFocus(): void {
+    void this.store.checkDay();
   }
 
   public ngOnDestroy(): void {
@@ -173,18 +179,21 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  protected async remove(todo: Todo): Promise<void> {
-    const isSure: boolean = await this.confirm.ask({
-      heading: `Delete “${todo.title}”?`,
-      message: 'It is deleted from Orbit, and from the linked service if the list has one. Completing it keeps it.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (isSure) {
-      await this.attempt('Orbit couldn’t delete that to-do.', async (): Promise<void> => {
-        await this.store.remove(todo.id);
-      });
-    }
+  /** Deletes at once with an Undo, as completing does; nothing is sent until the Undo has gone. */
+  protected remove(todo: Todo): void {
+    this.detail()?.flush();
+    this.store.removeLater(todo.id, undoDelay);
+    this.toasts.show(
+      `Deleted “${todo.title}”.`,
+      Intent.Neutral,
+      {
+        label: 'Undo',
+        run: (): void => {
+          this.store.keep(todo.id);
+        },
+      },
+      undoDelay,
+    );
   }
 
   protected async reorder(move: ReorderMove): Promise<void> {
@@ -307,7 +316,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
         this.handled(event, (): void => {
           const todo: Todo | undefined = this.store.openTodo();
           if (todo !== undefined) {
-            void this.remove(todo);
+            this.remove(todo);
           }
         });
         break;
@@ -359,10 +368,13 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  // Reopening takes the next occurrence away too (the main process does it when it is untouched);
+  // Undo takes it away even when it was changed meanwhile.
   private async undoComplete(result: CompleteTodoResult): Promise<void> {
     await this.store.setCompleted(result.todo.id, false);
-    if (result.next !== undefined) {
-      await this.store.remove(result.next.id);
+    const next: Todo | undefined = result.next;
+    if (next !== undefined && this.store.todos().some((todo: Todo): boolean => todo.id === next.id)) {
+      await this.store.remove(next.id);
     }
   }
 

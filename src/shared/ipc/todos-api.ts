@@ -1,3 +1,5 @@
+import type { DeleteTodoListRequest } from '../todos/delete-todo-list-request';
+import type { TodoReminderSettings } from '../todos/todo-reminder-settings';
 import type { CompleteTodoRequest } from '../todos/complete-todo-request';
 import type { CompleteTodoResult } from '../todos/complete-todo-result';
 import type { CreateTodoListRequest } from '../todos/create-todo-list-request';
@@ -39,7 +41,7 @@ export interface TodosApi {
   /** Renames a list or changes its colour or icon. */
   updateList(request: UpdateTodoListRequest): Promise<TodoList>;
   /** Deletes a list and its to-dos from Orbit. */
-  deleteList(request: TodoListRequest): Promise<TodosOverview>;
+  deleteList(request: DeleteTodoListRequest): Promise<TodosOverview>;
   /** Puts the lists in a new order. */
   reorderLists(request: ReorderTodoListsRequest): Promise<TodosOverview>;
   /** Adds a to-do to a list. */
@@ -70,6 +72,10 @@ export interface TodosApi {
   exportTodos(request: ExportTodosRequest): Promise<ExportTodosResult>;
   /** Reads to-dos from a file the user picks, into new lists. */
   importTodos(request: ImportTodosRequest): Promise<ImportTodosResult>;
+  /** Reads the reminders to-dos get by default. */
+  getReminderSettings(): Promise<TodoReminderSettings>;
+  /** Changes the reminders new to-dos get by default. */
+  updateReminderSettings(settings: TodoReminderSettings): Promise<TodoReminderSettings>;
   /** Listens for changes made elsewhere (agents, syncs, reminders, other windows). */
   onChanged(listener: TodosChangedListener): Unsubscribe;
 }

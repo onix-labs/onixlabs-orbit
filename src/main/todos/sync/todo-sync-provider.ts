@@ -47,4 +47,7 @@ export abstract class TodoSyncProvider {
 
   /** Deletes the service's copy; one that is already gone is not an error. */
   public abstract delete(target: RemoteListTarget, remoteId: string): Promise<void>;
+
+  /** Deletes the whole list at the service, with its to-dos; one already gone is not an error. */
+  public abstract deleteRemoteList(target: RemoteListTarget): Promise<void>;
 }

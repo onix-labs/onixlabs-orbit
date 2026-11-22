@@ -32,6 +32,7 @@ import { BackupSettings } from '../../components/backup-settings/backup-settings
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
+import { TodoSettings } from '../../components/todo-settings/todo-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -61,6 +62,7 @@ import { SettingsSection } from './settings-section';
     BrowserSettings,
     NeoImport,
     SiteCompatibility,
+    TodoSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

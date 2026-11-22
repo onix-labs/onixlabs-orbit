@@ -319,6 +319,14 @@ a zone, reminders (`todos.todo-due`), repeats, priorities, flags, tags and steps
 linked to one outside service: Microsoft To Do (Graph, through mail's accounts) or Apple Reminders
 (through `osascript` JXA on macOS only, so nothing blocks Windows or Linux). Lists export and
 import as JSON, CSV and Markdown. Alexa lists are closed to outside apps (`docs/todos-alexa.md`).
+A to-do given a due time reminds at it by default (Settings › To-dos: at the time, ten minutes
+before, or none; a day's to-do that morning, nine unless changed), and a default reminder follows its
+due day; quick add reads "remind me at 4", "remind me 1 hour before", "remind me in 20 minutes" and
+"no reminder". Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
+Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
+Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
+by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
+this computer's clock with the service's.
 
 ## Notes
 
