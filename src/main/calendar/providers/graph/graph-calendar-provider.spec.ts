@@ -150,7 +150,7 @@ describe('GraphCalendarProvider', (): void => {
       new FakeAccountDirectory(testAccounts),
       (): string => 'UTC',
     );
-    const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, {
+    const result: RemoteFetchResult = await provider.fetchRange(account, calendar, {
       start: Date.parse('2026-11-01T00:00:00Z'),
       end: Date.parse('2027-01-01T00:00:00Z'),
     });
@@ -284,5 +284,66 @@ describe('GraphCalendarProvider', (): void => {
     });
     expect(http.requests[0]?.url).toBe('https://graph.microsoft.com/v1.0/me/events/AAMk-2/tentativelyAccept');
     expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({ comment: '', sendResponse: true });
+  });
+
+  it('asks for only what changed since its delta link, and never keeps a link to anywhere else', async (): Promise<void> => {
+    const link: string = 'https://graph.microsoft.com/v1.0/me/calendars/AAMkCal%3D/calendarView/delta?$deltatoken=7';
+    const http: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {
+      if (request.url === link) {
+        return json(200, {
+          value: [graphEvent('changed', { subject: 'Moved' }), { id: 'gone', '@removed': { reason: 'deleted' } }],
+          '@odata.deltaLink': 'https://evil.example/delta?$deltatoken=8',
+        });
+      }
+      return json(200, { value: [graphEvent('first')], '@odata.deltaLink': link });
+    });
+    const now: number = Date.parse('2026-11-20T09:00:00Z');
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+      (): number => now,
+    );
+    const window: { start: number; end: number } = { start: now - 86_400_000, end: now + 86_400_000 };
+
+    const full: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
+    expect(http.requests[0]?.url).toContain('/me/calendars/AAMkCal%3D/calendarView/delta?startDateTime=');
+    expect(full).toMatchObject({ isUnchanged: false, syncToken: `gd1:${String(now)}:${link}` });
+
+    const changes: RemoteFetchResult = await provider.fetchEvents(
+      account,
+      { ...calendar, syncToken: full.syncToken, lastSyncedAt: '2026-11-20T09:00:00.000Z' },
+      window,
+    );
+    expect(http.requests[1]?.url).toBe(link);
+    expect(changes).toMatchObject({ isIncremental: true, removedRemoteIds: ['gone'] });
+    expect(changes.events.map((event: RemoteFetchResult['events'][number]): string => event.remoteId)).toEqual([
+      'changed',
+    ]);
+    // The answer's link pointed away from Graph, so the old one is kept.
+    expect(changes.syncToken).toBe(`gd1:${String(now)}:${link}`);
+  });
+
+  it('starts over with the whole window when Graph no longer honours the delta link', async (): Promise<void> => {
+    const link: string = 'https://graph.microsoft.com/v1.0/me/calendars/AAMkCal%3D/calendarView/delta?$deltatoken=old';
+    const http: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse =>
+      request.url === link
+        ? json(410, { error: { code: 'SyncStateNotFound' } })
+        : json(200, { value: [graphEvent('a')] }),
+    );
+    const now: number = Date.parse('2026-11-20T09:00:00Z');
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+      (): number => now,
+    );
+    const result: RemoteFetchResult = await provider.fetchEvents(
+      account,
+      { ...calendar, syncToken: `gd1:${String(now)}:${link}`, lastSyncedAt: '2026-11-20T08:00:00.000Z' },
+      { start: now, end: now + 86_400_000 },
+    );
+    expect(result.isIncremental).toBeUndefined();
+    expect(result.events).toHaveLength(1);
   });
 });

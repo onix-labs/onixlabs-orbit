@@ -88,4 +88,18 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
       'CREATE INDEX calendar_events_original ON calendar_events (calendar_id, original_start_ms)',
     ],
   },
+  {
+    version: 303,
+    description: 'Spans fetched beyond the usual window, as the user went to them',
+    statements: [
+      `CREATE TABLE calendar_fetched_ranges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        calendar_id TEXT NOT NULL REFERENCES calendar_calendars (id) ON DELETE CASCADE,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX calendar_fetched_ranges_calendar ON calendar_fetched_ranges (calendar_id, start_ms)',
+    ],
+  },
 ];

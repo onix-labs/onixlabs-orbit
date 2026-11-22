@@ -145,6 +145,10 @@ export class GoogleCalendarProvider extends CalendarProvider {
     return this.fetchWindow(account, calendar, window);
   }
 
+  public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    return { ...(await this.fetchWindow(account, calendar, window)), syncToken: undefined };
+  }
+
   public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {
     if (write.remoteId === undefined) {
       const response: HttpResponse = await this.send(

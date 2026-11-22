@@ -43,11 +43,19 @@ import type { GraphRecurrenceDto } from './graph-recurrence-dto';
 import { graphRecurrenceDtoSchema } from './graph-recurrence-dto-schema';
 import { graphRecurrenceRuleOf } from './graph-recurrence-rule-of';
 import type { GraphSeries } from './graph-series';
+import type { GraphDeltaPage } from './graph-delta-page';
+import type { GraphDeltaState } from './graph-delta-state';
+import type { GraphRemovedDto } from './graph-removed-dto';
+import { graphRemovedDtoSchema } from './graph-removed-dto-schema';
 import { mapGraphEvent } from './map-graph-event';
+import { readGraphDeltaState } from './read-graph-delta-state';
+import { writeGraphDeltaState } from './write-graph-delta-state';
 
 const base: string = 'https://graph.microsoft.com/v1.0';
 const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
 const maximumPages: number = 50;
+/** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
+const fullSyncInterval: number = 24 * 60 * 60_000;
 const eventFields: string = [
   'id',
   'iCalUId',
@@ -90,6 +98,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     private readonly http: HttpClient,
     private readonly tokens: AccessTokenSource,
     private readonly fallbackTimeZone: () => string,
+    private readonly now: () => number = Date.now,
   ) {
     super();
   }
@@ -115,7 +124,101 @@ export class GraphCalendarProvider extends CalendarProvider {
     });
   }
 
+  public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    return this.fetchView(account, calendar, window);
+  }
+
+  /**
+   * The window through Graph's delta query: whole once a day, and between only what changed since
+   * the last delta link (deleted events included), so a quiet calendar costs one small request.
+   */
   public async fetchEvents(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    const state: GraphDeltaState | undefined = readGraphDeltaState(calendar.syncToken);
+    if (
+      state !== undefined &&
+      calendar.lastSyncedAt !== undefined &&
+      this.now() - state.fullSyncAt < fullSyncInterval
+    ) {
+      try {
+        return await this.fetchChanges(account, state);
+      } catch (error: unknown) {
+        // A delta link Graph no longer honours (410) starts over with the whole window.
+        if (!(error instanceof CalendarHttpError) || error.status !== 410) {
+          throw error;
+        }
+      }
+    }
+    const query: URLSearchParams = new URLSearchParams({
+      startDateTime: formatInstant(window.start),
+      endDateTime: formatInstant(window.end),
+    });
+    const page: GraphDeltaPage = await this.collectDelta(
+      account,
+      `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/calendarView/delta?${query.toString()}`,
+    );
+    return {
+      isUnchanged: false,
+      events: this.eventsOf(page.items),
+      syncToken:
+        page.deltaLink === undefined
+          ? undefined
+          : writeGraphDeltaState({ fullSyncAt: this.now(), link: page.deltaLink }),
+    };
+  }
+
+  private async fetchChanges(account: Account, state: GraphDeltaState): Promise<RemoteFetchResult> {
+    const page: GraphDeltaPage = await this.collectDelta(account, state.link);
+    const removed: Array<string> = [];
+    for (const item of page.items) {
+      const gone: ZodSafeParseResult<GraphRemovedDto> = graphRemovedDtoSchema.safeParse(item);
+      const event: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      if (gone.success) {
+        removed.push(gone.data.id);
+      } else if (event.success && event.data.isCancelled === true) {
+        removed.push(event.data.id);
+      }
+    }
+    return {
+      isUnchanged: page.items.length === 0,
+      isIncremental: true,
+      events: this.eventsOf(page.items),
+      removedRemoteIds: removed,
+      syncToken: writeGraphDeltaState({ fullSyncAt: state.fullSyncAt, link: page.deltaLink ?? state.link }),
+    };
+  }
+
+  private eventsOf(items: ReadonlyArray<unknown>): ReadonlyArray<RemoteEvent> {
+    return items.flatMap((item: unknown): ReadonlyArray<RemoteEvent> => {
+      if (graphRemovedDtoSchema.safeParse(item).success) {
+        return [];
+      }
+      const parsed: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      return parsed.success && parsed.data.isCancelled !== true
+        ? [mapGraphEvent(parsed.data, this.fallbackTimeZone())]
+        : [];
+    });
+  }
+
+  private async collectDelta(account: Account, firstUrl: string): Promise<GraphDeltaPage> {
+    const items: Array<unknown> = [];
+    let url: string | undefined = firstUrl;
+    for (let page: number = 0; url !== undefined && page < maximumPages; page++) {
+      const response: HttpResponse = await this.send(account, 'GET', url);
+      const parsed: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+      items.push(...parsed.value);
+      const delta: string | undefined = parsed['@odata.deltaLink'] ?? undefined;
+      if (delta !== undefined) {
+        // Kept only when it points back to Graph: the token must never go anywhere else.
+        return { items, deltaLink: delta.startsWith(`${base}/`) ? delta : undefined };
+      }
+      const next: string | undefined = parsed['@odata.nextLink'] ?? undefined;
+      url = next?.startsWith(`${base}/`) === true ? next : undefined;
+    }
+    // More pages than Orbit reads in one sync, or no link: no delta link, so the next sync starts over.
+    return { items };
+  }
+
+  private async fetchView(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     const query: URLSearchParams = new URLSearchParams({
       startDateTime: formatInstant(window.start),
       endDateTime: formatInstant(window.end),
@@ -197,13 +300,10 @@ export class GraphCalendarProvider extends CalendarProvider {
       delete body['start'];
       delete body['end'];
     }
-    const response: HttpResponse = await this.send(
-      account,
-      'PATCH',
-      `${base}/me/events/${encodeURIComponent(seriesId)}`,
-      body,
-    );
-    return this.writeResult(response);
+    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(seriesId)}`, body);
+    // Every occurrence changes with the series; the next sync brings their new versions. The
+    // occurrence keeps its own id: the series' is not its.
+    return { remoteId: write.remoteId, etag: undefined };
   }
 
   public async delete(account: Account, _calendar: CalendarRecord, target: RemoteDelete): Promise<void> {
@@ -330,7 +430,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
-      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"',
+      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text", odata.maxpagesize=250',
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';

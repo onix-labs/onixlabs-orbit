@@ -291,4 +291,54 @@ describe('CalendarSync with Outlook', (): void => {
       calendarGetSeriesRuleContract.request.safeParse({ eventId: own.id, url: 'https://evil.example' }).success,
     ).toBe(false);
   });
+
+  it('fetches a month two years back when the user goes there, and keeps it', async (): Promise<void> => {
+    server.add({
+      subject: 'Last spring’s appointment',
+      start: { dateTime: '2024-11-12T09:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2024-11-12T10:00:00.0000000', timeZone: 'UTC' },
+    });
+    await sync.syncNow();
+    const month: readonly [number, number] = [Date.parse('2024-11-01T00:00:00Z'), Date.parse('2024-12-01T00:00:00Z')];
+    expect(await bed.service.listOccurrences(...month)).toEqual([]);
+
+    await sync.ensureRange({ start: month[0], end: month[1] });
+
+    expect(
+      (await bed.service.listOccurrences(...month)).map((occurrence: CalendarOccurrence): string => occurrence.title),
+    ).toEqual(['Last spring’s appointment']);
+    const asked: number = server.requests.length;
+    await sync.ensureRange({ start: month[0], end: month[1] });
+    expect(server.requests).toHaveLength(asked);
+    await sync.syncNow();
+    expect(await bed.service.listOccurrences(...month)).toHaveLength(1);
+  });
+
+  it('asks Microsoft only for what changed: one small request for one changed event', async (): Promise<void> => {
+    const lunch: string = server.add({
+      subject: 'Lunch',
+      start: { dateTime: '2026-11-25T12:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T13:00:00.0000000', timeZone: 'UTC' },
+    });
+    const dinner: string = server.add({
+      subject: 'Dinner',
+      start: { dateTime: '2026-11-26T19:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-26T21:00:00.0000000', timeZone: 'UTC' },
+    });
+    await sync.syncNow();
+    const before: number = server.requests.length;
+
+    server.change(lunch, { subject: 'Lunch with Sam' });
+    server.delete(dinner);
+    await sync.syncNow();
+
+    const events: ReadonlyArray<HttpRequest> = server.requests
+      .slice(before)
+      .filter((request: HttpRequest): boolean => request.url.includes('/calendarView'));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.url).toMatch(/deltatoken=/);
+    expect((await occurrences()).map((occurrence: CalendarOccurrence): string => occurrence.title)).toEqual([
+      'Lunch with Sam',
+    ]);
+  });
 });

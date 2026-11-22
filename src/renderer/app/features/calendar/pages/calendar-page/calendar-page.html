@@ -51,6 +51,9 @@
         {{ message }}
       </pebble-notice>
     }
+    @if (isLoadingRange()) {
+      <p class="calendar__loading" role="status" data-testid="calendar-loading">Loading…</p>
+    }
     @if (unsent().length > 0) {
       <app-unsent-changes [changes]="unsent()" [timeZone]="timeZone()" (resolve)="resolveUnsent($event)" />
     }

@@ -14,6 +14,7 @@ import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -30,6 +31,10 @@ import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id'
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { agendaLength, viewDays } from '../layout/view-days';
 import { formatViewTitle } from '../layout/format-view-title';
+
+/** The window kept on this computer around today (as the main process's sync keeps it). */
+const keptBefore: number = 60 * 86_400_000;
+const keptAfter: number = 365 * 86_400_000;
 
 /**
  * The calendar screen's state: which calendars there are, the view and the date it shows, and the
@@ -53,6 +58,8 @@ export class CalendarViewStore {
     ReadonlyArray<CalendarOccurrence>
   >([]);
   public readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** True while a span beyond the usual window is being fetched from the accounts. */
+  public readonly isLoadingRange: WritableSignal<boolean> = signal<boolean>(false);
   /** Changes that did not reach the user's accounts, waiting on the user. */
   public readonly unsent: WritableSignal<ReadonlyArray<UnsentChange>> = signal<ReadonlyArray<UnsentChange>>([]);
   public readonly isLoaded: WritableSignal<boolean> = signal<boolean>(false);
@@ -292,13 +299,33 @@ export class CalendarViewStore {
       return;
     }
     const zone: string = this.timeZone();
-    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences({
+    const range: OccurrenceRangeRequest = {
       start: new Date(startOfDay(first, zone)).toISOString(),
       end: new Date(startOfDay(addDays(last, 1), zone)).toISOString(),
-    });
+    };
+    await this.ensureRange(range, request);
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences(range);
     // A slower answer for a range the user has already left is dropped.
     if (request === this.request) {
       this.occurrences.set(occurrences);
+    }
+  }
+
+  /** Asks the accounts for a span beyond the window kept on this computer, showing Loading… meanwhile. */
+  private async ensureRange(range: OccurrenceRangeRequest, request: number): Promise<void> {
+    const now: number = this.now();
+    if (Date.parse(range.start) >= now - keptBefore && Date.parse(range.end) <= now + keptAfter) {
+      return;
+    }
+    this.isLoadingRange.set(true);
+    try {
+      await this.bridge.calendar.ensureRange(range);
+    } catch {
+      // Offline, say: what this computer has is shown.
+    } finally {
+      if (request === this.request) {
+        this.isLoadingRange.set(false);
+      }
     }
   }
 

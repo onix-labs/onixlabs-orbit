@@ -11,6 +11,7 @@ import type { RemoteResponse } from '../providers/remote-response';
 import type { RemoteSeriesEnd } from '../providers/remote-series-end';
 import type { RemoteWrite } from '../providers/remote-write';
 import type { RemoteWriteResult } from '../providers/remote-write-result';
+import type { SyncWindow } from '../providers/sync-window';
 import type { CalendarRecord } from '../storage/calendar-record';
 
 /**
@@ -38,6 +39,17 @@ export class FakeCalendarProvider extends CalendarProvider {
     const next: RemoteFetchResult | undefined = this.nextFetch;
     this.nextFetch = undefined;
     return Promise.resolve(next ?? { isUnchanged: false, events: this.events });
+  }
+
+  public readonly ranges: Array<SyncWindow> = [];
+
+  public async fetchRange(
+    _account: Account,
+    _calendar: CalendarRecord,
+    window: SyncWindow,
+  ): Promise<RemoteFetchResult> {
+    this.ranges.push(window);
+    return Promise.resolve({ isUnchanged: false, events: this.events });
   }
 
   public async save(_account: Account, _calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {

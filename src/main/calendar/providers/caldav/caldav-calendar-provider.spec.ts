@@ -160,7 +160,7 @@ describe('CalDavCalendarProvider', (): void => {
       start: Date.parse('2026-11-01T00:00:00Z'),
       end: Date.parse('2027-01-01T00:00:00Z'),
     });
-    expect(result).toMatchObject({ isUnchanged: false, syncToken: 'ctag-2' });
+    expect(result).toMatchObject({ isUnchanged: false, syncToken: 'cd1:ctag-2\u0001' });
     expect(result.events[0]).toMatchObject({
       remoteId: 'https://p52-caldav.icloud.com/1234/calendars/home/dinner.ics',
       etag: '"e1"',

@@ -4,6 +4,7 @@ import type { OrbitEvent } from '@shared/events/orbit-event';
 import type { HttpResponse } from '../http/http-response';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import { SubscriptionFeed } from '../providers/subscription/subscription-feed';
+import { FetchedRangeStore } from '../storage/fetched-range-store';
 import { CalendarSync } from '../sync/calendar-sync';
 import type { CalendarTestBed } from './calendar-test-bed';
 import { ManualScheduler } from './manual-scheduler';
@@ -25,6 +26,7 @@ export function createTestSync(
     events: bed.events,
     outbox: bed.outbox,
     unsent: bed.unsent,
+    fetchedRanges: new FetchedRangeStore(bed.database),
     notices: bed.notices,
     accounts: bed.accounts,
     providers,

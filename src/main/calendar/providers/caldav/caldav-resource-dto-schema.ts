@@ -15,6 +15,7 @@ export const calDavResourceDtoSchema: ZodType<CalDavResourceDto> = z.object({
   canWrite: z.boolean(),
   color: z.string().max(32).optional(),
   ctag: z.string().max(512).optional(),
+  syncToken: z.string().max(2048).optional(),
   calendarData: z.string().max(5_000_000).optional(),
   principalHref: z.string().max(4096).optional(),
   calendarHomeHref: z.string().max(4096).optional(),

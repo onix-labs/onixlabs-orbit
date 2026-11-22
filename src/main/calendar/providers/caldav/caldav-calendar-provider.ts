@@ -34,13 +34,23 @@ import type { RemoteResponse } from '../remote-response';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
+import { DavNamespace } from '../../../net/xml/dav-namespace';
+import { parseXml } from '../../../net/xml/parse-xml';
+import { XmlParseError } from '../../../net/xml/xml-parse-error';
+import { calendarMultigetBody } from './calendar-multiget-body';
 import { calendarQueryBody } from './calendar-query-body';
+import type { CalDavSyncState } from './caldav-sync-state';
+import { readCalDavSyncState } from './read-caldav-sync-state';
+import { syncCollectionBody } from './sync-collection-body';
+import { writeCalDavSyncState } from './write-caldav-sync-state';
 import type { CalDavResourceDto } from './caldav-resource-dto';
 import { CalDavRequest } from './caldav-requests';
 import type { Multistatus } from './multistatus';
 import { readMultistatus } from './read-multistatus';
 
 const maximumRedirects: number = 5;
+/** Objects fetched in one calendar-multiget. */
+const multigetSize: number = 50;
 
 /**
  * iCloud calendars (and any CalDAV server) with an app-specific password. Discovery follows RFC
@@ -101,18 +111,88 @@ export class CalDavCalendarProvider extends CalendarProvider {
       }));
   }
 
+  /**
+   * The calendar's events: nothing when its collection tag hasn't changed; otherwise only the
+   * objects changed or deleted since the last sync token (RFC 6578 sync-collection), fetched with
+   * calendar-multiget; and the whole window when the server has no sync token or no longer honours
+   * it.
+   */
   public async fetchEvents(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     const url: string = calendar.remoteId ?? '';
-    const tag: string | undefined = (await this.propfind(account, url, 0, CalDavRequest.CollectionTag)).resources[0]
-      ?.ctag;
-    if (tag !== undefined && tag === calendar.syncToken && calendar.lastSyncedAt !== undefined) {
-      return { isUnchanged: true, events: [], syncToken: tag };
+    const state: CalDavSyncState = readCalDavSyncState(calendar.syncToken);
+    const tags: CalDavResourceDto | undefined = (await this.propfind(account, url, 0, CalDavRequest.CollectionTag))
+      .resources[0];
+    const ctag: string | undefined = tags?.ctag;
+    if (ctag !== undefined && ctag === state.ctag && calendar.lastSyncedAt !== undefined) {
+      return { isUnchanged: true, events: [], syncToken: writeCalDavSyncState(state) };
     }
+    if (state.token !== undefined && calendar.lastSyncedAt !== undefined) {
+      try {
+        return await this.fetchChanges(account, url, state.token, ctag);
+      } catch (error: unknown) {
+        // A server without sync-collection, or one that no longer knows the token, is read whole.
+        if (!(error instanceof CalendarHttpError) && !(error instanceof XmlParseError)) {
+          throw error;
+        }
+      }
+    }
+    return {
+      ...(await this.fetchRange(account, calendar, window)),
+      syncToken: writeCalDavSyncState({ ctag, token: tags?.syncToken }),
+    };
+  }
+
+  private async fetchChanges(
+    account: Account,
+    url: string,
+    token: string,
+    ctag: string | undefined,
+  ): Promise<RemoteFetchResult> {
+    const response: HttpResponse = await this.request(account, 'REPORT', url, syncCollectionBody(token), {});
+    const next: string | undefined = parseXml(response.body).textOf(DavNamespace.Dav, 'sync-token')?.trim();
+    const resources: ReadonlyArray<CalDavResourceDto> = readMultistatus(response.body);
+    const removed: ReadonlyArray<string> = resources
+      .filter((resource: CalDavResourceDto): boolean => resource.status === 404)
+      .map((resource: CalDavResourceDto): string => new URL(resource.href, url).toString());
+    const changed: ReadonlyArray<string> = resources
+      .filter((resource: CalDavResourceDto): boolean => resource.status !== 404 && resource.href.endsWith('.ics'))
+      .map((resource: CalDavResourceDto): string => resource.href);
+    const events: Array<RemoteEvent> = [];
+    for (let index: number = 0; index < changed.length; index += multigetSize) {
+      const fetched: HttpResponse = await this.request(
+        account,
+        'REPORT',
+        url,
+        calendarMultigetBody(changed.slice(index, index + multigetSize)),
+        { Depth: '1' },
+      );
+      events.push(...this.eventsOf(account, url, readMultistatus(fetched.body)));
+    }
+    return {
+      isUnchanged: removed.length === 0 && changed.length === 0,
+      isIncremental: true,
+      events,
+      removedRemoteIds: removed,
+      replacedRemoteIds: changed.map((href: string): string => new URL(href, url).toString()),
+      syncToken: writeCalDavSyncState({ ctag, token: next === undefined || next === '' ? token : next }),
+    };
+  }
+
+  public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    const url: string = calendar.remoteId ?? '';
     const response: HttpResponse = await this.request(account, 'REPORT', url, calendarQueryBody(window), {
       Depth: '1',
     });
+    return { isUnchanged: false, events: this.eventsOf(account, url, readMultistatus(response.body)) };
+  }
+
+  private eventsOf(
+    account: Account,
+    url: string,
+    resources: ReadonlyArray<CalDavResourceDto>,
+  ): ReadonlyArray<RemoteEvent> {
     const events: Array<RemoteEvent> = [];
-    for (const resource of readMultistatus(response.body)) {
+    for (const resource of resources) {
       if (resource.calendarData === undefined) {
         continue;
       }
@@ -133,7 +213,7 @@ export class CalDavCalendarProvider extends CalendarProvider {
         }
       }
     }
-    return { isUnchanged: false, events, syncToken: tag };
+    return events;
   }
 
   public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {

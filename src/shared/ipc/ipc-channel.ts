@@ -209,6 +209,7 @@ export enum IpcChannel {
   CalendarUpdateSettings = 'calendar:update-settings',
   CalendarSnoozeReminder = 'calendar:snooze-reminder',
   CalendarListUnsent = 'calendar:list-unsent',
+  CalendarEnsureRange = 'calendar:ensure-range',
   CalendarGetSeriesRule = 'calendar:get-series-rule',
   CalendarResolveUnsent = 'calendar:resolve-unsent',
   CalendarChanged = 'calendar:changed',

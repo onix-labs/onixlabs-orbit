@@ -47,6 +47,8 @@ export interface CalendarApi {
   snoozeReminder(request: SnoozeRequest): Promise<void>;
   /** Changes that did not reach the user's accounts, for them to settle. */
   listUnsent(): Promise<ReadonlyArray<UnsentChange>>;
+  /** Fetches a span beyond the usual window from the accounts, for the view the user went to. */
+  ensureRange(request: OccurrenceRangeRequest): Promise<void>;
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;

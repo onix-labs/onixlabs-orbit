@@ -7,6 +7,7 @@ import { CalendarNetworkError } from '../http/calendar-network-error';
 import { HttpClient } from '../http/http-client';
 import type { HttpRequest } from '../http/http-request';
 import type { HttpResponse } from '../http/http-response';
+import type { FakeGraphChange } from './fake-graph-change';
 import type { FakeGraphItem } from './fake-graph-item';
 import type { FakeGraphRecurrence } from './fake-graph-recurrence';
 import type { FakeGraphTime } from './fake-graph-time';
@@ -66,6 +67,8 @@ export class FakeGraphServer extends HttpClient {
     Readonly<Record<string, unknown>>
   >();
   private readonly cancelled: Set<string> = new Set<string>();
+  private readonly changes: Array<FakeGraphChange> = [];
+  private clock: number = 1;
   private nextId: number = 1;
 
   /**
@@ -76,7 +79,26 @@ export class FakeGraphServer extends HttpClient {
   public add(fields: Readonly<Record<string, unknown>>): string {
     const id: string = `AAMk-${String(this.nextId++)}`;
     this.items.set(id, { id, version: 1, fields: { type: 'singleInstance', isOrganizer: true, ...fields } });
+    this.changed(id, false);
     return id;
+  }
+
+  /**
+   * Changes an event as if in Outlook.
+   * @param id The event or series.
+   * @param fields What changes.
+   */
+  public change(id: string, fields: Readonly<Record<string, unknown>>): void {
+    const item: FakeGraphItem | undefined = this.items.get(id);
+    if (item !== undefined) {
+      this.items.set(id, { id, version: item.version + 1, fields: { ...item.fields, ...fields } });
+      this.changed(id, false);
+    }
+  }
+
+  /** Deletes an event as if in Outlook. */
+  public delete(id: string): void {
+    this.remove(id);
   }
 
   /** The id of the event made last. */
@@ -120,6 +142,9 @@ export class FakeGraphServer extends HttpClient {
     if (request.method === 'GET' && path === `/me/calendars/${this.calendarId}/calendarView`) {
       return json(200, { value: this.view(url) });
     }
+    if (request.method === 'GET' && path === `/me/calendars/${this.calendarId}/calendarView/delta`) {
+      return this.delta(url);
+    }
     if (request.method === 'POST' && path === `/me/calendars/${this.calendarId}/events`) {
       return this.create(request);
     }
@@ -146,6 +171,7 @@ export class FakeGraphServer extends HttpClient {
     const type: string = fields['recurrence'] === undefined ? 'singleInstance' : 'seriesMaster';
     const item: FakeGraphItem = { id, version: 1, fields: { type, isOrganizer: true, ...fields } };
     this.items.set(id, item);
+    this.changed(id, false);
     return json(201, this.dto(item));
   }
 
@@ -174,6 +200,7 @@ export class FakeGraphServer extends HttpClient {
       }
       const updated: FakeGraphItem = { id, version: item.version + 1, fields };
       this.items.set(id, updated);
+      this.changed(id, false);
       return json(200, this.dto(updated));
     }
     const occurrence: Record<string, unknown> | undefined = this.occurrence(id);
@@ -184,18 +211,61 @@ export class FakeGraphServer extends HttpClient {
       return json(412, { error: { code: 'ErrorIrresolvableConflict' } });
     }
     this.exceptions.set(id, { ...(this.exceptions.get(id) ?? {}), ...changes, version: this.versionOf(id) + 1 });
+    this.changed(id, false);
     return json(200, this.occurrence(id));
   }
 
   private remove(id: string): HttpResponse {
-    if (this.items.delete(id)) {
+    const item: FakeGraphItem | undefined = this.items.get(id);
+    if (item !== undefined) {
+      for (const occurrence of this.expand(item)) {
+        this.changed(String(occurrence['id']), true);
+      }
+      this.items.delete(id);
+      this.changed(id, true);
       return { status: 204, headers: {}, body: '' };
     }
     if (this.occurrence(id) === undefined) {
       return json(404, { error: { code: 'ErrorItemNotFound' } });
     }
     this.cancelled.add(id);
+    this.changed(id, true);
     return { status: 204, headers: {}, body: '' };
+  }
+
+  private changed(id: string, isRemoval: boolean): void {
+    this.changes.push({ at: this.clock++, id, isRemoval });
+  }
+
+  /** Graph's calendarView delta: the window whole, then only what changed since the link. */
+  private delta(url: URL): HttpResponse {
+    const token: string | null = url.searchParams.get('$deltatoken');
+    const link: URL = new URL(`${base}/me/calendars/${this.calendarId}/calendarView/delta`);
+    link.searchParams.set('$deltatoken', String(this.clock - 1));
+    link.searchParams.set('startDateTime', url.searchParams.get('startDateTime') ?? '');
+    link.searchParams.set('endDateTime', url.searchParams.get('endDateTime') ?? '');
+    if (token === null) {
+      return json(200, { value: this.view(url), '@odata.deltaLink': link.toString() });
+    }
+    const since: number = Number(token);
+    const byId: Map<string, Record<string, unknown>> = new Map<string, Record<string, unknown>>();
+    for (const change of this.changes.filter((item: FakeGraphChange): boolean => item.at > since)) {
+      if (change.isRemoval) {
+        byId.set(change.id, { id: change.id, '@removed': { reason: 'deleted' } });
+        continue;
+      }
+      const item: FakeGraphItem | undefined = this.items.get(change.id);
+      const current: ReadonlyArray<Record<string, unknown>> =
+        item === undefined
+          ? [this.occurrence(change.id) ?? { id: change.id, '@removed': { reason: 'deleted' } }]
+          : item.fields['type'] === 'seriesMaster'
+            ? this.expand(item)
+            : [this.dto(item)];
+      for (const event of current) {
+        byId.set(String(event['id']), event);
+      }
+    }
+    return json(200, { value: [...byId.values()], '@odata.deltaLink': link.toString() });
   }
 
   private view(url: URL): ReadonlyArray<Record<string, unknown>> {

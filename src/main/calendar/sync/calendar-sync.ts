@@ -29,6 +29,7 @@ import type { CalendarRecord } from '../storage/calendar-record';
 import type { EventRecord } from '../storage/event-record';
 import type { OutboxEntry } from '../storage/outbox-entry';
 import { OutboxOperation } from '../storage/outbox-operation';
+import { seriesEndOf } from '../storage/series-end-of';
 import { SyncState } from '../storage/sync-state';
 import type { CancelTask } from '../support/cancel-task';
 import type { AdoptedExceptions } from './adopted-exceptions';
@@ -206,6 +207,50 @@ export class CalendarSync {
     } catch (error: unknown) {
       this.deps.logger.warn('calendar', 'Could not fetch the repeat of a series.', error);
       return undefined;
+    }
+  }
+
+  /**
+   * Fetches a span beyond the usual window the user went to (last spring, or a booking 18 months
+   * out), once per day at most, and keeps what came. Subscriptions are fetched whole already.
+   * @param span The span the user is looking at.
+   * @returns Returns when every calendar's part of it is in.
+   */
+  public async ensureRange(span: SyncWindow): Promise<void> {
+    const usual: SyncWindow = this.window();
+    if (span.start >= usual.start && span.end <= usual.end) {
+      return;
+    }
+    const since: number = this.deps.clock.now() - day;
+    let fetched: number = 0;
+    const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    for (const calendar of await this.deps.calendars.list()) {
+      const account: Account | undefined = accounts.find((item: Account): boolean => item.id === calendar.accountId);
+      const provider: CalendarProvider | undefined =
+        account === undefined ? undefined : this.deps.providers.get(account.provider);
+      if (account === undefined || provider === undefined) {
+        continue;
+      }
+      const outside: ReadonlyArray<SyncWindow> = [
+        { start: span.start, end: Math.min(span.end, usual.start) },
+        { start: Math.max(span.start, usual.end), end: span.end },
+      ].filter((part: SyncWindow): boolean => part.end > part.start);
+      for (const part of outside) {
+        for (const gap of await this.deps.fetchedRanges.missing(calendar.id, part, since)) {
+          try {
+            const result: RemoteFetchResult = await provider.fetchRange(account, calendar, gap);
+            await this.reconcileEvents(calendar, result.events, gap, false);
+            await this.deps.fetchedRanges.add(calendar.id, gap, this.deps.clock.now());
+            fetched++;
+          } catch (error: unknown) {
+            this.deps.logger.warn('calendar', `Could not fetch more of ${calendar.name}.`, error);
+          }
+        }
+      }
+    }
+    // Only news: the windows fetch the range again on it, which must not start another fetch.
+    if (fetched > 0) {
+      this.deps.changed('range');
     }
   }
 
@@ -493,7 +538,7 @@ export class CalendarSync {
     const window: SyncWindow = this.window();
     const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
     if (result.isIncremental === true) {
-      await this.applyChanges(calendar, result.events, result.removedRemoteIds ?? []);
+      await this.applyChanges(calendar, result.events, result.removedRemoteIds ?? [], result.replacedRemoteIds ?? []);
     } else if (!result.isUnchanged) {
       await this.reconcileEvents(calendar, result.events, window, false);
     }
@@ -588,11 +633,15 @@ export class CalendarSync {
         if (record.remoteId === undefined) {
           return false;
         }
-        // Only what the server was asked about can be known to be gone.
+        // Only what the server was asked about can be known to be gone: an event in the window, or
+        // a series that reaches it.
         const start: number = Date.parse(record.event.start);
         const end: number = Date.parse(record.event.end);
-        const isInWindow: boolean = Number.isNaN(start) || (start < window.end && end > window.start);
-        return isInWindow || record.event.recurrence !== undefined;
+        if (record.event.recurrence !== undefined) {
+          const seriesEnd: number = seriesEndOf(record.event) ?? Number.POSITIVE_INFINITY;
+          return Number.isNaN(start) || (start < window.end && seriesEnd > window.start);
+        }
+        return Number.isNaN(start) || (start < window.end && end > window.start);
       })
       .map((record: EventRecord): CalendarEventId => record.event.id);
     await this.deps.events.saveAll(saved, removed);
@@ -606,19 +655,29 @@ export class CalendarSync {
     calendar: CalendarRecord,
     changed: ReadonlyArray<RemoteEvent>,
     removedRemoteIds: ReadonlyArray<string>,
+    replacedRemoteIds: ReadonlyArray<string> = [],
   ): Promise<void> {
     const existing: ReadonlyArray<EventRecord> = await this.deps.events.inCalendar(calendar.id);
-    const byRemoteId: Map<string, EventRecord> = new Map<string, EventRecord>(
+    // An object may hold several rows (a CalDAV series and its changed occurrences), told apart by
+    // the occurrence each replaces.
+    const keyOf: (remoteId: string, recurrenceId: string | undefined) => string = (
+      remoteId: string,
+      recurrenceId: string | undefined,
+    ): string => `${remoteId}\u0001${recurrenceId ?? ''}`;
+    const byKey: Map<string, EventRecord> = new Map<string, EventRecord>(
       existing.flatMap((record: EventRecord): ReadonlyArray<[string, EventRecord]> =>
-        record.remoteId === undefined ? [] : [[record.remoteId, record]],
+        record.remoteId === undefined ? [] : [[keyOf(record.remoteId, record.event.recurrenceId), record]],
       ),
     );
+    const seen: Set<string> = new Set<string>();
     const now: number = this.deps.clock.now();
     const adopted: AdoptedExceptions = await this.adoptExceptions(calendar, existing, changed);
     const saved: Array<EventRecord> = [...adopted.saved];
     const invitations: Array<CalendarEvent> = [];
     for (const item of changed) {
-      const match: EventRecord | undefined = byRemoteId.get(item.remoteId);
+      const key: string = keyOf(item.remoteId, item.data.recurrenceId);
+      seen.add(key);
+      const match: EventRecord | undefined = byKey.get(key);
       if (adopted.skipped.has(item.remoteId)) {
         continue;
       }
@@ -631,12 +690,17 @@ export class CalendarSync {
         invitations.push(record.event);
       }
     }
-    const removed: Array<CalendarEventId> = removedRemoteIds.flatMap(
-      (remoteId: string): ReadonlyArray<CalendarEventId> => {
-        const record: EventRecord | undefined = byRemoteId.get(remoteId);
-        return record === undefined || record.syncState === SyncState.Pending ? [] : [record.event.id];
-      },
-    );
+    const gone: ReadonlySet<string> = new Set<string>(removedRemoteIds);
+    const replaced: ReadonlySet<string> = new Set<string>(replacedRemoteIds);
+    const removed: Array<CalendarEventId> = existing
+      .filter(
+        (record: EventRecord): boolean =>
+          record.remoteId !== undefined &&
+          record.syncState !== SyncState.Pending &&
+          (gone.has(record.remoteId) ||
+            (replaced.has(record.remoteId) && !seen.has(keyOf(record.remoteId, record.event.recurrenceId)))),
+      )
+      .map((record: EventRecord): CalendarEventId => record.event.id);
     removed.push(
       ...this.replacedSeries(existing, changed).filter((id: CalendarEventId): boolean => !adopted.adopted.has(id)),
     );

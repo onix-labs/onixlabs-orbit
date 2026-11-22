@@ -119,6 +119,7 @@ export class CalendarPage implements OnInit {
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
   protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
+  protected readonly isLoadingRange: Signal<boolean>;
 
   public constructor(
     private readonly store: CalendarViewStore,
@@ -143,6 +144,7 @@ export class CalendarPage implements OnInit {
     this.settings = store.settings;
     this.error = store.error;
     this.unsent = store.unsent;
+    this.isLoadingRange = store.isLoadingRange;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {

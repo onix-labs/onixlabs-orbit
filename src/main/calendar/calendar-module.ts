@@ -34,6 +34,7 @@ import { CalendarStore } from './storage/calendar-store';
 import { EventStore } from './storage/event-store';
 import { NoticeStore } from './storage/notice-store';
 import { OutboxStore } from './storage/outbox-store';
+import { FetchedRangeStore } from './storage/fetched-range-store';
 import { UnsentStore } from './storage/unsent-store';
 import { IdSource } from './support/id-source';
 import { SystemClock } from './support/system-clock';
@@ -112,6 +113,7 @@ export class CalendarModule extends FeatureModule {
       events,
       outbox,
       unsent,
+      fetchedRanges: new FetchedRangeStore(context.database),
       notices,
       accounts,
       providers,

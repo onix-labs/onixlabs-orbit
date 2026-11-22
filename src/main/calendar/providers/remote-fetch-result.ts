@@ -15,5 +15,10 @@ export interface RemoteFetchResult {
   readonly isIncremental?: boolean | undefined;
   /** With {@link isIncremental}: the events deleted (or moved out of the window) since the last sync. */
   readonly removedRemoteIds?: ReadonlyArray<string> | undefined;
+  /**
+   * With {@link isIncremental}: objects fetched whole (a CalDAV series with its changed
+   * occurrences), so every row of each is replaced by what came.
+   */
+  readonly replacedRemoteIds?: ReadonlyArray<string> | undefined;
   readonly syncToken?: string | undefined;
 }

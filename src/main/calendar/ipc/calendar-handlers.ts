@@ -23,6 +23,7 @@ import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-cal
 import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
 import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
 import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
+import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensure-range-contract';
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
@@ -139,6 +140,10 @@ export class CalendarHandlers {
     registry.handle(calendarGetSeriesRuleContract, async (request: EventRequest): Promise<SeriesRuleResult> => ({
       rule: await this.sync.fetchSeriesRule(request.eventId),
     }));
+    registry.handle(calendarEnsureRangeContract, async (request: OccurrenceRangeRequest): Promise<undefined> => {
+      await this.sync.ensureRange({ start: Date.parse(request.start), end: Date.parse(request.end) });
+      return undefined;
+    });
     registry.handle(calendarListUnsentContract, async (): Promise<ReadonlyArray<UnsentChange>> =>
       this.service.listUnsent(),
     );

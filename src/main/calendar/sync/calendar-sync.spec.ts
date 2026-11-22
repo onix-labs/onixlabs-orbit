@@ -20,6 +20,7 @@ import { CalendarHttpError } from '../http/calendar-http-error';
 import type { HttpResponse } from '../http/http-response';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import { SubscriptionFeed } from '../providers/subscription/subscription-feed';
+import { FetchedRangeStore } from '../storage/fetched-range-store';
 import { SyncState } from '../storage/sync-state';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { draftOf } from '../testing/draft-of';
@@ -53,6 +54,7 @@ describe('CalendarSync', (): void => {
       events: bed.events,
       outbox: bed.outbox,
       unsent: bed.unsent,
+      fetchedRanges: new FetchedRangeStore(bed.database),
       notices: bed.notices,
       accounts: bed.accounts,
       providers: new Map<AccountProvider, CalendarProvider>([[AccountProvider.Microsoft, provider]]),

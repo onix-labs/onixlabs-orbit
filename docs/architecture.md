@@ -311,7 +311,14 @@ wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
 sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
 only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
-only what changed (`isIncremental`), which the sync applies without dropping anything else. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
+only what changed (`isIncremental`), which the sync applies without dropping anything else:
+Microsoft through Graph's calendarView delta (the window whole once a day, a delta link between),
+Google through its sync token, and iCloud through RFC 6578 sync-collection and calendar-multiget
+(falling back to the whole window for a server without sync tokens, or when its token is refused);
+an unchanged collection tag still costs one PROPFIND. Going to a span beyond the usual window (two
+months back, a year ahead) fetches it from every account (`calendar:ensure-range`, at most a year at
+a time), keeps it (`calendar_fetched_ranges`, migration 303) and shows Loading… meanwhile; a series is
+dropped by a fetch only when it reaches the fetched span. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
 server's ETag. A change that clashes with one made elsewhere, or that the server refuses five times,
 moves to `calendar_unsent` (migration 301) with the user's version, and the calendar lists it above
 the view: after a clash both versions with Keep mine and Keep the account's, otherwise Try Again and

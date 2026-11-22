@@ -27,6 +27,7 @@ import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-
 import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
 import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
 import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
+import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensure-range-contract';
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
@@ -98,6 +99,7 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const ensureRange: Invoker<OccurrenceRangeRequest, undefined> = createInvoker(port, calendarEnsureRangeContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -130,6 +132,9 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
       await resolveUnsent(request);
     },
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
+    ensureRange: async (request: OccurrenceRangeRequest): Promise<void> => {
+      await ensureRange(request);
+    },
     onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
   };
 }

@@ -327,6 +327,14 @@ export class PreviewCalendar implements CalendarApi {
     return Promise.resolve({});
   }
 
+  /** Ranges asked for, for tests; the preview keeps everything already. */
+  public readonly ensured: Array<OccurrenceRangeRequest> = [];
+
+  public async ensureRange(request: OccurrenceRangeRequest): Promise<void> {
+    this.ensured.push(request);
+    await Promise.resolve();
+  }
+
   public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {
     return Promise.resolve([...this.unsent]);
   }

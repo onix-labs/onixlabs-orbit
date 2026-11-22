@@ -29,6 +29,16 @@ export abstract class CalendarProvider {
     window: SyncWindow,
   ): Promise<RemoteFetchResult>;
 
+  /**
+   * Every event in a span, fetched whole whatever the calendar's sync state: for a span beyond the
+   * usual window that the user went to. Leaves the calendar's sync token alone.
+   */
+  public abstract fetchRange(
+    account: Account,
+    calendar: CalendarRecord,
+    window: SyncWindow,
+  ): Promise<RemoteFetchResult>;
+
   /** Creates or updates an event; throws CalendarConflictError when the server's copy changed. */
   public abstract save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult>;
 
