@@ -27,12 +27,15 @@ import type { GraphFolderPageDto } from './dto/graph-folder-page-dto';
 import { graphFolderPageSchema } from './dto/graph-folder-page-schema';
 import type { GraphIdDto } from './dto/graph-id-dto';
 import { graphIdSchema } from './dto/graph-id-schema';
+import type { GraphDraftDto } from './dto/graph-draft-dto';
+import { graphDraftSchema } from './dto/graph-draft-schema';
 import type { GraphMessageDto } from './dto/graph-message-dto';
 import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
 import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
 import { GraphMessageMapper } from './graph-message-mapper';
+import { putBeforeQuote } from './put-before-quote';
 
 const messageSelect: string =
   'id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments,parentFolderId';
@@ -188,13 +191,16 @@ export class GraphMailProvider extends MailProvider {
       });
       return;
     }
-    await this.graph.postWithoutAnswer(
-      `/me/messages/${encodeURIComponent(original.id)}/${this.replyAction(mail.mode)}`,
-      {
-        message: this.recipientsOf(mail),
-        comment: html,
-      },
-    );
+    // Graph's reply and forward take the text as `comment`, which it may treat as plain text and
+    // which ignores an edited subject. So the reply is made as a draft, given the subject and the
+    // HTML body, then sent; a draft left by a failed send is deleted.
+    const draftId: MailMessageId = await this.createAnswerDraft(mail, original, html);
+    try {
+      await this.graph.postWithoutAnswer(`/me/messages/${encodeURIComponent(draftId)}/send`, {});
+    } catch (error: unknown) {
+      await this.discardDraft(draftId);
+      throw error;
+    }
   }
 
   public async sendCalendarReply(reply: CalendarReply): Promise<void> {
@@ -220,15 +226,11 @@ export class GraphMailProvider extends MailProvider {
 
   public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {
     const html: string = renderMailMarkdown(mail.body);
-    const created: GraphIdDto =
-      mail.mode === ComposeMode.New || original === undefined
-        ? await this.graph.post('/me/messages', this.draftBody(mail, html), graphIdSchema)
-        : await this.graph.post(
-            `/me/messages/${encodeURIComponent(original.id)}/${this.draftAction(mail.mode)}`,
-            { message: this.recipientsOf(mail), comment: html },
-            graphIdSchema,
-          );
-    return this.messageId(created.id);
+    if (mail.mode === ComposeMode.New || original === undefined) {
+      const created: GraphIdDto = await this.graph.post('/me/messages', this.draftBody(mail, html), graphIdSchema);
+      return this.messageId(created.id);
+    }
+    return this.createAnswerDraft(mail, original, html);
   }
 
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
@@ -362,16 +364,38 @@ export class GraphMailProvider extends MailProvider {
     };
   }
 
-  private recipientsOf(mail: OutgoingMail): unknown {
-    return {
-      toRecipients: recipients(mail.to),
-      ccRecipients: recipients(mail.cc),
-      bccRecipients: recipients(mail.bcc),
-    };
+  // A reply or forward as a draft in Drafts: Microsoft quotes the original and keeps the thread's
+  // headers; Orbit sets the subject, the recipients and the body above the quote.
+  private async createAnswerDraft(
+    mail: OutgoingMail,
+    original: MailMessageSummary,
+    html: string,
+  ): Promise<MailMessageId> {
+    const draft: GraphDraftDto = await this.graph.post(
+      `/me/messages/${encodeURIComponent(original.id)}/${this.draftAction(mail.mode)}`,
+      {},
+      graphDraftSchema,
+    );
+    const draftId: MailMessageId = this.messageId(draft.id);
+    try {
+      await this.graph.patch(
+        `/me/messages/${encodeURIComponent(draftId)}`,
+        this.draftBody(mail, putBeforeQuote(html, draft.body?.content ?? undefined)),
+      );
+    } catch (error: unknown) {
+      await this.discardDraft(draftId);
+      throw error;
+    }
+    return draftId;
   }
 
-  private replyAction(mode: ComposeMode): string {
-    return mode === ComposeMode.ReplyAll ? 'replyAll' : mode === ComposeMode.Forward ? 'forward' : 'reply';
+  // Best effort: the send already failed, and its error is the one the user hears about.
+  private async discardDraft(draftId: MailMessageId): Promise<void> {
+    try {
+      await this.graph.delete(`/me/messages/${encodeURIComponent(draftId)}`);
+    } catch {
+      // The draft stays in Drafts, where the user can see it and send or delete it themselves.
+    }
   }
 
   private draftAction(mode: ComposeMode): string {

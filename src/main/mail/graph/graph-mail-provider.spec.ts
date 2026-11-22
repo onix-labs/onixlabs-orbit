@@ -6,6 +6,7 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccessTokenSource } from '../../accounts/access-token-source';
@@ -226,37 +227,119 @@ describe('GraphMailProvider', (): void => {
     expect(http.sent[0]?.headers['prefer']).toBe('outlook.body-content-type="html"');
   });
 
-  it('replies with the markdown body rendered as HTML', async (): Promise<void> => {
-    http.reply({ method: HttpMethod.Post, url: /AAMk-1\/replyAll$/, status: 202, body: '' });
-    const original: MailMessageSummary = {
+  const original: MailMessageSummary = {
+    accountId: account.id,
+    id: asMessageId('AAMk-1'),
+    folderId: asFolderId('inbox-id'),
+    threadId: asThreadId('conv-1'),
+    from: { name: 'Sam', address: 'sam@example.com' },
+    to: [],
+    subject: 'Hello',
+    preview: '',
+    receivedAt: '2026-11-20T08:00:00.000Z',
+    isRead: true,
+    isFlagged: false,
+    hasAttachments: false,
+  };
+
+  function answer(mode: ComposeMode, subject: string): OutgoingMail {
+    return {
       accountId: account.id,
-      id: asMessageId('AAMk-1'),
-      folderId: asFolderId('inbox-id'),
-      threadId: asThreadId('conv-1'),
-      from: { name: 'Sam', address: 'sam@example.com' },
-      to: [],
-      subject: 'Hello',
-      preview: '',
-      receivedAt: '2026-11-20T08:00:00.000Z',
-      isRead: true,
-      isFlagged: false,
-      hasAttachments: false,
+      mode,
+      original: original.id,
+      to: [{ name: 'Sam', address: 'sam@example.com' }],
+      cc: [],
+      bcc: [],
+      subject,
+      body: 'Thanks **Sam**, see [the plan](https://example.com/plan)',
     };
-    await provider.send(
-      {
-        accountId: account.id,
-        mode: ComposeMode.ReplyAll,
-        original: original.id,
-        to: [{ name: 'Sam', address: 'sam@example.com' }],
-        cc: [],
-        bcc: [],
-        subject: 'Re: Hello',
-        body: 'Thanks **Sam**',
-      },
-      original,
+  }
+
+  function draftReplies(action: string): void {
+    http
+      .reply({
+        method: HttpMethod.Post,
+        url: new RegExp(`AAMk-1/${action}$`),
+        status: 201,
+        body: {
+          id: 'draft-1',
+          body: { contentType: 'html', content: '<html><body><div>Quoted original</div></body></html>' },
+        },
+      })
+      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} });
+  }
+
+  function patched(): unknown {
+    const request: HttpRequest | undefined = http.sent.find(
+      (sent: HttpRequest): boolean => sent.method === HttpMethod.Patch,
     );
-    const request: HttpRequest | undefined = http.sent[0];
-    expect(request?.body).toContain('<strong>Sam</strong>');
-    expect(request?.body).toContain('"toRecipients":[{"emailAddress":{"name":"Sam","address":"sam@example.com"}}]');
+    return JSON.parse(request?.body ?? '{}');
+  }
+
+  it('replies by making a draft, giving it the subject and HTML body, then sending it', async (): Promise<void> => {
+    draftReplies('createReplyAll');
+    http.reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.ReplyAll, 'Re: Hello (edited)'), original);
+
+    expect(
+      http.sent.map((request: HttpRequest): string => `${request.method} ${new URL(request.url).pathname}`),
+    ).toEqual([
+      'POST /v1.0/me/messages/AAMk-1/createReplyAll',
+      'PATCH /v1.0/me/messages/draft-1',
+      'POST /v1.0/me/messages/draft-1/send',
+    ]);
+    expect(JSON.parse(http.sent[0]?.body ?? '')).toEqual({});
+    expect(patched()).toMatchObject({
+      subject: 'Re: Hello (edited)',
+      body: { contentType: 'HTML' },
+      toRecipients: [{ emailAddress: { name: 'Sam', address: 'sam@example.com' } }],
+    });
+    const html: string = JSON.stringify(patched());
+    expect(html).toContain('<strong>Sam</strong>');
+    expect(html).toContain('href=\\"https://example.com/plan\\"');
+    expect(html.indexOf('<strong>Sam</strong>')).toBeLessThan(html.indexOf('Quoted original'));
+    expect(html.split('Quoted original')).toHaveLength(2);
+    expect(html).not.toContain('comment');
+  });
+
+  it('forwards the same way, from a createForward draft', async (): Promise<void> => {
+    draftReplies('createForward');
+    http.reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.Forward, 'Fwd: Hello'), original);
+
+    expect(patched()).toMatchObject({ subject: 'Fwd: Hello' });
+    expect(http.sentTo(/draft-1\/send$/)).toHaveLength(1);
+  });
+
+  it('deletes the draft when sending it fails, so no stray draft is left behind', async (): Promise<void> => {
+    draftReplies('createReply');
+    http
+      .reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 400, body: {} })
+      .reply({ method: HttpMethod.Delete, url: /messages\/draft-1$/, status: 204, body: '' });
+
+    await expect(provider.send(answer(ComposeMode.Reply, 'Re: Hello'), original)).rejects.toBeInstanceOf(
+      UnexpectedResponseError,
+    );
+
+    expect(http.sent.filter((request: HttpRequest): boolean => request.method === HttpMethod.Delete)).toHaveLength(1);
+  });
+
+  it('saves a reply as a draft with its subject and HTML body, never as a plain comment', async (): Promise<void> => {
+    draftReplies('createReply');
+
+    await expect(provider.saveDraft(answer(ComposeMode.Reply, 'Re: Hello'), original)).resolves.toBe('draft-1');
+
+    expect(patched()).toMatchObject({ subject: 'Re: Hello', body: { contentType: 'HTML' } });
+    expect(http.sentTo(/send$/)).toHaveLength(0);
+  });
+
+  it('refuses a draft id from Graph that is not one', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /AAMk-1\/createReply$/, status: 201, body: { id: 'bad id\r\nX: 1' } });
+
+    await expect(provider.saveDraft(answer(ComposeMode.Reply, 'Re: Hello'), original)).rejects.toThrow();
+
+    expect(http.sent).toHaveLength(1);
   });
 });
