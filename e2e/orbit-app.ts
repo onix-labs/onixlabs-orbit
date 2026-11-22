@@ -16,6 +16,7 @@ const droppedVariables: ReadonlyArray<string> = [
   'ORBIT_NEO_DATA_DIR',
   'ORBIT_ICLOUD_CALDAV_URL',
   'ORBIT_USER_DATA_DIR',
+  'ORBIT_RECOVERY_ANSWER',
 ];
 
 /**

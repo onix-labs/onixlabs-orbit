@@ -8,6 +8,10 @@ import { PlatformName } from '@shared/models/platform-name';
 import { app, BrowserWindow, nativeTheme, session } from 'electron';
 
 import { ActionRegistry } from '../actions/action-registry';
+import type { BackupService } from '../backup/backup-service';
+import type { DataPaths } from '../backup/data-paths';
+import { dataPathsIn } from '../backup/data-paths-in';
+import { DataSafety } from '../backup/data-safety';
 import { groupActionsByPart } from '../actions/group-actions-by-part';
 import { OrbitEvents } from '../events/orbit-events';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
@@ -81,15 +85,19 @@ export class Application {
     this.watchProcess();
     await app.whenReady();
 
-    const database: Database = WorkerDatabase.open(
-      join(__dirname, 'sqlite-worker.js'),
-      join(app.getPath('userData'), 'orbit.sqlite'),
-    );
+    const dataPaths: DataPaths = dataPathsIn(app.getPath('userData'));
+    const dataSafety: DataSafety = new DataSafety(dataPaths, this.logger, this.isTestRun());
+    if (!(await dataSafety.prepare())) {
+      app.quit();
+      return;
+    }
+    const database: Database = WorkerDatabase.open(join(__dirname, 'sqlite-worker.js'), dataPaths.databasePath);
     this.database = database;
     const migrations: ReadonlyArray<Migration> = [
       ...orbitMigrations,
       ...this.modules.flatMap((module: FeatureModule): ReadonlyArray<Migration> => module.migrations),
     ];
+    const backups: BackupService = await dataSafety.start(database, migrations);
     const applied: number = await new Migrator(database, migrations).migrate();
     this.logger.info('storage', `The database has ${String(applied)} migrations applied.`);
 
@@ -111,6 +119,7 @@ export class Application {
     const appInfo: AppInfo = this.appInfo();
     new AppHandlers(appInfo, new ExternalUrlPolicy(), new ShellExternalOpener()).register(ipc);
     new SettingsHandlers(settings, events).register(ipc);
+    dataSafety.register(backups, ipc, events);
 
     const windows: AppWindows = new AppWindows(
       new WindowFactory(join(__dirname, 'preload.js')),
@@ -214,6 +223,12 @@ export class Application {
       sinks.push(new FileLogSink(join(app.getPath('logs'), 'orbit.log')));
     }
     return new AppLogger(sinks, app.isPackaged ? LogLevel.Info : LogLevel.Debug);
+  }
+
+  /** Whether this is an unpackaged run against a test data folder: the end-to-end tests. */
+  private isTestRun(): boolean {
+    const folder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
+    return !app.isPackaged && folder !== undefined && folder !== '';
   }
 
   // End-to-end tests run each launch against a throwaway folder. Only honoured unpackaged, so a

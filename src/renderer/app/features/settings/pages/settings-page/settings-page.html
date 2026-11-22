@@ -70,6 +70,10 @@
       </pebble-card>
     </pebble-tab>
 
+    <pebble-tab [value]="sections.Backup" label="Backup" icon="clock-counter-clockwise">
+      <app-backup-settings />
+    </pebble-tab>
+
     <pebble-tab [value]="sections.Assistant" label="Assistant" icon="sparkles">
       <pebble-card>
         <h2 class="settings__section">Assistant</h2>

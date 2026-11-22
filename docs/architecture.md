@@ -330,6 +330,28 @@ images as files named by their SHA-256, reaching the editor as `data:` addresses
 folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
 `notes.note-saved`.
 
+## Backups
+
+`src/main/backup/` keeps the one database safe; it is wired into start-up by `DataSafety`, not a part.
+Settings and the record of how backing up has gone are in `backup.json` beside the database (not in
+it, so a damaged database never loses the way to its backups).
+
+- **Backups** are SQLite's own `VACUUM INTO` copy of the whole database (so to-dos, settings and the
+  mail cache come too), hourly, daily or weekly, before migrations change an existing database, and
+  on "Back up now", keeping the newest 5–50. Note pictures are kept once, by their hash, in the
+  backup folder's `attachments`, with a list beside each backup of those it needs. Secrets stay
+  encrypted with this computer's key inside a backup. Every page is checked first (`quick_check`),
+  and a damaged database is never backed up. Two failures in a row show a notification; Settings ›
+  Backup says what went wrong.
+- **The folder** is Orbit's own (`Backups` in its data folder) until the user chooses one, which is
+  pinned to its real path: swapped for a link later, nothing is written. Only files with Orbit's
+  backup names are listed, restored from or deleted, and links in the folder are never followed.
+- **Restoring** from Settings writes `restore-pending.json` and restarts; before the database opens,
+  the current one is kept as a "before restore" backup (or moved to `Damaged data`), and the backup
+  put in its place.
+- **At start**, a database SQLite can't read is reported in a message box offering the newest sound
+  backup (unpackaged test runs answer it with `ORBIT_RECOVERY_ANSWER`).
+
 ## The AI engine and the agents
 
 `src/main/ai/` (600–699), screens at `/assistant`.
