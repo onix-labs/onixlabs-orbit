@@ -166,14 +166,15 @@ test('archives a message with E', async (): Promise<void> => {
   }
 });
 
-test('lists accounts in Settings and explains the app registration Microsoft needs', async (): Promise<void> => {
+// Adding Microsoft would now open the system browser on Microsoft's sign-in page, so the test stops
+// at what Settings says: Orbit's own registration is used, and the steps for your own are still there.
+test('lists accounts in Settings and says Microsoft needs no registration of your own', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
-    await orbit.window.getByTestId('add-microsoft').click();
-    await expect(orbit.window.getByTestId('sign-in-failure')).toContainText('Sign-in setup');
+    await expect(orbit.window.getByTestId('built-in-microsoft')).toContainText('its own Microsoft registration');
     await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('http://localhost');
   } finally {
     await orbit.dispose();
