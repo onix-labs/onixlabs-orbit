@@ -26,6 +26,13 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        <p><button id="sign-in" onclick="window.open('/sign-in', 'signin', 'popup,width=480,height=560')">Sign in</button></p>`,
     ),
   ],
+  [
+    '/icon',
+    // A one-pixel PNG given inline, as some sites give their icon.
+    `<!doctype html><html><head><meta charset="utf-8"><title>Inline icon</title>
+     <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+     </head><body><h1>Inline icon</h1></body></html>`,
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',

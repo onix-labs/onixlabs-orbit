@@ -2,6 +2,8 @@ import { type BrowserWindow, type ContextMenuParams, type Session, type WebConte
 
 import type { AppLogger } from '../logging/app-logger';
 import { chooseWindowOpening } from './choose-window-opening';
+import { findInPageOptions } from './find-in-page-options';
+import { chooseFavicon } from './icons/choose-favicon';
 import type { UserAgentSource } from './identity/user-agent-source';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
@@ -165,7 +167,7 @@ export class ElectronPageView extends PageView {
   }
 
   public find(text: string, forward: boolean, findNext: boolean): void {
-    this.contents.findInPage(text, { forward, findNext });
+    this.contents.findInPage(text, findInPageOptions(forward, findNext));
   }
 
   public stopFinding(): void {
@@ -258,7 +260,7 @@ export class ElectronPageView extends PageView {
     });
     this.contents.on('did-navigate-in-page', report);
     this.contents.on('page-favicon-updated', (_event: Electron.Event, favicons: Array<string>): void => {
-      this.faviconUrl = favicons.find((icon: string): boolean => icon.startsWith('https:'));
+      this.faviconUrl = chooseFavicon(favicons);
       this.report();
     });
     this.contents.on(
