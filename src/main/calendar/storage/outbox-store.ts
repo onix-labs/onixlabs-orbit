@@ -43,10 +43,20 @@ export class OutboxStore {
     const isWaitingCreate: boolean = waiting.some(
       (entry: OutboxEntry): boolean => entry.operation === OutboxOperation.Create,
     );
-    if (
-      operation === OutboxOperation.Update &&
-      waiting.some((entry: OutboxEntry): boolean => entry.operation !== OutboxOperation.Respond)
-    ) {
+    const waitingChange: OutboxEntry | undefined = waiting.find(
+      (entry: OutboxEntry): boolean => entry.operation !== OutboxOperation.Respond,
+    );
+    if (operation === OutboxOperation.Update && waitingChange !== undefined) {
+      // The waiting change sends the event as it is by then; only a new repeat must be carried
+      // over, as an update sends the repeat only when told it changed.
+      if (payload.repeat !== undefined && waitingChange.operation === OutboxOperation.Update) {
+        await this.database.transaction([
+          {
+            sql: 'UPDATE calendar_outbox SET payload = ? WHERE id = ?',
+            parameters: [JSON.stringify({ ...waitingChange.payload, repeat: payload.repeat }), waitingChange.id],
+          },
+        ]);
+      }
       return;
     }
     if (operation === OutboxOperation.Delete && isWaitingCreate) {

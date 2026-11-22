@@ -145,7 +145,10 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'POST',
         `${eventsOf(calendar)}?sendUpdates=all`,
-        googleEventBody(write.event, true),
+        googleEventBody(
+          write.event,
+          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        ),
       );
       return this.writeResult(response);
     }
@@ -156,7 +159,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         url,
-        { reminders: googleEventBody(write.event, false)['reminders'] },
+        { reminders: googleEventBody(write.event, undefined)['reminders'] },
         write.etag,
       );
       return this.writeResult(response);
@@ -168,7 +171,8 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${url}?sendUpdates=all`,
-        googleEventBody(write.event, !write.event.isSeriesInstance, current.attendees ?? []),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed.
+        googleEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat, current.attendees ?? []),
         write.etag,
       );
       return this.writeResult(response);
@@ -176,7 +180,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
     // A change to the whole series moves the series by as much as this occurrence moved.
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GoogleEventDto = await this.getEvent(account, calendar, seriesId);
-    const body: Record<string, unknown> = googleEventBody(write.event, true, master.attendees ?? []);
+    const body: Record<string, unknown> = googleEventBody(write.event, write.repeat, master.attendees ?? []);
     const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
     const newStart: number | undefined = parseInstant(write.event.start);
     const masterStart: number | undefined = parseInstant(master.start?.dateTime ?? '');

@@ -6,6 +6,7 @@ import { parseInstant } from '@shared/calendar/time/parse-instant';
 import { windowsTimeZoneFor } from '@shared/calendar/time/windows-time-zone-for';
 import { zonedParts } from '@shared/calendar/time/zoned-parts';
 
+import type { RepeatChange } from '../../storage/repeat-change';
 import { graphRecurrenceBody } from './graph-recurrence-body';
 
 function wallTime(text: string, timeZone: string, isAllDay: boolean): string {
@@ -21,10 +22,11 @@ function wallTime(text: string, timeZone: string, isAllDay: boolean): string {
  * Writes an event as the JSON body Graph takes to create or update one. Times go on the event's
  * own wall clock with its zone, so Outlook shows them as planned.
  * @param event The event.
- * @param includeRecurrence Whether to send the repeat rule (only for a whole series).
+ * @param repeat The repeat to send: left out when `undefined`, so an update never touches a series'
+ * pattern the user didn't change; a change with no rule stops the event repeating.
  * @returns Returns the body.
  */
-export function graphEventBody(event: CalendarEvent, includeRecurrence: boolean): Record<string, unknown> {
+export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | undefined): Record<string, unknown> {
   const zone: string = event.isAllDay ? 'UTC' : windowsTimeZoneFor(event.timeZone);
   const notes: string =
     event.onlineMeetingUrl !== '' && !event.notes.includes(event.onlineMeetingUrl)
@@ -44,9 +46,9 @@ export function graphEventBody(event: CalendarEvent, includeRecurrence: boolean)
     isReminderOn: event.reminderMinutes !== undefined,
     reminderMinutesBeforeStart: event.reminderMinutes ?? 0,
   };
-  if (includeRecurrence) {
+  if (repeat !== undefined) {
     body['recurrence'] =
-      event.recurrence === undefined ? null : graphRecurrenceBody(event.recurrence, event.start, event.timeZone);
+      repeat.rule === undefined ? null : graphRecurrenceBody(repeat.rule, event.start, event.timeZone);
   }
   return body;
 }

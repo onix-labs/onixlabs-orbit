@@ -2,6 +2,7 @@ import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
 
+import type { RepeatChange } from '../../storage/repeat-change';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
 
 function timeOf(value: string, event: CalendarEvent): Record<string, string> {
@@ -13,13 +14,14 @@ function timeOf(value: string, event: CalendarEvent): Record<string, string> {
  * already has (and room resources, which Orbit doesn't show) are kept as Google sent them, so their
  * answers and comments survive; Orbit changes only who is invited and who is optional.
  * @param event The event.
- * @param includeRecurrence Whether to send the repeat rule (only for a whole series).
+ * @param repeat The repeat to send: left out when `undefined`, so an update never touches a series'
+ * pattern the user didn't change; a change with no rule stops the event repeating.
  * @param current The guests Google has now, for an event that exists.
  * @returns Returns the body.
  */
 export function googleEventBody(
   event: CalendarEvent,
-  includeRecurrence: boolean,
+  repeat: RepeatChange | undefined,
   current: ReadonlyArray<GoogleAttendeeDto> = [],
 ): Record<string, unknown> {
   const notes: string =
@@ -53,8 +55,8 @@ export function googleEventBody(
       overrides: event.reminderMinutes === undefined ? [] : [{ method: 'popup', minutes: event.reminderMinutes }],
     },
   };
-  if (includeRecurrence && event.recurrence !== undefined) {
-    body['recurrence'] = [`RRULE:${formatRecurrenceRule(event.recurrence)}`];
+  if (repeat !== undefined) {
+    body['recurrence'] = repeat.rule === undefined ? [] : [`RRULE:${formatRecurrenceRule(repeat.rule)}`];
   }
   return body;
 }

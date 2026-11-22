@@ -1,0 +1,151 @@
+import type { Account } from '@shared/accounts/account';
+import { AccountCapability } from '@shared/accounts/account-capability';
+import type { AccountId } from '@shared/accounts/account-id';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import { isAccountId } from '@shared/accounts/is-account-id';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { Weekday } from '@shared/calendar/time/weekday';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { HttpRequest } from '../http/http-request';
+import type { CalendarProvider } from '../providers/calendar-provider';
+import { GoogleCalendarProvider } from '../providers/google/google-calendar-provider';
+import { CalendarTestBed } from '../testing/calendar-test-bed';
+import { createTestSync } from '../testing/create-test-sync';
+import { draftOf } from '../testing/draft-of';
+import { draftOfEvent } from '../testing/draft-of-event';
+import { FakeGoogleServer } from '../testing/fake-google-server';
+import type { CalendarSync } from './calendar-sync';
+
+function accountId(value: string): AccountId {
+  if (!isAccountId(value)) {
+    throw new Error(value);
+  }
+  return value;
+}
+
+const google: Account = {
+  id: accountId('account-gmail'),
+  provider: AccountProvider.Google,
+  email: 'ada@gmail.example',
+  displayName: 'Ada',
+  capabilities: [AccountCapability.Mail, AccountCapability.Calendar],
+};
+const weekly: RecurrenceRule = {
+  frequency: RecurrenceFrequency.Weekly,
+  interval: 1,
+  count: 4,
+  byDay: [],
+  byMonthDay: [],
+  byMonth: [],
+  bySetPosition: [],
+  weekStart: Weekday.Monday,
+};
+
+function bodyOf(request: HttpRequest | undefined): Record<string, unknown> {
+  const body: unknown = JSON.parse(request?.body ?? '{}');
+  return typeof body === 'object' && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+}
+
+describe('CalendarSync with Google', (): void => {
+  let bed: CalendarTestBed;
+  let server: FakeGoogleServer;
+  let sync: CalendarSync;
+
+  beforeEach(async (): Promise<void> => {
+    bed = await new CalendarTestBed([google]).start();
+    server = new FakeGoogleServer();
+    const provider: GoogleCalendarProvider = new GoogleCalendarProvider(
+      server,
+      bed.directory,
+      (): string => 'Europe/London',
+      async (): Promise<void> => Promise.resolve(),
+      (): number => bed.clock.now(),
+    );
+    sync = createTestSync(bed, new Map<AccountProvider, CalendarProvider>([[AccountProvider.Google, provider]]));
+  });
+
+  async function occurrences(): Promise<ReadonlyArray<CalendarOccurrence>> {
+    return bed.service.listOccurrences(Date.parse('2026-11-01T00:00:00Z'), Date.parse('2027-02-01T00:00:00Z'));
+  }
+
+  async function googleCalendar(): Promise<CalendarSummary> {
+    const found: CalendarSummary | undefined = (await bed.service.listCalendars()).find(
+      (calendar: CalendarSummary): boolean => calendar.accountId === google.id,
+    );
+    if (found === undefined) {
+      throw new Error('No Google calendar.');
+    }
+    return found;
+  }
+
+  function starts(list: ReadonlyArray<CalendarOccurrence>): ReadonlyArray<string> {
+    return list.map((occurrence: CalendarOccurrence): string => occurrence.start);
+  }
+
+  it('shows a new weekly event once a week, before and after the next check', async (): Promise<void> => {
+    await sync.syncNow();
+    const calendar: CalendarSummary = await googleCalendar();
+    await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(calendar.id, {
+        title: 'Piano',
+        start: '2026-11-23T17:00:00.000Z',
+        end: '2026-11-23T18:00:00.000Z',
+        recurrence: weekly,
+      }),
+    });
+    const expected: ReadonlyArray<string> = [
+      '2026-11-23T17:00:00.000Z',
+      '2026-11-30T17:00:00.000Z',
+      '2026-12-07T17:00:00.000Z',
+      '2026-12-14T17:00:00.000Z',
+    ];
+    expect(starts(await occurrences())).toEqual(expected);
+
+    await sync.syncNow();
+    expect(server.sent('GET').some((request: HttpRequest): boolean => request.url.includes('syncToken='))).toBe(true);
+    expect(starts(await occurrences())).toEqual(expected);
+
+    await sync.syncNow();
+    expect(starts(await occurrences())).toEqual(expected);
+    expect(
+      new Set<string>((await occurrences()).map((occurrence: CalendarOccurrence): string => occurrence.uid)).size,
+    ).toBe(1);
+  });
+
+  it('leaves a series repeating when the title of "all events" changes', async (): Promise<void> => {
+    const seriesId: string = server.add({
+      summary: 'Team sync',
+      start: { dateTime: '2026-11-23T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-23T10:30:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      recurrence: ['RRULE:FREQ=WEEKLY;COUNT=6'],
+    });
+    await sync.syncNow();
+    const second: CalendarOccurrence | undefined = (await occurrences())[1];
+    const event: CalendarEvent = await bed.service.getEvent(second?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Team sync (new room)' }),
+    });
+    await sync.syncNow();
+
+    const patches: ReadonlyArray<HttpRequest> = server.sent('PATCH');
+    expect(patches).toHaveLength(1);
+    expect(patches[0]?.url).toContain(`/events/${seriesId}?`);
+    expect(Object.keys(bodyOf(patches[0]))).not.toContain('recurrence');
+    expect(server.item(seriesId)?.fields['recurrence']).toEqual(['RRULE:FREQ=WEEKLY;COUNT=6']);
+    expect(server.instancesOf(seriesId)).toHaveLength(6);
+    expect((await occurrences()).map((occurrence: CalendarOccurrence): string => occurrence.title)).toEqual(
+      Array.from({ length: 6 }, (): string => 'Team sync (new room)'),
+    );
+  });
+});

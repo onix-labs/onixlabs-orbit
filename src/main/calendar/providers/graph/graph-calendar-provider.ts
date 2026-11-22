@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { formatInstant } from '@shared/calendar/time/format-instant';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
@@ -130,7 +131,10 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'POST',
         `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events`,
-        graphEventBody(write.event, true),
+        graphEventBody(
+          write.event,
+          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        ),
       );
       return this.writeResult(response);
     }
@@ -153,7 +157,8 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
-        graphEventBody(write.event, !write.event.isSeriesInstance),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed.
+        graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
         write.etag,
       );
       return this.writeResult(response);
@@ -161,20 +166,22 @@ export class GraphCalendarProvider extends CalendarProvider {
     // A change to the whole series moves the series by as much as this occurrence moved.
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GraphEventDto = await this.getEvent(account, seriesId);
-    const body: Record<string, unknown> = graphEventBody(write.event, true);
+    const masterData: IcsEventData = mapGraphEvent(master, write.event.timeZone).data;
     const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
     const newStart: number | undefined = parseInstant(write.event.start);
-    const masterStart: number | undefined = parseInstant(mapGraphEvent(master, write.event.timeZone).data.start);
-    if (!write.event.isAllDay && originalStart !== undefined && newStart !== undefined && masterStart !== undefined) {
-      const start: number = masterStart + newStart - originalStart;
-      const end: number = start + (parseInstant(write.event.end) ?? newStart) - newStart;
-      const moved: Record<string, unknown> = graphEventBody(
-        { ...write.event, start: formatInstant(start), end: formatInstant(end) },
-        false,
-      );
-      body['start'] = moved['start'];
-      body['end'] = moved['end'];
-    } else {
+    const masterStart: number | undefined = parseInstant(masterData.start);
+    const isMoved: boolean =
+      !write.event.isAllDay && originalStart !== undefined && newStart !== undefined && masterStart !== undefined;
+    const start: number = (masterStart ?? 0) + (newStart ?? 0) - (originalStart ?? 0);
+    const end: number = start + (parseInstant(write.event.end) ?? newStart ?? 0) - (newStart ?? 0);
+    // The repeat, when it changed, is written from the series' own first start.
+    const body: Record<string, unknown> = graphEventBody(
+      isMoved
+        ? { ...write.event, start: formatInstant(start), end: formatInstant(end) }
+        : { ...write.event, start: masterData.start, end: masterData.end },
+      write.repeat,
+    );
+    if (!isMoved) {
       delete body['start'];
       delete body['end'];
     }

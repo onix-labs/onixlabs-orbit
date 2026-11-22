@@ -371,6 +371,7 @@ export class CalendarSync {
       rawIcs: record.rawIcs,
       scope: entry.payload.scope ?? EditScope.Series,
       originalStart: entry.payload.originalStart,
+      repeat: entry.payload.repeat,
     });
     await this.applyResult(
       record.event.isSeriesInstance ||
@@ -535,18 +536,50 @@ export class CalendarSync {
         invitations.push(record.event);
       }
     }
-    const removed: ReadonlyArray<CalendarEventId> = removedRemoteIds.flatMap(
+    const removed: Array<CalendarEventId> = removedRemoteIds.flatMap(
       (remoteId: string): ReadonlyArray<CalendarEventId> => {
         const record: EventRecord | undefined = byRemoteId.get(remoteId);
         return record === undefined || record.syncState === SyncState.Pending ? [] : [record.event.id];
       },
     );
+    removed.push(...this.replacedSeries(existing, changed));
     if (saved.length > 0 || removed.length > 0) {
       await this.deps.events.saveAll(saved, removed);
     }
     for (const invitation of invitations) {
       await this.announce(invitation);
     }
+  }
+
+  /**
+   * Orbit's own copy of a series it just sent (one row with the rule, and its changed
+   * occurrences), once the provider lists the occurrences it expanded itself: they are the same
+   * series, so the server's replaces Orbit's rather than showing beside it.
+   */
+  private replacedSeries(
+    existing: ReadonlyArray<EventRecord>,
+    changed: ReadonlyArray<RemoteEvent>,
+  ): ReadonlyArray<CalendarEventId> {
+    const expanded: ReadonlySet<string> = new Set<string>(
+      changed.flatMap((item: RemoteEvent): ReadonlyArray<string> =>
+        item.isSeriesInstance && item.seriesRemoteId !== undefined ? [item.seriesRemoteId] : [],
+      ),
+    );
+    const masters: ReadonlyArray<EventRecord> = existing.filter(
+      (record: EventRecord): boolean =>
+        !record.event.isSeriesInstance &&
+        record.remoteId !== undefined &&
+        expanded.has(record.remoteId) &&
+        record.syncState === SyncState.Synced,
+    );
+    const uids: ReadonlySet<string> = new Set<string>(masters.map((record: EventRecord): string => record.event.uid));
+    return existing
+      .filter(
+        (record: EventRecord): boolean =>
+          masters.includes(record) ||
+          (!record.event.isSeriesInstance && record.event.recurrenceId !== undefined && uids.has(record.event.uid)),
+      )
+      .map((record: EventRecord): CalendarEventId => record.event.id);
   }
 
   private async announce(invitation: CalendarEvent): Promise<void> {

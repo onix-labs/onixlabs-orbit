@@ -14,6 +14,7 @@ import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
 import { expandEvents } from '@shared/calendar/recurrence/expand-events';
+import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
 import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-occurrence';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
@@ -47,6 +48,7 @@ import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
+import type { RepeatChange } from './storage/repeat-change';
 import { SyncState } from './storage/sync-state';
 
 const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
@@ -227,19 +229,18 @@ export class CalendarService {
     if (request.scope === EditScope.Occurrence && isSeries && !existing.event.isSeriesInstance) {
       return this.overrideOccurrence(existing, calendar, request);
     }
+    const repeat: RepeatChange | undefined = this.repeatChangeOf(existing.event, request);
     const event: CalendarEvent = {
       ...existing.event,
       ...this.fieldsOf(request.draft, existing.event.attendees),
-      recurrence:
-        existing.event.recurrenceId !== undefined ||
-        (existing.event.isSeriesInstance && request.scope === EditScope.Occurrence)
-          ? existing.event.recurrence
-          : request.draft.recurrence,
+      // An occurrence a provider expanded never carries a rule: Orbit would expand it again.
+      recurrence: repeat === undefined || existing.event.isSeriesInstance ? existing.event.recurrence : repeat.rule,
       updatedAt: this.now(),
     };
     await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
       scope: request.scope,
       originalStart: existing.event.start,
+      repeat,
     });
     return event;
   }
@@ -445,6 +446,7 @@ export class CalendarService {
     let updated: number = 0;
     let skipped: number = 0;
     const records: Array<EventRecord> = [];
+    const repeats: Map<CalendarEventId, RepeatChange> = new Map<CalendarEventId, RepeatChange>();
     for (const data of read.events) {
       if (data.isCancelled) {
         skipped++;
@@ -460,6 +462,9 @@ export class CalendarService {
       const event: CalendarEvent = isRemote(calendar)
         ? { ...imported, attendees: [], organizer: undefined, isInvitation: false, myResponse: ResponseStatus.None }
         : imported;
+      if (match !== undefined && !sameRecurrenceRule(match.event.recurrence, event.recurrence)) {
+        repeats.set(event.id, { rule: event.recurrence });
+      }
       records.push({
         ...(match ?? {}),
         event,
@@ -478,7 +483,7 @@ export class CalendarService {
           calendarId,
           record.event.id,
           record.remoteId === undefined ? OutboxOperation.Create : OutboxOperation.Update,
-          { scope: EditScope.Series },
+          { scope: EditScope.Series, repeat: repeats.get(record.event.id) },
         );
       }
       this.deps.requestSync();
@@ -674,6 +679,23 @@ export class CalendarService {
     }
     this.deps.changed('event');
     return override;
+  }
+
+  /**
+   * How the user changed the repeat, if they did. A changed occurrence has no repeat to change. An
+   * occurrence a provider expanded (Outlook, Google) doesn't know its series' rule, so only a rule
+   * in the draft counts as a change; otherwise the draft is compared with the series' own rule.
+   */
+  private repeatChangeOf(existing: CalendarEvent, request: SaveEventRequest): RepeatChange | undefined {
+    if (existing.recurrenceId !== undefined || (existing.isSeriesInstance && request.scope === EditScope.Occurrence)) {
+      return undefined;
+    }
+    if (existing.isSeriesInstance) {
+      return request.draft.recurrence === undefined ? undefined : { rule: request.draft.recurrence };
+    }
+    return sameRecurrenceRule(existing.recurrence, request.draft.recurrence)
+      ? undefined
+      : { rule: request.draft.recurrence };
   }
 
   private async store(
