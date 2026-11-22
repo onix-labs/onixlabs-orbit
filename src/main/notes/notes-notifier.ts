@@ -1,3 +1,5 @@
+import { notesLinksRenamedContract } from '@shared/ipc/contracts/notes-links-renamed-contract';
+import type { LinksRenamed } from '@shared/notes/links-renamed';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { notesChangedContract } from '@shared/ipc/contracts/notes-changed-contract';
 import type { Note } from '@shared/notes/note';
@@ -28,6 +30,11 @@ export class NotesNotifier {
     for (const listener of this.listeners) {
       listener();
     }
+  }
+
+  /** Tells windows a rename brought the links to a note up to date, so they can offer Undo. */
+  public linksRenamed(renamed: LinksRenamed): void {
+    this.events.publish(notesLinksRenamedContract, renamed);
   }
 
   public saved(note: Note, occurredAt: string): void {

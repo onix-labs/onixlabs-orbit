@@ -67,6 +67,8 @@ export enum IpcChannel {
   NotesChooseMirrorFolder = 'notes:choose-mirror-folder',
   NotesStopMirror = 'notes:stop-mirror',
   NotesMirrorChanged = 'notes:mirror-changed',
+  NotesLinksRenamed = 'notes:links-renamed',
+  NotesUndoLinksRenamed = 'notes:undo-links-renamed',
   BackupGetOverview = 'backup:get-overview',
   BackupUpdateSettings = 'backup:update-settings',
   BackupChooseFolder = 'backup:choose-folder',

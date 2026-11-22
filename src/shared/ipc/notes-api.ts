@@ -1,3 +1,5 @@
+import type { LinksRenamedListener } from '../notes/links-renamed-listener';
+import type { UndoLinksRenamedRequest } from '../notes/undo-links-renamed-request';
 import type { AddAttachmentRequest } from '../notes/add-attachment-request';
 import type { Attachment } from '../notes/attachment';
 import type { AttachmentData } from '../notes/attachment-data';
@@ -64,4 +66,7 @@ export interface NotesApi {
   chooseMirrorFolder(): Promise<NotesMirrorStatus>;
   stopMirror(): Promise<NotesMirrorStatus>;
   onMirrorChanged(listener: NotesMirrorStatusListener): Unsubscribe;
+  /** Undoes a rename and the link changes it made; answers how many notes were put back. */
+  undoLinksRenamed(request: UndoLinksRenamedRequest): Promise<number>;
+  onLinksRenamed(listener: LinksRenamedListener): Unsubscribe;
 }

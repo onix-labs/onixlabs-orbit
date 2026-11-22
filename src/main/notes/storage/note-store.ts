@@ -80,23 +80,31 @@ export class NoteStore {
   public async suggest(query: string, limit: number): Promise<ReadonlyArray<NoteLink>> {
     const key: string = titleKey(query);
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      `SELECT n.id, n.title FROM notes n WHERE n.state != ? AND n.title_key LIKE ? ESCAPE '\\'
+      `SELECT n.id, n.title, n.preview, b.name AS notebook FROM notes n
+       LEFT JOIN notes_notebooks b ON b.id = n.notebook_id
+       WHERE n.state != ? AND n.title_key LIKE ? ESCAPE '\\'
        ORDER BY instr(n.title_key, ?) = 1 DESC, n.updated_at DESC LIMIT ?`,
       [NoteState.Trashed, `%${escapeLike(key)}%`, key, limit],
     );
-    return rows.map((row: SqliteRow): NoteLink => ({
-      id: this.rows.noteId(row, 'id'),
-      title: this.rows.text(row, 'title'),
-    }));
+    return rows.map((row: SqliteRow): NoteLink => {
+      const notebook: unknown = row['notebook'];
+      const preview: string = this.rows.text(row, 'preview');
+      return {
+        id: this.rows.noteId(row, 'id'),
+        title: this.rows.text(row, 'title'),
+        detail: typeof notebook === 'string' && notebook !== '' ? notebook : preview.slice(0, 80),
+      };
+    });
   }
 
   public async backlinks(note: Note): Promise<ReadonlyArray<NoteSummary>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT ${summaryColumns} FROM notes n
        WHERE n.state != ? AND n.id != ?
-       AND EXISTS (SELECT 1 FROM notes_links l WHERE l.source_id = n.id AND l.target_key = ?)
+       AND EXISTS (SELECT 1 FROM notes_links l WHERE l.source_id = n.id
+         AND (l.target_id = ? OR (l.target_id IS NULL AND l.target_key = ?)))
        ORDER BY n.updated_at DESC`,
-      [NoteState.Trashed, note.id, titleKey(note.title)],
+      [NoteState.Trashed, note.id, note.id, titleKey(note.title)],
     );
     return rows.map((row: SqliteRow): NoteSummary => this.rows.summary(row));
   }
@@ -159,8 +167,12 @@ export class NoteStore {
    * @param record The note.
    * @param extra Statements to run in the same transaction, after the note is written.
    */
-  public async save(record: NoteRecord, extra: ReadonlyArray<SqliteStatement> = []): Promise<void> {
-    await this.database.transaction([...this.saveStatements(record), ...extra]);
+  public async save(
+    record: NoteRecord,
+    extra: ReadonlyArray<SqliteStatement> = [],
+    linkTargets: ReadonlyMap<string, NoteId> = new Map<string, NoteId>(),
+  ): Promise<void> {
+    await this.database.transaction([...this.saveStatements(record, linkTargets), ...extra]);
   }
 
   /** Runs statements from this store and others (notebooks, revisions) in one transaction. */
@@ -170,9 +182,21 @@ export class NoteStore {
     }
   }
 
-  public saveStatements(record: NoteRecord): ReadonlyArray<SqliteStatement> {
+  /**
+   * @param record The note.
+   * @param linkTargets The notes some of its links were chosen to point at, by the link's title
+   * key (when two notes share a title). Other links keep the note they already point at, or are
+   * matched by title.
+   */
+  public saveStatements(
+    record: NoteRecord,
+    linkTargets: ReadonlyMap<string, NoteId> = new Map<string, NoteId>(),
+  ): ReadonlyArray<SqliteStatement> {
     const title: string = deriveTitle(record.customTitle, record.body);
     const tags: string = JSON.stringify(record.tags);
+    const keys: ReadonlyArray<string> = [
+      ...new Set<string>(extractWikiLinks(record.body).map((target: string): string => titleKey(target))),
+    ];
     return [
       { sql: 'DELETE FROM notes_fts WHERE rowid = (SELECT seq FROM notes WHERE id = ?)', parameters: [record.id] },
       {
@@ -205,18 +229,73 @@ export class NoteStore {
         sql: 'INSERT INTO notes_fts (rowid, title, body, tags) SELECT seq, ?, ?, ? FROM notes WHERE id = ?',
         parameters: [title, plainTextOf(record.body), record.tags.join(' '), record.id],
       },
-      { sql: 'DELETE FROM notes_links WHERE source_id = ?', parameters: [record.id] },
-      ...extractWikiLinks(record.body).map((target: string): SqliteStatement => ({
-        sql: 'INSERT OR IGNORE INTO notes_links (source_id, target_key) VALUES (?, ?)',
-        parameters: [record.id, titleKey(target)],
+      {
+        sql: 'DELETE FROM notes_links WHERE source_id = ? AND target_key NOT IN (SELECT value FROM json_each(?))',
+        parameters: [record.id, JSON.stringify(keys)],
+      },
+      ...keys.map((key: string): SqliteStatement => ({
+        // A link already written keeps the note it points at (so a rename never breaks it); a new
+        // one points at the note chosen, or else the note with that title.
+        sql: `INSERT INTO notes_links (source_id, target_key, target_id)
+              VALUES (?, ?, COALESCE(?, (SELECT n.id FROM notes n WHERE n.title_key = ? AND n.state != ?
+                AND n.id != ? ORDER BY n.state = ? DESC, n.updated_at DESC LIMIT 1)))
+              ON CONFLICT (source_id, target_key) DO UPDATE
+              SET target_id = COALESCE(?, notes_links.target_id, excluded.target_id)`,
+        parameters: [
+          record.id,
+          key,
+          linkTargets.get(key) ?? null,
+          key,
+          NoteState.Trashed,
+          record.id,
+          NoteState.Active,
+          linkTargets.get(key) ?? null,
+        ],
       })),
+      // Links written before this note had their title now point at it.
+      {
+        sql: 'UPDATE notes_links SET target_id = ? WHERE target_id IS NULL AND target_key = ? AND source_id != ?',
+        parameters: [record.id, titleKey(title), record.id],
+      },
     ];
+  }
+
+  /**
+   * The notes linking to a note by a title it no longer has, with those links' title keys: the
+   * links a rename brings up to date.
+   */
+  public async staleLinksTo(id: NoteId, currentKey: string): Promise<ReadonlyMap<NoteId, ReadonlySet<string>>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT l.source_id, l.target_key FROM notes_links l JOIN notes n ON n.id = l.source_id
+       WHERE l.target_id = ? AND l.target_key != ? AND l.source_id != ? AND n.state != ?`,
+      [id, currentKey, id, NoteState.Trashed],
+    );
+    const stale: Map<NoteId, Set<string>> = new Map<NoteId, Set<string>>();
+    for (const row of rows) {
+      const source: NoteId = this.rows.noteId(row, 'source_id');
+      const keys: Set<string> = stale.get(source) ?? new Set<string>();
+      keys.add(this.rows.text(row, 'target_key'));
+      stale.set(source, keys);
+    }
+    return stale;
+  }
+
+  /** The note a link in `sourceId` with this title points at, if it points at one. */
+  public async linkTarget(sourceId: NoteId, title: string): Promise<Note | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${noteColumns} FROM notes n JOIN notes_links l ON l.target_id = n.id
+       WHERE l.source_id = ? AND l.target_key = ? AND n.state != ?`,
+      [sourceId, titleKey(title), NoteState.Trashed],
+    );
+    const row: SqliteRow | undefined = rows[0];
+    return row === undefined ? undefined : this.rows.note(row);
   }
 
   public deleteStatements(id: NoteId): ReadonlyArray<SqliteStatement> {
     return [
       { sql: 'DELETE FROM notes_fts WHERE rowid = (SELECT seq FROM notes WHERE id = ?)', parameters: [id] },
       { sql: 'DELETE FROM notes_links WHERE source_id = ?', parameters: [id] },
+      { sql: 'UPDATE notes_links SET target_id = NULL WHERE target_id = ?', parameters: [id] },
       { sql: 'DELETE FROM notes_revisions WHERE note_id = ?', parameters: [id] },
       { sql: 'DELETE FROM notes WHERE id = ?', parameters: [id] },
     ];
@@ -256,8 +335,8 @@ export class NoteStore {
     }
     this.addFilters(request, conditions, parameters);
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      `SELECT ${columns} FROM ${from} WHERE ${conditions.join(' AND ')} ORDER BY ${order} LIMIT ?`,
-      [...parameters, request.limit ?? defaultLimit],
+      `SELECT ${columns} FROM ${from} WHERE ${conditions.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`,
+      [...parameters, request.limit ?? defaultLimit, request.offset ?? 0],
     );
     return rows.map((row: SqliteRow): NoteSummary => this.withSnippet(row));
   }
@@ -268,8 +347,8 @@ export class NoteStore {
     const parameters: Array<SqliteValue> = [pattern, pattern];
     this.addFilters(request, conditions, parameters);
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      `SELECT ${summaryColumns} FROM notes n WHERE ${conditions.join(' AND ')} ORDER BY ${this.orderOf(request)} LIMIT ?`,
-      [...parameters, request.limit ?? defaultLimit],
+      `SELECT ${summaryColumns} FROM notes n WHERE ${conditions.join(' AND ')} ORDER BY ${this.orderOf(request)} LIMIT ? OFFSET ?`,
+      [...parameters, request.limit ?? defaultLimit, request.offset ?? 0],
     );
     return rows.map((row: SqliteRow): NoteSummary => this.rows.summary(row));
   }
@@ -303,18 +382,19 @@ export class NoteStore {
     }
   }
 
+  // Each order ends on the note's own sequence number, so pages never overlap or skip a note.
   private orderOf(request: ListNotesRequest): string {
     const pinnedFirst: string = request.scope === NoteScope.All ? 'n.is_pinned DESC, ' : '';
     if (request.scope === NoteScope.Trash) {
-      return 'n.trashed_at DESC';
+      return 'n.trashed_at DESC, n.seq ASC';
     }
     switch (request.sort) {
       case NoteSort.Updated:
-        return `${pinnedFirst}n.updated_at DESC`;
+        return `${pinnedFirst}n.updated_at DESC, n.seq DESC`;
       case NoteSort.Created:
-        return `${pinnedFirst}n.created_at DESC`;
+        return `${pinnedFirst}n.created_at DESC, n.seq DESC`;
       case NoteSort.Title:
-        return `${pinnedFirst}n.title COLLATE NOCASE ASC`;
+        return `${pinnedFirst}n.title COLLATE NOCASE ASC, n.seq ASC`;
     }
   }
 

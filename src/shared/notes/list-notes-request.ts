@@ -12,4 +12,6 @@ export interface ListNotesRequest {
   readonly tag?: string | undefined;
   readonly query?: string | undefined;
   readonly limit?: number | undefined;
+  /** How many to pass over first, to load a long list a page at a time. */
+  readonly offset?: number | undefined;
 }

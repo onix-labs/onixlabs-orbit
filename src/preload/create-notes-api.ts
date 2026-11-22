@@ -1,3 +1,8 @@
+import { notesLinksRenamedContract } from '@shared/ipc/contracts/notes-links-renamed-contract';
+import { undoLinksRenamedContract } from '@shared/ipc/contracts/undo-links-renamed-contract';
+import type { LinksRenamed } from '@shared/notes/links-renamed';
+import type { LinksRenamedListener } from '@shared/notes/links-renamed-listener';
+import type { UndoLinksRenamedRequest } from '@shared/notes/undo-links-renamed-request';
 import { addAttachmentContract } from '@shared/ipc/contracts/add-attachment-contract';
 import { createNoteContract } from '@shared/ipc/contracts/create-note-contract';
 import { createNotebookContract } from '@shared/ipc/contracts/create-notebook-contract';
@@ -110,6 +115,8 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   );
   const stopMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, stopNotesMirrorContract);
   const onMirrorChanged: Subscriber<NotesMirrorStatus> = createSubscriber(port, notesMirrorChangedContract);
+  const undoLinksRenamed: Invoker<UndoLinksRenamedRequest, number> = createInvoker(port, undoLinksRenamedContract);
+  const onLinksRenamed: Subscriber<LinksRenamed> = createSubscriber(port, notesLinksRenamedContract);
   return {
     listNotes: async (request: ListNotesRequest): Promise<ReadonlyArray<NoteSummary>> => listNotes(request),
     getNote: async (request: NoteRequest): Promise<Note | undefined> => getNote(request),
@@ -139,5 +146,7 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),
     stopMirror: async (): Promise<NotesMirrorStatus> => stopMirror(undefined),
     onMirrorChanged: (listener: NotesMirrorStatusListener): Unsubscribe => onMirrorChanged(listener),
+    undoLinksRenamed: async (request: UndoLinksRenamedRequest): Promise<number> => undoLinksRenamed(request),
+    onLinksRenamed: (listener: LinksRenamedListener): Unsubscribe => onLinksRenamed(listener),
   };
 }

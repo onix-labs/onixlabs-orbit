@@ -1,3 +1,4 @@
+import { noteLinkTargetSchema } from './note-link-target-schema';
 import { z, type ZodType } from 'zod';
 
 import { noteIdSchema } from './note-id-schema';
@@ -16,4 +17,5 @@ export const updateNoteRequestSchema: ZodType<UpdateNoteRequest> = z.strictObjec
   notebookId: notebookIdSchema.optional(),
   isPinned: z.boolean().optional(),
   checkpoint: z.boolean().optional(),
+  linkTargets: z.array(noteLinkTargetSchema).max(200).optional(),
 });

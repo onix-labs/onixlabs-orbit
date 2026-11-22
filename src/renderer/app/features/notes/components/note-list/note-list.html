@@ -41,35 +41,45 @@
       </button>
     </div>
   }
-  <pebble-scroll-area class="list__scroll" label="Notes">
-    @if (notes().length > 0) {
+  @if (notes().length > 0) {
+    <!-- Only the rows on screen are drawn, and the next page loads as the end comes into view. -->
+    <cdk-virtual-scroll-viewport
+      class="list__scroll"
+      data-testid="note-list-scroll"
+      [itemSize]="rowHeight"
+      [minBufferPx]="rowHeight * 6"
+      [maxBufferPx]="rowHeight * 12"
+      (scrolledIndexChange)="onScrolled($event)"
+    >
       <pebble-list label="Notes" flush>
-        @for (note of notes(); track note.id) {
-          <pebble-list-item
-            interactive
-            [selected]="note.id === openId()"
-            [attr.data-testid]="'note-' + note.title"
-            (activated)="open(note.id)"
-          >
-            <span class="note">
-              <span class="note__title">
-                @if (note.isPinned) {
-                  <pebble-icon class="note__pin" name="pin" label="Pinned" />
-                }
-                {{ note.title }}
-              </span>
-              <span class="note__preview">{{ note.preview === '' ? 'No text yet' : note.preview }}</span>
-              <span class="note__meta">
-                <span>{{ note.updatedAt | date: 'd MMM y' }}</span>
-                @for (tag of note.tags; track tag) {
-                  <span class="note__tag">#{{ tag }}</span>
-                }
-              </span>
+        <pebble-list-item
+          *cdkVirtualFor="let note of notes(); trackBy: byId"
+          class="list__row"
+          interactive
+          [selected]="note.id === openId()"
+          [attr.data-testid]="'note-' + note.title"
+          (activated)="open(note.id)"
+        >
+          <span class="note">
+            <span class="note__title">
+              @if (note.isPinned) {
+                <pebble-icon class="note__pin" name="pin" label="Pinned" />
+              }
+              {{ note.title }}
             </span>
-          </pebble-list-item>
-        }
+            <span class="note__preview">{{ note.preview === '' ? 'No text yet' : note.preview }}</span>
+            <span class="note__meta">
+              <span>{{ note.updatedAt | date: 'd MMM y' }}</span>
+              @for (tag of note.tags; track tag) {
+                <span class="note__tag">#{{ tag }}</span>
+              }
+            </span>
+          </span>
+        </pebble-list-item>
       </pebble-list>
-    } @else if (isLoaded()) {
+    </cdk-virtual-scroll-viewport>
+  } @else if (isLoaded()) {
+    <pebble-scroll-area class="list__scroll" label="Notes">
       @if (isSearching()) {
         <pebble-empty-state icon="search" heading="Nothing matches" text="Try other words, or search everything." />
       } @else if (isTrash()) {
@@ -79,6 +89,6 @@
           <button type="button" pebble-button [size]="sizes.Small" (click)="create()">New note</button>
         </pebble-empty-state>
       }
-    }
-  </pebble-scroll-area>
+    </pebble-scroll-area>
+  }
 </section>

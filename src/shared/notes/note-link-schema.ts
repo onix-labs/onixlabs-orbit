@@ -6,4 +6,8 @@ import type { NoteLink } from './note-link';
 /**
  * Checks a {@link NoteLink}.
  */
-export const noteLinkSchema: ZodType<NoteLink> = z.object({ id: noteIdSchema, title: z.string() });
+export const noteLinkSchema: ZodType<NoteLink> = z.object({
+  id: noteIdSchema,
+  title: z.string(),
+  detail: z.string().optional(),
+});

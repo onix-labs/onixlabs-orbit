@@ -16,4 +16,5 @@ export const listNotesRequestSchema: ZodType<ListNotesRequest> = z.strictObject(
   tag: z.string().max(noteLimits.tagLength).optional(),
   query: z.string().max(noteLimits.queryLength).optional(),
   limit: z.number().int().min(1).max(1000).optional(),
+  offset: z.number().int().min(0).max(10_000_000).optional(),
 });

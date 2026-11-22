@@ -53,6 +53,16 @@
 
 .list__scroll {
   flex: 1;
+  min-height: 0;
+}
+
+// Every row is one height, so only the rows on screen need drawing (`rowRems` in the component).
+.list__row {
+  --pebble-list-item-height: 6rem;
+
+  height: 6rem;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .note {
@@ -88,7 +98,9 @@
 
 .note__meta {
   display: flex;
-  flex-wrap: wrap;
+  overflow: hidden;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: var(--pebble-space-2);
   color: var(--pebble-text-muted);
   font-size: var(--pebble-text-xs);

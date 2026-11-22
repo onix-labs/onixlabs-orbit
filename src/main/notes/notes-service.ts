@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentData } from '@shared/notes/attachment-data';
@@ -18,10 +20,17 @@ import type { NotebookId } from '@shared/notes/notebook-id';
 import { normalizeTags } from '@shared/notes/normalize-tags';
 import type { TagCount } from '@shared/notes/tag-count';
 import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
+import { extractWikiLinks } from '@shared/notes/extract-wiki-links';
+import type { NoteLinkTarget } from '@shared/notes/note-link-target';
+import { rewriteWikiLinks } from '@shared/notes/rewrite-wiki-links';
+import type { RewrittenLinks } from '@shared/notes/rewritten-links';
+import { titleKey } from '@shared/notes/title-key';
 
 import type { SqliteStatement } from '../storage/sqlite-statement';
 import type { AttachmentStore } from './attachments/attachment-store';
 import type { Clock } from './clock';
+import type { LinkRename } from './link-rename';
+import type { LinkRenameChange } from './link-rename-change';
 import { createNoteId } from './create-note-id';
 import { NotesError } from './notes-error';
 import type { NotesNotifier } from './notes-notifier';
@@ -33,6 +42,8 @@ import type { RevisionStore } from './storage/revision-store';
 /** How long typing goes on before the text it started from is kept as a revision. */
 const revisionInterval: number = 10 * 60 * 1000;
 const dayLength: number = 24 * 60 * 60 * 1000;
+/** How many renames can still be undone. */
+const renamesKept: number = 20;
 
 /**
  * Orbit's notes, for the windows and for agents. Every change runs one at a time, in order, so an
@@ -43,6 +54,8 @@ export class NotesService {
   private queue: Promise<void> = Promise.resolve();
   /** When each note was last reported to agents as saved, so leaving an unchanged note says nothing. */
   private readonly reported: Map<NoteId, string> = new Map<NoteId, string>();
+  /** The latest renames' link changes, to undo them. */
+  private readonly renames: Map<string, LinkRename> = new Map<string, LinkRename>();
 
   public constructor(
     private readonly notes: NoteStore,
@@ -118,11 +131,15 @@ export class NotesService {
             updatedAt: contentChanged || tagsChanged ? now : current.updatedAt,
           },
           extra,
+          this.hintsOf(request.linkTargets),
         );
         note = await this.requireNote(current.id);
         this.notifier.changed(note.id);
       }
       if (request.checkpoint === true) {
+        // Links are brought up to date when the user saves or leaves the note, not at each
+        // keystroke of a new title: meanwhile they stay attached to the note by its id.
+        await this.bringLinksUpToDate(note);
         this.reportSaved(note);
       }
       return note;
@@ -223,8 +240,52 @@ export class NotesService {
     return this.notes.suggest(query, limit);
   }
 
-  public async findNote(title: string): Promise<Note | undefined> {
-    return this.notes.findByTitle(title);
+  /**
+   * @param title The title a `[[link]]` names.
+   * @param fromNoteId The note the link is in, whose link keeps the note it points at.
+   */
+  public async findNote(title: string, fromNoteId?: NoteId): Promise<Note | undefined> {
+    const linked: Note | undefined =
+      fromNoteId === undefined ? undefined : await this.notes.linkTarget(fromNoteId, title);
+    return linked ?? this.notes.findByTitle(title);
+  }
+
+  /**
+   * Undoes a rename and the link changes it made, as one step: each linking note goes back to its
+   * text from before (unless it has changed since), and the renamed note to its old title.
+   * @param renameId The rename, as {@link LinksRenamed} named it.
+   * @returns Returns how many linking notes were put back.
+   */
+  public async undoLinksRenamed(renameId: string): Promise<number> {
+    return this.serially(async (): Promise<number> => {
+      const rename: LinkRename | undefined = this.renames.get(renameId);
+      this.renames.delete(renameId);
+      if (rename === undefined) {
+        return 0;
+      }
+      const now: string = this.now();
+      const statements: Array<SqliteStatement> = [];
+      const keep: ReadonlyMap<string, NoteId> = new Map<string, NoteId>([[titleKey(rename.from), rename.noteId]]);
+      let restored: number = 0;
+      for (const change of rename.sources) {
+        const source: Note | undefined = await this.notes.get(change.noteId);
+        if (source?.body === change.after) {
+          statements.push(
+            ...this.notes.saveStatements({ ...this.recordOf(source), body: change.before, updatedAt: now }, keep),
+          );
+          restored += 1;
+        }
+      }
+      const renamed: Note | undefined = await this.notes.get(rename.noteId);
+      if (renamed !== undefined) {
+        statements.push(
+          ...this.notes.saveStatements({ ...this.recordOf(renamed), customTitle: rename.from, updatedAt: now }),
+        );
+      }
+      await this.notes.run(statements);
+      this.notifier.changed(undefined);
+      return restored;
+    });
   }
 
   public async listRevisions(id: NoteId): Promise<ReadonlyArray<NoteRevision>> {
@@ -309,6 +370,58 @@ export class NotesService {
     const isStale: boolean =
       latest === undefined || this.clock.now().getTime() - Date.parse(latest.createdAt) >= revisionInterval;
     return isCheckpoint || isStale ? this.revisions.keepStatements(current, now) : [];
+  }
+
+  /**
+   * After a rename, points every `[[link]]` to the note at its new title, in one transaction, each
+   * linking note keeping its old text as a revision; then tells windows, which offer Undo.
+   */
+  private async bringLinksUpToDate(note: Note): Promise<void> {
+    const stale: ReadonlyMap<NoteId, ReadonlySet<string>> = await this.notes.staleLinksTo(
+      note.id,
+      titleKey(note.title),
+    );
+    if (stale.size === 0) {
+      return;
+    }
+    const now: string = this.now();
+    const keep: ReadonlyMap<string, NoteId> = new Map<string, NoteId>([[titleKey(note.title), note.id]]);
+    const statements: Array<SqliteStatement> = [];
+    const sources: Array<LinkRenameChange> = [];
+    let from: string | undefined = undefined;
+    for (const [sourceId, keys] of stale) {
+      const source: Note | undefined = await this.notes.get(sourceId);
+      if (source === undefined) {
+        continue;
+      }
+      from ??= extractWikiLinks(source.body).find((title: string): boolean => keys.has(titleKey(title)));
+      const rewritten: RewrittenLinks = rewriteWikiLinks(source.body, keys, note.title);
+      if (rewritten.count === 0) {
+        continue;
+      }
+      statements.push(
+        ...this.notes.saveStatements({ ...this.recordOf(source), body: rewritten.body, updatedAt: now }, keep),
+        ...this.revisions.keepStatements(source, now),
+      );
+      sources.push({ noteId: source.id, before: source.body, after: rewritten.body });
+    }
+    if (sources.length === 0 || from === undefined) {
+      return;
+    }
+    await this.notes.run(statements);
+    const renameId: string = randomUUID();
+    this.renames.set(renameId, { noteId: note.id, from, sources });
+    for (const old of [...this.renames.keys()].slice(0, Math.max(0, this.renames.size - renamesKept))) {
+      this.renames.delete(old);
+    }
+    this.notifier.changed(undefined);
+    this.notifier.linksRenamed({ renameId, noteId: note.id, from, to: note.title, notes: sources.length });
+  }
+
+  private hintsOf(targets: ReadonlyArray<NoteLinkTarget> | undefined): ReadonlyMap<string, NoteId> {
+    return new Map<string, NoteId>(
+      (targets ?? []).map((target: NoteLinkTarget): [string, NoteId] => [titleKey(target.title), target.noteId]),
+    );
   }
 
   private reportSaved(note: Note): void {

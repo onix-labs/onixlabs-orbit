@@ -1,3 +1,6 @@
+import type { LinksRenamed } from '@shared/notes/links-renamed';
+import type { NoteLinkTarget } from '@shared/notes/note-link-target';
+import { titleKey } from '@shared/notes/title-key';
 import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import { Intent } from '@pebble/core/intent';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
@@ -34,6 +37,9 @@ import type { NotebookNode } from './notebook-node';
 import { readAsDataUrl } from './read-as-data-url';
 
 const searchDelay: number = 200;
+/** How many notes a page of the list holds; the main process answers at most 1,000 at once. */
+const pageSize: number = 200;
+const largestPage: number = 1000;
 const everyday: NoteFilter = { scope: NoteScope.All, notebookId: undefined, tag: undefined };
 
 /**
@@ -80,6 +86,11 @@ export class NotesStore {
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private listRequest: number = 0;
+  private hasMore: boolean = false;
+  private loadingMore: Promise<void> | undefined = undefined;
+  private unsubscribeRenames: Unsubscribe | undefined = undefined;
+  /** The notes `[[links]]` in the open note were chosen to point at, by title key. */
+  private readonly chosenLinks: Map<string, NoteLinkTarget> = new Map<string, NoteLinkTarget>();
   private resumeId: NoteId | undefined = undefined;
 
   public constructor(
@@ -107,6 +118,9 @@ export class NotesStore {
     this.unsubscribe = this.bridge.notes.onChanged((change: NotesChanged): void => {
       void this.changedElsewhere(change);
     });
+    this.unsubscribeRenames = this.bridge.notes.onLinksRenamed((renamed: LinksRenamed): void => {
+      this.offerUndoRename(renamed);
+    });
     await this.refresh();
     this.loaded.set(true);
     const resume: NoteId | undefined = this.resumeId ?? this.listed()[0]?.id;
@@ -120,6 +134,8 @@ export class NotesStore {
   public async stop(): Promise<void> {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribeRenames?.();
+    this.unsubscribeRenames = undefined;
     clearTimeout(this.searchTimer);
     const open: NoteId | undefined = this.openNote()?.id;
     await this.leave();
@@ -163,22 +179,61 @@ export class NotesStore {
     await this.loadNotes();
   }
 
+  /**
+   * Loads the list from the top: the first page, or as many pages as were showing, so a change
+   * made elsewhere never scrolls the user back to the start.
+   */
   public async loadNotes(): Promise<void> {
     const ticket: number = ++this.listRequest;
-    const filter: NoteFilter = this.currentFilter();
-    const query: string = this.currentQuery().trim();
-    const request: ListNotesRequest = {
-      scope: filter.scope,
-      sort: this.currentSort(),
-      notebookId: filter.notebookId,
-      tag: filter.tag,
-      query: query === '' ? undefined : query,
-    };
-    const notes: ReadonlyArray<NoteSummary> = await this.bridge.notes.listNotes(request);
+    const wanted: number = Math.max(pageSize, Math.ceil(this.listed().length / pageSize) * pageSize);
+    const notes: Array<NoteSummary> = [];
+    let isFull: boolean = true;
+    while (isFull && notes.length < wanted) {
+      const limit: number = Math.min(largestPage, wanted - notes.length);
+      const page: ReadonlyArray<NoteSummary> = await this.bridge.notes.listNotes({
+        ...this.listRequestOf(),
+        limit,
+        offset: notes.length,
+      });
+      notes.push(...page);
+      isFull = page.length === limit;
+    }
     // A slower, older search must not replace the answer to a newer one.
     if (ticket === this.listRequest) {
+      this.hasMore = isFull;
       this.listed.set(notes);
     }
+  }
+
+  /** Loads the next page of the list, once the user has scrolled near its end. */
+  public async loadMore(): Promise<void> {
+    if (!this.hasMore || this.loadingMore !== undefined) {
+      return;
+    }
+    const ticket: number = this.listRequest;
+    const shown: ReadonlyArray<NoteSummary> = this.listed();
+    this.loadingMore = this.bridge.notes
+      .listNotes({ ...this.listRequestOf(), limit: pageSize, offset: shown.length })
+      .then((page: ReadonlyArray<NoteSummary>): void => {
+        if (ticket !== this.listRequest) {
+          return;
+        }
+        const known: ReadonlySet<NoteId> = new Set<NoteId>(shown.map((note: NoteSummary): NoteId => note.id));
+        this.hasMore = page.length === pageSize;
+        this.listed.set([...shown, ...page.filter((note: NoteSummary): boolean => !known.has(note.id))]);
+      })
+      .finally((): void => {
+        this.loadingMore = undefined;
+      });
+    await this.loadingMore;
+  }
+
+  /**
+   * Remembers which note a `[[link]]` was chosen to point at, where two share a title, so the
+   * link keeps to that one.
+   */
+  public chooseLink(link: NoteLink): void {
+    this.chosenLinks.set(titleKey(link.title), { title: link.title, noteId: link.id });
   }
 
   public async open(id: NoteId): Promise<void> {
@@ -274,7 +329,7 @@ export class NotesStore {
 
   /** Opens the note a `[[link]]` names, or creates it when there is none yet. */
   public async openLink(title: string): Promise<void> {
-    const found: Note | undefined = await this.bridge.notes.findNote({ title });
+    const found: Note | undefined = await this.bridge.notes.findNote({ title, fromNoteId: this.openNote()?.id });
     if (found !== undefined) {
       await this.open(found.id);
       return;
@@ -427,11 +482,55 @@ export class NotesStore {
     await this.refresh();
   }
 
+  private listRequestOf(): ListNotesRequest {
+    const filter: NoteFilter = this.currentFilter();
+    const query: string = this.currentQuery().trim();
+    return {
+      scope: filter.scope,
+      sort: this.currentSort(),
+      notebookId: filter.notebookId,
+      tag: filter.tag,
+      query: query === '' ? undefined : query,
+    };
+  }
+
+  /** Says how many notes a rename's links changed in, with an Undo that puts it all back. */
+  private offerUndoRename(renamed: LinksRenamed): void {
+    const notes: string = renamed.notes === 1 ? '1 note' : `${String(renamed.notes)} notes`;
+    this.toasts.show(`Updated the links to “${renamed.to}” in ${notes}.`, Intent.Success, {
+      label: 'Undo',
+      run: (): void => {
+        void this.undoRename(renamed);
+      },
+    });
+  }
+
+  // The open note may be the one renamed or one whose links change: it is saved first, and shown
+  // again as the undo left it.
+  private async undoRename(renamed: LinksRenamed): Promise<void> {
+    await this.openDraft()?.flush(false);
+    const restored: number = await this.bridge.notes.undoLinksRenamed({ renameId: renamed.renameId });
+    const open: Note | undefined = this.openNote();
+    if (open !== undefined) {
+      const note: Note | undefined = await this.bridge.notes.getNote({ id: open.id });
+      if (note !== undefined && note.updatedAt !== open.updatedAt) {
+        this.openDraft()?.reset(note);
+        this.openNote.set(note);
+      }
+    }
+    this.toasts.show(`Put “${renamed.from}” back, and its links in ${String(restored)} notes.`, Intent.Neutral);
+    await this.refresh();
+  }
+
   private show(note: Note): void {
     this.openDraft()?.dispose();
+    this.chosenLinks.clear();
     const draft: NoteDraft = new NoteDraft(
       note,
-      async (request: UpdateNoteRequest): Promise<Note> => this.bridge.notes.updateNote(request),
+      async (request: UpdateNoteRequest): Promise<Note> =>
+        this.bridge.notes.updateNote(
+          this.chosenLinks.size === 0 ? request : { ...request, linkTargets: [...this.chosenLinks.values()] },
+        ),
       (saved: Note): void => {
         this.saved(saved);
       },
@@ -471,7 +570,9 @@ export class NotesStore {
   private async changedElsewhere(change: NotesChanged): Promise<void> {
     const open: Note | undefined = this.openNote();
     const draft: NoteDraft | undefined = this.openDraft();
-    if (open !== undefined && change.noteId === open.id && draft !== undefined && !draft.isDirty) {
+    // A change to no note in particular (a rename's links, an import) may touch the open one too.
+    const mayTouch: boolean = change.noteId === undefined || change.noteId === open?.id;
+    if (open !== undefined && mayTouch && draft !== undefined && !draft.isDirty) {
       const latest: Note | undefined = await this.bridge.notes.getNote({ id: open.id });
       if (latest !== undefined && latest.updatedAt !== this.openNote()?.updatedAt) {
         draft.reset(latest);
