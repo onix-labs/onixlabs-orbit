@@ -12,4 +12,25 @@ export abstract class AccessTokenSource {
    * @throws AccountSignInRequiredError when the user must sign in again.
    */
   public abstract getAccessToken(accountId: AccountId, scopes: ReadonlyArray<string>): Promise<string>;
+
+  /**
+   * Says that a service refused a token it was handed (HTTP 401) before it expired, as happens when
+   * the user changes their password or revokes Orbit elsewhere. The next `getAccessToken` then
+   * refreshes rather than handing out the same token. Sources that keep no tokens ignore it.
+   * @param _accountId The account.
+   * @param _accessToken The token refused.
+   */
+  public async reportAccessTokenRefused(_accountId: AccountId, _accessToken: string): Promise<void> {
+    await Promise.resolve();
+  }
+
+  /**
+   * Says that a service refused even a freshly refreshed token, so the sign-in itself is gone: the
+   * account shows "Sign in again" and no more tokens are handed out until then. Sources that keep
+   * no sign-in state ignore it.
+   * @param _accountId The account.
+   */
+  public async reportSignInRefused(_accountId: AccountId): Promise<void> {
+    await Promise.resolve();
+  }
 }

@@ -11,6 +11,7 @@ export interface ComposeDraft {
   readonly original: MailMessageId | undefined;
   readonly to: string;
   readonly cc: string;
+  readonly bcc: string;
   readonly subject: string;
   readonly body: string;
 }

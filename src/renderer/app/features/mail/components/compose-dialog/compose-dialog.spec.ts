@@ -65,6 +65,7 @@ const newDraft: ComposeDraft = {
   original: undefined,
   to: '',
   cc: '',
+  bcc: '',
   subject: '',
   body: '',
 };

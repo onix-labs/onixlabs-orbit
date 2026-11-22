@@ -41,6 +41,7 @@ export function createComposeDraft(
       original: undefined,
       to: '',
       cc: '',
+      bcc: '',
       subject: '',
       body: '',
     };
@@ -51,6 +52,7 @@ export function createComposeDraft(
     mode,
     accountId: message.accountId,
     original: message.id,
+    bcc: '',
     body: '',
   };
   switch (mode) {

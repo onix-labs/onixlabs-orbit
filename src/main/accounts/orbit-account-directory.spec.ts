@@ -111,4 +111,37 @@ describe('OrbitAccountDirectory', (): void => {
     await expect(directory.getAccessToken(outlook, [])).rejects.toBeInstanceOf(AccountSignInRequiredError);
     expect(http.sent).toHaveLength(1);
   });
+
+  it('refreshes a token a service refused before it expired, rather than handing it out again', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Post,
+      url: /token$/,
+      body: { access_token: 'new-access', refresh_token: 'refresh-2', expires_in: 3600, token_type: 'Bearer' },
+    });
+
+    await directory.reportAccessTokenRefused(outlook, 'old-access');
+
+    await expect(directory.getAccessToken(outlook, [])).resolves.toBe('new-access');
+    await expect(directory.getAccessToken(outlook, [])).resolves.toBe('new-access');
+    expect(http.sent).toHaveLength(1);
+  });
+
+  it('asks the user to sign in again when the sign-in itself was refused', async (): Promise<void> => {
+    const lapsed: Array<AccountId> = [];
+    directory.onLapsed((id: AccountId): void => {
+      lapsed.push(id);
+    });
+
+    await directory.reportSignInRefused(outlook);
+
+    expect((await accounts.get(outlook))?.needsSignIn).toBe(true);
+    expect(lapsed).toEqual([outlook]);
+    await expect(directory.getAccessToken(outlook, [])).rejects.toBeInstanceOf(AccountSignInRequiredError);
+  });
+
+  it('never lapses the pretend account', async (): Promise<void> => {
+    await directory.reportSignInRefused(pretendAccount.id);
+
+    expect((await accounts.get(pretendAccount.id))?.needsSignIn).toBe(false);
+  });
 });

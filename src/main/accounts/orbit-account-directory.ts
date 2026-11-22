@@ -37,6 +37,8 @@ export class OrbitAccountDirectory extends AccountDirectory {
   private readonly tokens: Map<AccountId, StoredTokens> = new Map<AccountId, StoredTokens>();
   private readonly refreshing: Map<AccountId, Promise<StoredTokens>> = new Map<AccountId, Promise<StoredTokens>>();
   private readonly lapsedListeners: Set<AccountLapsedListener> = new Set<AccountLapsedListener>();
+  /** Access tokens a service refused before they expired, which are refreshed rather than reused. */
+  private readonly refusedTokens: Map<AccountId, string> = new Map<AccountId, string>();
 
   public constructor(
     private readonly accounts: AccountStore,
@@ -78,6 +80,19 @@ export class OrbitAccountDirectory extends AccountDirectory {
     }
   }
 
+  public override async reportAccessTokenRefused(accountId: AccountId, accessToken: string): Promise<void> {
+    this.refusedTokens.set(accountId, accessToken);
+    this.tokens.delete(accountId);
+    await Promise.resolve();
+  }
+
+  public override async reportSignInRefused(accountId: AccountId): Promise<void> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account !== undefined && account.provider !== AccountProvider.Pretend && !account.needsSignIn) {
+      await this.lapse(accountId);
+    }
+  }
+
   /** Tells the parts listening that the accounts changed; the account manager calls it. */
   public accountsChanged(): void {
     this.announceChanged();
@@ -113,7 +128,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
       await this.lapse(accountId);
       throw new AccountSignInRequiredError(accountId);
     }
-    if (tokens.expiresAt > this.now()) {
+    if (tokens.expiresAt > this.now() && this.refusedTokens.get(accountId) !== tokens.accessToken) {
       this.tokens.set(accountId, tokens);
       return tokens.accessToken;
     }
@@ -131,6 +146,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
 
   public forget(accountId: AccountId): void {
     this.tokens.delete(accountId);
+    this.refusedTokens.delete(accountId);
     this.refreshing.delete(accountId);
   }
 
@@ -175,6 +191,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
     };
     await this.tokenStore.save(account.id, stored);
     this.tokens.set(account.id, stored);
+    this.refusedTokens.delete(account.id);
     return stored;
   }
 

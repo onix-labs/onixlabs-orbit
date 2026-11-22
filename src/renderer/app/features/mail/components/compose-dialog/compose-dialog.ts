@@ -99,7 +99,7 @@ export class ComposeDialog {
       accountId: formBuilder.control<string>(draft.accountId ?? data.accounts[0]?.id ?? ''),
       to: formBuilder.control<string>(draft.to),
       cc: formBuilder.control<string>(draft.cc),
-      bcc: formBuilder.control<string>(''),
+      bcc: formBuilder.control<string>(draft.bcc),
       subject: formBuilder.control<string>(draft.subject),
       body: formBuilder.control<string>(draft.body),
     });
@@ -171,7 +171,7 @@ export class ComposeDialog {
     return (
       controls.to.value !== draft.to ||
       controls.cc.value !== draft.cc ||
-      controls.bcc.value !== '' ||
+      controls.bcc.value !== draft.bcc ||
       controls.subject.value !== draft.subject ||
       controls.body.value !== draft.body
     );

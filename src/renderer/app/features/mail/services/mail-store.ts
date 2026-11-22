@@ -257,6 +257,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
           await this.bridge.mail.archive({ accountId: message.accountId, messageId: message.id });
         },
         'Archived',
+        'Orbit could not archive that message, so it stays here. Check your connection, then try again.',
       );
     }
   }
@@ -270,6 +271,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
           await this.bridge.mail.delete({ accountId: message.accountId, messageId: message.id });
         },
         'Deleted',
+        'Orbit could not delete that message, so it stays here. Check your connection, then try again.',
       );
     }
   }
@@ -474,12 +476,19 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     }
   }
 
-  // Archiving or deleting moves on to the next message, as mail apps do.
-  private async leave(message: MailMessage, change: () => Promise<void>, done: string): Promise<void> {
+  // Archiving or deleting moves on to the next message, as mail apps do. The row goes only once the
+  // change worked, so a failure leaves the message where it was, open, with the reason.
+  private async leave(message: MailMessage, change: () => Promise<void>, done: string, failed: string): Promise<void> {
     const rows: ReadonlyArray<MailConversation> = this.rows();
     const current: MailConversation | undefined = this.selectedConversation();
     const after: MailConversation | undefined = current === undefined ? undefined : rows[rows.indexOf(current) + 1];
-    await this.act(change, done);
+    try {
+      await change();
+    } catch {
+      this.toasts.show(failed, Intent.Danger);
+      return;
+    }
+    this.toasts.show(done, Intent.Neutral);
     this.openMessage.set(undefined);
     this.messageList.set(
       this.messageList().filter((summary: MailMessageSummary): boolean => summary.id !== message.id),

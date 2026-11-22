@@ -6,7 +6,7 @@ import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { pretendAccount } from '@shared/accounts/pretend-account';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
@@ -81,6 +81,27 @@ describe('MailStore', (): void => {
     }
     await store.selectFolder(sent);
     expect(store.heading()).toBe('Sent');
+  });
+
+  it('keeps a message in the list when archiving it fails', async (): Promise<void> => {
+    const before: number = store.rows().length;
+    await store.open(row('Dinner').latest);
+    vi.spyOn(bridge.mail, 'archive').mockRejectedValue(new Error('offline'));
+
+    await store.archive();
+
+    expect(store.rows()).toHaveLength(before);
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+  });
+
+  it('keeps a message in the list when deleting it fails', async (): Promise<void> => {
+    const before: number = store.rows().length;
+    await store.open(row('Dinner').latest);
+    vi.spyOn(bridge.mail, 'delete').mockRejectedValue(new Error('offline'));
+
+    await store.remove();
+
+    expect(store.rows()).toHaveLength(before);
   });
 
   it('sends what the user wrote', async (): Promise<void> => {

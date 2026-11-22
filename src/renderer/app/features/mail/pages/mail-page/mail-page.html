@@ -96,7 +96,7 @@
               "
             />
           } @else {
-            <app-message-list [rows]="store.rows()" [selected]="store.message()" [now]="now" (open)="open($event)" />
+            <app-message-list [rows]="store.rows()" [selected]="store.message()" [now]="now()" (open)="open($event)" />
           }
         </pebble-scroll-area>
       </section>
@@ -107,7 +107,7 @@
             [message]="message"
             [conversation]="store.selectedConversation()"
             [imagesShown]="store.imagesShown().has(message.id)"
-            [now]="now"
+            [now]="now()"
             (reply)="compose(modes.Reply)"
             (replyAll)="compose(modes.ReplyAll)"
             (forward)="compose(modes.Forward)"

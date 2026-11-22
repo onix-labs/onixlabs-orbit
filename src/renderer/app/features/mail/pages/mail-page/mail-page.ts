@@ -34,6 +34,8 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MailtoDraft } from '@shared/mail/mailto-draft';
+import { parseMailtoUrl } from '@shared/mail/parse-mailto-url';
 import { firstValueFrom } from 'rxjs';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
@@ -92,7 +94,8 @@ export class MailPage implements OnInit {
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly danger: Intent = Intent.Danger;
-  protected readonly now: Date = new Date();
+  /** The time "Today" and "Yesterday" count from, moved on every minute so they stay true past midnight. */
+  protected readonly now: WritableSignal<Date> = signal<Date>(new Date());
   protected readonly searchForm: FormGroup<SearchFormControls>;
   protected readonly isSearching: Signal<boolean>;
   protected readonly emptyHeading: Signal<string>;
@@ -111,6 +114,12 @@ export class MailPage implements OnInit {
     this.searchForm = formBuilder.group<SearchFormControls>({ query: formBuilder.control<string>('') });
     this.isSearching = computed<boolean>((): boolean => store.query() !== '');
     this.emptyHeading = computed<string>((): string => (this.isSearching() ? 'No messages found' : 'Nothing here'));
+    const clock: ReturnType<typeof setInterval> = setInterval((): void => {
+      this.now.set(new Date());
+    }, 60_000);
+    destroyRef.onDestroy((): void => {
+      clearInterval(clock);
+    });
   }
 
   public ngOnInit(): void {
@@ -156,7 +165,7 @@ export class MailPage implements OnInit {
     await this.store.open(message);
   }
 
-  protected async compose(mode: ComposeMode, to: string = ''): Promise<void> {
+  protected async compose(mode: ComposeMode, link?: MailtoDraft): Promise<void> {
     const message: MailMessage | undefined = mode === ComposeMode.New ? undefined : this.store.message();
     if (mode !== ComposeMode.New && message === undefined) {
       return;
@@ -171,7 +180,7 @@ export class MailPage implements OnInit {
       );
     const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id);
     const data: ComposeDialogData = {
-      draft: to === '' ? draft : { ...draft, to },
+      draft: link === undefined ? draft : { ...draft, ...link },
       accounts: writable,
       outbox: this.store,
     };
@@ -186,7 +195,7 @@ export class MailPage implements OnInit {
 
   protected async openLink(url: string): Promise<void> {
     if ((await this.links.open(url)) === MailLinkKind.Mail) {
-      await this.compose(ComposeMode.New, decodeURIComponent(new URL(url).pathname));
+      await this.compose(ComposeMode.New, parseMailtoUrl(url));
     }
   }
 

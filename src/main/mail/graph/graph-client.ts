@@ -2,6 +2,7 @@ import type { AccountId } from '@shared/accounts/account-id';
 import type { ZodType } from 'zod';
 
 import type { AccessTokenSource } from '../../accounts/access-token-source';
+import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
 import type { HttpClient } from '../../net/http-client';
 import { HttpMethod } from '../../net/http-method';
 import type { HttpResponse } from '../../net/http-response';
@@ -10,6 +11,7 @@ import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import { readRetryAfter } from '../errors/read-retry-after';
+import type { AuthorizedSend } from '../providers/authorized-send';
 import { graphMailScopes } from './graph-scopes';
 
 const graphOrigin: string = 'https://graph.microsoft.com';
@@ -59,18 +61,19 @@ export class GraphClient {
     headers: Readonly<Record<string, string>>,
   ): Promise<HttpResponse> {
     const url: string = this.resolve(pathOrUrl);
-    const token: string = await this.tokens.getAccessToken(this.accountId, graphMailScopes);
-    const response: HttpResponse = await this.http.send({
-      method,
-      url,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: 'application/json',
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...headers,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const send: AuthorizedSend = async (token: string): Promise<HttpResponse> =>
+      this.http.send({
+        method,
+        url,
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: 'application/json',
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...headers,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    const response: HttpResponse = await this.sendSignedIn(send);
     if (response.status === 429 || response.status === 503) {
       throw new MailThrottledError(readRetryAfter(response));
     }
@@ -81,6 +84,23 @@ export class GraphClient {
       throw new UnexpectedResponseError(`Microsoft Graph answered ${String(response.status)}.`, response.status);
     }
     return response;
+  }
+
+  // A 401 before the token expired means it was revoked (a password change, Orbit removed from the
+  // account): refresh once and try again, and if the fresh token is refused too, the sign-in is gone.
+  private async sendSignedIn(send: AuthorizedSend): Promise<HttpResponse> {
+    const token: string = await this.tokens.getAccessToken(this.accountId, graphMailScopes);
+    const response: HttpResponse = await send(token);
+    if (response.status !== 401) {
+      return response;
+    }
+    await this.tokens.reportAccessTokenRefused(this.accountId, token);
+    const retried: HttpResponse = await send(await this.tokens.getAccessToken(this.accountId, graphMailScopes));
+    if (retried.status === 401) {
+      await this.tokens.reportSignInRefused(this.accountId);
+      throw new AccountSignInRequiredError(this.accountId);
+    }
+    return retried;
   }
 
   private resolve(pathOrUrl: string): string {
