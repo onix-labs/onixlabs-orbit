@@ -26,7 +26,15 @@ export abstract class PageView {
 
   public abstract focus(): void;
 
+  /** Closes the page straight away, without asking it. */
   public abstract close(): void;
+
+  /**
+   * Asks the page whether it may close (it may say it has unsaved changes, when the user is asked).
+   * @param onClosable Called once it may.
+   * @param onStayed Called instead when the user chose to stay.
+   */
+  public abstract confirmClose(onClosable: () => void, onStayed: () => void): void;
 
   public abstract setMuted(isMuted: boolean): void;
 

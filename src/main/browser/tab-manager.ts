@@ -3,6 +3,7 @@ import { classifyLoadError } from '@shared/browser/classify-load-error';
 import { InternalPage } from '@shared/browser/internal-page';
 import { internalPageUrl } from '@shared/browser/internal-page-url';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
 import { resolveAddress } from '@shared/browser/resolve-address';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -172,15 +173,52 @@ export class TabManager extends PageReports {
     return this.changed();
   }
 
+  /**
+   * Closes a tab once its page agrees: at once, unless the page says it has unsaved changes, when
+   * the user is asked first (and the tab stays if they choose to).
+   * @param id The tab.
+   * @returns Returns the window's tabs.
+   */
   public close(id: TabId): BrowserState {
-    if (this.lock.lockTabs) {
-      return this.state;
+    this.closeWhenAllowed(id, (): void => undefined);
+    return this.state;
+  }
+
+  /**
+   * Closes a tab as `close` does, and says once it has closed or its page kept it.
+   * @param id The tab.
+   * @returns Returns whether the tab closed.
+   */
+  public async closeConfirmed(id: TabId): Promise<boolean> {
+    return new Promise<boolean>((resolve: (closed: boolean) => void): void => {
+      this.closeWhenAllowed(id, resolve);
+    });
+  }
+
+  private closeWhenAllowed(id: TabId, done: (closed: boolean) => void): void {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (this.lock.lockTabs || entry === undefined) {
+      done(false);
+      return;
     }
-    this.remove(id);
-    if (this.order.length === 0) {
-      this.openInternal(InternalPage.NewTab);
-    }
-    return this.changed();
+    entry.view.confirmClose(
+      (): void => {
+        // The tab may have gone another way while its page was deciding.
+        if (this.tabs.get(id) !== entry) {
+          done(false);
+          return;
+        }
+        this.remove(id);
+        if (this.order.length === 0) {
+          this.openInternal(InternalPage.NewTab);
+        }
+        this.changed();
+        done(true);
+      },
+      (): void => {
+        done(false);
+      },
+    );
   }
 
   /** Closes every tab but this one and the pinned ones. */
@@ -683,6 +721,29 @@ export class TabManager extends PageReports {
         code: failure.code,
         description: failure.description,
         url: failure.url,
+      },
+    };
+    this.placeActive();
+    this.changed();
+  }
+
+  /**
+   * Shows Orbit's "this page crashed" page in the tab, with Reload, in place of a page whose
+   * renderer went away.
+   */
+  public pageCrashed(entry: TabEntry, reason: string): void {
+    if (entry.state.internalPage !== undefined || this.tabs.get(entry.state.id) !== entry) {
+      return;
+    }
+    entry.state = {
+      ...entry.state,
+      isLoading: false,
+      isAudible: false,
+      error: {
+        kind: PageErrorKind.Crashed,
+        code: 0,
+        description: reason,
+        url: entry.state.error?.url ?? entry.state.url,
       },
     };
     this.placeActive();

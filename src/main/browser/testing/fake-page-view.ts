@@ -55,6 +55,32 @@ export class FakePageView extends PageView {
     this.isClosed = true;
   }
 
+  /** Whether the page agrees to close; when not, the close waits until `agreeToClose`. */
+  public agreesToClose: boolean = true;
+  private onClosable: (() => void) | undefined = undefined;
+  private onStayed: (() => void) | undefined = undefined;
+
+  public confirmClose(onClosable: () => void, onStayed: () => void): void {
+    if (this.agreesToClose) {
+      onClosable();
+    } else {
+      this.onClosable = onClosable;
+      this.onStayed = onStayed;
+    }
+  }
+
+  /** The user chose Leave. */
+  public agreeToClose(): void {
+    this.onClosable?.();
+    this.onClosable = undefined;
+  }
+
+  /** The user chose Stay. */
+  public stay(): void {
+    this.onStayed?.();
+    this.onStayed = undefined;
+  }
+
   public setMuted(isMuted: boolean): void {
     this.isMuted = isMuted;
   }

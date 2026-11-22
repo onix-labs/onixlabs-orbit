@@ -110,6 +110,32 @@ describe('TabManager', (): void => {
       expect(state.activeTabId).toBe(id(0));
     });
 
+    it('keeps a tab whose page holds it up until the user chooses Leave', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(1).agreesToClose = false;
+      tabs.close(id(1));
+      expect(tabs.state.tabs).toHaveLength(2);
+      expect(views.at(1).isClosed).toBe(false);
+      views.at(1).agreeToClose();
+      expect(tabs.state.tabs).toHaveLength(1);
+      expect(views.at(1).isClosed).toBe(true);
+      expect(events.states.at(-1)?.tabs).toHaveLength(1);
+    });
+
+    it('says whether a tab closed or its page kept it', async (): Promise<void> => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(1).agreesToClose = false;
+      const kept: Promise<boolean> = tabs.closeConfirmed(id(1));
+      views.at(1).stay();
+      expect(await kept).toBe(false);
+      expect(tabs.state.tabs).toHaveLength(2);
+      views.at(1).agreesToClose = true;
+      expect(await tabs.closeConfirmed(id(1))).toBe(true);
+      expect(tabs.state.tabs).toHaveLength(1);
+    });
+
     it('opens the new tab page when the last tab closes', (): void => {
       tabs.ensureTab();
       const state: BrowserState = tabs.close(id(0));
@@ -340,6 +366,17 @@ describe('TabManager', (): void => {
       expect(views.at(0).loaded.at(-1)).toBe('https://nowhere.example/');
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
       expect(views.at(0).visibleAt).toEqual(bounds);
+    });
+
+    it('shows a crashed page in its place, and reloads it', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      views.at(0).observer?.crashed('crashed');
+      expect(tabs.state.tabs[0]?.error).toMatchObject({ kind: PageErrorKind.Crashed, url: home });
+      expect(views.at(0).visibleAt).toBeUndefined();
+      tabs.run(id(0), TabCommand.Reload);
+      expect(views.at(0).loaded.at(-1)).toBe(home);
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
     });
 
     it('ignores a load replaced by another', (): void => {

@@ -1,7 +1,9 @@
 import { getSettingsContract } from '@shared/ipc/contracts/get-settings-contract';
 import { updateSettingsContract } from '@shared/ipc/contracts/update-settings-contract';
 import type { IpcChannel } from '@shared/ipc/ipc-channel';
+import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
+import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
 import { IpcErrorCode } from '@shared/ipc/ipc-error-code';
 import type { PageChannel } from '@shared/ipc/page-channel';
 import type { PageText } from '@shared/browser/page-text';
@@ -19,6 +21,7 @@ import { IpcMainPort } from './ipc-main-port';
 import { IpcRegistry } from './ipc-registry';
 import type { PageMessage } from './page-message';
 import type { PageMessageListener } from './page-message-listener';
+import type { PageQuestionListener } from './page-question-listener';
 import { TrustedSenderPolicy } from './trusted-sender-policy';
 
 class MemoryIpcMainPort extends IpcMainPort {
@@ -26,12 +29,18 @@ class MemoryIpcMainPort extends IpcMainPort {
 
   public readonly pageListeners: Map<PageChannel, PageMessageListener> = new Map<PageChannel, PageMessageListener>();
 
+  public readonly pageQuestions: Map<PageChannel, PageQuestionListener> = new Map<PageChannel, PageQuestionListener>();
+
   public handle(channel: IpcChannel, listener: IpcListener): void {
     this.listeners.set(channel, listener);
   }
 
   public listen(channel: PageChannel, listener: PageMessageListener): void {
     this.pageListeners.set(channel, listener);
+  }
+
+  public answer(channel: PageChannel, listener: PageQuestionListener): void {
+    this.pageQuestions.set(channel, listener);
   }
 
   public async invoke(channel: IpcChannel, invocation: IpcInvocation, payload: unknown): Promise<unknown> {
@@ -123,5 +132,44 @@ describe('IpcRegistry', (): void => {
     listener?.(message, { token: 'short' });
     listener?.(message, { token: 'token-0123456789abcdef', text: 'Hello', isTruncated: false });
     expect(received).toEqual([{ token: 'token-0123456789abcdef', text: 'Hello', isTruncated: false }]);
+  });
+
+  describe('questions from web pages', (): void => {
+    const message: PageMessage = { senderId: 9, frameUrl: 'https://a.example/', isTopFrame: true };
+
+    async function ask(payload: unknown): Promise<unknown> {
+      const listener: PageQuestionListener | undefined = port.pageQuestions.get(pagePromptContract.channel);
+      if (listener === undefined) {
+        throw new Error('Nothing answers.');
+      }
+      return listener(message, payload);
+    }
+
+    it('answers a question that matches its contract', async (): Promise<void> => {
+      registry.answerPages(pagePromptContract, async (question: PagePromptQuestion): Promise<string | null> =>
+        Promise.resolve(`${question.message}: Ada`),
+      );
+      expect(await ask({ message: 'Name', value: '' })).toBe('Name: Ada');
+    });
+
+    it('refuses a question that does not match, without asking the handler', async (): Promise<void> => {
+      let asked: number = 0;
+      registry.answerPages(pagePromptContract, async (): Promise<string | null> => {
+        asked++;
+        return Promise.resolve('yes');
+      });
+      expect(await ask({ message: 'x'.repeat(20_000), value: '' })).toBeNull();
+      expect(await ask({ message: 'Name', value: '', extra: true })).toBeNull();
+      expect(await ask('Name')).toBeNull();
+      expect(asked).toBe(0);
+    });
+
+    it('never leaves the page waiting on a failed handler, or sends it a bad answer', async (): Promise<void> => {
+      registry.answerPages(pagePromptContract, async (): Promise<string | null> => {
+        await Promise.resolve();
+        throw new Error('broken');
+      });
+      expect(await ask({ message: 'Name', value: '' })).toBeNull();
+    });
   });
 });

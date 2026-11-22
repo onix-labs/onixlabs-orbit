@@ -5,7 +5,7 @@
   <p class="error__detail">{{ error().url }} · {{ error().description }}</p>
   @if (canRetry()) {
     <button type="button" pebble-button [variant]="primary" data-testid="error-retry" (click)="retry.emit()">
-      Try again
+      {{ retryLabel() }}
     </button>
   }
 </section>

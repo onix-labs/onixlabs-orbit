@@ -1,6 +1,7 @@
 import { AiModule } from '../ai/ai-module';
 import { AppLinksSlot } from '../browser/app-links/app-links-slot';
 import { BrowserModule } from '../browser/browser-module';
+import { PagePromptsSlot } from '../browser/page-prompts/page-prompts-slot';
 import { SignInWindowsSlot } from '../browser/sign-in/sign-in-windows-slot';
 import { DockedAppPagesSlot } from '../browser/window/docked-app-pages-slot';
 import { DockModule } from '../dock/dock-module';
@@ -23,9 +24,10 @@ export function createFeatureModules(): ReadonlyArray<FeatureModule> {
   const windowMenus: WindowMenusSlot = new WindowMenusSlot();
   const dockedPages: DockedAppPagesSlot = new DockedAppPagesSlot();
   const appLinks: AppLinksSlot = new AppLinksSlot();
+  const prompts: PagePromptsSlot = new PagePromptsSlot();
   return [
-    new BrowserModule(signInWindows, windowMenus, dockedPages, appLinks),
-    new DockModule(signInWindows, windowMenus, dockedPages, appLinks),
+    new BrowserModule(signInWindows, windowMenus, dockedPages, appLinks, prompts),
+    new DockModule(signInWindows, windowMenus, dockedPages, { appLinks, prompts }),
     new DownloadsModule(),
     new MailModule(),
     new CalendarModule(),

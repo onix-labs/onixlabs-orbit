@@ -7,6 +7,7 @@ import type { WebSessions } from '../web/web-sessions';
 import type { AppWindows } from '../windows/app-windows';
 import type { PageHandoff } from './actions/page-handoff';
 import type { AppLinkHandler } from './app-links/app-link-handler';
+import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -42,6 +43,8 @@ export interface BrowserWindowsDependencies {
   readonly appLinks: AppLinkHandler;
   /** Makes the same for a private window, remembering its answers in memory only. */
   readonly privateAppLinks: () => AppLinkHandler;
+  /** Asks the user what pages need them for: HTTP sign-in, leaving a page, a page that is stuck. */
+  readonly prompts: PagePromptHandler;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;

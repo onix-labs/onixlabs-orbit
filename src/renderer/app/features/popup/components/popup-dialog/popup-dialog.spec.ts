@@ -20,6 +20,7 @@ describe('PopupDialog', (): void => {
     fields: [
       { id: 'title', kind: DialogFieldKind.Text, label: 'Name', value: 'Orbit', required: true },
       { id: 'remember', kind: DialogFieldKind.Checkbox, label: 'Remember', value: 'true' },
+      { id: 'secret', kind: DialogFieldKind.Password, label: 'Password', value: 'hunter2' },
     ],
     buttons: [
       { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
@@ -44,9 +45,15 @@ describe('PopupDialog', (): void => {
       {
         sequence: 3,
         kind: PopupChoiceKind.Submitted,
-        result: { buttonId: 'save', values: { title: 'Orbit', remember: 'true' } },
+        result: { buttonId: 'save', values: { title: 'Orbit', secret: 'hunter2', remember: 'true' } },
       },
     ]);
+  });
+
+  it('never shows a password as typed', (): void => {
+    const field: HTMLElement | undefined = queryByTestId(fixture, 'field-secret');
+    expect(field?.querySelector('input')?.type).toBe('password');
+    expect(queryByTestId(fixture, 'field-title')?.querySelector('input')?.type).toBe('text');
   });
 
   it('dismisses with the cancel button', (): void => {

@@ -1,7 +1,7 @@
 import type { BrowserWindow, Session } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
-import type { AppLinkHandler } from './app-links/app-link-handler';
+import type { PageDelegates } from './page-delegates';
 import { ElectronPageView } from './electron-page-view';
 import type { UserAgentPolicy } from './identity/user-agent-policy';
 import type { PageView } from './page-view';
@@ -17,7 +17,7 @@ export class ElectronPageViewFactory extends PageViewFactory {
     private readonly session: Session,
     private readonly userAgents: UserAgentPolicy,
     private readonly signInWindows: SignInWindowOpener,
-    private readonly appLinks: AppLinkHandler,
+    private readonly delegates: PageDelegates,
     private readonly logger: AppLogger,
   ) {
     super();
@@ -29,7 +29,7 @@ export class ElectronPageViewFactory extends PageViewFactory {
       this.session,
       this.userAgents,
       this.signInWindows,
-      this.appLinks,
+      this.delegates,
       this.logger,
     );
   }

@@ -38,6 +38,12 @@ export function describePageError(kind: PageErrorKind, host: string): PageErrorT
         heading: 'This page was blocked',
         advice: 'Orbit or your network stopped this page from loading.',
       };
+    case PageErrorKind.Crashed:
+      return {
+        icon: 'bug',
+        heading: 'This page stopped working',
+        advice: `Something went wrong while ${host} was showing. Reload it to try again.`,
+      };
     case PageErrorKind.Other:
       return { icon: 'alert-triangle', heading: 'This page didn’t load', advice: 'Something went wrong. Try again.' };
   }

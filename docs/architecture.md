@@ -209,7 +209,18 @@ window reports.
   network shares and links no installed app takes are refused. A link only goes anywhere after a
   real key or pointer press in that page (the preloads report trusted `pointerdown`/`keydown`),
   within 5 s, and uses the press up, from the page in front of the focused window; one question at
-  a time. Docked apps borrow the same gate (`AppLinksSlot`).
+  a time. Docked apps borrow the same gate (`AppLinksSlot`). The preloads run in the top frame
+  only (`nodeIntegrationInSubFrames` stays off), so a press inside a frame isn't seen and a link
+  a frame follows needs a press in the page itself.
+- **Page prompts** (`page-prompts/`, from the over-the-page pop-ups): HTTP sign-in for sites and
+  proxies (`login`), `prompt()` (Electron has none; the page preload gives the top frame one that
+  waits on `answerPages`, a synchronous page question), "Leave this page?" (closing a tab now asks
+  the page first, `PageView.confirmClose`; a held-up reload or address is done again on Leave), "This
+  page isn't responding" (Wait or Stop Page) and Orbit's "This page stopped working" screen with
+  Reload after a crash. Each names who asks by host, and the page it sits on when that is another
+  site; a page's own words are shown quoted, on one line and cut short; only the page in front
+  asks, one prompt at a time, and from a page's third prompt the user may stop it asking
+  (`PagePromptGuard`). Docked apps borrow them (`PagePromptsSlot`).
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

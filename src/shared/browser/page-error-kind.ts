@@ -12,5 +12,7 @@ export enum PageErrorKind {
   Certificate = 'certificate',
   /** The page was blocked, by Orbit or by the network. */
   Blocked = 'blocked',
+  /** The page's renderer went away (it crashed, ran out of memory, or the user stopped it). */
+  Crashed = 'crashed',
   Other = 'other',
 }

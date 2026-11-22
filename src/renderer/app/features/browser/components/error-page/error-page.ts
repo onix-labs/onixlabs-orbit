@@ -43,6 +43,9 @@ export class ErrorPage {
     }
     return describePageError(error.kind, host);
   });
+  protected readonly retryLabel: Signal<string> = computed<string>((): string =>
+    this.error().kind === PageErrorKind.Crashed ? 'Reload' : 'Try again',
+  );
   protected readonly canRetry: Signal<boolean> = computed<boolean>(
     (): boolean => this.error().kind !== PageErrorKind.Certificate,
   );

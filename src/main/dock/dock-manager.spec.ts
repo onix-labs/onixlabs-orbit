@@ -131,6 +131,10 @@ class FakeDockPage extends DockPage {
     this.isClosed = true;
   }
 
+  public confirmClose(onClosable: () => void, _onStayed: () => void): void {
+    onClosable();
+  }
+
   public setMuted(isMuted: boolean): void {
     this.commands.push(isMuted ? 'mute' : 'unmute');
   }

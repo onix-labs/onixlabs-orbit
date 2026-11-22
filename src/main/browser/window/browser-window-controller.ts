@@ -12,6 +12,7 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { DialogButtonRole } from '@shared/popups/dialog-button-role';
+import type { DialogField } from '@shared/popups/dialog-field';
 import { DialogFieldKind } from '@shared/popups/dialog-field-kind';
 import type { DialogOption } from '@shared/popups/dialog-option';
 import type { DialogResult } from '@shared/popups/dialog-result';
@@ -20,6 +21,9 @@ import { PopupPlacement } from '@shared/popups/popup-placement';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 import type { AppLinkAnswer } from '../app-links/app-link-answer';
+import type { PromptOutcome } from '../page-prompts/prompt-outcome';
+import type { SignInCredentials } from '../page-prompts/sign-in-credentials';
+import { UnresponsiveChoice } from '../page-prompts/unresponsive-choice';
 import type { BookmarkFolderOption } from '../bookmarks/bookmark-folder-option';
 import { findBookmarkByUrl } from '../bookmarks/find-bookmark-by-url';
 import { flattenBookmarkFolders } from '../bookmarks/flatten-bookmark-folders';
@@ -151,7 +155,10 @@ export class BrowserWindowController {
       if (choice === undefined || this.lock.lockTabs || tabs.tab(choice.tabId)?.isPinned !== false) {
         return;
       }
-      tabs.close(choice.tabId);
+      // The list shows again once the tab has gone (its page may ask the user first).
+      if (!(await tabs.closeConfirmed(choice.tabId))) {
+        return;
+      }
     }
   }
 
@@ -422,6 +429,122 @@ export class BrowserWindowController {
       open: result.buttonId === 'open',
       always: result.buttonId === 'open' && result.values['always'] === 'true',
     };
+  }
+
+  /**
+   * Asks, over the page, for a user name and password for HTTP sign-in.
+   * @param site Who is asking, as Orbit knows it.
+   * @param realm What the server says the sign-in is for (its words, made safe to show).
+   * @param offerStop Whether to offer "Stop this page asking".
+   * @returns Returns what the user typed, or no value when they cancelled.
+   */
+  public async askSignIn(site: string, realm: string, offerStop: boolean): Promise<PromptOutcome<SignInCredentials>> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Sign in to ${site}`,
+        icon: 'lock',
+        message:
+          `${site} asks for a user name and password. Your connection to it is private only if its ` +
+          `address starts with https.${realm === '' ? '' : `\nThe site says: “${realm}”`}`,
+        fields: [
+          { id: 'username', kind: DialogFieldKind.Text, label: 'User name', value: '' },
+          { id: 'password', kind: DialogFieldKind.Password, label: 'Password', value: '' },
+          ...stopField(offerStop),
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'sign-in', label: 'Sign In', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const stop: boolean = result?.values['stop'] === 'true';
+    if (result?.buttonId !== 'sign-in' || stop) {
+      return { value: undefined, stop };
+    }
+    return {
+      value: { username: result.values['username'] ?? '', password: result.values['password'] ?? '' },
+      stop,
+    };
+  }
+
+  /**
+   * Asks, over the page, for the line of text a page's `prompt()` wants.
+   * @param site Who is asking, as Orbit knows it.
+   * @param message The page's question (its words, made safe to show).
+   * @param value What the field starts with.
+   * @param offerStop Whether to offer "Stop this page asking".
+   * @returns Returns the text, or no value when the user cancelled.
+   */
+  public async askText(
+    site: string,
+    message: string,
+    value: string,
+    offerStop: boolean,
+  ): Promise<PromptOutcome<string>> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `${site} asks`,
+        icon: 'chat-circle',
+        message: message === '' ? undefined : `“${message}”`,
+        fields: [{ id: 'answer', kind: DialogFieldKind.Text, label: 'Answer', value }, ...stopField(offerStop)],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'ok', label: 'OK', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const stop: boolean = result?.values['stop'] === 'true';
+    return { value: result?.buttonId === 'ok' && !stop ? (result.values['answer'] ?? '') : undefined, stop };
+  }
+
+  /**
+   * Asks, over the page, whether to leave a page that says it has changes not saved.
+   * @param site The site.
+   * @returns Returns `true` to leave.
+   */
+  public async askLeave(site: string): Promise<boolean> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'Leave this page?',
+        icon: 'alert-triangle',
+        message: `${site} says changes you made may not be saved.`,
+        fields: [],
+        buttons: [
+          { id: 'stay', label: 'Stay', role: DialogButtonRole.Cancel },
+          { id: 'leave', label: 'Leave', role: DialogButtonRole.Destructive },
+        ],
+      },
+    );
+    return result?.buttonId === 'leave';
+  }
+
+  /**
+   * Asks, over the page, what to do about a page that has stopped responding.
+   * @param site The site.
+   * @returns Returns the choice, or `undefined` when the prompt was dismissed.
+   */
+  public async askUnresponsive(site: string): Promise<UnresponsiveChoice | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'This page isn’t responding',
+        icon: 'hourglass',
+        message: `${site} has stopped responding. You can wait for it, or stop it and reload it later.`,
+        fields: [],
+        buttons: [
+          { id: UnresponsiveChoice.Stop, label: 'Stop Page', role: DialogButtonRole.Destructive },
+          { id: UnresponsiveChoice.Wait, label: 'Wait', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    return result?.buttonId === UnresponsiveChoice.Stop ? UnresponsiveChoice.Stop : UnresponsiveChoice.Wait;
   }
 
   /**
@@ -937,6 +1060,13 @@ export class BrowserWindowController {
   private pageTopRight(): PopupAnchor {
     return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
   }
+}
+
+// From a page's third prompt on, the user may stop it asking (see `PagePromptGuard`).
+function stopField(offerStop: boolean): ReadonlyArray<DialogField> {
+  return offerStop
+    ? [{ id: 'stop', kind: DialogFieldKind.Checkbox, label: 'Stop this page asking', value: 'false' }]
+    : [];
 }
 
 function tabCommandFor(command: AppCommand): TabCommand {

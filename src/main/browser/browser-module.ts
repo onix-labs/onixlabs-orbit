@@ -32,6 +32,12 @@ import { ElectronAppLauncher } from './app-links/electron-app-launcher';
 import { MemoryAppLinkAnswers } from './app-links/memory-app-link-answers';
 import { UserActivations } from './app-links/user-activations';
 import { WindowAppLinkPrompter } from './app-links/window-app-link-prompter';
+import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
+import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
+import { PagePromptGuard } from './page-prompts/page-prompt-guard';
+import { PagePrompts } from './page-prompts/page-prompts';
+import type { PagePromptsSlot } from './page-prompts/page-prompts-slot';
+import { WindowPagePrompter } from './page-prompts/window-page-prompter';
 import { SiteIcons } from './icons/site-icons';
 import { SiteIconStore } from './icons/site-icon-store';
 import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
@@ -106,12 +112,14 @@ export class BrowserModule extends FeatureModule {
    * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
    * @param dockedPages The apps the dock shows in the browser's windows, lent by the dock.
    * @param sharedAppLinks Where the browser lends its handling of links to other apps to the dock.
+   * @param sharedPrompts Where the browser lends its page prompts to the dock.
    */
   public constructor(
     private readonly sharedSignInWindows: SignInWindowsSlot,
     private readonly sharedMenus: WindowMenusSlot,
     private readonly dockedPages: DockedAppPages,
     private readonly sharedAppLinks: AppLinksSlot,
+    private readonly sharedPrompts: PagePromptsSlot,
   ) {
     super();
   }
@@ -216,6 +224,33 @@ export class BrowserModule extends FeatureModule {
       context.logger,
     );
     this.sharedAppLinks.provide(appLinks);
+    const pagePrompts: PagePrompts = new PagePrompts(
+      new WindowPagePrompter(
+        (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+        (): BrowserWindowController | undefined => this.focusedWindow(),
+      ),
+      new PagePromptGuard(),
+      context.logger,
+    );
+    this.sharedPrompts.provide(pagePrompts);
+    context.ipc.answerPages(
+      pagePromptContract,
+      async (question: PagePromptQuestion, message: PageMessage): Promise<string | null> => {
+        const page: WebContents | undefined = webContents.fromId(message.senderId);
+        if (page === undefined || page.isDestroyed() || message.frameUrl === undefined) {
+          return null;
+        }
+        return (
+          (await pagePrompts.text(
+            message.senderId,
+            message.frameUrl,
+            page.getURL(),
+            question.message,
+            question.value,
+          )) ?? null
+        );
+      },
+    );
     context.ipc.listenToPages(pageActivatedContract, (_payload: undefined, message: PageMessage): void => {
       activations.record(message.senderId);
     });
@@ -246,6 +281,7 @@ export class BrowserModule extends FeatureModule {
       appLinks,
       privateAppLinks: (): AppLinkGate =>
         new AppLinkGate(activations, new MemoryAppLinkAnswers(), appLinkPrompter, launcher, context.logger),
+      prompts: pagePrompts,
       history,
       bookmarks,
       bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),

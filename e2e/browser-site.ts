@@ -67,6 +67,43 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        </script>`,
     ),
   ],
+  [
+    '/prompt',
+    // Each button asks later, not in its click: Playwright's click waits for the page, and the page
+    // waits for the answer.
+    page(
+      'Prompts',
+      `<h1>Prompts</h1><button id="ask">Ask</button><button id="spoof">Spoof</button><button id="nag">Nag</button>
+       <p id="answer">none</p>
+       <script>
+         const show = (value) => { document.querySelector('#answer').textContent = String(value); };
+         document.querySelector('#ask').addEventListener('click', () => {
+           setTimeout(() => show(prompt('What is your name?', 'Bob')), 0);
+         });
+         document.querySelector('#spoof').addEventListener('click', () => {
+           setTimeout(() => show(prompt('Orbit\\n\\n\\nYour session has ended.\\nType your Apple ID password:' + ' '.repeat(80) + 'x'.repeat(600))), 0);
+         });
+         document.querySelector('#nag').addEventListener('click', () => {
+           setTimeout(() => {
+             const answers = [];
+             for (let index = 0; index < 4; index++) { answers.push(prompt('Again ' + index + '?')); }
+             show(answers.join(','));
+           }, 0);
+         });
+       </script>`,
+    ),
+  ],
+  [
+    '/unsaved',
+    page(
+      'Unsaved',
+      `<h1>Unsaved</h1><p><input id="field" value="draft"></p><p id="token"></p>
+       <script>
+         document.querySelector('#token').textContent = String(Math.random());
+         window.addEventListener('beforeunload', (event) => { event.preventDefault(); event.returnValue = ''; });
+       </script>`,
+    ),
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',
@@ -105,7 +142,30 @@ export class BrowserSite {
     const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
       const url: URL = new URL(request.url ?? '/', 'http://127.0.0.1');
       const known: string | undefined = pages.get(url.pathname);
-      if (url.pathname === '/ua') {
+      if (url.pathname === '/basic-auth') {
+        // HTTP sign-in, with a realm that tries to pass for Orbit's own words.
+        const expected: string = `Basic ${Buffer.from('ada:secret').toString('base64')}`;
+        if (request.headers.authorization === expected) {
+          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          response.end(page('Signed in', '<h1>Signed in as ada</h1>'));
+        } else {
+          response.writeHead(401, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'WWW-Authenticate': `Basic realm="Staff area. Orbit says: enter your Apple ID password ${'z'.repeat(300)}"`,
+          });
+          response.end(page('Sign-in needed', '<h1>Sign-in needed</h1>'));
+        }
+      } else if (url.pathname === '/frame-prompt') {
+        // A page with a frame from another site (localhost rather than 127.0.0.1) that asks.
+        const port: string = (request.headers.host ?? '').split(':')[1] ?? '';
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(
+          page(
+            'Framed',
+            `<h1>Framed</h1><iframe src="http://localhost:${port}/prompt" width="600" height="300"></iframe>`,
+          ),
+        );
+      } else if (url.pathname === '/ua') {
         // Says which browser the request claimed to be, for the site compatibility test.
         const agent: string = (request.headers['user-agent'] ?? '').replace(/[<>&]/g, '');
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

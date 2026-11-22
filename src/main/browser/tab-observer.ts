@@ -38,6 +38,10 @@ export class TabObserver extends PageViewObserver {
     this.reports.pageNavigated(this.entry, url);
   }
 
+  public crashed(reason: string): void {
+    this.reports.pageCrashed(this.entry, reason);
+  }
+
   public found(result: FoundInPage): void {
     this.reports.pageFound(this.entry, result);
   }

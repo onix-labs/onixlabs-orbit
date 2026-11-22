@@ -24,6 +24,12 @@ describe('ErrorPage', (): void => {
     expect(queryByTestId(fixture, 'error-retry')).toBeDefined();
   });
 
+  it('says a crashed page stopped working and offers to reload it', async (): Promise<void> => {
+    const fixture: ComponentFixture<ErrorPage> = await render(PageErrorKind.Crashed);
+    expect(queryByTestId(fixture, 'error-page')?.textContent).toContain('This page stopped working');
+    expect(queryByTestId(fixture, 'error-retry')?.textContent.trim()).toBe('Reload');
+  });
+
   it('offers no way past a certificate error', async (): Promise<void> => {
     const fixture: ComponentFixture<ErrorPage> = await render(PageErrorKind.Certificate);
     expect(queryByTestId(fixture, 'error-page')?.textContent).toContain('isn’t private');

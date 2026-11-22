@@ -1,7 +1,6 @@
 import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
-import type { AppLinkHandler } from './app-links/app-link-handler';
 import { AppLinkKind } from './app-links/app-link-kind';
 import { classifyAppLink } from './app-links/classify-app-link';
 import { chooseWindowOpening } from './choose-window-opening';
@@ -10,6 +9,10 @@ import { chooseFavicon } from './icons/choose-favicon';
 import type { UserAgentSource } from './identity/user-agent-source';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
+import type { PageDelegates } from './page-delegates';
+import { PageUnloadGuard } from './page-prompts/page-unload-guard';
+import type { SignInCredentials } from './page-prompts/sign-in-credentials';
+import { UnresponsiveChoice } from './page-prompts/unresponsive-choice';
 import { PageView } from './page-view';
 import type { PageViewObserver } from './page-view-observer';
 import type { SignInWindowOpener } from './sign-in-window-opener';
@@ -31,6 +34,13 @@ export class ElectronPageView extends PageView {
   private observer: PageViewObserver | undefined = undefined;
   private faviconUrl: string | undefined = undefined;
   private isClosed: boolean = false;
+  private isUnresponsive: boolean = false;
+  // Set while the page is asked to close, until it closes or the user chooses to stay.
+  private pendingClose: (() => void) | undefined = undefined;
+  private pendingStayed: (() => void) | undefined = undefined;
+  // The document the page is on its way to, until it arrives or fails.
+  private arrivingUrl: string | undefined = undefined;
+  private readonly unload: PageUnloadGuard;
 
   /**
    * @param window The window the page is drawn in, or `undefined` for a docked app's page that runs
@@ -38,7 +48,8 @@ export class ElectronPageView extends PageView {
    * @param session The session the page runs in.
    * @param userAgents The identity the page sends, by address.
    * @param signInWindows Where the sign-in windows the page opens are drawn.
-   * @param appLinks What decides about the links the page follows to other apps (`mailto:`, Zoom).
+   * @param delegates What decides about the links the page follows to other apps (`mailto:`,
+   * Zoom), and asks the user what the page needs them for (HTTP sign-in, leaving it).
    * @param logger Where refusals are logged.
    * @param preload A preload for the page's own world, for docked apps only; browser tabs have none.
    */
@@ -47,7 +58,7 @@ export class ElectronPageView extends PageView {
     session: Session,
     private readonly userAgents: UserAgentSource,
     private readonly signInWindows: SignInWindowOpener,
-    private readonly appLinks: AppLinkHandler,
+    private readonly delegates: PageDelegates,
     private readonly logger: AppLogger,
     preload?: string,
   ) {
@@ -70,7 +81,11 @@ export class ElectronPageView extends PageView {
     this.view.setBorderRadius(cornerRadius);
     this.view.setVisible(false);
     window?.contentView.addChildView(this.view);
+    this.unload = new PageUnloadGuard(async (): Promise<boolean> =>
+      this.delegates.prompts.leave(this.contentsId, this.contents.getURL()),
+    );
     this.watch();
+    this.watchPrompts();
   }
 
   /**
@@ -97,22 +112,34 @@ export class ElectronPageView extends PageView {
     }
     // Loading with the site's User-Agent gives the new page the right identity from its first
     // request, without reloading anything.
+    this.unload.started((): void => {
+      this.load(url);
+    });
     void this.loadQuietly(url);
   }
 
   public goBack(): void {
     if (this.contents.navigationHistory.canGoBack()) {
+      this.unload.started((): void => {
+        this.goBack();
+      });
       this.contents.navigationHistory.goBack();
     }
   }
 
   public goForward(): void {
     if (this.contents.navigationHistory.canGoForward()) {
+      this.unload.started((): void => {
+        this.goForward();
+      });
       this.contents.navigationHistory.goForward();
     }
   }
 
   public reload(ignoreCache: boolean): void {
+    this.unload.started((): void => {
+      this.reload(ignoreCache);
+    });
     if (ignoreCache) {
       this.contents.reloadIgnoringCache();
     } else {
@@ -148,11 +175,34 @@ export class ElectronPageView extends PageView {
     }
   }
 
+  /**
+   * Closes the page once it agrees: at once, unless it says it has unsaved changes, when the user is
+   * asked whether to leave it.
+   * @param onClosable Called once the page may close.
+   * @param onStayed Called instead when the user chose to stay.
+   */
+  public confirmClose(onClosable: () => void, onStayed: () => void): void {
+    if (this.isClosed || this.contents.isDestroyed()) {
+      onClosable();
+      return;
+    }
+    if (this.pendingClose !== undefined) {
+      onStayed();
+      return;
+    }
+    // The page runs its `beforeunload`; without one, or once the user chooses Leave, it closes.
+    this.pendingClose = onClosable;
+    this.pendingStayed = onStayed;
+    this.contents.once('destroyed', onClosable);
+    this.contents.close({ waitForBeforeUnload: true });
+  }
+
   public close(): void {
     if (this.isClosed) {
       return;
     }
     this.isClosed = true;
+    this.delegates.prompts.forget(this.contentsId);
     if (this.window !== undefined && !this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);
     }
@@ -259,6 +309,7 @@ export class ElectronPageView extends PageView {
     this.contents.on('page-title-updated', report);
     this.contents.on('audio-state-changed', report);
     this.contents.on('did-navigate', (_event: Electron.Event, url: string): void => {
+      this.arrivingUrl = undefined;
       this.faviconUrl = undefined;
       this.observer?.navigated(url);
       this.report();
@@ -272,7 +323,16 @@ export class ElectronPageView extends PageView {
       'did-start-navigation',
       (details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>): void => {
         if (details.isMainFrame && !details.isSameDocument) {
+          this.arrivingUrl = details.url;
           this.observer?.navigationStarted(details.url);
+        }
+      },
+    );
+    this.contents.on(
+      'did-redirect-navigation',
+      (details: Electron.Event<Electron.WebContentsDidRedirectNavigationEventParams>): void => {
+        if (details.isMainFrame && !details.isSameDocument) {
+          this.arrivingUrl = details.url;
         }
       },
     );
@@ -280,6 +340,7 @@ export class ElectronPageView extends PageView {
       'did-fail-load',
       (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean): void => {
         if (isMainFrame) {
+          this.arrivingUrl = undefined;
           this.observer?.loadFailed({ code, description, url });
         }
       },
@@ -366,7 +427,97 @@ export class ElectronPageView extends PageView {
       this.logger.warn('browser', `Stopped a page navigating to ${url.slice(0, 200)}.`);
       return;
     }
-    this.appLinks.request({ contentsId: this.contentsId, frameUrl, url });
+    this.delegates.appLinks.request({ contentsId: this.contentsId, frameUrl, url });
+  }
+
+  // What the page needs a person for: HTTP sign-in, leaving a page with unsaved changes, a crash and
+  // a page that has stopped responding. Each is asked about over the page, never inside it.
+  private watchPrompts(): void {
+    this.contents.on(
+      'login',
+      (
+        event: Electron.Event,
+        details: Electron.AuthenticationResponseDetails,
+        authInfo: Electron.AuthInfo,
+        callback: (username?: string, password?: string) => void,
+      ): void => {
+        event.preventDefault();
+        void this.signIn(details, authInfo, callback);
+      },
+    );
+    this.contents.on('will-prevent-unload', (event: Electron.Event): void => {
+      const closing: (() => void) | undefined = this.pendingClose;
+      const closeAgain: (() => void) | undefined =
+        closing === undefined
+          ? undefined
+          : (): void => {
+              this.contents.close({ waitForBeforeUnload: true });
+            };
+      const stayed: () => void = (): void => {
+        if (closing !== undefined) {
+          this.contents.off('destroyed', closing);
+          this.pendingClose = undefined;
+          this.pendingStayed?.();
+          this.pendingStayed = undefined;
+        }
+      };
+      if (this.unload.blocked(closeAgain, stayed)) {
+        event.preventDefault();
+      }
+    });
+    this.contents.on(
+      'render-process-gone',
+      (_event: Electron.Event, details: Electron.RenderProcessGoneDetails): void => {
+        this.isUnresponsive = false;
+        if (details.reason !== 'clean-exit') {
+          this.observer?.crashed(details.reason);
+        }
+      },
+    );
+    this.contents.on('unresponsive', (): void => {
+      this.isUnresponsive = true;
+      void this.askAboutUnresponsive();
+    });
+    this.contents.on('responsive', (): void => {
+      this.isUnresponsive = false;
+    });
+  }
+
+  private async signIn(
+    details: Electron.AuthenticationResponseDetails,
+    authInfo: Electron.AuthInfo,
+    callback: (username?: string, password?: string) => void,
+  ): Promise<void> {
+    try {
+      const credentials: SignInCredentials | undefined = await this.delegates.prompts.signIn(this.contentsId, {
+        url: details.url,
+        // While the page is going somewhere new, a sign-in belongs to where it is going.
+        pageUrl: this.arrivingUrl ?? this.contents.getURL(),
+        isProxy: authInfo.isProxy,
+        host: authInfo.host,
+        port: authInfo.port,
+        realm: authInfo.realm,
+      });
+      if (credentials === undefined) {
+        callback();
+      } else {
+        callback(credentials.username, credentials.password);
+      }
+    } catch (error: unknown) {
+      this.logger.warn('browser', 'Could not ask for a sign-in.', error);
+      callback();
+    }
+  }
+
+  private async askAboutUnresponsive(): Promise<void> {
+    const choice: UnresponsiveChoice = await this.delegates.prompts.unresponsive(
+      this.contentsId,
+      this.contents.getURL(),
+    );
+    // The page may have come back while the user was deciding.
+    if (choice === UnresponsiveChoice.Stop && this.isUnresponsive && !this.contents.isDestroyed()) {
+      this.contents.forcefullyCrashRenderer();
+    }
   }
 
   // A sign-in window opens over the window that shows the page. A docked app's page can run in no

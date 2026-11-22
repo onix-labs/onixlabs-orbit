@@ -1,7 +1,7 @@
 import { dockPageNotificationClickedContract } from '@shared/ipc/contracts/dock-page-notification-clicked-contract';
 import { BrowserWindow, type Session, type WebContents, webContents } from 'electron';
 
-import type { AppLinkHandler } from '../browser/app-links/app-link-handler';
+import type { PageDelegates } from '../browser/page-delegates';
 import { ElectronPageView } from '../browser/electron-page-view';
 import type { UserAgentSource } from '../browser/identity/user-agent-source';
 import type { PageViewObserver } from '../browser/page-view-observer';
@@ -22,12 +22,12 @@ export class ElectronDockPage extends DockPage {
     session: Session,
     userAgent: UserAgentSource,
     signInWindows: SignInWindowOpener,
-    appLinks: AppLinkHandler,
+    delegates: PageDelegates,
     preloadPath: string,
     logger: AppLogger,
   ) {
     super();
-    this.view = new ElectronPageView(undefined, session, userAgent, signInWindows, appLinks, logger, preloadPath);
+    this.view = new ElectronPageView(undefined, session, userAgent, signInWindows, delegates, logger, preloadPath);
   }
 
   public get contentsId(): number {
@@ -68,6 +68,10 @@ export class ElectronDockPage extends DockPage {
 
   public close(): void {
     this.view.close();
+  }
+
+  public confirmClose(onClosable: () => void, onStayed: () => void): void {
+    this.view.confirmClose(onClosable, onStayed);
   }
 
   public setMuted(isMuted: boolean): void {

@@ -27,6 +27,12 @@ export abstract class PageViewObserver {
 
   public abstract found(result: FoundInPage): void;
 
+  /**
+   * The page's renderer went away (it crashed, ran out of memory, or the user stopped it).
+   * @param reason Chromium's reason, such as `crashed` or `oom`.
+   */
+  public abstract crashed(reason: string): void;
+
   public abstract contextMenuRequested(request: PageContextMenuRequest): void;
 
   /** The pointer moved onto a link (its address) or off one (`''`). */
