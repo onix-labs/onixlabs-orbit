@@ -24,6 +24,14 @@ import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import type { SearchSettings } from '@shared/browser/search-settings';
 import type { MenuCommand } from '@shared/menus/menu-command';
+import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
+import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
+import { AppLinkGate } from './app-links/app-link-gate';
+import type { AppLinksSlot } from './app-links/app-links-slot';
+import { ElectronAppLauncher } from './app-links/electron-app-launcher';
+import { MemoryAppLinkAnswers } from './app-links/memory-app-link-answers';
+import { UserActivations } from './app-links/user-activations';
+import { WindowAppLinkPrompter } from './app-links/window-app-link-prompter';
 import { SiteIcons } from './icons/site-icons';
 import { SiteIconStore } from './icons/site-icon-store';
 import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
@@ -97,11 +105,13 @@ export class BrowserModule extends FeatureModule {
    * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
    * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
    * @param dockedPages The apps the dock shows in the browser's windows, lent by the dock.
+   * @param sharedAppLinks Where the browser lends its handling of links to other apps to the dock.
    */
   public constructor(
     private readonly sharedSignInWindows: SignInWindowsSlot,
     private readonly sharedMenus: WindowMenusSlot,
     private readonly dockedPages: DockedAppPages,
+    private readonly sharedAppLinks: AppLinksSlot,
   ) {
     super();
   }
@@ -122,6 +132,7 @@ export class BrowserModule extends FeatureModule {
     const history: HistoryStore = new HistoryStore(context.database);
     const bookmarks: BookmarkStore = new BookmarkStore(context.database);
     const permissions: SitePermissionStore = new SitePermissionStore(context.database);
+    const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
@@ -136,6 +147,7 @@ export class BrowserModule extends FeatureModule {
       siteIcons.load(),
       bookmarks.load(),
       permissions.load(),
+      appLinkAnswers.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -189,6 +201,24 @@ export class BrowserModule extends FeatureModule {
       context.logger,
     );
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
+    // Links to other apps follow only a key or pointer press the page preload saw.
+    const activations: UserActivations = new UserActivations();
+    const appLinkPrompter: WindowAppLinkPrompter = new WindowAppLinkPrompter(
+      (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+      (): BrowserWindowController | undefined => this.focusedWindow(),
+    );
+    const launcher: ElectronAppLauncher = new ElectronAppLauncher();
+    const appLinks: AppLinkGate = new AppLinkGate(
+      activations,
+      appLinkAnswers,
+      appLinkPrompter,
+      launcher,
+      context.logger,
+    );
+    this.sharedAppLinks.provide(appLinks);
+    context.ipc.listenToPages(pageActivatedContract, (_payload: undefined, message: PageMessage): void => {
+      activations.record(message.senderId);
+    });
     sessionSetup.apply(browserSession, gate);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
@@ -213,6 +243,9 @@ export class BrowserModule extends FeatureModule {
       ids: new TabIdSource(),
       userAgents,
       signInWindows,
+      appLinks,
+      privateAppLinks: (): AppLinkGate =>
+        new AppLinkGate(activations, new MemoryAppLinkAnswers(), appLinkPrompter, launcher, context.logger),
       history,
       bookmarks,
       bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
@@ -230,7 +263,15 @@ export class BrowserModule extends FeatureModule {
       ),
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
-      cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, siteIcons, context.logger),
+      cleaner: new BrowsingDataCleaner(
+        browserSession,
+        history,
+        permissions,
+        appLinkAnswers,
+        zoom,
+        siteIcons,
+        context.logger,
+      ),
       siteIcons,
       handoff: new PageHandoff(context.actions),
       homePage: (): string => context.settings.settings.homePage,
@@ -308,6 +349,14 @@ export class BrowserModule extends FeatureModule {
     }
     const parent: BrowserWindow | undefined = signInWindows.parentOf(contentsId) ?? this.ownerOf(contentsId);
     return parent === undefined ? undefined : this.windows?.controllerForWindow(parent);
+  }
+
+  // The browser window the user is working in: the focused window, or the one under a focused
+  // pop-up or sign-in window.
+  private focusedWindow(): BrowserWindowController | undefined {
+    const focused: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const window: BrowserWindow | null = focused?.getParentWindow() ?? focused;
+    return window === null ? undefined : this.windows?.controllerForWindow(window);
   }
 
   private ownerOf(contentsId: number): BrowserWindow | undefined {

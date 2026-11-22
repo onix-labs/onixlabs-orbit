@@ -199,6 +199,7 @@ class FakeShell extends WindowShell {
 
 class RecordingShellEvents extends ShellEvents {
   public readonly commands: Array<ShellCommand> = [];
+  public readonly composed: Array<string> = [];
 
   public stateChanged(_state: BrowserState): void {
     // Not needed here.
@@ -214,6 +215,10 @@ class RecordingShellEvents extends ShellEvents {
 
   public suggestionChosen(_suggestion: Suggestion): void {
     // Not needed here.
+  }
+
+  public composeMail(mailto: string): void {
+    this.composed.push(mailto);
   }
 }
 

@@ -252,6 +252,7 @@ export class BrowserWindows extends BrowserCommands {
         session,
         this.dependencies.userAgents,
         this.dependencies.signInWindows,
+        isPrivate ? this.dependencies.privateAppLinks() : this.dependencies.appLinks,
         this.dependencies.logger,
       ),
       ids: this.dependencies.ids,

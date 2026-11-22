@@ -1,6 +1,7 @@
 import { dockPageNotificationClickedContract } from '@shared/ipc/contracts/dock-page-notification-clicked-contract';
 import { BrowserWindow, type Session, type WebContents, webContents } from 'electron';
 
+import type { AppLinkHandler } from '../browser/app-links/app-link-handler';
 import { ElectronPageView } from '../browser/electron-page-view';
 import type { UserAgentSource } from '../browser/identity/user-agent-source';
 import type { PageViewObserver } from '../browser/page-view-observer';
@@ -21,11 +22,12 @@ export class ElectronDockPage extends DockPage {
     session: Session,
     userAgent: UserAgentSource,
     signInWindows: SignInWindowOpener,
+    appLinks: AppLinkHandler,
     preloadPath: string,
     logger: AppLogger,
   ) {
     super();
-    this.view = new ElectronPageView(undefined, session, userAgent, signInWindows, logger, preloadPath);
+    this.view = new ElectronPageView(undefined, session, userAgent, signInWindows, appLinks, logger, preloadPath);
   }
 
   public get contentsId(): number {

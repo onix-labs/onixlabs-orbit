@@ -200,6 +200,16 @@ window reports.
   picks a screen or window from `desktopCapturer` in Orbit's prompt, and that choice answers the
   display-media request. Every request asks; nothing is remembered. Browser, private and docked-app
   sessions all get it (`BrowserSessionSetup.applyPermissions`).
+- **Links to other apps** (`app-links/`): the page view stops every navigation, frame navigation,
+  redirect and new window to something a tab can't show. `mailto:` opens a new message in mail
+  (the window gets `app:menu-command` New Message with the link; `parseMailtoUrl` in
+  `src/shared/web/` drops `bcc=` and line breaks). Another app's link asks "Open Zoom?" naming the
+  frame's own site, with "always" remembered per site and scheme (migration 109; cleared with site
+  permissions), then goes to `shell.openExternal`. Files, scripts, Chromium's and Orbit's pages,
+  network shares and links no installed app takes are refused. A link only goes anywhere after a
+  real key or pointer press in that page (the preloads report trusted `pointerdown`/`keydown`),
+  within 5 s, and uses the press up, from the page in front of the focused window; one question at
+  a time. Docked apps borrow the same gate (`AppLinksSlot`).
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -214,8 +224,9 @@ window reports.
   times, leaving out addresses already bookmarked and visits already recorded, so a second import
   adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
   ones ticked.
-- **Storage** (100–107): history, the bookmark tree, permission answers, zoom per site, the session,
-  how to search (`SearchSettingsStore`), the user's User-Agent rules, and the side panel's layout.
+- **Storage** (100–109): history, the bookmark tree, permission answers, zoom per site, the session,
+  how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108) and the sites
+  allowed to open other apps (109).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint
@@ -229,7 +240,8 @@ window reports.
 
 | Chromium permission | Orbit |
 |---|---|
-| camera and microphone, geolocation, notifications, clipboard-read, MIDI, window-management, idle-detection, openExternal | asked once per site (`PermissionGate`), the answer remembered (private windows: in memory) |
+| camera and microphone, geolocation, notifications, clipboard-read, MIDI, window-management, idle-detection | asked once per site (`PermissionGate`), the answer remembered (private windows: in memory) |
+| openExternal | refused: the page view stops every link to another app first and `AppLinkGate` decides (below) |
 | fullscreen, pointer lock, keyboard lock, clipboard write, speaker selection, storage access | allowed: they follow from something the user did |
 | display-capture (screen sharing) | asked every time (`ScreenShareGate`): macOS 15's picker after Orbit confirms the site, elsewhere Orbit's picker |
 | notifications in a docked app | refused: the dock's preload gives the site Orbit's own notifications |

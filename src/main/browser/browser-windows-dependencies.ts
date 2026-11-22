@@ -6,6 +6,7 @@ import type { PopupHosts } from '../popups/popup-hosts';
 import type { WebSessions } from '../web/web-sessions';
 import type { AppWindows } from '../windows/app-windows';
 import type { PageHandoff } from './actions/page-handoff';
+import type { AppLinkHandler } from './app-links/app-link-handler';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -37,6 +38,10 @@ export interface BrowserWindowsDependencies {
   readonly ids: TabIdSource;
   readonly userAgents: UserAgentPolicy;
   readonly signInWindows: SignInWindowOpener;
+  /** What decides about ordinary windows' links to other apps. */
+  readonly appLinks: AppLinkHandler;
+  /** Makes the same for a private window, remembering its answers in memory only. */
+  readonly privateAppLinks: () => AppLinkHandler;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;

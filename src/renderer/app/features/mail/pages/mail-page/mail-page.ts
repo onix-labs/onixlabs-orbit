@@ -29,6 +29,8 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import type { MailtoFields } from '@shared/web/mailto-fields';
+import { parseMailtoUrl } from '@shared/web/parse-mailto-url';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
@@ -117,18 +119,19 @@ export class MailPage implements OnInit {
     void this.startAndListen();
   }
 
-  // File › New Message (and anything else) brings the user here with `compose=new`; the query is
-  // cleared at once so the same menu item works again.
+  // File › New Message (and anything else) brings the user here with `compose=new`, and a link in
+  // a web page with `mailto=` as well; the query is cleared at once so the same menu item works again.
   private async startAndListen(): Promise<void> {
     await this.store.start();
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
       if (params.get('compose') === 'new') {
+        const mailto: string | null = params.get('mailto');
         void this.router.navigate([], {
-          queryParams: { compose: null },
+          queryParams: { compose: null, mailto: null },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });
-        void this.compose(ComposeMode.New);
+        void this.compose(ComposeMode.New, mailto === null ? undefined : parseMailtoUrl(mailto));
       }
     });
   }
@@ -156,7 +159,7 @@ export class MailPage implements OnInit {
     await this.store.open(message);
   }
 
-  protected async compose(mode: ComposeMode, to: string = ''): Promise<void> {
+  protected async compose(mode: ComposeMode, link?: MailtoFields): Promise<void> {
     const message: MailMessage | undefined = mode === ComposeMode.New ? undefined : this.store.message();
     if (mode !== ComposeMode.New && message === undefined) {
       return;
@@ -170,7 +173,7 @@ export class MailPage implements OnInit {
         (candidate: ConnectedAccount): boolean => candidate.id === this.store.selection().folder?.accountId,
       );
     const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id);
-    const data: ComposeDialogData = { draft: to === '' ? draft : { ...draft, to }, accounts: writable };
+    const data: ComposeDialogData = { draft: link === undefined ? draft : filledFrom(draft, link), accounts: writable };
     const ref: DialogRef<ComposeResult, ComposeDialog> = this.dialogs.open<
       ComposeResult,
       ComposeDialogData,
@@ -184,7 +187,7 @@ export class MailPage implements OnInit {
 
   protected async openLink(url: string): Promise<void> {
     if ((await this.links.open(url)) === MailLinkKind.Mail) {
-      await this.compose(ComposeMode.New, decodeURIComponent(new URL(url).pathname));
+      await this.compose(ComposeMode.New, parseMailtoUrl(url));
     }
   }
 
@@ -241,4 +244,15 @@ export class MailPage implements OnInit {
         return;
     }
   }
+}
+
+// A mailto link fills what it gives, leaving the rest (a signature, say) as the draft has it.
+function filledFrom(draft: ComposeDraft, link: MailtoFields): ComposeDraft {
+  return {
+    ...draft,
+    to: link.to === '' ? draft.to : link.to,
+    cc: link.cc === '' ? draft.cc : link.cc,
+    subject: link.subject === '' ? draft.subject : link.subject,
+    body: link.body === '' ? draft.body : `${link.body}${draft.body === '' ? '' : `\n\n${draft.body}`}`,
+  };
 }

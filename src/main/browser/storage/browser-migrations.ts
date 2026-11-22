@@ -65,4 +65,11 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE site_icons (host TEXT PRIMARY KEY, icon_url TEXT NOT NULL, source_url TEXT NOT NULL, updated_at INTEGER NOT NULL)',
     ],
   },
+  {
+    version: 109,
+    description: 'The sites allowed to open links in another app without asking, by scheme',
+    statements: [
+      'CREATE TABLE browser_app_link_answers (origin TEXT NOT NULL, scheme TEXT NOT NULL, PRIMARY KEY (origin, scheme))',
+    ],
+  },
 ];

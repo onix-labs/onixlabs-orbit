@@ -14,4 +14,7 @@ export abstract class ShellEvents {
   public abstract command(command: ShellCommand): void;
 
   public abstract suggestionChosen(suggestion: Suggestion): void;
+
+  /** Takes the window to Orbit's mail with a new message filled from a `mailto:` link. */
+  public abstract composeMail(mailto: string): void;
 }

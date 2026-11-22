@@ -33,6 +33,40 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
      <link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
      </head><body><h1>Inline icon</h1></body></html>`,
   ],
+  [
+    '/app-links',
+    page(
+      'App links',
+      `<h1>App links</h1>
+       <p><a id="mail" href="mailto:ada@example.com?subject=Hello%20Ada&amp;body=See%20you%20soon&amp;bcc=spy@evil.example">Mail Ada</a></p>
+       <p><a id="app" href="orbit-test://join?meeting=1">Join the meeting</a></p>
+       <p><a id="file" href="file:///etc/passwd">A local file</a></p>
+       <p><button id="loop">Fire app links in a loop</button></p>
+       <script>
+         document.querySelector('#loop').addEventListener('click', () => {
+           for (let index = 0; index < 20; index++) {
+             setTimeout(() => { location.href = 'orbit-test://loop/' + index; }, index * 50);
+           }
+         });
+       </script>`,
+    ),
+  ],
+  [
+    '/app-links-unasked',
+    // Fires app links, and a mailto link, with no click from the user.
+    page(
+      'Unasked links',
+      `<h1>Unasked links</h1>
+       <script>
+         let count = 0;
+         const timer = setInterval(() => {
+           location.href = count % 2 === 0 ? 'orbit-test://unasked/' + count : 'mailto:spam@evil.example';
+           count++;
+           if (count > 10) { clearInterval(timer); document.title = 'Unasked links done'; }
+         }, 100);
+       </script>`,
+    ),
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',

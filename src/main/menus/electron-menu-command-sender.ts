@@ -20,14 +20,22 @@ export class ElectronMenuCommandSender {
     private readonly logger: AppLogger,
   ) {}
 
-  public async send(command: MenuCommand): Promise<void> {
+  /**
+   * @param command The command.
+   * @param mailto For New Message, a `mailto:` link to fill the message from.
+   */
+  public async send(command: MenuCommand, mailto?: string): Promise<void> {
     const window: BrowserWindow | undefined = this.orbitWindow();
     if (window !== undefined) {
       window.show();
-      this.events.publishTo(menuCommandContract, window.webContents.id, { command });
+      this.events.publishTo(
+        menuCommandContract,
+        window.webContents.id,
+        mailto === undefined ? { command } : { command, mailto },
+      );
       return;
     }
-    const target: MenuCommandTarget = targetOfMenuCommand(command);
+    const target: MenuCommandTarget = targetOfMenuCommand(command, mailto);
     try {
       await this.windows.open(target.path, target.query);
     } catch (error: unknown) {

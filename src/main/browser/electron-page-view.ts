@@ -1,6 +1,9 @@
 import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
 import type { AppLogger } from '../logging/app-logger';
+import type { AppLinkHandler } from './app-links/app-link-handler';
+import { AppLinkKind } from './app-links/app-link-kind';
+import { classifyAppLink } from './app-links/classify-app-link';
 import { chooseWindowOpening } from './choose-window-opening';
 import { findInPageOptions } from './find-in-page-options';
 import { chooseFavicon } from './icons/choose-favicon';
@@ -35,6 +38,7 @@ export class ElectronPageView extends PageView {
    * @param session The session the page runs in.
    * @param userAgents The identity the page sends, by address.
    * @param signInWindows Where the sign-in windows the page opens are drawn.
+   * @param appLinks What decides about the links the page follows to other apps (`mailto:`, Zoom).
    * @param logger Where refusals are logged.
    * @param preload A preload for the page's own world, for docked apps only; browser tabs have none.
    */
@@ -43,6 +47,7 @@ export class ElectronPageView extends PageView {
     session: Session,
     private readonly userAgents: UserAgentSource,
     private readonly signInWindows: SignInWindowOpener,
+    private readonly appLinks: AppLinkHandler,
     private readonly logger: AppLogger,
     preload?: string,
   ) {
@@ -307,13 +312,38 @@ export class ElectronPageView extends PageView {
       this.observer?.targetUrlChanged(url);
     });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
-      // A source view's links go to other source views.
+      // A source view's links go to other source views. Anything else a tab can't show is stopped
+      // here, and a link meant for another app is passed on to be asked about.
       if (!isTabUrl(event.url)) {
-        this.logger.warn('browser', `Stopped a page navigating to ${event.url}.`);
         event.preventDefault();
+        this.followAppLink(event.url, event.initiator?.url ?? this.contents.getURL());
+      }
+    });
+    this.contents.on(
+      'will-frame-navigate',
+      (event: Electron.Event<Electron.WebContentsWillFrameNavigateEventParams>): void => {
+        // A frame inside the page may load `about:`, `data:` and `blob:` documents as the web allows
+        // (Chromium refuses files itself); only its links to other apps are taken over, so they are
+        // asked about like the page's own, in the frame's name.
+        if (!event.isMainFrame && classifyAppLink(event.url) !== AppLinkKind.Refuse) {
+          event.preventDefault();
+          this.followAppLink(event.url, event.initiator?.url ?? event.frame?.url ?? '');
+        }
+      },
+    );
+    this.contents.on('will-redirect', (event: Electron.Event<Electron.WebContentsWillRedirectEventParams>): void => {
+      // A server may redirect to another app's link, as meeting links do.
+      if (!isWebUrl(event.url) && classifyAppLink(event.url) !== AppLinkKind.Refuse) {
+        event.preventDefault();
+        this.followAppLink(event.url, event.frame?.url ?? this.contents.getURL());
       }
     });
     this.contents.setWindowOpenHandler((details: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse => {
+      if (classifyAppLink(details.url) !== AppLinkKind.Refuse) {
+        // A link to another app with a target opens no window; it is asked about as any other.
+        this.followAppLink(details.url, isWebUrl(details.referrer.url) ? details.referrer.url : this.contents.getURL());
+        return { action: 'deny' };
+      }
       switch (chooseWindowOpening(details.url, details.disposition)) {
         case WindowOpening.SignInWindow:
           return this.allowSignInWindow(details.url);
@@ -329,6 +359,14 @@ export class ElectronPageView extends PageView {
           return { action: 'deny' };
       }
     });
+  }
+
+  private followAppLink(url: string, frameUrl: string): void {
+    if (classifyAppLink(url) === AppLinkKind.Refuse) {
+      this.logger.warn('browser', `Stopped a page navigating to ${url.slice(0, 200)}.`);
+      return;
+    }
+    this.appLinks.request({ contentsId: this.contentsId, frameUrl, url });
   }
 
   // A sign-in window opens over the window that shows the page. A docked app's page can run in no

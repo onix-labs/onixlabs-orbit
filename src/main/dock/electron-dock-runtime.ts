@@ -1,5 +1,6 @@
 import type { DockUserAgent } from '@shared/dock/dock-user-agent';
 
+import type { AppLinkHandler } from '../browser/app-links/app-link-handler';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { AppLogger } from '../logging/app-logger';
@@ -20,6 +21,7 @@ export class ElectronDockRuntime extends DockRuntime {
     private readonly identity: UserAgentParts,
     private readonly preloadPath: string,
     private readonly signInWindows: SignInWindowOpener,
+    private readonly appLinks: AppLinkHandler,
     private readonly webSessions: WebSessions,
     private readonly logger: AppLogger,
   ) {
@@ -46,6 +48,7 @@ export class ElectronDockRuntime extends DockRuntime {
       session.session,
       session.userAgent,
       this.signInWindows,
+      this.appLinks,
       this.preloadPath,
       this.logger,
     );

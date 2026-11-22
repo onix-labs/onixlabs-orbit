@@ -8,6 +8,11 @@ export enum PageChannel {
   ReadText = 'page:read-text',
   /** Page to main process: the visible text, with the token it was asked with. */
   Text = 'page:text',
+  /**
+   * Page to main process: the user pressed a key or the pointer in the page (a real input event,
+   * which the page's own scripts can't make), so a link to another app may follow from it.
+   */
+  Activated = 'page:activated',
   /** Page to main process: a passkey request was declined because Orbit can't use passkeys yet. */
   PasskeyDeclined = 'page:passkey-declined',
   /** Docked app's page to main process: the site showed a notification. */

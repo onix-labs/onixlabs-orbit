@@ -19,6 +19,7 @@ import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { PopupPlacement } from '@shared/popups/popup-placement';
 import type { Suggestion } from '@shared/popups/suggestion';
 
+import type { AppLinkAnswer } from '../app-links/app-link-answer';
 import type { BookmarkFolderOption } from '../bookmarks/bookmark-folder-option';
 import { findBookmarkByUrl } from '../bookmarks/find-bookmark-by-url';
 import { flattenBookmarkFolders } from '../bookmarks/flatten-bookmark-folders';
@@ -46,6 +47,8 @@ const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
 const keptNoticeMs: number = 4000;
 const statusInset: number = 4;
+// Enough of a link to see where it goes; the rest is the page's to pad.
+const appLinkShown: number = 160;
 
 /**
  * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
@@ -363,6 +366,70 @@ export class BrowserWindowController {
       },
     );
     return result?.buttonId === 'continue';
+  }
+
+  /**
+   * Whether a page is the one the window shows: its active tab while the browser shows, or the
+   * docked app it shows in place of its tabs.
+   * @param contentsId The page.
+   */
+  public isShowingPage(contentsId: number): boolean {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const tabId: TabId | undefined = tabs.tabForContents(contentsId);
+    if (tabId !== undefined) {
+      return (
+        tabs.isVisible &&
+        tabId === tabs.state.activeTabId &&
+        this.dependencies.dockedPages.shownIn(this.shellContentsId) === undefined
+      );
+    }
+    return this.dependencies.dockedPages.shownIn(this.shellContentsId) !== undefined;
+  }
+
+  /**
+   * Asks, over the page, whether a link may open in another app.
+   * @param site The site asking.
+   * @param appName The app the system would open it in.
+   * @param url The link.
+   * @returns Returns the answer, or `undefined` when the prompt was dismissed.
+   */
+  public async askAppLink(site: string, appName: string, url: string): Promise<AppLinkAnswer | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Open ${appName}?`,
+        icon: 'external-link',
+        message: `${site} wants to open this link in ${appName}:\n${url.length > appLinkShown ? `${url.slice(0, appLinkShown)}…` : url}`,
+        fields: [
+          {
+            id: 'always',
+            kind: DialogFieldKind.Checkbox,
+            label: `Always open ${appName} links from ${site}`,
+            value: 'false',
+          },
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'open', label: `Open ${appName}`, role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    if (result === undefined) {
+      return undefined;
+    }
+    return {
+      open: result.buttonId === 'open',
+      always: result.buttonId === 'open' && result.values['always'] === 'true',
+    };
+  }
+
+  /**
+   * Takes the window to a new message in Orbit's mail, filled from a `mailto:` link in a page.
+   * @param mailto The link.
+   */
+  public composeMail(mailto: string): void {
+    this.dependencies.events.composeMail(mailto);
   }
 
   /** Explains, over the page, why a passkey request was declined. */
