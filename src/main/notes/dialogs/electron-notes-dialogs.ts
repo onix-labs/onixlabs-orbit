@@ -45,6 +45,16 @@ export class ElectronNotesDialogs extends NotesDialogs {
     });
   }
 
+  public async chooseMirrorFolder(senderId: number): Promise<string | undefined> {
+    return this.open(senderId, {
+      title: 'Keep notes as plain files',
+      buttonLabel: 'Keep Them Here',
+      message:
+        'Choose a folder, such as one in iCloud Drive or Dropbox. Orbit keeps an “Orbit Notes” folder of Markdown files inside it.',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+  }
+
   public async chooseExportFile(
     senderId: number,
     suggestedName: string,

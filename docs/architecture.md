@@ -319,6 +319,14 @@ a zone, reminders (`todos.todo-due`), repeats, priorities, flags, tags and steps
 linked to one outside service: Microsoft To Do (Graph, through mail's accounts) or Apple Reminders
 (through `osascript` JXA on macOS only, so nothing blocks Windows or Linux). Lists export and
 import as JSON, CSV and Markdown. Alexa lists are closed to outside apps (`docs/todos-alexa.md`).
+A to-do given a due time reminds at it by default (Settings › To-dos: at the time, ten minutes
+before, or none; a day's to-do that morning, nine unless changed), and a default reminder follows its
+due day; quick add reads "remind me at 4", "remind me 1 hour before", "remind me in 20 minutes" and
+"no reminder". Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
+Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
+Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
+by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
+this computer's clock with the service's.
 
 ## Notes
 
@@ -329,6 +337,28 @@ images as files named by their SHA-256, reaching the editor as `data:` addresses
 `marked` and DOMPurify. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
 folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
 `notes.note-saved`.
+
+## Backups
+
+`src/main/backup/` keeps the one database safe; it is wired into start-up by `DataSafety`, not a part.
+Settings and the record of how backing up has gone are in `backup.json` beside the database (not in
+it, so a damaged database never loses the way to its backups).
+
+- **Backups** are SQLite's own `VACUUM INTO` copy of the whole database (so to-dos, settings and the
+  mail cache come too), hourly, daily or weekly, before migrations change an existing database, and
+  on "Back up now", keeping the newest 5–50. Note pictures are kept once, by their hash, in the
+  backup folder's `attachments`, with a list beside each backup of those it needs. Secrets stay
+  encrypted with this computer's key inside a backup. Every page is checked first (`quick_check`),
+  and a damaged database is never backed up. Two failures in a row show a notification; Settings ›
+  Backup says what went wrong.
+- **The folder** is Orbit's own (`Backups` in its data folder) until the user chooses one, which is
+  pinned to its real path: swapped for a link later, nothing is written. Only files with Orbit's
+  backup names are listed, restored from or deleted, and links in the folder are never followed.
+- **Restoring** from Settings writes `restore-pending.json` and restarts; before the database opens,
+  the current one is kept as a "before restore" backup (or moved to `Damaged data`), and the backup
+  put in its place.
+- **At start**, a database SQLite can't read is reported in a message box offering the newest sound
+  backup (unpackaged test runs answer it with `ORBIT_RECOVERY_ANSWER`).
 
 ## The AI engine and the agents
 

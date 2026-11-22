@@ -4,6 +4,7 @@ import { createTodoId } from '@shared/todos/create-todo-id';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
 import { createTodoStepId } from '@shared/todos/create-todo-step-id';
 import type { CreateTodoListRequest } from '@shared/todos/create-todo-list-request';
+import { defaultReminderAt } from '@shared/todos/default-reminder-at';
 import { dueInstant } from '@shared/todos/due-instant';
 import type { ExportedTodoList } from '@shared/todos/exported-todo-list';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
@@ -25,6 +26,9 @@ import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import type { SnoozeChoice } from '@shared/todos/snooze-choice';
+import { snoozeUntil } from '@shared/todos/snooze-until';
 import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import type { TodoStepDraft } from '@shared/todos/todo-step-draft';
@@ -54,6 +58,7 @@ export class TodoService {
     private readonly clock: Clock,
     private readonly providers: TodoSyncProviders,
     private readonly changed: TodosChangedCallback,
+    private readonly reminderDefaults: () => TodoReminderSettings,
   ) {}
 
   public today(): string {
@@ -139,7 +144,13 @@ export class TodoService {
   public async createTodo(listId: TodoListId, draft: TodoDraft): Promise<Todo> {
     await this.getList(listId);
     const now: string = this.clock.now().toISOString();
-    const todo: Todo = this.fromDraft(listId, draft, await this.store.nextOrder(listId), now);
+    const drafted: Todo = this.fromDraft(listId, draft, await this.store.nextOrder(listId), now);
+    // A to-do given a due day or time reminds by default, unless the draft chose its own reminder
+    // or none (`null`).
+    const todo: Todo =
+      draft.reminderAt === undefined
+        ? { ...drafted, reminderAt: defaultReminderAt(drafted.due, this.reminderDefaults()) }
+        : drafted;
     await this.store.saveTodo(todo, this.allFieldsAt(now), true);
     this.changed([listId]);
     return todo;
@@ -157,7 +168,7 @@ export class TodoService {
       title: changes.title?.trim() ?? todo.title,
       notes: changes.notes ?? todo.notes,
       due: changes.due === undefined ? todo.due : (changes.due ?? undefined),
-      reminderAt: changes.reminderAt === undefined ? todo.reminderAt : (changes.reminderAt ?? undefined),
+      reminderAt: this.reminderAfter(todo, changes),
       repeat: changes.repeat === undefined ? todo.repeat : (changes.repeat ?? undefined),
       priority: changes.priority ?? todo.priority,
       isFlagged: changes.isFlagged ?? todo.isFlagged,
@@ -192,6 +203,9 @@ export class TodoService {
       updatedAt: now,
     };
     await this.store.saveTodo(updated, await this.touched(todoId, [TodoField.Completed], now), true);
+    if (!isCompleted && todo.repeat !== undefined && todo.completedAt !== undefined) {
+      await this.removeSpawnedNext(todo, todo.completedAt);
+    }
     let next: Todo | undefined = undefined;
     if (isCompleted && todo.repeat !== undefined && !(await this.repeatsAtService(todo.listId))) {
       next = await this.nextOf(todo, now);
@@ -214,9 +228,9 @@ export class TodoService {
     this.changed([...new Set<TodoListId>(todos.map((todo: Todo): TodoListId => todo.listId))]);
   }
 
-  /** Moves a to-do's reminder on by some minutes, from a notification's Snooze. */
-  public async snooze(todoId: TodoId, minutes: number): Promise<Todo> {
-    const reminderAt: string = new Date(this.clock.now().getTime() + minutes * 60_000).toISOString();
+  /** Moves a to-do's reminder on, from a notification's Snooze. */
+  public async snooze(todoId: TodoId, choice: SnoozeChoice): Promise<Todo> {
+    const reminderAt: string = snoozeUntil(choice, this.clock.now(), this.reminderDefaults()).toISOString();
     return this.updateTodo(todoId, { reminderAt });
   }
 
@@ -285,9 +299,45 @@ export class TodoService {
     return next;
   }
 
+  /**
+   * Reopening a repeating to-do takes back the next occurrence completing it made, so there are not
+   * two. Only an untouched one: made at that moment from this to-do, still open, never changed.
+   */
+  private async removeSpawnedNext(todo: Todo, completedAt: string): Promise<void> {
+    const repeat: string = JSON.stringify(todo.repeat);
+    const spawned: ReadonlyArray<Todo> = (await this.store.listTodos(todo.listId)).filter(
+      (candidate: Todo): boolean =>
+        candidate.id !== todo.id &&
+        candidate.title === todo.title &&
+        candidate.completedAt === undefined &&
+        candidate.createdAt === completedAt &&
+        candidate.updatedAt === completedAt &&
+        JSON.stringify(candidate.repeat) === repeat,
+    );
+    for (const next of spawned) {
+      await this.store.deleteTodo(next, this.clock.now().toISOString(), true);
+    }
+  }
+
   private async repeatsAtService(listId: TodoListId): Promise<boolean> {
     const link: TodoListLink | undefined = await this.store.getLink(listId);
     return link !== undefined && (this.providers.find(link.service)?.managesRepeats ?? false);
+  }
+
+  /**
+   * The reminder after a change. A reminder the user set, or removed, stays as it is when only the
+   * due day moves; a default reminder (or none, on a to-do that had no due day) follows the due day.
+   */
+  private reminderAfter(todo: Todo, changes: TodoChanges): string | undefined {
+    if (changes.reminderAt !== undefined) {
+      return changes.reminderAt ?? undefined;
+    }
+    if (changes.due === undefined) {
+      return todo.reminderAt;
+    }
+    const settings: TodoReminderSettings = this.reminderDefaults();
+    const wasDefault: boolean = todo.reminderAt === defaultReminderAt(todo.due, settings);
+    return wasDefault ? defaultReminderAt(changes.due ?? undefined, settings) : todo.reminderAt;
   }
 
   private fromDraft(listId: TodoListId, draft: TodoDraft, order: number, now: string): Todo {
@@ -297,7 +347,7 @@ export class TodoService {
       title: draft.title.trim(),
       notes: draft.notes ?? '',
       due: draft.due,
-      reminderAt: draft.reminderAt,
+      reminderAt: draft.reminderAt ?? undefined,
       repeat: draft.repeat,
       priority: draft.priority ?? TodoPriority.None,
       isFlagged: draft.isFlagged ?? false,

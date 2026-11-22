@@ -157,6 +157,16 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
     }
   }
 
+  public async deleteRemoteList(target: RemoteListTarget): Promise<void> {
+    try {
+      await this.call(target.accountId, 'DELETE', `${graph}/me/todo/lists/${encodeURIComponent(target.remoteListId)}`);
+    } catch (error: unknown) {
+      if (!(error instanceof GraphError && error.status === 404)) {
+        throw error;
+      }
+    }
+  }
+
   private async pullFrom(target: RemoteListTarget, start: string): Promise<RemotePull> {
     const changed: Array<RemoteTodo> = [];
     const deletedIds: Array<string> = [];

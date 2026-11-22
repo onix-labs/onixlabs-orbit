@@ -17,6 +17,9 @@
       (mousedown)="pick($event, link)"
     >
       <span class="suggestions__brackets" aria-hidden="true">[[</span>{{ link.title }}
+      @if (link.detail) {
+        <span class="suggestions__detail">{{ link.detail }}</span>
+      }
     </li>
   }
 </ul>

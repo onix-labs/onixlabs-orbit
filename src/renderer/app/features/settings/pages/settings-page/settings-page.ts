@@ -28,9 +28,11 @@ import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
+import { BackupSettings } from '../../components/backup-settings/backup-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
+import { TodoSettings } from '../../components/todo-settings/todo-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -40,8 +42,8 @@ import { isSettingsSection } from './is-settings-section';
 import { SettingsSection } from './settings-section';
 
 /**
- * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, the assistant
- * and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
+ * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, backup, the
+ * assistant and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
  * keep them on their own pages; this page links there rather than repeating them.
  */
 @Component({
@@ -56,9 +58,11 @@ import { SettingsSection } from './settings-section';
     Tab,
     Tabs,
     AccountsSettings,
+    BackupSettings,
     BrowserSettings,
     NeoImport,
     SiteCompatibility,
+    TodoSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

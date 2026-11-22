@@ -28,6 +28,45 @@ test('adds a to-do with quick add, keeps it across a restart, and completes it',
   }
 });
 
+test('reminds at a to-do’s due time by default, and when quick add is told otherwise', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Call mum tomorrow 5pm');
+    await quickAdd.press('Enter');
+    await quickAdd.fill('Dentist tomorrow 3pm remind me at 1');
+    await quickAdd.press('Enter');
+
+    await orbit.window.getByTestId('open-Call mum').click();
+    await expect(orbit.window.getByTestId('detail-reminder').locator('input')).toHaveValue(/T17:00$/);
+    await orbit.window.keyboard.press('Escape');
+    await orbit.window.getByTestId('open-Dentist').click();
+    await expect(orbit.window.getByTestId('detail-reminder').locator('input')).toHaveValue(/T13:00$/);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('deletes a to-do with an Undo that brings it back', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Keep me');
+    await quickAdd.press('Enter');
+    await orbit.window.getByTestId('open-Keep me').click();
+    await orbit.window.getByTestId('detail-delete').click();
+    await expect(orbit.window.getByTestId('todo-Keep me')).toHaveCount(0);
+    await orbit.window.getByRole('button', { name: 'Undo' }).click();
+    await expect(orbit.window.getByTestId('todo-Keep me')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('opens a to-do in the detail pane and adds a step', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {

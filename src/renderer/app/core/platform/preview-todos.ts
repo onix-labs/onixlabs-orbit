@@ -1,3 +1,7 @@
+import type { DeleteTodoListRequest } from '@shared/todos/delete-todo-list-request';
+import { defaultReminderAt } from '@shared/todos/default-reminder-at';
+import { defaultTodoReminderSettings } from '@shared/todos/default-todo-reminder-settings';
+import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import type { TodosApi } from '@shared/ipc/todos-api';
@@ -70,6 +74,7 @@ export class PreviewTodos implements TodosApi {
   private lists: Array<TodoList> = [];
   private todos: Array<Todo> = [];
   private readonly listeners: Set<TodosChangedListener> = new Set<TodosChangedListener>();
+  private reminderSettings: TodoReminderSettings = defaultTodoReminderSettings;
   private readonly remoteLists: ReadonlyArray<RemoteTodoList> = [
     { id: 'remote-tasks', name: 'Tasks' },
     { id: 'remote-holiday', name: 'Holiday packing' },
@@ -117,7 +122,12 @@ export class PreviewTodos implements TodosApi {
     return Promise.resolve(updated);
   }
 
-  public async deleteList(request: TodoListRequest): Promise<TodosOverview> {
+  public readonly deletedAtService: Array<TodoListId> = [];
+
+  public async deleteList(request: DeleteTodoListRequest): Promise<TodosOverview> {
+    if (request.alsoAtService === true) {
+      this.deletedAtService.push(request.listId);
+    }
     this.lists = this.lists.filter((list: TodoList): boolean => list.id !== request.listId);
     this.todos = this.todos.filter((todo: Todo): boolean => todo.listId !== request.listId);
     this.changed();
@@ -299,6 +309,20 @@ export class PreviewTodos implements TodosApi {
     return { isImported: true, listCount: 1, todoCount: this.nextImport.length };
   }
 
+  /** A to-do as the preview holds it, for tests. */
+  public peek(todoId: TodoId): Todo | undefined {
+    return this.todos.find((todo: Todo): boolean => todo.id === todoId);
+  }
+
+  public async getReminderSettings(): Promise<TodoReminderSettings> {
+    return Promise.resolve(this.reminderSettings);
+  }
+
+  public async updateReminderSettings(settings: TodoReminderSettings): Promise<TodoReminderSettings> {
+    this.reminderSettings = settings;
+    return Promise.resolve(settings);
+  }
+
   public onChanged(listener: TodosChangedListener): Unsubscribe {
     this.listeners.add(listener);
     return (): void => {
@@ -332,7 +356,10 @@ export class PreviewTodos implements TodosApi {
       title: draft.title.trim(),
       notes: draft.notes ?? '',
       due: draft.due,
-      reminderAt: draft.reminderAt,
+      reminderAt:
+        draft.reminderAt === undefined
+          ? defaultReminderAt(draft.due, this.reminderSettings)
+          : (draft.reminderAt ?? undefined),
       repeat: draft.repeat,
       priority: draft.priority ?? TodoPriority.None,
       isFlagged: draft.isFlagged ?? false,

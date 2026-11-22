@@ -1,0 +1,43 @@
+<pebble-card data-testid="todo-settings">
+  <h2 class="todo-settings__section">Reminders</h2>
+  <p class="todo-settings__lead">
+    The reminder a new to-do gets. You can change or remove it on each to-do, and quick add understands “remind me at
+    4”, “remind me 1 hour before”, “remind me in 20 minutes” and “no reminder”. Reminders show while Orbit is running;
+    any missed while it wasn’t come together in one notice.
+  </p>
+  @if (settings(); as current) {
+    <div class="todo-settings__row">
+      <span class="todo-settings__label">Due at a time</span>
+      <pebble-segmented-control
+        label="Due at a time"
+        data-testid="timed-reminder"
+        [options]="timedOptions"
+        [value]="current.timed"
+        (valueChange)="chooseTimed($event)"
+      />
+    </div>
+    <div class="todo-settings__row">
+      <span class="todo-settings__label">Due on a day</span>
+      <pebble-segmented-control
+        label="Due on a day"
+        data-testid="all-day-reminder"
+        [options]="allDayOptions"
+        [value]="allDayChoice(current)"
+        (valueChange)="chooseAllDay($event)"
+      />
+    </div>
+    @if (current.allDayTime; as time) {
+      <div class="todo-settings__row">
+        <span class="todo-settings__muted">That morning at</span>
+        <pebble-text-field
+          label="Morning reminder time"
+          hideLabel
+          data-testid="all-day-reminder-time"
+          [type]="timeType"
+          [value]="time"
+          (valueChange)="chooseMorningTime($event)"
+        />
+      </div>
+    }
+  }
+</pebble-card>

@@ -1,4 +1,4 @@
-import { basename, extname, join, posix } from 'node:path';
+import { basename, extname, join } from 'node:path';
 
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import type { ExportResult } from '@shared/notes/export-result';
@@ -15,6 +15,8 @@ import { NotesError } from '../notes-error';
 import type { NoteStore } from '../storage/note-store';
 import type { NotebookStore } from '../storage/notebook-store';
 import { noteFrontMatter } from './note-front-matter';
+import type { NotesFolderPlan } from './notes-folder-plan';
+import { NotesFolderPlanner } from './notes-folder-planner';
 import { noteHtmlDocument } from './note-html-document';
 import { safeFileName } from './safe-file-name';
 
@@ -28,6 +30,8 @@ const attachmentReference: RegExp = /\(attachment:([0-9a-f]{64}\.[a-z]+)\)/g;
  * gets a number.
  */
 export class NoteExporter {
+  private readonly planner: NotesFolderPlanner = new NotesFolderPlanner();
+
   public constructor(
     private readonly files: NoteFiles,
     private readonly notes: NoteStore,
@@ -42,27 +46,18 @@ export class NoteExporter {
    */
   public async exportNotes(folder: string, notebookId: NotebookId | undefined): Promise<ExportResult> {
     const all: ReadonlyArray<Notebook> = await this.notebooks.list();
-    const byId: ReadonlyMap<NotebookId, Notebook> = new Map<NotebookId, Notebook>(
-      all.map((notebook: Notebook): [NotebookId, Notebook] => [notebook.id, notebook]),
-    );
-    const top: Notebook | undefined = notebookId === undefined ? undefined : byId.get(notebookId);
+    const top: Notebook | undefined =
+      notebookId === undefined ? undefined : all.find((notebook: Notebook): boolean => notebook.id === notebookId);
     if (notebookId !== undefined && top === undefined) {
       throw new NotesError('There is no such notebook.');
     }
     const root: string = await this.unusedPath(folder, safeFileName(top?.name ?? 'Orbit Notes'), '');
-    const notes: ReadonlyArray<Note> = await this.notes.forExport(notebookId);
-    const used: Map<string, Set<string>> = new Map<string, Set<string>>();
-    const images: Set<AttachmentId> = new Set<AttachmentId>();
-    for (const note of notes) {
-      const segments: ReadonlyArray<string> = this.segmentsOf(note.notebookId, byId, notebookId);
-      const name: string = this.claim(used, segments.join('/'), safeFileName(note.title));
-      const toAttachments: string =
-        segments.length === 0 ? 'attachments' : `${'../'.repeat(segments.length)}attachments`;
-      const body: string = this.relink(note.body, toAttachments, images);
-      await this.files.write(join(root, ...segments, `${name}.md`), `${noteFrontMatter(note)}${body}`);
+    const plan: NotesFolderPlan = this.planner.plan(await this.notes.forExport(notebookId), all, notebookId);
+    for (const file of plan.files) {
+      await this.files.write(join(root, ...file.path), file.content);
     }
-    const written: number = await this.copyImages(images, join(root, 'attachments'));
-    return { path: root, notes: notes.length, attachments: written };
+    const written: number = await this.copyImages(plan.images, join(root, 'attachments'));
+    return { path: root, notes: plan.files.length, attachments: written };
   }
 
   /**
@@ -91,21 +86,10 @@ export class NoteExporter {
       return { path: file, notes: 1, attachments: data.size };
     }
     const folderName: string = `${basename(file, extname(file))} files`;
-    const body: string = this.relink(note.body, encodeURI(folderName), images);
+    const body: string = this.planner.relink(note.body, encodeURI(folderName), images);
     await this.files.write(file, `${noteFrontMatter(note)}${body}`);
     const written: number = await this.copyImages(images, join(file, '..', folderName));
     return { path: file, notes: 1, attachments: written };
-  }
-
-  /** Points `attachment:` images at the exported copies, collecting the ids to copy. */
-  private relink(body: string, folder: string, images: Set<AttachmentId>): string {
-    return body.replace(attachmentReference, (whole: string, id: string): string => {
-      if (!isAttachmentId(id)) {
-        return whole;
-      }
-      images.add(id);
-      return `(${posix.join(folder, id)})`;
-    });
   }
 
   private async copyImages(images: ReadonlySet<AttachmentId>, folder: string): Promise<number> {
@@ -118,35 +102,6 @@ export class NoteExporter {
       }
     }
     return written;
-  }
-
-  /** The folders from the exported notebook down to a note's notebook. */
-  private segmentsOf(
-    notebookId: NotebookId | undefined,
-    byId: ReadonlyMap<NotebookId, Notebook>,
-    top: NotebookId | undefined,
-  ): ReadonlyArray<string> {
-    const names: Array<string> = [];
-    const seen: Set<NotebookId> = new Set<NotebookId>();
-    let current: Notebook | undefined = notebookId === undefined ? undefined : byId.get(notebookId);
-    while (current !== undefined && current.id !== top && !seen.has(current.id)) {
-      seen.add(current.id);
-      names.unshift(safeFileName(current.name));
-      current = current.parentId === undefined ? undefined : byId.get(current.parentId);
-    }
-    return names;
-  }
-
-  /** A file name not yet used in the folder, ignoring case as macOS and Windows do. */
-  private claim(used: Map<string, Set<string>>, folder: string, name: string): string {
-    const names: Set<string> = used.get(folder) ?? new Set<string>();
-    used.set(folder, names);
-    let candidate: string = name;
-    for (let count: number = 2; names.has(candidate.toLowerCase()); count++) {
-      candidate = `${name} (${String(count)})`;
-    }
-    names.add(candidate.toLowerCase());
-    return candidate;
   }
 
   private async unusedPath(folder: string, name: string, extension: string): Promise<string> {

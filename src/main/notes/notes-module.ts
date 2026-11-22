@@ -14,6 +14,9 @@ import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { notesMigrations } from './notes-migrations';
 import { NotesHandlers } from './notes-handlers';
+import { MirrorStore } from './mirror/mirror-store';
+import { NotesMirror } from './mirror/notes-mirror';
+import { NotesMirrorHandlers } from './mirror/notes-mirror-handlers';
 import { NotesNotifier } from './notes-notifier';
 import { NotesService } from './notes-service';
 import { NotesTransfer } from './notes-transfer';
@@ -26,7 +29,8 @@ import { TrashPurger } from './trash-purger';
 
 /**
  * The notes part: Orbit keeps its own copy of every note in its database, with images as files
- * under the user's data (`notes/attachments`), and everything can be exported as plain files.
+ * under the user's data (`notes/attachments`), and everything can be exported as plain files, or
+ * kept in step as plain files in a folder the user chooses.
  */
 export class NotesModule extends FeatureModule {
   public readonly name: string = 'notes';
@@ -57,8 +61,9 @@ export class NotesModule extends FeatureModule {
       notifier,
       clock,
     );
+    const dialogs: ElectronNotesDialogs = new ElectronNotesDialogs();
     const transfer: NotesTransfer = new NotesTransfer(
-      new ElectronNotesDialogs(),
+      dialogs,
       files,
       new NoteImporter(files, notes, notebooks, attachments, clock),
       new NoteExporter(files, notes, notebooks, attachments, new NoteMarkdown()),
@@ -69,6 +74,19 @@ export class NotesModule extends FeatureModule {
     );
     new NotesHandlers(service, transfer).register(context.ipc);
     new NotesActions(service).register(context.actions);
+    const mirror: NotesMirror = new NotesMirror(
+      new MirrorStore(context.database),
+      notes,
+      notebooks,
+      attachments,
+      clock,
+    );
+    notifier.listen((): void => {
+      mirror.changed();
+    });
+    new NotesMirrorHandlers(mirror, dialogs, context.events).register(context.ipc);
+    // Catches up with anything the copy missed: changes while it failed, or a restored backup.
+    mirror.changed();
     this.purger = new TrashPurger(service, context.logger);
     this.purger.start();
     await Promise.resolve();

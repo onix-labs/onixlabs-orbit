@@ -1,3 +1,5 @@
+import { undoLinksRenamedContract } from '@shared/ipc/contracts/undo-links-renamed-contract';
+import type { UndoLinksRenamedRequest } from '@shared/notes/undo-links-renamed-request';
 import { addAttachmentContract } from '@shared/ipc/contracts/add-attachment-contract';
 import { createNoteContract } from '@shared/ipc/contracts/create-note-contract';
 import { createNotebookContract } from '@shared/ipc/contracts/create-notebook-contract';
@@ -102,7 +104,7 @@ export class NotesHandlers {
       this.service.suggestLinks(request.query, request.limit),
     );
     registry.handle(findNoteContract, async (request: FindNoteRequest): Promise<Note | undefined> =>
-      this.service.findNote(request.title),
+      this.service.findNote(request.title, request.fromNoteId),
     );
     registry.handle(listRevisionsContract, async (request: NoteRequest): Promise<ReadonlyArray<NoteRevision>> =>
       this.service.listRevisions(request.id),
@@ -118,6 +120,9 @@ export class NotesHandlers {
     );
     registry.handle(readAttachmentContract, async (request: AttachmentRequest): Promise<AttachmentData | undefined> =>
       this.service.readAttachment(request.id),
+    );
+    registry.handle(undoLinksRenamedContract, async (request: UndoLinksRenamedRequest): Promise<number> =>
+      this.service.undoLinksRenamed(request.renameId),
     );
     registry.handle(
       importNotesContract,

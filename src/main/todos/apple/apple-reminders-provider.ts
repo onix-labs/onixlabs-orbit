@@ -129,6 +129,10 @@ export class AppleRemindersProvider extends TodoSyncProvider {
     );
   }
 
+  public async deleteRemoteList(target: RemoteListTarget): Promise<void> {
+    await this.run(remindersScripts.removeList, { listId: target.remoteListId }, appleWriteOutputSchema);
+  }
+
   private async write(target: RemoteListTarget, remoteId: string | undefined, todo: Todo): Promise<AppleWriteOutput> {
     const timed: TodoDue | undefined = todo.due?.time === undefined ? undefined : todo.due;
     return this.run(

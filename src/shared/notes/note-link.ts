@@ -6,4 +6,6 @@ import type { NoteId } from './note-id';
 export interface NoteLink {
   readonly id: NoteId;
   readonly title: string;
+  /** Its notebook, or the start of its text: what tells two notes with one title apart. */
+  readonly detail?: string | undefined;
 }

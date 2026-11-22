@@ -25,6 +25,10 @@ import type { TodoService } from '../todo-service';
 import type { TodoStore } from '../todo-store';
 import type { TodosChangedCallback } from '../todos-changed-callback';
 import { mergeRemoteTodo } from './merge-remote-todo';
+import { withRemoteField } from './with-remote-field';
+import { mergeWithBase } from './merge-with-base';
+import { syncBaseOf } from './sync-base-of';
+import type { SyncBase } from './sync-base';
 import type { MergedTodo } from './merged-todo';
 import type { RemoteListTarget } from './remote-list-target';
 import type { RemotePull } from './remote-pull';
@@ -123,6 +127,20 @@ export class TodoSyncEngine {
     await this.store.deleteLink(listId);
     this.changed([listId]);
     return this.getList(listId);
+  }
+
+  /**
+   * Deletes a linked list's copy at its service (with its to-dos there), when the user chose to
+   * delete it everywhere. Orbit's own copy is deleted after, by the to-dos service.
+   */
+  public async deleteAtService(listId: TodoListId): Promise<void> {
+    const link: StoredLink | undefined = await this.store.getLink(listId);
+    if (link === undefined) {
+      return;
+    }
+    await this.providers
+      .get(link.service)
+      .deleteRemoteList({ accountId: link.accountId, remoteListId: link.remoteListId });
   }
 
   /**
@@ -226,16 +244,20 @@ export class TodoSyncEngine {
         const created: Todo = sanitiseTodo(await this.fromRemote(listId, provider, remote, now));
         await this.store.saveTodo(created, this.timesFor(provider, remote.updatedAt), false);
         await this.store.mapRemote(listId, created.id, remote.remoteId);
+        await this.store.setRemoteBase(listId, created.id, syncBaseOf(created, provider.fields));
         count += 1;
       } else {
-        const merged: MergedTodo = mergeRemoteTodo(
-          local,
-          await this.store.getFieldTimes(local.id),
-          remote,
-          provider.fields,
-          now,
-        );
-        await this.store.saveTodo(sanitiseTodo(merged.todo), merged.fieldTimes, false);
+        // With a record of what both sides last agreed on, who changed what is told without
+        // clocks; a to-do mapped before that record existed falls back to the times.
+        const base: SyncBase | undefined = await this.store.remoteBase(listId, local.id);
+        const times: FieldTimes = await this.store.getFieldTimes(local.id);
+        const merged: MergedTodo =
+          base === undefined
+            ? mergeRemoteTodo(local, times, remote, provider.fields, now)
+            : mergeWithBase(local, times, remote, base, provider.fields, now);
+        const saved: Todo = sanitiseTodo(merged.todo);
+        await this.store.saveTodo(saved, merged.fieldTimes, false);
+        await this.store.setRemoteBase(listId, local.id, this.agreedBase(saved, remote, provider));
         count += merged.isChanged ? 1 : 0;
       }
     }
@@ -281,11 +303,13 @@ export class TodoSyncEngine {
       const remoteId: string | undefined = await this.store.remoteIdFor(listId, todo.id);
       if (remoteId === undefined) {
         await this.store.mapRemote(listId, todo.id, await provider.create(target, todo));
+        await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
         count += 1;
         continue;
       }
       try {
         await provider.update(target, remoteId, todo);
+        await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
         count += 1;
       } catch (error: unknown) {
         if (!(error instanceof RemoteTodoMissingError)) {
@@ -295,6 +319,18 @@ export class TodoSyncEngine {
       }
     }
     return count;
+  }
+
+  /**
+   * The base after a pull: the service's values. Where Orbit kept its own (it changed them), the
+   * push that follows sends them and records them as agreed.
+   */
+  private agreedBase(saved: Todo, remote: RemoteTodo, provider: TodoSyncProvider): SyncBase {
+    let fromService: Todo = saved;
+    for (const field of provider.fields) {
+      fromService = withRemoteField(fromService, field, remote);
+    }
+    return syncBaseOf(fromService, provider.fields);
   }
 
   /** Keeps a to-do the service deleted: completed, archived and no longer mapped. */

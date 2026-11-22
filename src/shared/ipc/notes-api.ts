@@ -1,3 +1,5 @@
+import type { LinksRenamedListener } from '../notes/links-renamed-listener';
+import type { UndoLinksRenamedRequest } from '../notes/undo-links-renamed-request';
 import type { AddAttachmentRequest } from '../notes/add-attachment-request';
 import type { Attachment } from '../notes/attachment';
 import type { AttachmentData } from '../notes/attachment-data';
@@ -20,6 +22,8 @@ import type { NoteSummary } from '../notes/note-summary';
 import type { Notebook } from '../notes/notebook';
 import type { NotebookRequest } from '../notes/notebook-request';
 import type { NotesChangedListener } from '../notes/notes-changed-listener';
+import type { NotesMirrorStatus } from '../notes/notes-mirror-status';
+import type { NotesMirrorStatusListener } from '../notes/notes-mirror-status-listener';
 import type { RenameNotebookRequest } from '../notes/rename-notebook-request';
 import type { RestoreRevisionRequest } from '../notes/restore-revision-request';
 import type { RevisionRequest } from '../notes/revision-request';
@@ -57,4 +61,12 @@ export interface NotesApi {
   exportNotes(request: ExportNotesRequest): Promise<ExportResult | undefined>;
   exportNote(request: ExportNoteRequest): Promise<ExportResult | undefined>;
   onChanged(listener: NotesChangedListener): Unsubscribe;
+  /** The plain-file copy of the notes kept in a folder the user chooses. */
+  getMirror(): Promise<NotesMirrorStatus>;
+  chooseMirrorFolder(): Promise<NotesMirrorStatus>;
+  stopMirror(): Promise<NotesMirrorStatus>;
+  onMirrorChanged(listener: NotesMirrorStatusListener): Unsubscribe;
+  /** Undoes a rename and the link changes it made; answers how many notes were put back. */
+  undoLinksRenamed(request: UndoLinksRenamedRequest): Promise<number>;
+  onLinksRenamed(listener: LinksRenamedListener): Unsubscribe;
 }

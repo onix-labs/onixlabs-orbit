@@ -1,3 +1,5 @@
+import type { TodoDue } from '@shared/todos/todo-due';
+import { quickAddReminderAt } from '@shared/todos/quick-add-reminder-at';
 import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
@@ -47,8 +49,19 @@ export class TodosStore {
   private readonly searchState: WritableSignal<string> = signal<string>('');
   private readonly openIdState: WritableSignal<TodoId | undefined> = signal<TodoId | undefined>(undefined);
   private readonly loadedState: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly todayState: WritableSignal<string> = signal<string>(localDateOf(new Date()));
+  /** To-dos deleted with an Undo still on offer: out of sight, deleted once the offer ends. */
+  private readonly removingState: WritableSignal<ReadonlySet<TodoId>> = signal<ReadonlySet<TodoId>>(new Set<TodoId>());
+  private readonly removals: Map<TodoId, ReturnType<typeof setTimeout>> = new Map<
+    TodoId,
+    ReturnType<typeof setTimeout>
+  >();
   private unsubscribe: Unsubscribe | undefined = undefined;
+  private midnight: ReturnType<typeof setTimeout> | undefined = undefined;
   private loads: number = 0;
+
+  /** Today on this computer's clock, which moves on at midnight (Today and overdue follow it). */
+  public readonly today: Signal<string> = this.todayState.asReadonly();
 
   public readonly isLoaded: Signal<boolean> = this.loadedState.asReadonly();
   public readonly selection: Signal<TodoQuery> = this.selectionState.asReadonly();
@@ -74,20 +87,23 @@ export class TodosStore {
     (): SmartListEntry | undefined =>
       smartListEntries.find((entry: SmartListEntry): boolean => entry.kind === this.selectionState().smartList),
   );
+  private readonly visibleTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
+    this.todosState().filter((todo: Todo): boolean => !this.removingState().has(todo.id)),
+  );
   /** The to-dos to work through: open ones, or (in Completed) the done ones. */
   public readonly openTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
     this.selectionState().smartList === SmartListKind.Completed
-      ? this.todosState()
-      : this.todosState().filter(isTodoOpen),
+      ? this.visibleTodos()
+      : this.visibleTodos().filter(isTodoOpen),
   );
   /** A list's done to-dos, shown folded under the open ones. */
   public readonly doneTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
     this.selectionState().smartList === SmartListKind.Completed
       ? []
-      : this.todosState().filter((todo: Todo): boolean => !isTodoOpen(todo)),
+      : this.visibleTodos().filter((todo: Todo): boolean => !isTodoOpen(todo)),
   );
   public readonly openTodo: Signal<Todo | undefined> = computed<Todo | undefined>((): Todo | undefined =>
-    this.todosState().find((todo: Todo): boolean => todo.id === this.openIdState()),
+    this.visibleTodos().find((todo: Todo): boolean => todo.id === this.openIdState()),
   );
   /** Dragging only means something in one list's own order, unsearched. */
   public readonly canReorder: Signal<boolean> = computed<boolean>(
@@ -103,6 +119,7 @@ export class TodosStore {
     this.unsubscribe = this.bridge.todos.onChanged((): void => {
       void this.refresh();
     });
+    this.watchMidnight();
     await this.refresh();
     const first: TodoListSummary | undefined = this.lists()[0];
     if (first !== undefined && this.counts().today === 0) {
@@ -114,6 +131,66 @@ export class TodosStore {
   public stop(): void {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    clearTimeout(this.midnight);
+    this.midnight = undefined;
+    // Leaving the page ends the Undo offers: what was deleted is deleted now.
+    for (const todoId of [...this.removals.keys()]) {
+      void this.finishRemoving(todoId);
+    }
+  }
+
+  /**
+   * Deletes a to-do with a chance to take it back: it leaves the list at once, and is deleted (in
+   * Orbit, and at a linked service) only once `delay` has passed without {@link keep}.
+   * @param todoId The to-do.
+   * @param delay How long Undo is offered, in milliseconds.
+   */
+  public removeLater(todoId: TodoId, delay: number): void {
+    if (this.openIdState() === todoId) {
+      this.openIdState.set(undefined);
+    }
+    this.removingState.update((ids: ReadonlySet<TodoId>): ReadonlySet<TodoId> => new Set<TodoId>([...ids, todoId]));
+    clearTimeout(this.removals.get(todoId));
+    this.removals.set(
+      todoId,
+      setTimeout((): void => {
+        void this.finishRemoving(todoId);
+      }, delay),
+    );
+  }
+
+  /** Takes back a {@link removeLater} whose Undo was pressed. */
+  public keep(todoId: TodoId): void {
+    clearTimeout(this.removals.get(todoId));
+    this.removals.delete(todoId);
+    this.removingState.update(
+      (ids: ReadonlySet<TodoId>): ReadonlySet<TodoId> =>
+        new Set<TodoId>([...ids].filter((id: TodoId): boolean => id !== todoId)),
+    );
+  }
+
+  /**
+   * Moves Today on when the day has changed, as after midnight or a night asleep (when a timer
+   * can be late): the window calls this when it comes back to the front, too.
+   */
+  public async checkDay(): Promise<void> {
+    const today: string = localDateOf(new Date());
+    if (today !== this.todayState()) {
+      this.todayState.set(today);
+      await this.refresh();
+    }
+  }
+
+  private watchMidnight(): void {
+    clearTimeout(this.midnight);
+    const now: Date = new Date();
+    const next: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+    this.midnight = setTimeout((): void => {
+      if (this.unsubscribe !== undefined) {
+        this.watchMidnight();
+        void this.checkDay();
+      }
+    }, next.getTime() - now.getTime());
   }
 
   /** Reloads the sidebar and the list showing. A slower, older load never overwrites a newer one. */
@@ -162,11 +239,15 @@ export class TodosStore {
       return undefined;
     }
     const smartList: SmartListKind | undefined = this.selectionState().smartList;
+    const due: TodoDue | undefined =
+      parsed.due ?? (smartList === SmartListKind.Today ? { date: localDateOf(new Date()) } : undefined);
+    const reminderAt: string | null | undefined = quickAddReminderAt(parsed.reminder, due, new Date());
     const todo: Todo = await this.bridge.todos.createTodo({
       listId,
       todo: {
         title: parsed.title,
-        due: parsed.due ?? (smartList === SmartListKind.Today ? { date: localDateOf(new Date()) } : undefined),
+        due,
+        ...(reminderAt === undefined ? {} : { reminderAt }),
         repeat: parsed.repeat,
         priority: parsed.priority,
         isFlagged: parsed.isFlagged || smartList === SmartListKind.Flagged,
@@ -186,6 +267,20 @@ export class TodosStore {
   public async update(todoId: TodoId, changes: TodoChanges): Promise<void> {
     await this.bridge.todos.updateTodo({ todoId, changes });
     await this.refresh();
+  }
+
+  private async finishRemoving(todoId: TodoId): Promise<void> {
+    if (!this.removals.has(todoId)) {
+      return;
+    }
+    clearTimeout(this.removals.get(todoId));
+    this.removals.delete(todoId);
+    try {
+      await this.bridge.todos.deleteTodo({ todoId });
+    } finally {
+      this.keep(todoId);
+      await this.refresh();
+    }
   }
 
   public async remove(todoId: TodoId): Promise<void> {
@@ -225,8 +320,12 @@ export class TodosStore {
     await this.refresh();
   }
 
-  public async deleteList(listId: TodoListId): Promise<void> {
-    await this.bridge.todos.deleteList({ listId });
+  /**
+   * @param listId The list.
+   * @param alsoAtService Also delete the linked service's copy, with its to-dos there.
+   */
+  public async deleteList(listId: TodoListId, alsoAtService: boolean = false): Promise<void> {
+    await this.bridge.todos.deleteList({ listId, alsoAtService });
     await this.refresh();
   }
 

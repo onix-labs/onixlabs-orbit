@@ -313,6 +313,7 @@ export class NoteEditor {
     const query: LinkQuery | undefined = this.linkQuery;
     if (area !== undefined && query !== undefined) {
       this.write(area, completeLink(this.editOf(area), query, link.title));
+      this.store.chooseLink(link);
     }
     this.closeSuggestions();
   }

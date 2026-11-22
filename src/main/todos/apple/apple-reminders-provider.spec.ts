@@ -106,6 +106,12 @@ describe('AppleRemindersProvider', (): void => {
     });
   });
 
+  it('deletes a whole list, passing its id as input', async (): Promise<void> => {
+    runner.answer = JSON.stringify({ missing: false, id: 'list-1' });
+    await provider.deleteRemoteList({ remoteListId: 'list-1"); app.quit("' });
+    expect(runner.calls[0]).toEqual([remindersScripts.removeList, { listId: 'list-1"); app.quit("' }]);
+  });
+
   it('pulls reminders, and finds deletions by what it saw last time', async (): Promise<void> => {
     runner.answer = JSON.stringify({
       missing: false,

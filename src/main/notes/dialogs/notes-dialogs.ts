@@ -12,6 +12,9 @@ export abstract class NotesDialogs {
 
   public abstract chooseExportFolder(senderId: number): Promise<string | undefined>;
 
+  /** Where to keep the plain-file copy of the notes. */
+  public abstract chooseMirrorFolder(senderId: number): Promise<string | undefined>;
+
   public abstract chooseExportFile(
     senderId: number,
     suggestedName: string,

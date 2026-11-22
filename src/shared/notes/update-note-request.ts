@@ -1,3 +1,4 @@
+import type { NoteLinkTarget } from './note-link-target';
 import type { NoteId } from './note-id';
 import type { NotebookId } from './notebook-id';
 
@@ -16,4 +17,6 @@ export interface UpdateNoteRequest {
    * revision and tells agents the note was saved.
    */
   readonly checkpoint?: boolean | undefined;
+  /** The notes `[[links]]` were chosen to point at, where two notes share a title. */
+  readonly linkTargets?: ReadonlyArray<NoteLinkTarget> | undefined;
 }

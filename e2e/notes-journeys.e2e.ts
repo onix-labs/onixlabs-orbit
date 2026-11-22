@@ -72,3 +72,66 @@ test('imports a folder of Markdown files, keeping their links', async (): Promis
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test('renaming a note brings the links to it up to date, with an Undo', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-notes').click();
+    await orbit.window.getByTestId('new-note').click();
+    await orbit.window.getByTestId('note-body').fill('# Project plan\n\nShip it.');
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+    await orbit.window.getByTestId('new-note').click();
+    await orbit.window.getByTestId('note-body').fill('# Monday\n\nRead [[Project plan]] first.');
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+
+    await orbit.window.getByTestId('note-Project plan').click();
+    await orbit.window.getByTestId('note-body').fill('# Roadmap\n\nShip it.');
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+    // Leaving the note is when the links follow the new title.
+    await orbit.window.getByTestId('note-Monday').click();
+    await expect(orbit.window.getByText('Updated the links to “Roadmap” in 1 note.')).toBeVisible();
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Monday\n\nRead [[Roadmap]] first.');
+
+    await orbit.window.getByRole('button', { name: 'Undo' }).click();
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Monday\n\nRead [[Project plan]] first.');
+    await expect(orbit.window.getByTestId('note-Project plan')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('scrolls through a library of 600 notes, loading as it goes', async (): Promise<void> => {
+  const folder: string = await mkdtemp(join(tmpdir(), 'orbit-notes-many-'));
+  for (let index: number = 0; index < 600; index++) {
+    const name: string = `Note ${String(index).padStart(3, '0')}`;
+    await writeFile(join(folder, `${name}.md`), `# ${name}\n\nText ${String(index)}.\n`);
+  }
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-notes').click();
+    await new OrbitUi(orbit).chooseInFileDialogs(folder);
+    await orbit.window.getByTestId('notes-transfer').click();
+    await orbit.window.getByRole('menuitem', { name: 'Import a folder of files…' }).click();
+    await expect(orbit.window.getByText(/^Imported 600 notes/)).toBeVisible();
+    await orbit.window.getByTestId('scope-all').click();
+    await orbit.window.getByLabel('Sort notes by').selectOption('title');
+    await expect(orbit.window.getByTestId('note-Note 000')).toBeVisible();
+    // Only the rows on screen are drawn.
+    expect(await orbit.window.locator('[data-testid^="note-Note "]').count()).toBeLessThan(100);
+    const viewport: Locator = orbit.window.getByTestId('note-list-scroll');
+    await expect
+      .poll(
+        async (): Promise<number> => {
+          await viewport.evaluate((element: Element): void => {
+            element.scrollTop = element.scrollHeight;
+          });
+          return orbit.window.getByTestId('note-Note 599').count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
+  } finally {
+    await orbit.dispose();
+    await rm(folder, { recursive: true, force: true });
+  }
+});

@@ -12,6 +12,12 @@ import type { Migration } from '../storage/migration';
  * - `linked_service` and `linked_reference` are where a notebook will record the one outside
  *   service it is linked to (the plan's "one outside service per notebook"); unused for now.
  * - Search uses FTS5, which the SQLite inside Node 24 (and so Electron 45) is built with.
+ * - `notes_mirror` is the one folder the plain-file copy goes to (a single row), and
+ *   `notes_mirror_files` every file Orbit wrote there with its content's hash, so only those are
+ *   ever rewritten or removed.
+ * - `notes_links.target_id` is the note a link points at, found by title when the link is first
+ *   written (or chosen among notes with one title) and kept after: renaming the note leaves its
+ *   links attached, and the text `[[Title]]` in each linking note is brought up to date.
  */
 export const notesMigrations: ReadonlyArray<Migration> = [
   {
@@ -72,6 +78,33 @@ export const notesMigrations: ReadonlyArray<Migration> = [
         created_at TEXT NOT NULL
       )`,
       "CREATE VIRTUAL TABLE notes_fts USING fts5(title, body, tags, tokenize = 'porter unicode61 remove_diacritics 2')",
+    ],
+  },
+  {
+    version: 501,
+    description: 'Notes: the plain-file copy kept in a folder the user chose',
+    statements: [
+      `CREATE TABLE notes_mirror (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        folder TEXT NOT NULL,
+        real_path TEXT NOT NULL,
+        last_synced_at TEXT,
+        last_error TEXT,
+        note_count INTEGER NOT NULL DEFAULT 0
+      )`,
+      'CREATE TABLE notes_mirror_files (path TEXT PRIMARY KEY, hash TEXT NOT NULL)',
+    ],
+  },
+  {
+    version: 502,
+    description: 'Notes: links keep the note they point at, so renaming it can never break them',
+    statements: [
+      'ALTER TABLE notes_links ADD COLUMN target_id TEXT',
+      'CREATE INDEX notes_links_by_target_id ON notes_links (target_id)',
+      `UPDATE notes_links SET target_id = (
+        SELECT n.id FROM notes n WHERE n.title_key = notes_links.target_key AND n.state != 'trashed'
+        AND n.id != notes_links.source_id ORDER BY n.state = 'active' DESC, n.updated_at DESC LIMIT 1
+      )`,
     ],
   },
 ];

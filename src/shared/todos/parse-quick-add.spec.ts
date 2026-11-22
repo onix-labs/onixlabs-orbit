@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseQuickAdd } from './parse-quick-add';
+import { QuickAddReminderKind } from './quick-add-reminder-kind';
+import { quickAddReminderAt } from './quick-add-reminder-at';
+import type { TodoDue } from './todo-due';
 import type { QuickAddResult } from './quick-add-result';
 import { RepeatFrequency } from './repeat-frequency';
 import { TodoPriority } from './todo-priority';
@@ -18,6 +21,7 @@ describe('parseQuickAdd', (): void => {
       priority: undefined,
       isFlagged: false,
       tags: [],
+      reminder: undefined,
     });
   });
 
@@ -74,5 +78,70 @@ describe('parseQuickAdd', (): void => {
   it('reads the flag and keeps the whole line when nothing else is left', (): void => {
     expect(parseQuickAdd('Taxes !flag', now)).toMatchObject({ title: 'Taxes', isFlagged: true });
     expect(parseQuickAdd('tomorrow', now).title).toBe('tomorrow');
+  });
+
+  it('reads “remind me at” as the reminder’s time, never the due time', (): void => {
+    const result: QuickAddResult = parseQuickAdd('Call mum tomorrow 5pm remind me at 4', now);
+    expect(result.title).toBe('Call mum');
+    expect(result.due).toEqual({ date: '2026-11-21', time: '17:00' });
+    expect(result.reminder).toEqual({ kind: QuickAddReminderKind.At, time: '16:00' });
+    expect(parseQuickAdd('Bins remind me 9:30am', now).reminder).toEqual({
+      kind: QuickAddReminderKind.At,
+      time: '09:30',
+    });
+    expect(parseQuickAdd('Bins remind me at 8', now).reminder?.time).toBe('08:00');
+    expect(parseQuickAdd('Bins remind me at 18:15', now).reminder?.time).toBe('18:15');
+  });
+
+  it('reads reminders before the due time, in a while, and none', (): void => {
+    expect(parseQuickAdd('Dentist friday 3pm remind me 1 hour before', now)).toMatchObject({
+      title: 'Dentist',
+      due: { date: '2026-11-20', time: '15:00' },
+      reminder: { kind: QuickAddReminderKind.Before, minutes: 60 },
+    });
+    expect(parseQuickAdd('Dentist remind me an hour before', now).reminder?.minutes).toBe(60);
+    expect(parseQuickAdd('Flight remind me 2 days before', now).reminder?.minutes).toBe(2880);
+    expect(parseQuickAdd('Tea remind me in 20 minutes', now)).toMatchObject({
+      title: 'Tea',
+      reminder: { kind: QuickAddReminderKind.In, minutes: 20 },
+    });
+    expect(parseQuickAdd('Quiet one tomorrow 9am no reminder', now)).toMatchObject({
+      title: 'Quiet one',
+      reminder: { kind: QuickAddReminderKind.None },
+    });
+  });
+
+  it('leaves words that only look like a reminder in the title', (): void => {
+    expect(parseQuickAdd('Remind Sam about the party', now).title).toBe('Remind Sam about the party');
+    expect(parseQuickAdd('No milk left', now).title).toBe('No milk left');
+  });
+});
+
+describe('quickAddReminderAt', (): void => {
+  const due: TodoDue = { date: '2026-11-21', time: '17:00', timeZone: 'UTC' };
+
+  it('works out the reminder from the phrase and the due time', (): void => {
+    expect(quickAddReminderAt({ kind: QuickAddReminderKind.Before, minutes: 60 }, due, now)).toBe(
+      '2026-11-21T16:00:00.000Z',
+    );
+    expect(quickAddReminderAt({ kind: QuickAddReminderKind.At, time: '16:00' }, due, now)).toBe(
+      '2026-11-21T16:00:00.000Z',
+    );
+    expect(quickAddReminderAt({ kind: QuickAddReminderKind.In, minutes: 20 }, undefined, now)).toBe(
+      new Date(now.getTime() + 20 * 60_000).toISOString(),
+    );
+    expect(quickAddReminderAt({ kind: QuickAddReminderKind.None }, due, now)).toBeNull();
+    expect(quickAddReminderAt(undefined, due, now)).toBeUndefined();
+  });
+
+  it('reminds at the next such time when there is no due day', (): void => {
+    const later: Date = new Date(
+      quickAddReminderAt({ kind: QuickAddReminderKind.At, time: '16:00' }, undefined, now) ?? '',
+    );
+    expect([later.getDate(), later.getHours()]).toEqual([20, 16]);
+    const earlier: Date = new Date(
+      quickAddReminderAt({ kind: QuickAddReminderKind.At, time: '08:00' }, undefined, now) ?? '',
+    );
+    expect([earlier.getDate(), earlier.getHours()]).toEqual([21, 8]);
   });
 });

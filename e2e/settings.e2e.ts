@@ -46,6 +46,25 @@ test('keeps web pages on the systemâ€™s theme when they should not follow Orbitâ
   }
 });
 
+test('chooses the reminder new to-dos get on the To-dos tab', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'To-dos' }).click();
+    await orbit.window.getByTestId('timed-reminder').getByText('10 minutes before').click();
+    await expect(orbit.window.getByTestId('segment-ten-minutes-before')).toBeChecked();
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Call mum tomorrow 5pm');
+    await quickAdd.press('Enter');
+    await orbit.window.getByTestId('open-Call mum').click();
+    await expect(orbit.window.getByTestId('detail-reminder').locator('input')).toHaveValue(/T16:50$/);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('shows the pretend account on the Accounts tab', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {

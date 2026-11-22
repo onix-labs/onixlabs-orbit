@@ -1,3 +1,4 @@
+import { CdkFixedSizeVirtualScroll, CdkVirtualForOf, CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
 import { Button } from '@pebble/components/button/button';
@@ -24,6 +25,13 @@ import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assi
 import { NotesStore } from '../../services/notes-store';
 
 const sorts: ReadonlyArray<NoteSort> = [NoteSort.Updated, NoteSort.Created, NoteSort.Title];
+/** A row's height in rem; `.list__row` in the stylesheet keeps to it. */
+const rowRems: number = 6;
+
+function rootFontSize(): number {
+  const size: number = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return Number.isFinite(size) && size > 0 ? size : 16;
+}
 
 /**
  * The second pane: the notes the sidebar chose, searchable and sortable, with a preview of each.
@@ -32,6 +40,9 @@ const sorts: ReadonlyArray<NoteSort> = [NoteSort.Updated, NoteSort.Created, Note
   selector: 'app-note-list',
   imports: [
     AssistantLauncher,
+    CdkFixedSizeVirtualScroll,
+    CdkVirtualForOf,
+    CdkVirtualScrollViewport,
     DatePipe,
     Button,
     EmptyState,
@@ -58,6 +69,8 @@ export class NoteList {
     { value: NoteSort.Title, label: 'Title' },
   ];
   protected readonly notes: Signal<ReadonlyArray<NoteSummary>>;
+  /** Each row's height in pixels (6rem, as the stylesheet draws it), which virtual scrolling needs. */
+  protected readonly rowHeight: number = rowRems * rootFontSize();
   protected readonly heading: Signal<string>;
   protected readonly query: Signal<string>;
   protected readonly sort: Signal<NoteSort>;
@@ -78,6 +91,17 @@ export class NoteList {
     this.openId = computed<NoteId | undefined>((): NoteId | undefined => store.current()?.id);
     this.isTrash = computed<boolean>((): boolean => store.filter().scope === NoteScope.Trash);
     this.isSearching = computed<boolean>((): boolean => store.query().trim() !== '');
+  }
+
+  protected readonly byId: (index: number, note: NoteSummary) => NoteId = (_index: number, note: NoteSummary): NoteId =>
+    note.id;
+
+  /** Loads the next page once the last rows are near. */
+  protected onScrolled(firstIndex: number): void {
+    const visible: number = Math.ceil(window.innerHeight / this.rowHeight);
+    if (firstIndex + visible * 2 >= this.notes().length) {
+      void this.store.loadMore();
+    }
   }
 
   protected search(query: string): void {

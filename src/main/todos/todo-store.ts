@@ -19,6 +19,7 @@ import type { SqliteRow } from '../storage/sqlite-row';
 import type { SqliteStatement } from '../storage/sqlite-statement';
 import type { SqliteValue } from '../storage/sqlite-value';
 import type { FieldTimes } from './field-times';
+import type { SyncBase } from './sync/sync-base';
 import type { LinkState } from './link-state';
 import type { PendingTodoChange } from './pending-todo-change';
 import type { StoredLink } from './stored-link';
@@ -315,6 +316,35 @@ export class TodoStore {
       {
         sql: 'INSERT OR REPLACE INTO todo_remote_items (list_id, todo_id, remote_id) VALUES (?, ?, ?)',
         parameters: [listId, todoId, remoteId],
+      },
+    ]);
+  }
+
+  /** What a linked to-do's fields were when Orbit and the service last agreed, if known. */
+  public async remoteBase(listId: TodoListId, todoId: TodoId): Promise<SyncBase | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT base FROM todo_remote_items WHERE list_id = ? AND todo_id = ?',
+      [listId, todoId],
+    );
+    const text: SqliteValue | undefined = rows[0]?.['base'];
+    if (typeof text !== 'string') {
+      return undefined;
+    }
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+        ? Object.fromEntries(Object.entries(parsed))
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  public async setRemoteBase(listId: TodoListId, todoId: TodoId, base: SyncBase): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: 'UPDATE todo_remote_items SET base = ? WHERE list_id = ? AND todo_id = ?',
+        parameters: [JSON.stringify(base), listId, todoId],
       },
     ]);
   }

@@ -14,7 +14,7 @@ export const todoDraftSchema: ZodType<TodoDraft> = z.strictObject({
   title: z.string().trim().min(1).max(1000),
   notes: z.string().max(100_000).optional(),
   due: todoDueSchema.optional(),
-  reminderAt: z.iso.datetime({ offset: true }).optional(),
+  reminderAt: z.union([z.iso.datetime({ offset: true }), z.null()]).optional(),
   repeat: repeatRuleSchema.optional(),
   priority: z.enum(TodoPriority).optional(),
   isFlagged: z.boolean().optional(),
