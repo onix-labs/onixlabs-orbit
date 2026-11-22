@@ -1,5 +1,7 @@
 import { z, type ZodType } from 'zod';
 
+import { ShowAs } from './show-as';
+
 import { attendeeDraftSchema } from './attendee-draft-schema';
 import { calendarIdSchema } from './calendar-id-schema';
 import type { EventDraft } from './event-draft';
@@ -26,6 +28,8 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     recurrence: recurrenceRuleSchema.optional(),
     attendees: z.array(attendeeDraftSchema).max(500),
     reminderMinutes: z.int().min(0).max(40_320).optional(),
+    showAs: z.enum(ShowAs).optional(),
+    isPrivate: z.boolean().optional(),
   })
   .refine(
     (draft: EventDraft): boolean =>

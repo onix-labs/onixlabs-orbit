@@ -138,3 +138,40 @@ test('imports the events of an .ics file into Orbit’s own calendar', async ():
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test('makes a custom repeat, then changes this and following occurrences only', async (): Promise<void> => {
+  test.setTimeout(60_000);
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openCalendar(orbit);
+    await orbit.window.getByTestId('new-event').click();
+    const dialog: Locator = orbit.window.getByTestId('event-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Title').fill('Swimming');
+    await dialog.getByTestId('event-repeat').locator('select').selectOption('builder');
+    await expect(dialog.getByTestId('repeat-builder')).toBeVisible();
+    await dialog.getByTestId('repeat-frequency').locator('select').selectOption('DAILY');
+    await dialog.getByTestId('repeat-interval').locator('input').fill('2');
+    await dialog.getByTestId('repeat-end').locator('select').selectOption('after');
+    await dialog.getByLabel('Times').fill('4');
+    await expect(dialog.getByTestId('repeat-sentence')).toHaveText('Every 2 days, 4 times');
+    await dialog.getByTestId('event-save').click();
+    await expect(dialog).toHaveCount(0);
+
+    await orbit.window.keyboard.press('a');
+    const agenda: Locator = orbit.window.getByTestId('agenda');
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(4);
+
+    // The third swim and the one after it change; the first two stay as they were.
+    await agenda.getByText('Swimming', { exact: true }).nth(2).click();
+    await dialog.getByTestId('segment-following').check({ force: true });
+    await dialog.getByLabel('Title').fill('Swimming (new pool)');
+    await dialog.getByTestId('event-save').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(2);
+    await expect(agenda.getByText('Swimming (new pool)', { exact: true })).toHaveCount(2);
+    expect(orbit.problems.seen).toEqual([]);
+  } finally {
+    await orbit.dispose();
+  }
+});

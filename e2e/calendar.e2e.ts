@@ -77,3 +77,58 @@ test('adds a calendar of Orbit’s own', async (): Promise<void> => {
     await orbit.dispose();
   }
 });
+
+test('renames and recolours a calendar, and keeps it across a restart', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await openCalendar(first);
+  await first.window.getByTestId('calendar-list').getByRole('button', { name: 'Rename or recolour Orbit' }).click();
+  const dialog: Locator = first.window.getByTestId('edit-calendar-dialog');
+  await dialog.getByLabel('Name').fill('Home');
+  await dialog.getByTestId('swatch-rose').click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(first.window.getByTestId('calendar-list')).toContainText('Home');
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await openCalendar(second);
+    await expect(second.window.locator('.calendar-row--rose')).toContainText('Home');
+  } finally {
+    await second.dispose();
+  }
+});
+
+test('imports repeating events from another app, marking a repeat it can only partly follow', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openCalendar(orbit);
+    const now: Date = new Date();
+    const day: string = `${String(now.getUTCFullYear())}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`;
+    const ics: string = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:twice-daily@example.com',
+      `DTSTART:${day}T090000Z`,
+      `DTEND:${day}T093000Z`,
+      'SUMMARY:Medication',
+      'RRULE:FREQ=DAILY;BYHOUR=9,21;COUNT=6',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    await orbit.window.getByTestId('add-calendar').click();
+    const dialog: Locator = orbit.window.getByTestId('add-calendar-dialog');
+    await dialog.getByText('Import .ics').click();
+    await dialog
+      .getByTestId('import-file')
+      .setInputFiles({ name: 'medication.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) });
+    await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await orbit.window.keyboard.press('a');
+    await expect(orbit.window.getByTestId('agenda')).toContainText('Medication');
+    await expect(orbit.window.getByTestId('agenda')).toContainText('Repeat may be shown wrongly');
+  } finally {
+    await orbit.dispose();
+  }
+});

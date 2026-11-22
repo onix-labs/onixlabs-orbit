@@ -22,11 +22,17 @@ export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColo
     start: occurrence.start,
     end: occurrence.end,
     timeZone: event.timeZone,
-    isRecurring: event.recurrence !== undefined || event.recurrenceId !== undefined || event.isSeriesInstance,
+    isRecurring:
+      event.recurrence !== undefined ||
+      (event.recurrenceDates ?? []).length > 0 ||
+      event.recurrenceId !== undefined ||
+      event.isSeriesInstance,
+    isRepeatApproximate: event.recurrence?.original === undefined ? undefined : true,
     isInvitation: event.isInvitation,
     myResponse: event.myResponse,
     hasAttendees: event.attendees.length > 0,
     reminderMinutes: event.reminderMinutes,
+    showAs: event.showAs,
     color,
     isReadOnly: event.isReadOnly,
   };

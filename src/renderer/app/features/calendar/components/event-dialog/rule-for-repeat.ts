@@ -37,7 +37,8 @@ export function weekdayOrdinal(date: CivilDate): number {
  * @param isAllDay Whether the event is all-day (UNTIL is then a date).
  * @param timeZone The event's zone (UNTIL is then the end of that day there).
  * @param weekStart The day weeks start on.
- * @param custom The rule to keep for {@link RepeatChoice.Custom}.
+ * @param custom The rule to keep for {@link RepeatChoice.Custom}, or the builder's for
+ * {@link RepeatChoice.Builder}.
  * @returns Returns the rule, or `undefined` for no repeat.
  */
 export function ruleForRepeat(
@@ -63,8 +64,13 @@ export function ruleForRepeat(
     case RepeatChoice.None:
       return undefined;
     case RepeatChoice.Custom:
+    case RepeatChoice.Builder:
       if (custom === undefined) {
         return undefined;
+      }
+      // A rule only another app can describe is kept whole, its end included.
+      if (custom.original !== undefined) {
+        return custom;
       }
       rule = custom;
       break;

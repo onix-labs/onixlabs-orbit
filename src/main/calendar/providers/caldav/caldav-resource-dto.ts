@@ -11,6 +11,8 @@ export interface CalDavResourceDto {
   readonly canWrite: boolean;
   readonly color?: string | undefined;
   readonly ctag?: string | undefined;
+  /** The collection's RFC 6578 sync token, when the server offers one. */
+  readonly syncToken?: string | undefined;
   readonly calendarData?: string | undefined;
   readonly principalHref?: string | undefined;
   readonly calendarHomeHref?: string | undefined;

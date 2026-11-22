@@ -1,4 +1,7 @@
 import type { CalendarEvent } from '../models/calendar-event';
+import { RecurrenceFrequency } from '../models/recurrence-frequency';
+import type { RecurrenceRule } from '../models/recurrence-rule';
+import { Weekday } from '../time/weekday';
 import { dayNumber } from '../time/day-number';
 import type { CivilDate } from '../time/civil-date';
 import type { CivilDateTime } from '../time/civil-date-time';
@@ -23,6 +26,22 @@ function overlaps(event: CalendarEvent, windowStart: number, windowEnd: number, 
   return eventTimeRange(event.start, viewTimeZone) < windowEnd && eventTimeRange(event.end, viewTimeZone) > windowStart;
 }
 
+/** A series with extra dates but no rule repeats only on those dates and its first start. */
+const onlyFirst: RecurrenceRule = {
+  frequency: RecurrenceFrequency.Daily,
+  interval: 1,
+  count: 1,
+  byDay: [],
+  byMonthDay: [],
+  byMonth: [],
+  bySetPosition: [],
+  weekStart: Weekday.Monday,
+};
+
+function isSeries(event: CalendarEvent): boolean {
+  return event.recurrence !== undefined || (event.recurrenceDates ?? []).length > 0;
+}
+
 function expandSeries(
   master: CalendarEvent,
   overrides: ReadonlyArray<CalendarEvent>,
@@ -30,10 +49,7 @@ function expandSeries(
   windowEnd: number,
   viewTimeZone: string,
 ): ReadonlyArray<ExpandedOccurrence> {
-  const rule: CalendarEvent['recurrence'] = master.recurrence;
-  if (rule === undefined) {
-    return [];
-  }
+  const rule: RecurrenceRule = master.recurrence ?? onlyFirst;
   let firstStart: CivilDateTime;
   let length: number;
   if (master.isAllDay) {
@@ -61,6 +77,7 @@ function expandSeries(
     isAllDay: master.isAllDay,
     timeZone: master.timeZone,
     exceptionDates: master.exceptionDates,
+    recurrenceDates: master.recurrenceDates,
     windowStart,
     windowEnd,
     length,
@@ -107,7 +124,7 @@ export function expandEvents(
       const list: Array<CalendarEvent> = overridesBySeries.get(key(event)) ?? [];
       list.push(event);
       overridesBySeries.set(key(event), list);
-    } else if (event.recurrence !== undefined) {
+    } else if (isSeries(event)) {
       masters.add(key(event));
     }
   }
@@ -117,7 +134,7 @@ export function expandEvents(
       if (overlaps(event, windowStart, windowEnd, viewTimeZone)) {
         result.push({ event, start: event.start, end: event.end, occurrenceStart: event.recurrenceId });
       }
-    } else if (event.recurrence !== undefined) {
+    } else if (isSeries(event)) {
       result.push(
         ...expandSeries(event, overridesBySeries.get(key(event)) ?? [], windowStart, windowEnd, viewTimeZone),
       );

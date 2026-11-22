@@ -7,6 +7,7 @@ import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { describe, expect, it } from 'vitest';
 
 import { CheckedPreviewOrbitBridge } from '../../../../../testing/checked-preview-orbit-bridge';
+import { flushAsync } from '../../../../../testing/flush-async';
 import { CalendarViewStore } from './calendar-view-store';
 
 async function started(): Promise<CalendarViewStore> {
@@ -100,5 +101,20 @@ describe('CalendarViewStore', (): void => {
         .visibleOccurrences()
         .some((occurrence: CalendarOccurrence): boolean => occurrence.eventId === invitation.eventId),
     ).toBe(false);
+  });
+
+  it('asks the accounts for a month two years back, and not for this week', async (): Promise<void> => {
+    const bridge: CheckedPreviewOrbitBridge = new CheckedPreviewOrbitBridge();
+    const store: CalendarViewStore = new CalendarViewStore(bridge);
+    await store.start();
+    expect(bridge.calendar.ensured).toEqual([]);
+
+    store.setView(CalendarViewKind.Month);
+    const today: { year: number; month: number; day: number } = store.today();
+    store.goTo({ year: today.year - 2, month: today.month, day: 1 });
+    await flushAsync();
+
+    expect(bridge.calendar.ensured).toHaveLength(1);
+    expect(store.isLoadingRange()).toBe(false);
   });
 });

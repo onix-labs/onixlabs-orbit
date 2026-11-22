@@ -302,13 +302,57 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
 
 `src/main/calendar/` (300+) keeps every calendar's events in SQLite, so it works offline. Instants
 are stored in UTC beside the event's IANA zone, and days are worked out on the wall clock with
-`Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion. Providers: Microsoft Graph,
+`Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion (BYDAY, BYMONTHDAY,
+BYMONTH, BYSETPOS, BYWEEKNO, BYYEARDAY, RDATE and EXDATE), checked against RFC 5545's worked
+examples and, over random rules, against `rrule` (a port of Python's dateutil; a dev dependency
+used only by the tests). A series written in UTC repeats at the same UTC time; a rule with parts
+Orbit can't follow (BYHOUR, an hourly repeat) is kept as written and marked "Repeat may be shown
+wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
 sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
 only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
-only what changed (`isIncremental`), which the sync applies without dropping anything else. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
-server's ETag. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
-posted; reminders are desktop notifications with snooze. `import-invitation` writes only to
+only what changed (`isIncremental`), which the sync applies without dropping anything else:
+Microsoft through Graph's calendarView delta (the window whole once a day, a delta link between),
+Google through its sync token, and iCloud through RFC 6578 sync-collection and calendar-multiget
+(falling back to the whole window for a server without sync tokens, or when its token is refused);
+an unchanged collection tag still costs one PROPFIND. Going to a span beyond the usual window (two
+months back, a year ahead) fetches it from every account (`calendar:ensure-range`, at most a year at
+a time), keeps it (`calendar_fetched_ranges`, migration 303) and shows Loading… meanwhile; a series is
+dropped by a fetch only when it reaches the fetched span. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
+server's ETag. A change that clashes with one made elsewhere, or that the server refuses five times,
+moves to `calendar_unsent` (migration 301) with the user's version, and the calendar lists it above
+the view: after a clash both versions with Keep mine and Keep the account's, otherwise Try Again and
+Discard, with the event marked "Not saved to your account" meanwhile. Changes made to a new series
+before Outlook or Google had it (a deleted date, a changed occurrence) are sent as soon as their
+occurrences are listed. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
+posted; reminders are desktop notifications shown by the main process (so they need no window
+open), with Join for a meeting with an HTTPS link and snoozes of 5 and 15 minutes, an hour, and
+until it starts; a snooze always comes back at the chosen time. Reminders missed while Orbit was
+away (asleep, or not running) within the last 12 hours come in one "while you were away"
+notification, checked again on waking. The calendar lists what is due, snoozed or missed, with
+Join, Open, Snooze and Dismiss (migration 304). Whether Orbit keeps running in the menu bar when its
+windows close is the app shell's decision, not the calendar's. Calendars are checked again on waking from sleep and when an Orbit window comes to the front
+(at most every two minutes). A range query reads only the series that may reach it: each row keeps
+when its series ends at the latest and which occurrence a changed one replaces (migration 302).
+Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and
+recolours any calendar (Orbit's own name and colour; the account keeps its own).
+
+Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
+repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.
+When a whole series Orbit expands (local, iCloud) moves, its deleted dates and changed occurrences
+move with it on the series' own wall clock (`shiftWithSeries`): 10:00 to 11:00 moves each to
+11:00 local time, either side of a clock change, and Monday to Tuesday moves each a day later, as
+Outlook and Apple's Calendar do; a changed occurrence the user had moved keeps its own time. Moving
+one occurrence to another calendar copies it there as a one-off and removes only that date from
+the series; moving a whole series takes its changed and deleted occurrences along (to Outlook or
+Google only the pattern goes, as they take nothing else on creation), and a whole Outlook or Google
+series stays in its own calendar (the event window says so). The event window's Custom… builder
+makes any repeat of every N days, weeks (on chosen weekdays), months or years (on the day, or the
+weekday, of the month), said back as a sentence. "This and following" ends the series a moment
+before the chosen occurrence and starts a new one from it, carrying later changed and deleted
+occurrences and the rest of a COUNT; for Outlook and Google the account's series is ended
+(`endSeries`) and a new one made. Opening one occurrence of an Outlook or Google series fetches its
+repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and changed. `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 

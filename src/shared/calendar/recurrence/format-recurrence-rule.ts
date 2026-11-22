@@ -13,11 +13,14 @@ function day(entry: RecurrenceDay): string {
 
 /**
  * Writes a rule as an RRULE value. UNTIL is written in UTC for timed events and as a DATE for
- * all-day ones, as RFC 5545 requires.
+ * all-day ones, as RFC 5545 requires. A rule Orbit only partly follows is written as it came.
  * @param rule The rule.
  * @returns Returns the value.
  */
 export function formatRecurrenceRule(rule: RecurrenceRule): string {
+  if (rule.original !== undefined) {
+    return rule.original;
+  }
   const parts: Array<string> = [`FREQ=${rule.frequency}`];
   if (rule.interval > 1) {
     parts.push(`INTERVAL=${String(rule.interval)}`);
@@ -35,6 +38,12 @@ export function formatRecurrenceRule(rule: RecurrenceRule): string {
   }
   if (rule.byMonth.length > 0) {
     parts.push(`BYMONTH=${rule.byMonth.join(',')}`);
+  }
+  if ((rule.byWeekNumber ?? []).length > 0) {
+    parts.push(`BYWEEKNO=${(rule.byWeekNumber ?? []).join(',')}`);
+  }
+  if ((rule.byYearDay ?? []).length > 0) {
+    parts.push(`BYYEARDAY=${(rule.byYearDay ?? []).join(',')}`);
   }
   if (rule.byMonthDay.length > 0) {
     parts.push(`BYMONTHDAY=${rule.byMonthDay.join(',')}`);

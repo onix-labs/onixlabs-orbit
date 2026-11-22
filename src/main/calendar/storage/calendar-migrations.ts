@@ -62,4 +62,52 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 301,
+    description: 'Changes that could not be sent, kept for the user to settle',
+    statements: [
+      `CREATE TABLE calendar_unsent (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        calendar_id TEXT NOT NULL REFERENCES calendar_calendars (id) ON DELETE CASCADE,
+        event_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        event_data TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 302,
+    description: 'When each series ends and which occurrence each change replaces, so a range reads only what it shows',
+    statements: [
+      'ALTER TABLE calendar_events ADD COLUMN series_end_ms INTEGER',
+      'ALTER TABLE calendar_events ADD COLUMN original_start_ms INTEGER',
+      'CREATE INDEX calendar_events_original ON calendar_events (calendar_id, original_start_ms)',
+    ],
+  },
+  {
+    version: 303,
+    description: 'Spans fetched beyond the usual window, as the user went to them',
+    statements: [
+      `CREATE TABLE calendar_fetched_ranges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        calendar_id TEXT NOT NULL REFERENCES calendar_calendars (id) ON DELETE CASCADE,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX calendar_fetched_ranges_calendar ON calendar_fetched_ranges (calendar_id, start_ms)',
+    ],
+  },
+  {
+    version: 304,
+    description: 'Reminders missed while Orbit was away, and those the user dismissed',
+    statements: [
+      'ALTER TABLE calendar_reminders ADD COLUMN was_missed INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE calendar_reminders ADD COLUMN dismissed_at INTEGER',
+    ],
+  },
 ];

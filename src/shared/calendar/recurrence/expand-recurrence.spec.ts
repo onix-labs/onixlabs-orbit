@@ -56,8 +56,19 @@ describe('recurrence rules', (): void => {
     expect(formatRecurrenceRule(rule('FREQ=DAILY;UNTIL=20261231', true))).toBe('FREQ=DAILY;UNTIL=20261231');
   });
 
-  it('refuses rules Orbit cannot follow', (): void => {
-    expect(parseRecurrenceRule('FREQ=HOURLY', false, 'UTC')).toBeUndefined();
+  it('refuses a rule with no frequency it knows', (): void => {
+    expect(parseRecurrenceRule('FREQ=FORTNIGHTLY', false, 'UTC')).toBeUndefined();
+  });
+
+  it('keeps a rule it only partly follows as written, so it can be marked and written back', (): void => {
+    expect(parseRecurrenceRule('FREQ=HOURLY;INTERVAL=4', false, 'UTC')).toMatchObject({
+      frequency: RecurrenceFrequency.Daily,
+      original: 'FREQ=HOURLY;INTERVAL=4',
+    });
+    expect(rule('FREQ=DAILY;BYHOUR=9,17').original).toBe('FREQ=DAILY;BYHOUR=9,17');
+    expect(formatRecurrenceRule(rule('FREQ=DAILY;BYHOUR=9,17'))).toBe('FREQ=DAILY;BYHOUR=9,17');
+    expect(rule('FREQ=MONTHLY;BYWEEKNO=3').original).toBe('FREQ=MONTHLY;BYWEEKNO=3');
+    expect(rule('FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO').original).toBeUndefined();
   });
 });
 

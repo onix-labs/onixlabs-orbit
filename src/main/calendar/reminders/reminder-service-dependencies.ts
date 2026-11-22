@@ -19,4 +19,6 @@ export interface ReminderServiceDependencies {
   readonly scheduler: TaskScheduler;
   readonly logger: AppLogger;
   readonly post: (event: OrbitEvent) => void;
+  /** Tells windows the list of reminders changed. */
+  readonly changed?: (() => void) | undefined;
 }

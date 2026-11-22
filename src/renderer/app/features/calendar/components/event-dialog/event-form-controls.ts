@@ -16,10 +16,19 @@ export interface EventFormControls {
   readonly repeatEnd: FormControl<string>;
   readonly repeatCount: FormControl<string>;
   readonly repeatUntil: FormControl<string>;
+  /** The Custom… builder: every this many… */
+  readonly customInterval: FormControl<string>;
+  /** …days, weeks, months or years (a {@link RecurrenceFrequency}). */
+  readonly customFrequency: FormControl<string>;
+  /** For months and years: on the day of the month or the weekday of it (a {@link MonthlyRepeat}). */
+  readonly customMonthly: FormControl<string>;
   readonly location: FormControl<string>;
   readonly onlineMeetingUrl: FormControl<string>;
   readonly attendee: FormControl<string>;
   readonly notes: FormControl<string>;
   readonly reminder: FormControl<string>;
+  /** A {@link ShowAs}, or empty for the server's default (busy). */
+  readonly showAs: FormControl<string>;
+  readonly isPrivate: FormControl<boolean>;
   readonly scope: FormControl<string>;
 }

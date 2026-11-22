@@ -1,0 +1,34 @@
+:host {
+  display: block;
+}
+
+.unsent {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.unsent__message {
+  margin: 0;
+}
+
+.unsent__versions {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--pebble-space-1) var(--pebble-space-3);
+  margin: var(--pebble-space-2) 0 0;
+
+  dt {
+    font-weight: var(--pebble-weight-semibold);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.unsent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-2);
+}

@@ -47,6 +47,7 @@ function resourceOf(response: XmlElement): unknown {
       privileges.descendants(DavNamespace.Dav, 'write-content').length > 0,
     color: text(DavNamespace.AppleIcal, 'calendar-color'),
     ctag: text(DavNamespace.CalendarServer, 'getctag'),
+    syncToken: text(DavNamespace.Dav, 'sync-token'),
     calendarData: property(DavNamespace.CalDav, 'calendar-data')?.text,
     principalHref: property(DavNamespace.Dav, 'current-user-principal')?.textOf(DavNamespace.Dav, 'href'),
     calendarHomeHref: property(DavNamespace.CalDav, 'calendar-home-set')?.textOf(DavNamespace.Dav, 'href'),

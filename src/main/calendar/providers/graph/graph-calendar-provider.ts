@@ -1,7 +1,15 @@
 import type { Account } from '@shared/accounts/account';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { addDays } from '@shared/calendar/time/add-days';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
+import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import { formatInstant } from '@shared/calendar/time/format-instant';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
@@ -12,13 +20,16 @@ import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
 import type { HttpClient } from '../../http/http-client';
 import type { HttpResponse } from '../../http/http-response';
+import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
+import { EventField } from '../../storage/event-field';
 import { CalendarProvider } from '../calendar-provider';
 import type { RemoteCalendar } from '../remote-calendar';
 import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
@@ -30,11 +41,23 @@ import type { GraphEventDto } from './graph-event-dto';
 import { graphEventDtoSchema } from './graph-event-dto-schema';
 import type { GraphPageDto } from './graph-page-dto';
 import { graphPageDtoSchema } from './graph-page-dto-schema';
+import type { GraphRecurrenceDto } from './graph-recurrence-dto';
+import { graphRecurrenceDtoSchema } from './graph-recurrence-dto-schema';
+import { graphRecurrenceRuleOf } from './graph-recurrence-rule-of';
+import type { GraphSeries } from './graph-series';
+import type { GraphDeltaPage } from './graph-delta-page';
+import type { GraphDeltaState } from './graph-delta-state';
+import type { GraphRemovedDto } from './graph-removed-dto';
+import { graphRemovedDtoSchema } from './graph-removed-dto-schema';
 import { mapGraphEvent } from './map-graph-event';
+import { readGraphDeltaState } from './read-graph-delta-state';
+import { writeGraphDeltaState } from './write-graph-delta-state';
 
 const base: string = 'https://graph.microsoft.com/v1.0';
 const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
 const maximumPages: number = 50;
+/** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
+const fullSyncInterval: number = 24 * 60 * 60_000;
 const eventFields: string = [
   'id',
   'iCalUId',
@@ -57,7 +80,21 @@ const eventFields: string = [
   'type',
   'seriesMasterId',
   'originalStartTimeZone',
+  'showAs',
+  'sensitivity',
 ].join(',');
+
+/** Where each part of an event goes in Graph's event body. */
+const graphKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventField, ReadonlyArray<string>>([
+  [EventField.Title, ['subject']],
+  [EventField.Notes, ['body']],
+  [EventField.Location, ['location']],
+  [EventField.Times, ['start', 'end', 'isAllDay']],
+  [EventField.Attendees, ['attendees']],
+  [EventField.Reminder, ['isReminderOn', 'reminderMinutesBeforeStart']],
+  [EventField.ShowAs, ['showAs']],
+  [EventField.Privacy, ['sensitivity']],
+]);
 
 const responseActions: ReadonlyMap<InvitationResponse, string> = new Map<InvitationResponse, string>([
   [InvitationResponse.Accept, 'accept'],
@@ -77,6 +114,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     private readonly http: HttpClient,
     private readonly tokens: AccessTokenSource,
     private readonly fallbackTimeZone: () => string,
+    private readonly now: () => number = Date.now,
   ) {
     super();
   }
@@ -102,7 +140,101 @@ export class GraphCalendarProvider extends CalendarProvider {
     });
   }
 
+  public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    return this.fetchView(account, calendar, window);
+  }
+
+  /**
+   * The window through Graph's delta query: whole once a day, and between only what changed since
+   * the last delta link (deleted events included), so a quiet calendar costs one small request.
+   */
   public async fetchEvents(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    const state: GraphDeltaState | undefined = readGraphDeltaState(calendar.syncToken);
+    if (
+      state !== undefined &&
+      calendar.lastSyncedAt !== undefined &&
+      this.now() - state.fullSyncAt < fullSyncInterval
+    ) {
+      try {
+        return await this.fetchChanges(account, state);
+      } catch (error: unknown) {
+        // A delta link Graph no longer honours (410) starts over with the whole window.
+        if (!(error instanceof CalendarHttpError) || error.status !== 410) {
+          throw error;
+        }
+      }
+    }
+    const query: URLSearchParams = new URLSearchParams({
+      startDateTime: formatInstant(window.start),
+      endDateTime: formatInstant(window.end),
+    });
+    const page: GraphDeltaPage = await this.collectDelta(
+      account,
+      `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/calendarView/delta?${query.toString()}`,
+    );
+    return {
+      isUnchanged: false,
+      events: this.eventsOf(page.items),
+      syncToken:
+        page.deltaLink === undefined
+          ? undefined
+          : writeGraphDeltaState({ fullSyncAt: this.now(), link: page.deltaLink }),
+    };
+  }
+
+  private async fetchChanges(account: Account, state: GraphDeltaState): Promise<RemoteFetchResult> {
+    const page: GraphDeltaPage = await this.collectDelta(account, state.link);
+    const removed: Array<string> = [];
+    for (const item of page.items) {
+      const gone: ZodSafeParseResult<GraphRemovedDto> = graphRemovedDtoSchema.safeParse(item);
+      const event: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      if (gone.success) {
+        removed.push(gone.data.id);
+      } else if (event.success && event.data.isCancelled === true) {
+        removed.push(event.data.id);
+      }
+    }
+    return {
+      isUnchanged: page.items.length === 0,
+      isIncremental: true,
+      events: this.eventsOf(page.items),
+      removedRemoteIds: removed,
+      syncToken: writeGraphDeltaState({ fullSyncAt: state.fullSyncAt, link: page.deltaLink ?? state.link }),
+    };
+  }
+
+  private eventsOf(items: ReadonlyArray<unknown>): ReadonlyArray<RemoteEvent> {
+    return items.flatMap((item: unknown): ReadonlyArray<RemoteEvent> => {
+      if (graphRemovedDtoSchema.safeParse(item).success) {
+        return [];
+      }
+      const parsed: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      return parsed.success && parsed.data.isCancelled !== true
+        ? [mapGraphEvent(parsed.data, this.fallbackTimeZone())]
+        : [];
+    });
+  }
+
+  private async collectDelta(account: Account, firstUrl: string): Promise<GraphDeltaPage> {
+    const items: Array<unknown> = [];
+    let url: string | undefined = firstUrl;
+    for (let page: number = 0; url !== undefined && page < maximumPages; page++) {
+      const response: HttpResponse = await this.send(account, 'GET', url);
+      const parsed: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+      items.push(...parsed.value);
+      const delta: string | undefined = parsed['@odata.deltaLink'] ?? undefined;
+      if (delta !== undefined) {
+        // Kept only when it points back to Graph: the token must never go anywhere else.
+        return { items, deltaLink: delta.startsWith(`${base}/`) ? delta : undefined };
+      }
+      const next: string | undefined = parsed['@odata.nextLink'] ?? undefined;
+      url = next?.startsWith(`${base}/`) === true ? next : undefined;
+    }
+    // More pages than Orbit reads in one sync, or no link: no delta link, so the next sync starts over.
+    return { items };
+  }
+
+  private async fetchView(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     const query: URLSearchParams = new URLSearchParams({
       startDateTime: formatInstant(window.start),
       endDateTime: formatInstant(window.end),
@@ -130,7 +262,10 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'POST',
         `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events`,
-        graphEventBody(write.event, true),
+        graphEventBody(
+          write.event,
+          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        ),
       );
       return this.writeResult(response);
     }
@@ -153,7 +288,13 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
-        graphEventBody(write.event, !write.event.isSeriesInstance),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed,
+        // and only the parts the user changed go, so what Orbit doesn't show is kept.
+        onlyChangedFields(
+          graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
+          graphKeys,
+          write.fields,
+        ),
         write.etag,
       );
       return this.writeResult(response);
@@ -161,30 +302,33 @@ export class GraphCalendarProvider extends CalendarProvider {
     // A change to the whole series moves the series by as much as this occurrence moved.
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GraphEventDto = await this.getEvent(account, seriesId);
-    const body: Record<string, unknown> = graphEventBody(write.event, true);
+    const masterData: IcsEventData = mapGraphEvent(master, write.event.timeZone).data;
     const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
     const newStart: number | undefined = parseInstant(write.event.start);
-    const masterStart: number | undefined = parseInstant(mapGraphEvent(master, write.event.timeZone).data.start);
-    if (!write.event.isAllDay && originalStart !== undefined && newStart !== undefined && masterStart !== undefined) {
-      const start: number = masterStart + newStart - originalStart;
-      const end: number = start + (parseInstant(write.event.end) ?? newStart) - newStart;
-      const moved: Record<string, unknown> = graphEventBody(
-        { ...write.event, start: formatInstant(start), end: formatInstant(end) },
-        false,
-      );
-      body['start'] = moved['start'];
-      body['end'] = moved['end'];
-    } else {
+    const masterStart: number | undefined = parseInstant(masterData.start);
+    const isMoved: boolean =
+      !write.event.isAllDay && originalStart !== undefined && newStart !== undefined && masterStart !== undefined;
+    const start: number = (masterStart ?? 0) + (newStart ?? 0) - (originalStart ?? 0);
+    const end: number = start + (parseInstant(write.event.end) ?? newStart ?? 0) - (newStart ?? 0);
+    // The repeat, when it changed, is written from the series' own first start.
+    const body: Record<string, unknown> = onlyChangedFields(
+      graphEventBody(
+        isMoved
+          ? { ...write.event, start: formatInstant(start), end: formatInstant(end) }
+          : { ...write.event, start: masterData.start, end: masterData.end },
+        write.repeat,
+      ),
+      graphKeys,
+      write.fields,
+    );
+    if (!isMoved) {
       delete body['start'];
       delete body['end'];
     }
-    const response: HttpResponse = await this.send(
-      account,
-      'PATCH',
-      `${base}/me/events/${encodeURIComponent(seriesId)}`,
-      body,
-    );
-    return this.writeResult(response);
+    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(seriesId)}`, body);
+    // Every occurrence changes with the series; the next sync brings their new versions. The
+    // occurrence keeps its own id: the series' is not its.
+    return { remoteId: write.remoteId, etag: undefined };
   }
 
   public async delete(account: Account, _calendar: CalendarRecord, target: RemoteDelete): Promise<void> {
@@ -201,6 +345,41 @@ export class GraphCalendarProvider extends CalendarProvider {
     );
   }
 
+  public async fetchSeriesRule(
+    account: Account,
+    _calendar: CalendarRecord,
+    seriesRemoteId: string,
+  ): Promise<RecurrenceRule | undefined> {
+    const { master, recurrence } = await this.getSeries(account, seriesRemoteId);
+    return recurrence === undefined
+      ? undefined
+      : graphRecurrenceRuleOf(recurrence, master.isAllDay === true, this.zoneOf(master));
+  }
+
+  public async endSeries(account: Account, _calendar: CalendarRecord, end: RemoteSeriesEnd): Promise<void> {
+    const { master, recurrence } = await this.getSeries(account, end.seriesRemoteId);
+    if (recurrence === undefined) {
+      return;
+    }
+    const zone: string = this.zoneOf(master);
+    const before: CivilDate =
+      parseInstant(end.before) === undefined
+        ? (parseCivilDate(end.before) ?? civilDateOf(0, 'UTC'))
+        : civilDateOf(parseInstant(end.before) ?? 0, zone);
+    // Graph ends a series on a day, the last one an occurrence may fall on.
+    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(end.seriesRemoteId)}`, {
+      recurrence: {
+        pattern: recurrence.pattern,
+        range: {
+          ...recurrence.range,
+          type: 'endDate',
+          endDate: formatCivilDate(addDays(before, -1)),
+          numberOfOccurrences: 0,
+        },
+      },
+    });
+  }
+
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
     const action: string = responseActions.get(response.response) ?? 'accept';
     const remoteId: string = response.record.remoteId ?? '';
@@ -209,6 +388,24 @@ export class GraphCalendarProvider extends CalendarProvider {
       sendResponse: true,
     });
     return undefined;
+  }
+
+  private async getSeries(account: Account, id: string): Promise<GraphSeries> {
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/events/${encodeURIComponent(id)}?$select=${eventFields},recurrence`,
+    );
+    const body: unknown = this.json(response);
+    const master: GraphEventDto = graphEventDtoSchema.parse(body);
+    const recurrence: ZodSafeParseResult<GraphRecurrenceDto> = graphRecurrenceDtoSchema.safeParse(
+      typeof body === 'object' && body !== null && 'recurrence' in body ? body.recurrence : undefined,
+    );
+    return { master, recurrence: recurrence.success ? recurrence.data : undefined };
+  }
+
+  private zoneOf(master: GraphEventDto): string {
+    return ianaTimeZoneFor(master.originalStartTimeZone ?? undefined) ?? this.fallbackTimeZone();
   }
 
   private async getEvent(account: Account, id: string): Promise<GraphEventDto> {
@@ -258,7 +455,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
-      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"',
+      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text", odata.maxpagesize=250',
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';

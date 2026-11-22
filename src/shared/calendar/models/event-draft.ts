@@ -1,6 +1,7 @@
 import type { AttendeeDraft } from './attendee-draft';
 import type { CalendarId } from './calendar-id';
 import type { RecurrenceRule } from './recurrence-rule';
+import type { ShowAs } from './show-as';
 
 /**
  * What the event dialog, or an agent, asks Orbit to save.
@@ -18,4 +19,8 @@ export interface EventDraft {
   readonly recurrence?: RecurrenceRule | undefined;
   readonly attendees: ReadonlyArray<AttendeeDraft>;
   readonly reminderMinutes?: number | undefined;
+  /** How the time shows to others looking for a free slot; `undefined` when the server says nothing (busy). */
+  readonly showAs?: ShowAs | undefined;
+  /** Details hidden from people who share the calendar. */
+  readonly isPrivate?: boolean | undefined;
 }

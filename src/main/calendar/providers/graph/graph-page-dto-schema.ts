@@ -8,4 +8,5 @@ import type { GraphPageDto } from './graph-page-dto';
 export const graphPageDtoSchema: ZodType<GraphPageDto> = z.object({
   value: z.array(z.unknown()).max(1000),
   '@odata.nextLink': z.string().nullish(),
+  '@odata.deltaLink': z.string().nullish(),
 });

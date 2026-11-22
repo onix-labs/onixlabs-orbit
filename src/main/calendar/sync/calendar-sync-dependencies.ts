@@ -9,6 +9,8 @@ import type { CalendarStore } from '../storage/calendar-store';
 import type { EventStore } from '../storage/event-store';
 import type { NoticeStore } from '../storage/notice-store';
 import type { OutboxStore } from '../storage/outbox-store';
+import type { FetchedRangeStore } from '../storage/fetched-range-store';
+import type { UnsentStore } from '../storage/unsent-store';
 import type { Clock } from '../support/clock';
 import type { IdSource } from '../support/id-source';
 import type { TaskScheduler } from '../support/task-scheduler';
@@ -20,6 +22,8 @@ export interface CalendarSyncDependencies {
   readonly calendars: CalendarStore;
   readonly events: EventStore;
   readonly outbox: OutboxStore;
+  readonly unsent: UnsentStore;
+  readonly fetchedRanges: FetchedRangeStore;
   readonly notices: NoticeStore;
   readonly accounts: CalendarAccounts;
   readonly providers: ReadonlyMap<AccountProvider, CalendarProvider>;

@@ -1,13 +1,20 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import { ReminderState } from '@shared/calendar/models/reminder-state';
+import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
+import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewCalendar } from '../../../../core/platform/preview-calendar';
 import { CheckedPreviewOrbitBridge } from '../../../../../../testing/checked-preview-orbit-bridge';
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { flushAsync } from '../../../../../../testing/flush-async';
 import { wallMinute } from '../../layout/wall-minute';
 import { CalendarViewStore } from '../../services/calendar-view-store';
 import { CalendarPage } from './calendar-page';
@@ -76,6 +83,89 @@ describe('CalendarPage', (): void => {
     expect(store.error()).toBeUndefined();
     expect(moved === undefined ? undefined : wallMinute(Date.parse(moved.start), store.timeZone())).toBe(15 * 60);
     expect(moved?.hasAttendees).toBe(true);
+  });
+
+  it('renames and recolours a calendar', async (): Promise<void> => {
+    const work: CalendarSummary | undefined = store
+      .calendars()
+      .find((calendar: CalendarSummary): boolean => calendar.name === 'Calendar');
+    queryByTestId(fixture, `edit-calendar-${work?.id ?? ''}`)?.click();
+    await fixture.whenStable();
+    const name: HTMLInputElement | null = document.querySelector('[data-testid="calendar-name"] input');
+    if (name === null) {
+      throw new Error('No name field.');
+    }
+    name.value = 'Work';
+    name.dispatchEvent(new Event('input'));
+    document.querySelector<HTMLElement>('[data-testid="swatch-rose"]')?.click();
+    document.querySelector<HTMLFormElement>('[data-testid="edit-calendar-dialog"]')?.requestSubmit();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(store.calendars().find((calendar: CalendarSummary): boolean => calendar.id === work?.id)).toMatchObject({
+      name: 'Work',
+      color: CalendarColor.Rose,
+    });
+  });
+
+  it('lists a change that did not reach the account and settles it', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    const [event] = store.visibleOccurrences();
+    if (!(bridge.calendar instanceof PreviewCalendar) || event === undefined) {
+      throw new Error('No preview calendar.');
+    }
+    const preview: PreviewCalendar = bridge.calendar;
+    preview.unsent = [
+      {
+        id: 7,
+        kind: UnsentChangeKind.Failed,
+        calendarId: event.calendarId,
+        calendarName: 'Calendar',
+        eventId: event.eventId,
+        summary: `Changed “${event.title}”`,
+        message: 'Microsoft answered 400.',
+        createdAt: '2026-11-20T09:00:00.000Z',
+      },
+    ];
+    await store.refresh();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'unsent-changes')?.textContent).toContain('is not saved to Calendar');
+    queryByTestId(fixture, 'unsent-retry')?.click();
+    await fixture.whenStable();
+    await store.refresh();
+    await fixture.whenStable();
+
+    expect(preview.resolved).toEqual([{ id: 7, resolution: UnsentResolution.Retry }]);
+    expect(queryByTestId(fixture, 'unsent-changes')).toBeUndefined();
+  });
+
+  it('lists reminders that are due or missed, and dismisses one', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    const [event] = store.visibleOccurrences();
+    if (!(bridge.calendar instanceof PreviewCalendar) || event === undefined) {
+      throw new Error('No preview calendar.');
+    }
+    bridge.calendar.reminders = [
+      {
+        key: 'r1',
+        state: ReminderState.Missed,
+        eventId: event.eventId,
+        title: 'Standup',
+        start: event.start,
+        onlineMeetingUrl: 'https://teams.microsoft.com/l/meetup-join/abc',
+      },
+    ];
+    await store.refresh();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'reminder-list')?.textContent).toContain('Missed');
+    expect(queryByTestId(fixture, 'reminder-join')).toBeDefined();
+    queryByTestId(fixture, 'reminder-dismiss')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'reminder-list')).toBeUndefined();
   });
 
   it('leaves keys typed into fields alone', (): void => {

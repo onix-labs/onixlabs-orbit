@@ -9,6 +9,7 @@ import type { ZodSafeParseResult } from 'zod';
 
 import type { Database } from '../../storage/database';
 import { fitEvent } from '../mapping/fit-event';
+import { seriesEndOf } from './series-end-of';
 import type { SqliteRow } from '../../storage/sqlite-row';
 import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
@@ -41,8 +42,9 @@ export class EventStore {
   public constructor(private readonly database: Database) {}
 
   /**
-   * The events that may have an occurrence in a range: those that overlap it, every series that
-   * starts before it ends, and every changed occurrence of those series.
+   * The events that may have an occurrence in a range: those that overlap it, the series that start
+   * before it ends and haven't ended before it starts, and the changed occurrences that are in it
+   * or replace one that is. Rows saved before these were recorded are always included.
    * @param calendarIds The calendars to look in.
    * @param start The range's start, in milliseconds since the epoch.
    * @param end The range's end.
@@ -59,8 +61,10 @@ export class EventStore {
     const placeholders: string = calendarIds.map((): string => '?').join(', ');
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT data FROM calendar_events WHERE calendar_id IN (${placeholders})
-        AND ((start_ms < ? AND end_ms > ?) OR (is_recurring = 1 AND start_ms < ?) OR recurrence_id IS NOT NULL)`,
-      [...calendarIds, end + day, start - day, end + day],
+        AND ((start_ms < ? AND end_ms > ?)
+          OR (is_recurring = 1 AND start_ms < ? AND (series_end_ms IS NULL OR series_end_ms > ?))
+          OR (recurrence_id IS NOT NULL AND (original_start_ms IS NULL OR (original_start_ms < ? AND original_start_ms > ?))))`,
+      [...calendarIds, end + day, start - day, end + day, start - day, end + day, start - day],
     );
     return this.eventsOf(rows);
   }
@@ -123,18 +127,19 @@ export class EventStore {
 
   private saveStatement(record: EventRecord): SqliteStatement {
     const event: CalendarEvent = fitEvent(record.event);
-    const isRecurring: boolean = event.recurrence !== undefined;
+    const isRecurring: boolean = event.recurrence !== undefined || (event.recurrenceDates ?? []).length > 0;
     return {
       sql: `INSERT INTO calendar_events
         (id, calendar_id, uid, recurrence_id, remote_id, etag, series_remote_id, data, start_ms, end_ms, is_recurring,
-         raw_ics, sync_state, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         raw_ics, sync_state, updated_at, series_end_ms, original_start_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET
           calendar_id = excluded.calendar_id, uid = excluded.uid, recurrence_id = excluded.recurrence_id,
           remote_id = excluded.remote_id, etag = excluded.etag, series_remote_id = excluded.series_remote_id,
           data = excluded.data, start_ms = excluded.start_ms, end_ms = excluded.end_ms,
           is_recurring = excluded.is_recurring, raw_ics = excluded.raw_ics, sync_state = excluded.sync_state,
-          updated_at = excluded.updated_at`,
+          updated_at = excluded.updated_at, series_end_ms = excluded.series_end_ms,
+          original_start_ms = excluded.original_start_ms`,
       parameters: [
         event.id,
         event.calendarId,
@@ -150,6 +155,8 @@ export class EventStore {
         record.rawIcs ?? null,
         record.syncState,
         event.updatedAt,
+        isRecurring ? (seriesEndOf(event) ?? null) : bound(event.end, true),
+        event.recurrenceId === undefined ? null : bound(event.recurrenceId, false),
       ],
     };
   }

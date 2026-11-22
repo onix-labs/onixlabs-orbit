@@ -77,3 +77,8 @@
   color: var(--pebble-text-muted);
   font-size: var(--pebble-text-xs);
 }
+
+.agenda-entry__unsaved {
+  color: var(--pebble-warning-text);
+  font-size: var(--pebble-text-xs);
+}

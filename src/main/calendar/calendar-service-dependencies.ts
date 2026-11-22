@@ -4,6 +4,7 @@ import type { CalendarStore } from './storage/calendar-store';
 import type { EventStore } from './storage/event-store';
 import type { NoticeStore } from './storage/notice-store';
 import type { OutboxStore } from './storage/outbox-store';
+import type { UnsentStore } from './storage/unsent-store';
 import type { Clock } from './support/clock';
 import type { IdSource } from './support/id-source';
 
@@ -14,6 +15,7 @@ export interface CalendarServiceDependencies {
   readonly calendars: CalendarStore;
   readonly events: EventStore;
   readonly outbox: OutboxStore;
+  readonly unsent: UnsentStore;
   readonly settings: CalendarSettingsStore;
   readonly notices: NoticeStore;
   readonly accounts: CalendarAccounts;

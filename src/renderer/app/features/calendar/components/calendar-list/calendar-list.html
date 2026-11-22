@@ -47,6 +47,19 @@
               class="calendar-row__action"
               [variant]="ghost"
               [size]="small"
+              [attr.aria-label]="'Rename or recolour ' + row.calendar.name"
+              [attr.data-testid]="'edit-calendar-' + row.calendar.id"
+              pebbleTooltip="Name and colour"
+              (click)="editCalendar.emit(row.calendar)"
+            >
+              <pebble-icon name="pencil" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              class="calendar-row__action"
+              [variant]="ghost"
+              [size]="small"
               [attr.aria-label]="'Export ' + row.calendar.name"
               pebbleTooltip="Export as .ics"
               (click)="exportCalendar.emit(row.calendar)"

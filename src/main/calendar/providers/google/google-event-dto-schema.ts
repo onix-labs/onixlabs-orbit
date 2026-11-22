@@ -42,6 +42,8 @@ export const googleEventDtoSchema: ZodType<GoogleEventDto> = z.object({
   attendees: z.array(googleAttendeeDtoSchema).max(2000).nullish(),
   reminders: z.object({ useDefault: z.boolean().nullish(), overrides: z.array(reminder).max(10).nullish() }).nullish(),
   hangoutLink: z.string().max(2048).nullish(),
+  transparency: z.string().max(16).nullish(),
+  visibility: z.string().max(16).nullish(),
   conferenceData: z
     .object({
       entryPoints: z

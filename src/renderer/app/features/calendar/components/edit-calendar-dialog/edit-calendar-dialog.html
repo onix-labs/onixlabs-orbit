@@ -1,0 +1,28 @@
+<form [formGroup]="form" (ngSubmit)="submit()" data-testid="edit-calendar-dialog">
+  <pebble-dialog heading="Calendar">
+    @if (error(); as message) {
+      <pebble-notice [intent]="warning">{{ message }}</pebble-notice>
+    }
+    <pebble-text-field label="Name" formControlName="name" data-testid="calendar-name" />
+    @if (isAccountCalendar) {
+      <p class="edit__text">The name and colour are Orbit's own; your account keeps its own.</p>
+    }
+    <fieldset class="edit__colors">
+      <legend class="edit__legend">Colour</legend>
+      @for (option of colors; track option.color) {
+        <button
+          type="button"
+          class="swatch"
+          [class]="option.className"
+          [class.swatch--chosen]="color() === option.color"
+          [attr.aria-label]="option.label"
+          [attr.aria-pressed]="color() === option.color"
+          [attr.data-testid]="'swatch-' + option.color"
+          (click)="chooseColor(option.color)"
+        ></button>
+      }
+    </fieldset>
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Save</button>
+  </pebble-dialog>
+</form>

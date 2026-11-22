@@ -1,0 +1,45 @@
+:host {
+  display: block;
+}
+
+.reminders__title {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  margin: 0 0 var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}
+
+.reminders__list {
+  display: grid;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder {
+  display: grid;
+  padding: var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface-alt);
+}
+
+.reminder__title {
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+}
+
+.reminder__when {
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+}
+
+.reminder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-2);
+}

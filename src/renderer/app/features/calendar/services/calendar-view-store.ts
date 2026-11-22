@@ -8,9 +8,14 @@ import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -27,6 +32,10 @@ import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id'
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { agendaLength, viewDays } from '../layout/view-days';
 import { formatViewTitle } from '../layout/format-view-title';
+
+/** The window kept on this computer around today (as the main process's sync keeps it). */
+const keptBefore: number = 60 * 86_400_000;
+const keptAfter: number = 365 * 86_400_000;
 
 /**
  * The calendar screen's state: which calendars there are, the view and the date it shows, and the
@@ -50,6 +59,12 @@ export class CalendarViewStore {
     ReadonlyArray<CalendarOccurrence>
   >([]);
   public readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Reminders that are due, snoozed or were missed. */
+  public readonly reminders: WritableSignal<ReadonlyArray<ReminderItem>> = signal<ReadonlyArray<ReminderItem>>([]);
+  /** True while a span beyond the usual window is being fetched from the accounts. */
+  public readonly isLoadingRange: WritableSignal<boolean> = signal<boolean>(false);
+  /** Changes that did not reach the user's accounts, waiting on the user. */
+  public readonly unsent: WritableSignal<ReadonlyArray<UnsentChange>> = signal<ReadonlyArray<UnsentChange>>([]);
   public readonly isLoaded: WritableSignal<boolean> = signal<boolean>(false);
   /** Now, moved on by the page every half minute so the "now" line and today follow the clock. */
   public readonly now: WritableSignal<number> = signal<number>(Date.now());
@@ -110,12 +125,16 @@ export class CalendarViewStore {
   public async refresh(): Promise<void> {
     const request: number = ++this.request;
     try {
-      const [calendars, settings, status, invitations] = await Promise.all([
+      const [calendars, settings, status, invitations, unsent, reminders] = await Promise.all([
         this.bridge.calendar.listCalendars(),
         this.bridge.calendar.getSettings(),
         this.bridge.calendar.getSyncStatus(),
         this.bridge.calendar.listInvitations(),
+        this.bridge.calendar.listUnsent(),
+        this.bridge.calendar.listReminders(),
       ]);
+      this.unsent.set(unsent);
+      this.reminders.set(reminders);
       this.calendars.set(calendars);
       this.settings.set(settings);
       this.status.set(status);
@@ -168,6 +187,15 @@ export class CalendarViewStore {
     return this.bridge.calendar.getEvent({ eventId });
   }
 
+  /** The repeat of an Outlook or Google series; `undefined` when it can't be fetched (offline). */
+  public async getSeriesRule(eventId: CalendarEventId): Promise<RecurrenceRule | undefined> {
+    try {
+      return (await this.bridge.calendar.getSeriesRule({ eventId })).rule;
+    } catch {
+      return undefined;
+    }
+  }
+
   public async save(request: SaveEventRequest): Promise<boolean> {
     return this.attempt('Orbit could not save the event.', async (): Promise<void> => {
       await this.bridge.calendar.saveEvent(request);
@@ -188,6 +216,29 @@ export class CalendarViewStore {
     return result;
   }
 
+  /** Opens a meeting's link in the system's browser (HTTPS only, checked again by the main process). */
+  public async openLink(url: string): Promise<void> {
+    await this.bridge.app.openExternal({ url });
+  }
+
+  public async snoozeReminder(reminder: ReminderItem, minutes: number): Promise<boolean> {
+    return this.attempt('Orbit could not snooze the reminder.', async (): Promise<void> => {
+      await this.bridge.calendar.snoozeReminder({ reminderKey: reminder.key, minutes });
+    });
+  }
+
+  public async dismissReminder(reminder: ReminderItem): Promise<boolean> {
+    return this.attempt('Orbit could not dismiss the reminder.', async (): Promise<void> => {
+      await this.bridge.calendar.dismissReminder({ reminderKey: reminder.key });
+    });
+  }
+
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<boolean> {
+    return this.attempt('Orbit could not settle that change.', async (): Promise<void> => {
+      await this.bridge.calendar.resolveUnsent(request);
+    });
+  }
+
   public async toggleCalendar(calendar: CalendarSummary): Promise<void> {
     // Shown or hidden at once; the main process remembers it.
     this.calendars.update((calendars: ReadonlyArray<CalendarSummary>): ReadonlyArray<CalendarSummary> =>
@@ -203,6 +254,12 @@ export class CalendarViewStore {
   public async recolor(calendar: CalendarSummary, color: CalendarColor): Promise<boolean> {
     return this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
       await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, color });
+    });
+  }
+
+  public async restyleCalendar(calendar: CalendarSummary, name: string, color: CalendarColor): Promise<boolean> {
+    return this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, name, color });
     });
   }
 
@@ -264,13 +321,33 @@ export class CalendarViewStore {
       return;
     }
     const zone: string = this.timeZone();
-    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences({
+    const range: OccurrenceRangeRequest = {
       start: new Date(startOfDay(first, zone)).toISOString(),
       end: new Date(startOfDay(addDays(last, 1), zone)).toISOString(),
-    });
+    };
+    await this.ensureRange(range, request);
+    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences(range);
     // A slower answer for a range the user has already left is dropped.
     if (request === this.request) {
       this.occurrences.set(occurrences);
+    }
+  }
+
+  /** Asks the accounts for a span beyond the window kept on this computer, showing Loading… meanwhile. */
+  private async ensureRange(range: OccurrenceRangeRequest, request: number): Promise<void> {
+    const now: number = this.now();
+    if (Date.parse(range.start) >= now - keptBefore && Date.parse(range.end) <= now + keptAfter) {
+      return;
+    }
+    this.isLoadingRange.set(true);
+    try {
+      await this.bridge.calendar.ensureRange(range);
+    } catch {
+      // Offline, say: what this computer has is shown.
+    } finally {
+      if (request === this.request) {
+        this.isLoadingRange.set(false);
+      }
     }
   }
 
