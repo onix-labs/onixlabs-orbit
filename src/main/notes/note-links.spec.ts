@@ -78,7 +78,8 @@ describe('Links between notes', (): void => {
     expect((await bed.notes.get(noteIdFor(500, 'a')))?.body).toContain('[[Project plan]]');
     expect((await bed.service.getNote(target.id))?.title).toBe('Project plan');
     expect(await bed.service.listBacklinks(target.id)).toHaveLength(1000);
-  });
+    // Setting up 1,000 notes is slow on a loaded machine; the rename itself is held to its own limit above.
+  }, 60_000);
 
   it('keeps links attached while a new title is still being typed', async (): Promise<void> => {
     const target: Note = await bed.service.createNote({ title: 'Garden' });
