@@ -76,6 +76,10 @@
   color: var(--pebble-primary-contrast);
 }
 
+.month-chip--unsaved {
+  border-left-style: dotted;
+}
+
 .month-chip--tentative {
   border-left-style: dashed;
 }

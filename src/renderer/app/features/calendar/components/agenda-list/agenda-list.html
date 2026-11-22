@@ -17,6 +17,9 @@
               @if (entry.occurrence.onlineMeetingUrl) {
                 <pebble-icon class="agenda-entry__meeting" name="video" label="Online meeting" />
               }
+              @if (entry.occurrence.isUnsaved) {
+                <span class="agenda-entry__unsaved">Not saved to your account</span>
+              }
               @if (entry.response) {
                 <span class="agenda-entry__response">{{ entry.response }}</span>
               }

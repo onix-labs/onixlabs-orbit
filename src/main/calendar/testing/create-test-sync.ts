@@ -24,6 +24,7 @@ export function createTestSync(
     calendars: bed.calendars,
     events: bed.events,
     outbox: bed.outbox,
+    unsent: bed.unsent,
     notices: bed.notices,
     accounts: bed.accounts,
     providers,

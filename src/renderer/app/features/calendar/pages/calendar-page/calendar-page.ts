@@ -29,7 +29,9 @@ import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-s
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -58,6 +60,7 @@ import { MonthGrid } from '../../components/month-grid/month-grid';
 import { SettingsDialog } from '../../components/settings-dialog/settings-dialog';
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
+import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
@@ -85,6 +88,7 @@ const tick: number = 30_000;
     MonthGrid,
     Notice,
     TimeGrid,
+    UnsentChanges,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -112,6 +116,7 @@ export class CalendarPage implements OnInit {
   protected readonly isSyncing: Signal<boolean>;
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
+  protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
 
   public constructor(
     private readonly store: CalendarViewStore,
@@ -135,6 +140,7 @@ export class CalendarPage implements OnInit {
     this.timeZone = store.timeZone;
     this.settings = store.settings;
     this.error = store.error;
+    this.unsent = store.unsent;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
@@ -217,6 +223,10 @@ export class CalendarPage implements OnInit {
 
   protected async syncNow(): Promise<void> {
     await this.store.syncNow();
+  }
+
+  protected async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    await this.store.resolveUnsent(request);
   }
 
   protected dismissError(): void {

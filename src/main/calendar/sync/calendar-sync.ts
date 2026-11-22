@@ -9,6 +9,7 @@ import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-s
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 
 import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
@@ -29,6 +30,7 @@ import type { OutboxEntry } from '../storage/outbox-entry';
 import { OutboxOperation } from '../storage/outbox-operation';
 import { SyncState } from '../storage/sync-state';
 import type { CancelTask } from '../support/cancel-task';
+import type { AdoptedExceptions } from './adopted-exceptions';
 import type { CalendarSyncDependencies } from './calendar-sync-dependencies';
 
 const day: number = 86_400_000;
@@ -40,6 +42,11 @@ const subscriptionInterval: number = 60 * minute;
 const pushDelay: number = 1500;
 const maximumAttempts: number = 5;
 const colors: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
+
+function sameInstant(left: string, right: string): boolean {
+  const leftInstant: number = Date.parse(left);
+  return Number.isNaN(leftInstant) ? left === right : leftInstant === Date.parse(right);
+}
 
 function messageOf(error: unknown): string {
   if (error instanceof AccountSignInRequiredError || error instanceof CalendarAuthError) {
@@ -294,12 +301,13 @@ export class CalendarSync {
       try {
         await this.pushEntry(account, provider, calendar, entry);
         await this.deps.outbox.remove(entry.id);
+        await this.deps.unsent.removeFailed(entry.eventId);
       } catch (error: unknown) {
         if (error instanceof CalendarConflictError) {
-          // The server's copy is newer: keep it. The pull that follows replaces Orbit's copy.
+          // The server's copy is newer: it shows, and the user's version waits for them to choose.
           this.deps.logger.warn('calendar', `A change to ${calendar.name} conflicted with the server's copy.`, error);
-          this.runNotes.push('An event changed elsewhere while you edited it; the newer copy was kept.');
-          await this.deps.outbox.remove(entry.id);
+          this.runNotes.push('An event changed elsewhere while you edited it. Choose which version to keep.');
+          await this.setAside(entry, UnsentChangeKind.Conflict, 'It was changed elsewhere at the same time.');
           await this.markSynced(entry.eventId);
           continue;
         }
@@ -314,10 +322,10 @@ export class CalendarSync {
         }
         await this.deps.outbox.recordFailure(entry.id, messageOf(error));
         if (entry.attempts + 1 >= maximumAttempts) {
+          // The user's version stays showing, marked as not saved, until they try again or discard it.
           this.deps.logger.error('calendar', `Gave up sending a change to ${calendar.name}.`, error);
-          this.runNotes.push(`A change to ${calendar.name} could not be sent and was dropped.`);
-          await this.deps.outbox.remove(entry.id);
-          await this.markSynced(entry.eventId);
+          this.runNotes.push(`A change to ${calendar.name} could not be saved to your account.`);
+          await this.setAside(entry, UnsentChangeKind.Failed, messageOf(error));
         }
       }
     }
@@ -395,6 +403,22 @@ export class CalendarSync {
     );
   }
 
+  /** Moves a change from the outbox to the changes waiting on the user, with their version. */
+  private async setAside(entry: OutboxEntry, kind: UnsentChangeKind, message: string): Promise<void> {
+    const record: EventRecord | undefined = await this.deps.events.get(entry.eventId);
+    await this.deps.unsent.add({
+      kind,
+      calendarId: entry.calendarId,
+      eventId: entry.eventId,
+      operation: entry.operation,
+      payload: entry.payload,
+      event: entry.operation === OutboxOperation.Delete ? undefined : record?.event,
+      message,
+    });
+    await this.deps.outbox.remove(entry.id);
+    this.deps.changed('unsent');
+  }
+
   private async markSynced(eventId: CalendarEventId): Promise<void> {
     const record: EventRecord | undefined = await this.deps.events.get(eventId);
     if (record !== undefined) {
@@ -470,12 +494,16 @@ export class CalendarSync {
     );
     const now: number = this.deps.clock.now();
     const seen: Set<string> = new Set<string>();
-    const saved: Array<EventRecord> = [];
+    const adopted: AdoptedExceptions = await this.adoptExceptions(calendar, existing, remote);
+    const saved: Array<EventRecord> = [...adopted.saved];
     const invitations: Array<CalendarEvent> = [];
     for (const item of remote) {
       const key: string = keyOf(item.remoteId, item.data.recurrenceId);
       seen.add(key);
       const match: EventRecord | undefined = byKey.get(key);
+      if (adopted.skipped.has(item.remoteId)) {
+        continue;
+      }
       if (match?.syncState === SyncState.Pending) {
         // Orbit's change has not reached the server yet; it is sent before the next pull.
         continue;
@@ -523,10 +551,14 @@ export class CalendarSync {
       ),
     );
     const now: number = this.deps.clock.now();
-    const saved: Array<EventRecord> = [];
+    const adopted: AdoptedExceptions = await this.adoptExceptions(calendar, existing, changed);
+    const saved: Array<EventRecord> = [...adopted.saved];
     const invitations: Array<CalendarEvent> = [];
     for (const item of changed) {
       const match: EventRecord | undefined = byRemoteId.get(item.remoteId);
+      if (adopted.skipped.has(item.remoteId)) {
+        continue;
+      }
       if (match?.syncState === SyncState.Pending) {
         continue;
       }
@@ -542,13 +574,91 @@ export class CalendarSync {
         return record === undefined || record.syncState === SyncState.Pending ? [] : [record.event.id];
       },
     );
-    removed.push(...this.replacedSeries(existing, changed));
+    removed.push(
+      ...this.replacedSeries(existing, changed).filter((id: CalendarEventId): boolean => !adopted.adopted.has(id)),
+    );
     if (saved.length > 0 || removed.length > 0) {
       await this.deps.events.saveAll(saved, removed);
     }
     for (const invitation of invitations) {
       await this.announce(invitation);
     }
+  }
+
+  /**
+   * A series Orbit made reaches Outlook or Google as its pattern alone. Once the provider lists the
+   * occurrences it expanded, the dates the user deleted meanwhile are deleted there too, and the
+   * occurrences the user changed are sent as changes to the provider's own occurrences, so none is
+   * left waiting for ever.
+   */
+  private async adoptExceptions(
+    calendar: CalendarRecord,
+    existing: ReadonlyArray<EventRecord>,
+    remote: ReadonlyArray<RemoteEvent>,
+  ): Promise<AdoptedExceptions> {
+    const skipped: Set<string> = new Set<string>();
+    const saved: Array<EventRecord> = [];
+    const adopted: Set<CalendarEventId> = new Set<CalendarEventId>();
+    const masters: ReadonlyArray<EventRecord> = existing.filter(
+      (record: EventRecord): boolean =>
+        !record.event.isSeriesInstance &&
+        record.event.recurrence !== undefined &&
+        record.event.recurrenceId === undefined &&
+        record.remoteId !== undefined &&
+        record.syncState === SyncState.Synced,
+    );
+    for (const master of masters) {
+      const occurrences: ReadonlyArray<RemoteEvent> = remote.filter(
+        (item: RemoteEvent): boolean => item.isSeriesInstance && item.seriesRemoteId === master.remoteId,
+      );
+      if (occurrences.length === 0) {
+        continue;
+      }
+      const at: (start: string) => RemoteEvent | undefined = (start: string): RemoteEvent | undefined =>
+        occurrences.find((item: RemoteEvent): boolean => sameInstant(item.data.start, start));
+      for (const date of master.event.exceptionDates) {
+        const occurrence: RemoteEvent | undefined = at(date);
+        if (occurrence !== undefined && !skipped.has(occurrence.remoteId)) {
+          skipped.add(occurrence.remoteId);
+          await this.deps.outbox.add(calendar.id, master.event.id, OutboxOperation.Delete, {
+            remoteId: occurrence.remoteId,
+            etag: occurrence.etag,
+            seriesRemoteId: occurrence.seriesRemoteId,
+            uid: master.event.uid,
+            scope: EditScope.Occurrence,
+          });
+        }
+      }
+      const overrides: ReadonlyArray<EventRecord> = existing.filter(
+        (record: EventRecord): boolean =>
+          record.event.uid === master.event.uid &&
+          record.event.recurrenceId !== undefined &&
+          !record.event.isSeriesInstance,
+      );
+      for (const override of overrides) {
+        const occurrence: RemoteEvent | undefined = at(override.event.recurrenceId ?? '');
+        if (occurrence === undefined || skipped.has(occurrence.remoteId)) {
+          continue;
+        }
+        skipped.add(occurrence.remoteId);
+        adopted.add(override.event.id);
+        saved.push({
+          event: { ...override.event, recurrenceId: undefined, isSeriesInstance: true },
+          remoteId: occurrence.remoteId,
+          etag: occurrence.etag,
+          seriesRemoteId: occurrence.seriesRemoteId,
+          syncState: SyncState.Pending,
+        });
+        await this.deps.outbox.add(calendar.id, override.event.id, OutboxOperation.Update, {
+          scope: EditScope.Occurrence,
+        });
+      }
+    }
+    if (skipped.size > 0) {
+      // What was just queued goes in another run straight after this one.
+      this.requests++;
+    }
+    return { skipped, saved, adopted };
   }
 
   /**

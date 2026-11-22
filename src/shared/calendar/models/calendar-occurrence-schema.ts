@@ -30,4 +30,5 @@ export const calendarOccurrenceSchema: ZodType<CalendarOccurrence> = z.strictObj
   reminderMinutes: z.int().min(0).max(40_320).optional(),
   color: z.enum(CalendarColor),
   isReadOnly: z.boolean(),
+  isUnsaved: z.boolean().optional(),
 });

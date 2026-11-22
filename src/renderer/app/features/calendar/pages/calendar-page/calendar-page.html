@@ -50,6 +50,9 @@
         {{ message }}
       </pebble-notice>
     }
+    @if (unsent().length > 0) {
+      <app-unsent-changes [changes]="unsent()" [timeZone]="timeZone()" (resolve)="resolveUnsent($event)" />
+    }
     <div class="calendar__view">
       @switch (view()) {
         @case (views.Month) {

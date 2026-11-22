@@ -307,7 +307,12 @@ Google Calendar API v3 (occurrences expanded by Google, a full fetch of the wind
 sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
 only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
 only what changed (`isIncremental`), which the sync applies without dropping anything else. Changes apply locally at once and queue in `calendar_outbox`, sent in order with the
-server's ETag. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
+server's ETag. A change that clashes with one made elsewhere, or that the server refuses five times,
+moves to `calendar_unsent` (migration 301) with the user's version, and the calendar lists it above
+the view: after a clash both versions with Keep mine and Keep the account's, otherwise Try Again and
+Discard, with the event marked "Not saved to your account" meanwhile. Changes made to a new series
+before Outlook or Google had it (a deleted date, a changed occurrence) are sent as soon as their
+occurrences are listed. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
 posted; reminders are desktop notifications with snooze.
 
 Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the

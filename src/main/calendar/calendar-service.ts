@@ -12,6 +12,9 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
+import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
+import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
 import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
 import { expandEvents } from '@shared/calendar/recurrence/expand-events';
 import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
@@ -30,6 +33,7 @@ import type { FreeSlot } from '@shared/calendar/requests/free-slot';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
@@ -50,6 +54,9 @@ import type { EventRecord } from './storage/event-record';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
 import type { RepeatChange } from './storage/repeat-change';
+import type { UnsentRecord } from './storage/unsent-record';
+import { unsentSummary } from './storage/unsent-summary';
+import { unsentVersionOf } from './storage/unsent-version-of';
 import { SyncState } from './storage/sync-state';
 
 const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
@@ -178,9 +185,15 @@ export class CalendarService {
       start,
       end,
     );
+    const unsaved: ReadonlySet<CalendarEventId> = await this.deps.unsent.failedEventIds();
     return expandEvents(events, start, end, this.viewTimeZone()).map(
-      (occurrence: ExpandedOccurrence): CalendarOccurrence =>
-        toOccurrence(occurrence, colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue),
+      (occurrence: ExpandedOccurrence): CalendarOccurrence => {
+        const shown: CalendarOccurrence = toOccurrence(
+          occurrence,
+          colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+        );
+        return unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown;
+      },
     );
   }
 
@@ -357,6 +370,64 @@ export class CalendarService {
       replyIcs: writeInvitationReply(toIcsEventData(existing.event, 0), me, status, this.deps.clock.now()),
       replyTo: existing.event.organizer.email,
     };
+  }
+
+  /** The changes that did not reach the user's accounts, with both versions after a clash. */
+  public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {
+    const calendars: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const changes: Array<UnsentChange> = [];
+    for (const record of await this.deps.unsent.list()) {
+      const current: EventRecord | undefined = await this.deps.events.get(record.eventId);
+      const title: string = record.event?.title ?? current?.event.title ?? '';
+      changes.push({
+        id: record.id,
+        kind: record.kind,
+        calendarId: record.calendarId,
+        calendarName:
+          calendars.find((calendar: CalendarRecord): boolean => calendar.id === record.calendarId)?.name ?? '',
+        eventId: record.eventId,
+        summary: unsentSummary(record.operation, title),
+        message: record.message,
+        mine: record.event === undefined ? undefined : unsentVersionOf(record.event),
+        theirs:
+          record.kind === UnsentChangeKind.Conflict && current !== undefined
+            ? unsentVersionOf(current.event)
+            : undefined,
+        createdAt: record.createdAt,
+      });
+    }
+    return changes;
+  }
+
+  /**
+   * Settles a change that did not reach the account. Trying again queues it as it was. Discarding
+   * shows the account's version: a new event goes, and the calendar is fetched whole on the next
+   * sync. After a clash, keeping the user's version sends it over the account's.
+   */
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    const record: UnsentRecord | undefined = await this.deps.unsent.get(request.id);
+    if (record === undefined) {
+      throw new CalendarStoreError('That change has already been settled.');
+    }
+    const current: EventRecord | undefined = await this.deps.events.get(record.eventId);
+    switch (request.resolution) {
+      case UnsentResolution.Retry:
+        if (current !== undefined || record.operation === OutboxOperation.Delete) {
+          await this.deps.outbox.add(record.calendarId, record.eventId, record.operation, record.payload);
+        }
+        break;
+      case UnsentResolution.Discard:
+        await this.discardUnsent(record, current);
+        break;
+      case UnsentResolution.KeepMine:
+        await this.keepMine(record, current);
+        break;
+      case UnsentResolution.KeepTheirs:
+        break;
+    }
+    await this.deps.unsent.remove(record.id);
+    this.deps.requestSync();
+    this.deps.changed('unsent');
   }
 
   public async createCalendar(name: string, color: CalendarColor): Promise<CalendarSummary> {
@@ -764,6 +835,46 @@ export class CalendarService {
     }
     this.deps.changed('event');
     return override;
+  }
+
+  private async discardUnsent(record: UnsentRecord, current: EventRecord | undefined): Promise<void> {
+    if (record.operation === OutboxOperation.Create) {
+      // The account never had it.
+      const series: ReadonlyArray<EventRecord> =
+        current === undefined ? [] : await this.deps.events.series(record.calendarId, current.event.uid);
+      await this.deps.events.saveAll(
+        [],
+        series.map((item: EventRecord): CalendarEventId => item.event.id),
+      );
+      return;
+    }
+    if (current !== undefined) {
+      await this.deps.events.save({ ...current, syncState: SyncState.Synced });
+    }
+    // An incremental sync would not send the event again; a whole fetch brings the account's copy.
+    const calendar: CalendarRecord | undefined = await this.deps.calendars.get(record.calendarId);
+    if (calendar !== undefined) {
+      await this.deps.calendars.save({ ...calendar, syncToken: undefined });
+    }
+  }
+
+  private async keepMine(record: UnsentRecord, current: EventRecord | undefined): Promise<void> {
+    const mine: CalendarEvent | undefined = record.event;
+    if (mine === undefined) {
+      return;
+    }
+    if (current === undefined) {
+      // Deleted on the account meanwhile: the user's version goes back as a new event.
+      await this.deps.events.save({ event: mine, syncState: SyncState.Pending });
+      await this.deps.outbox.add(record.calendarId, mine.id, OutboxOperation.Create, { scope: EditScope.Series });
+      return;
+    }
+    await this.deps.events.save({
+      ...current,
+      event: { ...mine, id: current.event.id, calendarId: current.event.calendarId, updatedAt: this.now() },
+      syncState: SyncState.Pending,
+    });
+    await this.deps.outbox.add(record.calendarId, current.event.id, OutboxOperation.Update, record.payload);
   }
 
   /**

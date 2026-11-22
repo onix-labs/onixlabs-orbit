@@ -3,6 +3,7 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
 import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
@@ -11,6 +12,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -28,6 +30,8 @@ import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import
 import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
 import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
 import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
+import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-unsent-contract';
+import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
@@ -130,6 +134,13 @@ export class CalendarHandlers {
     registry.handle(calendarUpdateSettingsContract, async (settings: CalendarSettings): Promise<CalendarSettings> =>
       this.service.updateSettings(settings),
     );
+    registry.handle(calendarListUnsentContract, async (): Promise<ReadonlyArray<UnsentChange>> =>
+      this.service.listUnsent(),
+    );
+    registry.handle(calendarResolveUnsentContract, async (request: ResolveUnsentRequest): Promise<undefined> => {
+      await this.service.resolveUnsent(request);
+      return undefined;
+    });
     registry.handle(calendarSnoozeReminderContract, async (request: SnoozeRequest): Promise<undefined> => {
       await this.reminders.snooze(request.reminderKey, request.minutes);
       return undefined;

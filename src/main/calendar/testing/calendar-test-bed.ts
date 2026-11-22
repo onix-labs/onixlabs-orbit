@@ -12,6 +12,7 @@ import { CalendarStore } from '../storage/calendar-store';
 import { EventStore } from '../storage/event-store';
 import { NoticeStore } from '../storage/notice-store';
 import { OutboxStore } from '../storage/outbox-store';
+import { UnsentStore } from '../storage/unsent-store';
 import { IdSource } from '../support/id-source';
 import { FakeAccountDirectory } from './fake-account-directory';
 import { ManualClock } from './manual-clock';
@@ -24,6 +25,7 @@ export class CalendarTestBed {
   public readonly calendars: CalendarStore = new CalendarStore(this.database);
   public readonly events: EventStore = new EventStore(this.database);
   public readonly outbox: OutboxStore = new OutboxStore(this.database);
+  public readonly unsent: UnsentStore = new UnsentStore(this.database);
   public readonly notices: NoticeStore = new NoticeStore(this.database);
   public readonly settings: CalendarSettingsStore = new CalendarSettingsStore(this.database);
   public readonly ids: IdSource = new IdSource();
@@ -42,6 +44,7 @@ export class CalendarTestBed {
       calendars: this.calendars,
       events: this.events,
       outbox: this.outbox,
+      unsent: this.unsent,
       settings: this.settings,
       notices: this.notices,
       accounts: this.accounts,

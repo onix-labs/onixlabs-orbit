@@ -32,6 +32,7 @@ import { CalendarStore } from './storage/calendar-store';
 import { EventStore } from './storage/event-store';
 import { NoticeStore } from './storage/notice-store';
 import { OutboxStore } from './storage/outbox-store';
+import { UnsentStore } from './storage/unsent-store';
 import { IdSource } from './support/id-source';
 import { SystemClock } from './support/system-clock';
 import { TimerTaskScheduler } from './support/timer-task-scheduler';
@@ -54,6 +55,7 @@ export class CalendarModule extends FeatureModule {
     const calendars: CalendarStore = new CalendarStore(context.database);
     const events: EventStore = new EventStore(context.database);
     const outbox: OutboxStore = new OutboxStore(context.database);
+    const unsent: UnsentStore = new UnsentStore(context.database);
     const notices: NoticeStore = new NoticeStore(context.database);
     const settings: CalendarSettingsStore = new CalendarSettingsStore(context.database);
     await settings.load();
@@ -69,6 +71,7 @@ export class CalendarModule extends FeatureModule {
       calendars,
       events,
       outbox,
+      unsent,
       settings,
       notices,
       accounts,
@@ -105,6 +108,7 @@ export class CalendarModule extends FeatureModule {
       calendars,
       events,
       outbox,
+      unsent,
       notices,
       accounts,
       providers,

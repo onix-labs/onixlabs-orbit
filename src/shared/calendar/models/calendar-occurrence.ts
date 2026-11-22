@@ -27,4 +27,6 @@ export interface CalendarOccurrence {
   readonly reminderMinutes?: number | undefined;
   readonly color: CalendarColor;
   readonly isReadOnly: boolean;
+  /** The user changed it, but the change could not be saved to their account. */
+  readonly isUnsaved?: boolean | undefined;
 }

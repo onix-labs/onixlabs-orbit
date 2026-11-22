@@ -3,6 +3,7 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
 import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
@@ -13,6 +14,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -32,6 +34,8 @@ import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import
 import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
 import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
 import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
+import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-unsent-contract';
+import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
@@ -89,6 +93,8 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     calendarUpdateSettingsContract,
   );
   const snoozeReminder: Invoker<SnoozeRequest, undefined> = createInvoker(port, calendarSnoozeReminderContract);
+  const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
+  const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -115,6 +121,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     updateSettings: async (settings: CalendarSettings): Promise<CalendarSettings> => updateSettings(settings),
     snoozeReminder: async (request: SnoozeRequest): Promise<void> => {
       await snoozeReminder(request);
+    },
+    listUnsent: async (): Promise<ReadonlyArray<UnsentChange>> => listUnsent(undefined),
+    resolveUnsent: async (request: ResolveUnsentRequest): Promise<void> => {
+      await resolveUnsent(request);
     },
     onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
   };

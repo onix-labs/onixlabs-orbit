@@ -138,6 +138,15 @@
   cursor: pointer;
 }
 
+.grid-event--unsaved {
+  border-left-style: dotted;
+}
+
+.grid-event__unsaved {
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-warning-text);
+}
+
 .grid-event--tentative {
   border-left-style: dashed;
   background: color-mix(in srgb, var(--calendar-color) 10%, var(--pebble-surface));

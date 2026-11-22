@@ -2,6 +2,7 @@ import type { Account } from '@shared/accounts/account';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import { Weekday } from '@shared/calendar/time/weekday';
@@ -12,6 +13,7 @@ import type { CalendarProvider } from '../providers/calendar-provider';
 import { GraphCalendarProvider } from '../providers/graph/graph-calendar-provider';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { createTestSync } from '../testing/create-test-sync';
+import { draftOf } from '../testing/draft-of';
 import { draftOfEvent } from '../testing/draft-of-event';
 import { FakeGraphServer } from '../testing/fake-graph-server';
 import { testAccounts } from '../testing/test-accounts';
@@ -49,6 +51,16 @@ describe('CalendarSync with Outlook', (): void => {
       originalStartTimeZone: 'GMT Standard Time',
       recurrence: weekly,
     });
+  }
+
+  async function accountCalendar(): Promise<CalendarSummary> {
+    const found: CalendarSummary | undefined = (await bed.service.listCalendars()).find(
+      (calendar: CalendarSummary): boolean => calendar.accountId !== undefined,
+    );
+    if (found === undefined) {
+      throw new Error('No Outlook calendar.');
+    }
+    return found;
   }
 
   async function occurrences(): Promise<ReadonlyArray<CalendarOccurrence>> {
@@ -133,5 +145,61 @@ describe('CalendarSync with Outlook', (): void => {
       'Lunch',
       'Lunch',
     ]);
+  });
+
+  it('sends changes made to a new series while offline once the series reaches the server', async (): Promise<void> => {
+    await sync.syncNow();
+    const calendar: CalendarSummary = await accountCalendar();
+    server.isOffline = true;
+    const series: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(calendar.id, {
+        title: 'Piano',
+        start: '2026-11-23T17:00:00.000Z',
+        end: '2026-11-23T18:00:00.000Z',
+        recurrence: {
+          frequency: RecurrenceFrequency.Weekly,
+          interval: 1,
+          count: 4,
+          byDay: [],
+          byMonthDay: [],
+          byMonth: [],
+          bySetPosition: [],
+          weekStart: Weekday.Monday,
+        },
+      }),
+    });
+    await bed.service.saveEvent({
+      eventId: series.id,
+      scope: EditScope.Occurrence,
+      occurrenceStart: '2026-11-30T17:00:00.000Z',
+      draft: draftOfEvent(series, {
+        title: 'Piano (exam)',
+        start: '2026-11-30T17:00:00.000Z',
+        end: '2026-11-30T18:00:00.000Z',
+        recurrence: undefined,
+      }),
+    });
+    await bed.service.deleteEvent({
+      eventId: series.id,
+      scope: EditScope.Occurrence,
+      occurrenceStart: '2026-12-07T17:00:00.000Z',
+    });
+    await sync.syncNow();
+
+    server.isOffline = false;
+    await sync.syncNow();
+
+    expect(await bed.outbox.count()).toBe(0);
+    expect(
+      (await occurrences()).map((occurrence: CalendarOccurrence): string => `${occurrence.start} ${occurrence.title}`),
+    ).toEqual([
+      '2026-11-23T17:00:00.000Z Piano',
+      '2026-11-30T17:00:00.000Z Piano (exam)',
+      '2026-12-14T17:00:00.000Z Piano',
+    ]);
+    expect(
+      server.occurrencesOf(server.lastId()).map((item: Record<string, unknown>): unknown => item['subject']),
+    ).toEqual(['Piano', 'Piano (exam)', 'Piano']);
   });
 });

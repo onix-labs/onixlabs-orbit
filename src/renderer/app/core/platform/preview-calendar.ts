@@ -12,6 +12,7 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
@@ -36,6 +37,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -82,6 +84,9 @@ const holidayCalendar: CalendarId = calendarId('calendar-preview-holidays');
  */
 export class PreviewCalendar implements CalendarApi {
   public readonly snoozed: Array<SnoozeRequest> = [];
+  /** Changes that did not reach an account; tests put them here. */
+  public unsent: Array<UnsentChange> = [];
+  public readonly resolved: Array<ResolveUnsentRequest> = [];
 
   private calendars: Array<CalendarSummary>;
   private events: Array<CalendarEvent> = [];
@@ -312,6 +317,17 @@ export class PreviewCalendar implements CalendarApi {
 
   public async snoozeReminder(request: SnoozeRequest): Promise<void> {
     this.snoozed.push(request);
+    await Promise.resolve();
+  }
+
+  public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {
+    return Promise.resolve([...this.unsent]);
+  }
+
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    this.resolved.push(request);
+    this.unsent = this.unsent.filter((change: UnsentChange): boolean => change.id !== request.id);
+    this.changed('sync');
     await Promise.resolve();
   }
 

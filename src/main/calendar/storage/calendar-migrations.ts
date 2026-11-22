@@ -62,4 +62,21 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 301,
+    description: 'Changes that could not be sent, kept for the user to settle',
+    statements: [
+      `CREATE TABLE calendar_unsent (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        calendar_id TEXT NOT NULL REFERENCES calendar_calendars (id) ON DELETE CASCADE,
+        event_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        event_data TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];

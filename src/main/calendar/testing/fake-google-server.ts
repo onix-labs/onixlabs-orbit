@@ -1,5 +1,6 @@
 import { z, type ZodSafeParseResult, type ZodType } from 'zod';
 
+import { CalendarNetworkError } from '../http/calendar-network-error';
 import { HttpClient } from '../http/http-client';
 import type { HttpRequest } from '../http/http-request';
 import type { HttpResponse } from '../http/http-response';
@@ -42,6 +43,8 @@ function compact(instant: number): string {
  */
 export class FakeGoogleServer extends HttpClient {
   public readonly requests: Array<HttpRequest> = [];
+  /** While true, the server can't be reached, as when the computer is offline. */
+  public isOffline: boolean = false;
   public readonly calendarId: string = 'ada@gmail.example';
   private readonly items: Map<string, FakeGoogleItem> = new Map<string, FakeGoogleItem>();
   /** Changed instances: their fields and when they changed. */
@@ -62,6 +65,11 @@ export class FakeGoogleServer extends HttpClient {
     return id;
   }
 
+  /** The id of the event made last. */
+  public lastId(): string {
+    return `google${String(this.nextId - 1)}`;
+  }
+
   public item(id: string): FakeGoogleItem | undefined {
     return this.items.get(id);
   }
@@ -80,6 +88,9 @@ export class FakeGoogleServer extends HttpClient {
   }
 
   public async send(request: HttpRequest): Promise<HttpResponse> {
+    if (this.isOffline) {
+      return Promise.reject(new CalendarNetworkError('The server could not be reached.'));
+    }
     this.requests.push(request);
     return Promise.resolve(this.answer(request));
   }

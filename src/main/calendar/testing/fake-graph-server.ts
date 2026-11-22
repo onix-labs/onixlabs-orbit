@@ -3,6 +3,7 @@ import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
 import { z, type ZodSafeParseResult, type ZodType } from 'zod';
 
+import { CalendarNetworkError } from '../http/calendar-network-error';
 import { HttpClient } from '../http/http-client';
 import type { HttpRequest } from '../http/http-request';
 import type { HttpResponse } from '../http/http-response';
@@ -55,6 +56,8 @@ function instantOf(value: unknown): number | undefined {
  */
 export class FakeGraphServer extends HttpClient {
   public readonly requests: Array<HttpRequest> = [];
+  /** While true, the server can't be reached, as when the computer is offline. */
+  public isOffline: boolean = false;
   public readonly calendarId: string = 'calendar-1';
   private readonly items: Map<string, FakeGraphItem> = new Map<string, FakeGraphItem>();
   /** Changes to single occurrences, by occurrence id. */
@@ -76,6 +79,11 @@ export class FakeGraphServer extends HttpClient {
     return id;
   }
 
+  /** The id of the event made last. */
+  public lastId(): string {
+    return `AAMk-${String(this.nextId - 1)}`;
+  }
+
   /** The event or series as the server has it now. */
   public item(id: string): FakeGraphItem | undefined {
     return this.items.get(id);
@@ -93,6 +101,9 @@ export class FakeGraphServer extends HttpClient {
   }
 
   public async send(request: HttpRequest): Promise<HttpResponse> {
+    if (this.isOffline) {
+      return Promise.reject(new CalendarNetworkError('The server could not be reached.'));
+    }
     this.requests.push(request);
     return Promise.resolve(this.answer(request));
   }

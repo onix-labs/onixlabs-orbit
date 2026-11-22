@@ -8,9 +8,11 @@ import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -50,6 +52,8 @@ export class CalendarViewStore {
     ReadonlyArray<CalendarOccurrence>
   >([]);
   public readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Changes that did not reach the user's accounts, waiting on the user. */
+  public readonly unsent: WritableSignal<ReadonlyArray<UnsentChange>> = signal<ReadonlyArray<UnsentChange>>([]);
   public readonly isLoaded: WritableSignal<boolean> = signal<boolean>(false);
   /** Now, moved on by the page every half minute so the "now" line and today follow the clock. */
   public readonly now: WritableSignal<number> = signal<number>(Date.now());
@@ -110,12 +114,14 @@ export class CalendarViewStore {
   public async refresh(): Promise<void> {
     const request: number = ++this.request;
     try {
-      const [calendars, settings, status, invitations] = await Promise.all([
+      const [calendars, settings, status, invitations, unsent] = await Promise.all([
         this.bridge.calendar.listCalendars(),
         this.bridge.calendar.getSettings(),
         this.bridge.calendar.getSyncStatus(),
         this.bridge.calendar.listInvitations(),
+        this.bridge.calendar.listUnsent(),
       ]);
+      this.unsent.set(unsent);
       this.calendars.set(calendars);
       this.settings.set(settings);
       this.status.set(status);
@@ -186,6 +192,12 @@ export class CalendarViewStore {
       result = await this.bridge.calendar.respond(request);
     });
     return result;
+  }
+
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<boolean> {
+    return this.attempt('Orbit could not settle that change.', async (): Promise<void> => {
+      await this.bridge.calendar.resolveUnsent(request);
+    });
   }
 
   public async toggleCalendar(calendar: CalendarSummary): Promise<void> {

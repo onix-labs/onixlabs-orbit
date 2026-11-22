@@ -1,0 +1,67 @@
+<section class="unsent" aria-label="Changes not saved to your accounts" data-testid="unsent-changes">
+  @for (row of rows(); track row.change.id) {
+    <pebble-notice [intent]="warning" [heading]="row.heading" [attr.data-testid]="'unsent-' + row.change.id">
+      <p class="unsent__message">{{ row.change.message }}</p>
+      @if (row.isConflict) {
+        <dl class="unsent__versions">
+          @if (row.mine) {
+            <dt>Yours</dt>
+            <dd>{{ row.mine }}</dd>
+          }
+          @if (row.theirs) {
+            <dt>In your account</dt>
+            <dd>{{ row.theirs }}</dd>
+          }
+        </dl>
+        <div class="unsent__actions">
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="secondary"
+            data-testid="unsent-keep-mine"
+            (click)="choose(row.change, resolutions.KeepMine)"
+          >
+            Keep mine
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            data-testid="unsent-keep-theirs"
+            (click)="choose(row.change, resolutions.KeepTheirs)"
+          >
+            Keep the account's
+          </button>
+        </div>
+      } @else {
+        @if (row.mine) {
+          <p class="unsent__message">Showing yours: {{ row.mine }}</p>
+        }
+        <div class="unsent__actions">
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="secondary"
+            data-testid="unsent-retry"
+            (click)="choose(row.change, resolutions.Retry)"
+          >
+            Try Again
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            data-testid="unsent-discard"
+            (click)="choose(row.change, resolutions.Discard)"
+          >
+            Discard
+          </button>
+        </div>
+      }
+    </pebble-notice>
+  }
+</section>

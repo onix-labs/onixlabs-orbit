@@ -59,6 +59,7 @@
                 [class.grid-event--tentative]="block.isTentative"
                 [class.grid-event--short]="block.isShort"
                 [class.grid-event--fixed]="!block.isDraggable"
+                [class.grid-event--unsaved]="block.occurrence.isUnsaved === true"
                 [style.top]="block.top"
                 [style.height]="block.height"
                 [style.left]="block.left"
@@ -70,6 +71,9 @@
               >
                 <span class="grid-event__title">{{ block.occurrence.title }}</span>
                 <span class="grid-event__time">{{ block.time }}</span>
+                @if (block.occurrence.isUnsaved) {
+                  <span class="grid-event__unsaved">Not saved to your account</span>
+                }
                 @if (block.isDraggable) {
                   <span class="grid-event__resize" data-resize aria-hidden="true"></span>
                 }

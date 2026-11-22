@@ -148,4 +148,51 @@ describe('CalendarSync with Google', (): void => {
       Array.from({ length: 6 }, (): string => 'Team sync (new room)'),
     );
   });
+
+  it('sends changes made to a new series while offline once the series reaches the server', async (): Promise<void> => {
+    await sync.syncNow();
+    const calendar: CalendarSummary = await googleCalendar();
+    server.isOffline = true;
+    const series: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(calendar.id, {
+        title: 'Piano',
+        start: '2026-11-23T17:00:00.000Z',
+        end: '2026-11-23T18:00:00.000Z',
+        recurrence: weekly,
+      }),
+    });
+    await bed.service.saveEvent({
+      eventId: series.id,
+      scope: EditScope.Occurrence,
+      occurrenceStart: '2026-11-30T17:00:00.000Z',
+      draft: draftOfEvent(series, {
+        title: 'Piano (exam)',
+        start: '2026-11-30T17:00:00.000Z',
+        end: '2026-11-30T18:00:00.000Z',
+        recurrence: undefined,
+      }),
+    });
+    await bed.service.deleteEvent({
+      eventId: series.id,
+      scope: EditScope.Occurrence,
+      occurrenceStart: '2026-12-07T17:00:00.000Z',
+    });
+    await sync.syncNow();
+
+    server.isOffline = false;
+    await sync.syncNow();
+
+    expect(await bed.outbox.count()).toBe(0);
+    expect(
+      (await occurrences()).map((occurrence: CalendarOccurrence): string => `${occurrence.start} ${occurrence.title}`),
+    ).toEqual([
+      '2026-11-23T17:00:00.000Z Piano',
+      '2026-11-30T17:00:00.000Z Piano (exam)',
+      '2026-12-14T17:00:00.000Z Piano',
+    ]);
+    expect(
+      server.instancesOf(server.lastId()).map((item: Record<string, unknown>): unknown => item['summary']),
+    ).toEqual(['Piano', 'Piano (exam)', 'Piano']);
+  });
 });
