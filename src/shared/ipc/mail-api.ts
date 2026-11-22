@@ -10,6 +10,7 @@ import type { MailFolder } from '../mail/mail-folder';
 import type { MailMessage } from '../mail/mail-message';
 import type { MailMessageId } from '../mail/mail-message-id';
 import type { MailMessageSummary } from '../mail/mail-message-summary';
+import type { MailSendResult } from '../mail/mail-send-result';
 import type { MarkReadRequest } from '../mail/mark-read-request';
 import type { MessageRef } from '../mail/message-ref';
 import type { MoveMessageRequest } from '../mail/move-message-request';
@@ -33,7 +34,8 @@ export interface MailApi {
   move(request: MoveMessageRequest): Promise<MailMessageId>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
-  send(mail: OutgoingMail): Promise<boolean>;
+  /** Sends a message; a failed send answers why rather than throwing. */
+  send(mail: OutgoingMail): Promise<MailSendResult>;
   saveDraft(mail: OutgoingMail): Promise<MailMessageId>;
   saveAttachment(request: AttachmentRequest): Promise<SavedAttachment>;
   allowSenderImages(request: SenderRequest): Promise<boolean>;

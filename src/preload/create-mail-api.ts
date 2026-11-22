@@ -33,6 +33,7 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
@@ -65,7 +66,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const move: Invoker<MoveMessageRequest, MailMessageId> = createInvoker(port, moveMailMessageContract);
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
-  const send: Invoker<OutgoingMail, boolean> = createInvoker(port, sendMailContract);
+  const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
   const saveDraft: Invoker<OutgoingMail, MailMessageId> = createInvoker(port, saveMailDraftContract);
   const saveAttachment: Invoker<AttachmentRequest, SavedAttachment> = createInvoker(port, saveMailAttachmentContract);
   const allowSenderImages: Invoker<SenderRequest, boolean> = createInvoker(port, allowSenderImagesContract);
@@ -90,7 +91,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     move: async (request: MoveMessageRequest): Promise<MailMessageId> => move(request),
     archive: async (request: MessageRef): Promise<MailMessageId> => archive(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
-    send: async (mail: OutgoingMail): Promise<boolean> => send(mail),
+    send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),
     saveAttachment: async (request: AttachmentRequest): Promise<SavedAttachment> => saveAttachment(request),
     allowSenderImages: async (request: SenderRequest): Promise<boolean> => allowSenderImages(request),

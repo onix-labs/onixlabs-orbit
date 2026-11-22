@@ -10,6 +10,7 @@ import type { MailAttachmentId } from '../mail-attachment-id';
 import type { MailBody } from '../mail-body';
 import { MailBodyKind } from '../mail-body-kind';
 import type { MailFolder } from '../mail-folder';
+import type { MailAddress } from '../mail-address';
 import type { MailFolderId } from '../mail-folder-id';
 import { MailFolderRole } from '../mail-folder-role';
 import type { MailMessage } from '../mail-message';
@@ -22,6 +23,7 @@ import { pretendArrivals } from './pretend-arrivals';
 import type { PretendEntry } from './pretend-entry';
 import type { PretendFile } from './pretend-file';
 import { PretendFolderKey } from './pretend-folder-key';
+import { PretendSendRefusedError } from './pretend-send-refused-error';
 import { pretendSeed } from './pretend-seed';
 import type { PretendSeedAttachment } from './pretend-seed-attachment';
 import type { PretendSeedMessage } from './pretend-seed-message';
@@ -184,8 +186,16 @@ export class PretendMailbox {
    * @param mail What the user wrote.
    * @param now When it was sent.
    * @returns Returns the new message's id.
+   * @throws PretendSendRefusedError when a recipient is at a `.invalid` domain, as a real service
+   * refuses an address it can't deliver to.
    */
   public send(mail: OutgoingMail, now: Date): MailMessageId {
+    const refused: MailAddress | undefined = [...mail.to, ...mail.cc, ...mail.bcc].find(
+      (recipient: MailAddress): boolean => /\.invalid$/i.test(recipient.address),
+    );
+    if (refused !== undefined) {
+      throw new PretendSendRefusedError(refused.address);
+    }
     return this.store(mail, PretendFolderKey.Sent, now);
   }
 

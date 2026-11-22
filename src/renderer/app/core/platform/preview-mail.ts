@@ -15,12 +15,15 @@ import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import { MailSendFailure } from '@shared/mail/mail-send-failure';
+import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { PretendFile } from '@shared/mail/pretend/pretend-file';
 import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
+import { PretendSendRefusedError } from '@shared/mail/pretend/pretend-send-refused-error';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
@@ -35,6 +38,8 @@ export class PreviewMail implements MailApi {
   /** What was handed to the calendar, to-dos and notes, as `<what>:<message id>`. */
   public readonly handedOff: Array<string> = [];
   public readonly mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date());
+  /** Makes the next send fail this way, as if offline or signed out; for tests. */
+  public nextSendFailure: MailSendFailure | undefined = undefined;
 
   private readonly trustedSenders: Set<string> = new Set<string>();
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
@@ -86,10 +91,23 @@ export class PreviewMail implements MailApi {
     return this.changed(this.mailbox.delete(request.messageId));
   }
 
-  public async send(mail: OutgoingMail): Promise<boolean> {
+  public async send(mail: OutgoingMail): Promise<MailSendResult> {
+    const failure: MailSendFailure | undefined = this.nextSendFailure;
+    if (failure !== undefined) {
+      this.nextSendFailure = undefined;
+      return { isSent: false, failure };
+    }
+    try {
+      this.mailbox.send(mail, new Date());
+    } catch (error: unknown) {
+      if (error instanceof PretendSendRefusedError) {
+        return { isSent: false, failure: MailSendFailure.Refused };
+      }
+      throw error;
+    }
     this.sent.push(mail);
-    this.mailbox.send(mail, new Date());
-    return this.changed(true);
+    await this.changed(true);
+    return { isSent: true };
   }
 
   public async saveDraft(mail: OutgoingMail): Promise<MailMessageId> {

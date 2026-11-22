@@ -9,6 +9,7 @@ import type { MailMessage } from '../mail-message';
 import type { MailMessageId } from '../mail-message-id';
 import type { MailMessageSummary } from '../mail-message-summary';
 import { PretendMailbox } from './pretend-mailbox';
+import { PretendSendRefusedError } from './pretend-send-refused-error';
 
 const now: Date = new Date('2026-11-20T09:00:00.000Z');
 
@@ -74,6 +75,28 @@ describe('PretendMailbox', (): void => {
     expect(message?.folderId).toBe(mailbox.folderFor(MailFolderRole.Sent));
     expect(message?.threadId).toBe(original.threadId);
     expect(message?.body.content).toBe('<p>Thanks &lt;b&gt;!&lt;/b&gt;</p>');
+  });
+
+  it('refuses to send to a .invalid address, keeping nothing in Sent', (): void => {
+    const mailbox: PretendMailbox = new PretendMailbox(pretendAccount, now);
+    const sent: MailFolderId | undefined = mailbox.folderFor(MailFolderRole.Sent);
+    const before: number = sent === undefined ? 0 : mailbox.messages(sent).length;
+
+    expect((): MailMessageId =>
+      mailbox.send(
+        {
+          accountId: pretendAccount.id,
+          mode: ComposeMode.New,
+          to: [{ name: 'Ada', address: 'ada@example.com' }],
+          cc: [],
+          bcc: [{ name: '', address: 'nobody@bounce.invalid' }],
+          subject: 'Hello',
+          body: 'Hi',
+        },
+        now,
+      ),
+    ).toThrow(PretendSendRefusedError);
+    expect(sent === undefined ? 0 : mailbox.messages(sent).length).toBe(before);
   });
 
   it('delivers waiting messages one at a time', (): void => {

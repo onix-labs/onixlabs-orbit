@@ -3,12 +3,13 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import { MailSendFailure } from '@shared/mail/mail-send-failure';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
-import { ComposeAction } from './compose-action';
 import { MailStore } from './mail-store';
 
 describe('MailStore', (): void => {
@@ -83,20 +84,27 @@ describe('MailStore', (): void => {
   });
 
   it('sends what the user wrote', async (): Promise<void> => {
-    await expect(
-      store.finishCompose({
-        action: ComposeAction.Send,
-        mail: {
-          accountId: pretendAccount.id,
-          mode: ComposeMode.New,
-          to: [{ name: '', address: 'ada@example.com' }],
-          cc: [],
-          bcc: [],
-          subject: 'Hello',
-          body: 'Hi',
-        },
-      }),
-    ).resolves.toBe(true);
+    await expect(store.send(outgoing('ada@example.com'))).resolves.toEqual({ isSent: true });
     expect(bridge.mail.sent).toHaveLength(1);
   });
+
+  it('answers why a send failed, and sends nothing', async (): Promise<void> => {
+    await expect(store.send(outgoing('nobody@bounce.invalid'))).resolves.toEqual({
+      isSent: false,
+      failure: MailSendFailure.Refused,
+    });
+    expect(bridge.mail.sent).toHaveLength(0);
+  });
 });
+
+function outgoing(address: string): OutgoingMail {
+  return {
+    accountId: pretendAccount.id,
+    mode: ComposeMode.New,
+    to: [{ name: '', address }],
+    cc: [],
+    bcc: [],
+    subject: 'Hello',
+    body: 'Hi',
+  };
+}

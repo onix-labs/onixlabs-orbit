@@ -44,7 +44,7 @@ import { MessageList } from '../../components/message-list/message-list';
 import { ReadingPane } from '../../components/reading-pane/reading-pane';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
-import type { ComposeResult } from '../../services/compose-result';
+import type { ComposeAction } from '../../services/compose-action';
 import { createComposeDraft } from '../../services/create-compose-draft';
 import { MailLinkOpener } from '../../services/mail-link-opener';
 import { MailShortcut } from '../../services/mail-shortcut';
@@ -170,16 +170,18 @@ export class MailPage implements OnInit {
         (candidate: ConnectedAccount): boolean => candidate.id === this.store.selection().folder?.accountId,
       );
     const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id);
-    const data: ComposeDialogData = { draft: to === '' ? draft : { ...draft, to }, accounts: writable };
-    const ref: DialogRef<ComposeResult, ComposeDialog> = this.dialogs.open<
-      ComposeResult,
+    const data: ComposeDialogData = {
+      draft: to === '' ? draft : { ...draft, to },
+      accounts: writable,
+      outbox: this.store,
+    };
+    // The dialog sends or saves before it closes, so nothing is left to do with what it closes with.
+    const ref: DialogRef<ComposeAction, ComposeDialog> = this.dialogs.open<
+      ComposeAction,
       ComposeDialogData,
       ComposeDialog
     >(ComposeDialog, { data, label: 'Write a message', width: '44rem', disableClose: true });
-    const result: ComposeResult | undefined = await firstValueFrom(ref.closed);
-    if (result !== undefined) {
-      await this.store.finishCompose(result);
-    }
+    await firstValueFrom(ref.closed);
   }
 
   protected async openLink(url: string): Promise<void> {

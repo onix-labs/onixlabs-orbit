@@ -159,7 +159,7 @@ export class MailModule extends FeatureModule {
       scheduler.requestSoon();
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
-    new MailHandlers(service).register(context.ipc);
+    new MailHandlers(service, context.logger).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.
     new MailCrossPartHandlers(

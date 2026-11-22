@@ -20,6 +20,7 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
@@ -29,13 +30,18 @@ import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 
 import type { IpcRegistry } from '../ipc/ipc-registry';
+import type { AppLogger } from '../logging/app-logger';
+import { classifySendFailure } from './errors/classify-send-failure';
 import type { MailService } from './mail-service';
 
 /**
  * Answers the mail requests. Sending is only ever reached from the window's Send button.
  */
 export class MailHandlers {
-  public constructor(private readonly mail: MailService) {}
+  public constructor(
+    private readonly mail: MailService,
+    private readonly logger: AppLogger,
+  ) {}
 
   public register(registry: IpcRegistry): void {
     registry.handle(listMailFoldersContract, async (): Promise<ReadonlyArray<MailFolder>> => this.mail.listFolders());
@@ -66,7 +72,7 @@ export class MailHandlers {
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),
     );
-    registry.handle(sendMailContract, async (mail: OutgoingMail): Promise<boolean> => this.mail.send(mail));
+    registry.handle(sendMailContract, async (mail: OutgoingMail): Promise<MailSendResult> => this.send(mail));
     registry.handle(saveMailDraftContract, async (mail: OutgoingMail): Promise<MailMessageId> =>
       this.mail.saveDraft(mail),
     );
@@ -78,5 +84,16 @@ export class MailHandlers {
     );
     registry.handle(refreshMailContract, async (): Promise<boolean> => this.mail.refresh());
     registry.handle(getMailUnreadCountContract, async (): Promise<number> => this.mail.unreadCount());
+  }
+
+  // A failed send is answered, not thrown, so the window keeps the message and says why.
+  private async send(mail: OutgoingMail): Promise<MailSendResult> {
+    try {
+      await this.mail.send(mail);
+      return { isSent: true };
+    } catch (error: unknown) {
+      this.logger.warn('mail', 'Sending a message failed.', error);
+      return { isSent: false, failure: classifySendFailure(error) };
+    }
   }
 }

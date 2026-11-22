@@ -18,12 +18,13 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MessageRef } from '@shared/mail/message-ref';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
-import { ComposeAction } from './compose-action';
-import type { ComposeResult } from './compose-result';
+import type { ComposeOutbox } from './compose-outbox';
 import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
 import { singleConversations } from './single-conversations';
@@ -37,7 +38,7 @@ const unified: MailboxSelection = { kind: MailboxKind.Unified, folder: undefined
  * reports a change, and turns failures into a message the user can read.
  */
 @Injectable()
-export class MailStore implements OnDestroy {
+export class MailStore implements OnDestroy, ComposeOutbox {
   public readonly accounts: Signal<ReadonlyArray<ConnectedAccount>>;
   public readonly folders: Signal<ReadonlyArray<MailFolder>>;
   public readonly selection: Signal<MailboxSelection>;
@@ -391,25 +392,29 @@ export class MailStore implements OnDestroy {
   }
 
   /**
-   * Sends what the user wrote, or keeps it as a draft.
-   * @param result What the compose dialog closed with.
-   * @returns Returns `true` when it worked.
+   * Sends what the user wrote. The compose window waits for this, and stays open when it fails.
+   * @param mail What was written.
+   * @returns Returns whether it was sent and, if not, why.
    */
-  public async finishCompose(result: ComposeResult): Promise<boolean> {
+  public async send(mail: OutgoingMail): Promise<MailSendResult> {
+    const result: MailSendResult = await this.bridge.mail.send(mail);
+    if (result.isSent) {
+      this.toasts.show('Message sent', Intent.Success);
+    }
+    return result;
+  }
+
+  /**
+   * Keeps what the user wrote in the account's Drafts folder.
+   * @param mail What was written.
+   * @returns Returns `false` when it couldn't be saved; the compose window then stays open.
+   */
+  public async saveDraft(mail: OutgoingMail): Promise<boolean> {
     try {
-      if (result.action === ComposeAction.Send) {
-        await this.bridge.mail.send(result.mail);
-        this.toasts.show('Message sent', Intent.Success);
-      } else {
-        await this.bridge.mail.saveDraft(result.mail);
-        this.toasts.show('Draft saved', Intent.Neutral);
-      }
+      await this.bridge.mail.saveDraft(mail);
+      this.toasts.show('Draft saved', Intent.Neutral);
       return true;
     } catch {
-      this.toasts.show(
-        result.action === ComposeAction.Send ? 'Orbit could not send the message.' : 'Orbit could not save the draft.',
-        Intent.Danger,
-      );
       return false;
     }
   }

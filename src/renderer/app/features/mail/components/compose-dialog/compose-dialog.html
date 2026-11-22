@@ -1,26 +1,66 @@
 <form class="compose" data-testid="compose-dialog" [formGroup]="form" (ngSubmit)="send()">
   <pebble-dialog [heading]="heading">
-    <div class="compose__fields">
+    <fieldset class="compose__fields" [disabled]="isBusy()">
       <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
       <pebble-text-field label="To" placeholder="name@example.com, …" formControlName="to" [error]="toError()" />
       <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
       <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
       <pebble-text-area label="Message" formControlName="body" autoGrow [hint]="bodyHint" [rows]="10" />
-    </div>
+    </fieldset>
+    @if (failure(); as text) {
+      <pebble-notice
+        class="compose__failure"
+        heading="Your message is still here"
+        role="alert"
+        data-testid="compose-failure"
+        [intent]="danger"
+      >
+        {{ text }}
+        <button type="button" pebble-button pebbleNoticeActions data-testid="compose-retry" (click)="send()">
+          Try again
+        </button>
+        <button
+          type="button"
+          pebble-button
+          pebbleNoticeActions
+          data-testid="compose-failure-save-draft"
+          (click)="saveDraft()"
+        >
+          Save as draft
+        </button>
+      </pebble-notice>
+    }
     <button
       type="button"
       pebble-button
       pebbleDialogActions
       data-testid="compose-discard"
       [variant]="ghost"
+      [disabled]="isBusy()"
       (click)="discard()"
     >
       Discard
     </button>
-    <button type="button" pebble-button pebbleDialogActions data-testid="compose-save-draft" (click)="saveDraft()">
+    <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      data-testid="compose-save-draft"
+      [disabled]="isBusy()"
+      (click)="saveDraft()"
+    >
       Save draft
     </button>
-    <button type="submit" pebble-button pebbleDialogActions data-testid="compose-send" [variant]="primary">Send</button>
+    <button
+      type="submit"
+      pebble-button
+      pebbleDialogActions
+      data-testid="compose-send"
+      [variant]="primary"
+      [disabled]="isBusy()"
+    >
+      {{ isSending() ? 'Sending…' : 'Send' }}
+    </button>
   </pebble-dialog>
 </form>

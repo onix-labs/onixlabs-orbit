@@ -122,6 +122,47 @@ test('writes and sends a message, which lands in Sent', async (): Promise<void> 
   }
 });
 
+test('keeps a message whose send failed, says why, and saves it as a draft', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    // The pretend inbox refuses .invalid addresses, as a real service refuses one it can't deliver to.
+    await dialog.getByLabel('To', { exact: true }).fill('nobody@bounce.invalid');
+    await dialog.getByLabel('Subject').fill('Undeliverable');
+    await dialog.getByLabel('Message', { exact: true }).fill('This will not go.');
+    await dialog.getByTestId('compose-send').click();
+    await expect(dialog.getByTestId('compose-failure')).toContainText('would not send this message');
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveValue('This will not go.');
+
+    await dialog.getByTestId('compose-failure-save-draft').click();
+    await expect(dialog).toHaveCount(0);
+    await orbit.window.getByTestId('folder-drafts').click();
+    await expect(row(orbit, 'Undeliverable')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('asks before discarding a message with something written', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('Message', { exact: true }).fill('Half a thought');
+    await dialog.getByTestId('compose-discard').click();
+    await orbit.window.getByTestId('confirm-cancel').click();
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveValue('Half a thought');
+    await dialog.getByTestId('compose-discard').click();
+    await orbit.window.getByTestId('confirm-ok').click();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('replies with the original sender and subject filled in', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
@@ -166,15 +207,16 @@ test('archives a message with E', async (): Promise<void> => {
   }
 });
 
-test('lists accounts in Settings and explains the app registration Microsoft needs', async (): Promise<void> => {
+test('lists accounts in Settings and signs in to Microsoft with Orbit’s own registration', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
     await orbit.window.getByTestId('add-microsoft').click();
-    await expect(orbit.window.getByTestId('sign-in-failure')).toContainText('Sign-in setup');
-    await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('http://localhost');
+    // Orbit carries ONIXLabs' Microsoft registration, so it goes straight to the browser to sign in.
+    await expect(orbit.window.getByTestId('signing-in')).toContainText('Microsoft’s sign-in page');
+    await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('has its own Microsoft registration');
   } finally {
     await orbit.dispose();
   }
