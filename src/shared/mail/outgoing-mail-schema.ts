@@ -26,6 +26,7 @@ export const outgoingMailSchema: ZodType<OutgoingMail> = z
     body: z.string().max(1024 * 1024),
     isPlainText: z.boolean().optional(),
     attachments: z.array(stagedAttachmentIdSchema).max(100).optional(),
+    inlineImages: z.array(stagedAttachmentIdSchema).max(50).optional(),
   })
   .refine(
     (mail: OutgoingMail): boolean => mail.mode === ComposeMode.New || mail.original !== undefined,

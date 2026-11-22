@@ -10,7 +10,7 @@ import { renderMailMarkdown } from './render-mail-markdown';
  */
 export function outgoingHtml(mail: OutgoingMail): string {
   if (mail.isPlainText !== true) {
-    return renderMailMarkdown(mail.body);
+    return renderMailMarkdown(mail.body, mail.inlineImages ?? []);
   }
   return mail.body
     .split(/\n{2,}/)

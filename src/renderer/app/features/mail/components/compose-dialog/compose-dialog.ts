@@ -34,7 +34,9 @@ import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
+import { isStagedAttachmentId } from '@shared/mail/is-staged-attachment-id';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
 import { parseAddressList } from '@shared/mail/parse-address-list';
 
 import type { AddressBook } from '../../services/address-book';
@@ -44,6 +46,7 @@ import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import { describeSendFailure } from '../../services/describe-send-failure';
 import { formatFileSize } from '../../services/format-file-size';
+import type { InlineImageStager } from '../../services/inline-image-stager';
 import { normalizeLines } from '../../services/normalize-lines';
 import { signatureBlock } from '../../services/signature-block';
 import { textToMailMarkdown } from '../../services/text-to-mail-markdown';
@@ -111,6 +114,7 @@ export class ComposeDialog {
   protected readonly warning: Intent = Intent.Warning;
   protected readonly attachments: ComposeAttachments;
   protected readonly book: AddressBook;
+  protected readonly pictureStager: InlineImageStager;
   private previousAccountId: string;
 
   public constructor(
@@ -123,6 +127,7 @@ export class ComposeDialog {
     const draft: ComposeDraft = data.draft;
     this.attachments = new ComposeAttachments(data.outbox);
     this.book = data.outbox;
+    this.pictureStager = data.outbox;
     this.heading = headings.get(draft.mode) ?? 'New message';
     // The mail service adds the forwarded message itself, so the box starts empty; say so.
     this.bodyHint = draft.mode === ComposeMode.Forward ? forwardHint : undefined;
@@ -350,7 +355,22 @@ export class ComposeDialog {
       body: this.form.controls.body.value,
       ...(this.form.controls.isPlainText.value ? { isPlainText: true } : {}),
       ...(this.attachments.files().length === 0 ? {} : { attachments: this.attachments.ids() }),
+      ...this.inlineImagesOf(this.form.controls.body.value),
     };
+  }
+
+  // The pictures a formatted message shows, as its Markdown names them; plain text has none.
+  private inlineImagesOf(body: string): Partial<OutgoingMail> {
+    if (this.form.controls.isPlainText.value) {
+      return {};
+    }
+    const ids: ReadonlyArray<StagedAttachmentId> = [...body.matchAll(/\(cid:(staged-[0-9a-f]{32})\)/g)].flatMap(
+      (match: RegExpExecArray): ReadonlyArray<StagedAttachmentId> => {
+        const id: string | undefined = match[1];
+        return isStagedAttachmentId(id) ? [id] : [];
+      },
+    );
+    return ids.length === 0 ? {} : { inlineImages: [...new Set<StagedAttachmentId>(ids)] };
   }
 
   private invalid(addresses: ReadonlyArray<MailAddress>): string | undefined {

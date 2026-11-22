@@ -118,4 +118,31 @@ describe('buildMimeMessage', (): void => {
 
     expect(hostile).not.toMatch(/^Bcc: spy/m);
   });
+
+  it('puts pictures shown in the body beside it, by Content-ID, and files after', (): void => {
+    const withPicture: string = buildMimeMessage({
+      from: { name: '', address: 'zoe@example.com' },
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'Chart',
+      text: 'See the chart',
+      html: '<p><img src="cid:staged-1@orbit" alt="chart"></p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      boundary: 'orbit-boundary',
+      attachments: [
+        { name: 'chart.png', contentType: 'image/png', bytes: new Uint8Array([9]), contentId: 'staged-1@orbit' },
+        { name: 'data.csv', contentType: 'text/csv', bytes: new Uint8Array([1]) },
+      ],
+    });
+
+    expect(withPicture).toContain('Content-Type: multipart/mixed; boundary="orbit-boundary-mixed"');
+    expect(withPicture).toContain(
+      'Content-Type: multipart/related; type="multipart/alternative"; boundary="orbit-boundary-related"',
+    );
+    expect(withPicture).toContain('Content-Disposition: inline; filename="chart.png"\r\nContent-ID: <staged-1@orbit>');
+    expect(withPicture).toContain('Content-Disposition: attachment; filename="data.csv"');
+    expect(withPicture.indexOf('chart.png')).toBeLessThan(withPicture.indexOf('--orbit-boundary-related--'));
+    expect(withPicture.indexOf('data.csv')).toBeGreaterThan(withPicture.indexOf('--orbit-boundary-related--'));
+  });
 });

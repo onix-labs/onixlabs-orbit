@@ -22,4 +22,6 @@ export interface OutgoingMail {
   readonly isPlainText?: boolean | undefined;
   /** Files the user added, staged in the main process first. */
   readonly attachments?: ReadonlyArray<StagedAttachmentId> | undefined;
+  /** Pictures shown inside the body (`![name](cid:<id>)`), staged like files; PNG, JPEG, GIF or WebP. */
+  readonly inlineImages?: ReadonlyArray<StagedAttachmentId> | undefined;
 }

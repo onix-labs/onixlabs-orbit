@@ -166,6 +166,46 @@ test('suggests people the user has heard from as an address is typed', async ():
   }
 });
 
+test('sends formatting, a picture in place and two attachments together', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await dialog.getByLabel('Subject').fill('Everything at once');
+    const editor: Locator = dialog.getByLabel('Message', { exact: true });
+    await editor.fill('The results');
+    await editor.press('ControlOrMeta+a');
+    await dialog.getByTestId('editor-bold').click();
+    await editor.press('End');
+    // A one-pixel PNG, pasted as a screenshot would be.
+    await editor.evaluate((element: HTMLElement): void => {
+      const pixel: string =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const bytes: Uint8Array = Uint8Array.from(atob(pixel), (character: string): number => character.charCodeAt(0));
+      const data: DataTransfer = new DataTransfer();
+      data.items.add(new File([bytes], 'chart.png', { type: 'image/png' }));
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(editor.locator('img')).toHaveCount(1);
+    await dialog.getByTestId('compose-file-input').setInputFiles([
+      { name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+      { name: 'two.txt', mimeType: 'text/plain', buffer: Buffer.from('two') },
+    ]);
+    await expect(dialog.getByTestId('compose-file')).toHaveCount(2);
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Everything at once').click();
+    await expect(frame(orbit).locator('strong')).toHaveText('The results');
+    await expect(orbit.window.getByTestId('attachment')).toHaveCount(2);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps the compose window open while other mail is read', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {

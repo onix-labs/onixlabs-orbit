@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MailTestRig } from '../testing/mail-test-rig';
 import { MailAttachmentsTooLargeError } from './errors/mail-attachments-too-large-error';
+import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import { StagedAttachmentMissingError } from './errors/staged-attachment-missing-error';
 
 describe('MailService', (): void => {
@@ -160,6 +161,46 @@ describe('MailService', (): void => {
     const message: MailMessage = await rig.service.getMessage({ accountId: found.accountId, messageId: found.id });
     expect(message.attachments.map((attachment: MailAttachment): string => attachment.name)).toEqual(['plan.txt']);
     await expect(rig.service.send(mail)).rejects.toBeInstanceOf(StagedAttachmentMissingError);
+  });
+
+  it('sends a picture inside the body, and refuses one that could carry a script', async (): Promise<void> => {
+    const png: StagedAttachment = rig.service.stageAttachment({
+      name: 'chart.png',
+      contentType: 'image/png',
+      bytes: new Uint8Array([137, 80, 78, 71]),
+    });
+    const svg: StagedAttachment = rig.service.stageAttachment({
+      name: 'logo.svg',
+      contentType: 'image/svg+xml',
+      bytes: new TextEncoder().encode('<svg onload="alert(1)"/>'),
+    });
+    const mail: OutgoingMail = {
+      accountId: pretendAccount.id,
+      mode: ComposeMode.New,
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'A chart',
+      body: `![chart](cid:${png.id})`,
+      inlineImages: [png.id],
+    };
+
+    await expect(
+      rig.service.send({ ...mail, body: `![logo](cid:${svg.id})`, inlineImages: [svg.id] }),
+    ).rejects.toBeInstanceOf(MailUnsupportedError);
+    await rig.service.send(mail);
+    await rig.synchronizer.syncAll();
+    const sent: MailFolder = await folder(MailFolderRole.Sent);
+    const found: MailMessageSummary | undefined = (
+      await rig.service.listMessages({ folder: { accountId: sent.accountId, folderId: sent.id }, limit: 50 })
+    ).find((message: MailMessageSummary): boolean => message.subject === 'A chart');
+    if (found === undefined) {
+      throw new Error('Not sent.');
+    }
+    const message: MailMessage = await rig.service.getMessage({ accountId: found.accountId, messageId: found.id });
+    expect(message.body.content).toContain(`src="cid:${png.id}@orbit"`);
+    expect(message.attachments).toMatchObject([{ name: 'chart.png', isInline: true }]);
+    expect(message.hasAttachments).toBe(false);
   });
 
   it('refuses files that add up to more than the account takes, sending nothing', async (): Promise<void> => {

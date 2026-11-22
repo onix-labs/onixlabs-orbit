@@ -34,6 +34,7 @@ export class GraphAttachmentUploader {
           name: attachment.name,
           contentType: attachment.contentType,
           contentBytes: Buffer.from(attachment.bytes).toString('base64'),
+          ...(attachment.contentId === undefined ? {} : { isInline: true, contentId: attachment.contentId }),
         });
       } else {
         await this.upload(draftId, attachment);
@@ -45,7 +46,15 @@ export class GraphAttachmentUploader {
     const size: number = attachment.bytes.byteLength;
     const session: GraphUploadSessionDto = await this.graph.post(
       `/me/messages/${encodeURIComponent(draftId)}/attachments/createUploadSession`,
-      { AttachmentItem: { attachmentType: 'file', name: attachment.name, size, contentType: attachment.contentType } },
+      {
+        AttachmentItem: {
+          attachmentType: 'file',
+          name: attachment.name,
+          size,
+          contentType: attachment.contentType,
+          ...(attachment.contentId === undefined ? {} : { isInline: true, contentId: attachment.contentId }),
+        },
+      },
       graphUploadSessionSchema,
     );
     if (!isGraphUploadUrl(session.uploadUrl)) {

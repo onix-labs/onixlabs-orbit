@@ -26,6 +26,7 @@ import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-reque
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
 import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
+import { inlineImageContentId } from '@shared/mail/inline-image-content-id';
 
 import type { AccountDirectory } from '../accounts/account-directory';
 import type { AttachmentSaver } from './attachments/attachment-saver';
@@ -281,7 +282,7 @@ export class MailService {
     const account: Account = await this.account(mail.accountId);
     const attachments: ReadonlyArray<OutgoingAttachment> = this.attachmentsOf(mail, account);
     await this.provider(account).send(mail, await this.original(mail), attachments);
-    this.staging.release(mail.attachments ?? []);
+    this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
     this.syncSoon();
     return true;
@@ -406,7 +407,16 @@ export class MailService {
   // The files a message names, refused before anything is sent when they add up to more than the
   // account's service takes.
   private attachmentsOf(mail: OutgoingMail, account: Account): ReadonlyArray<OutgoingAttachment> {
-    const attachments: ReadonlyArray<OutgoingAttachment> = this.staging.resolve(mail.attachments ?? []);
+    const inline: ReadonlyArray<OutgoingAttachment> = this.staging
+      .resolve(mail.inlineImages ?? [])
+      .map((picture: OutgoingAttachment, index: number): OutgoingAttachment => {
+        // Only pictures a mail app shows safely; an SVG can carry a script.
+        if (!/^image\/(png|jpeg|gif|webp)$/.test(picture.contentType)) {
+          throw new MailUnsupportedError('A picture in a message is a PNG, JPEG, GIF or WebP.');
+        }
+        return { ...picture, contentId: inlineImageContentId(mail.inlineImages?.[index] ?? '') };
+      });
+    const attachments: ReadonlyArray<OutgoingAttachment> = [...this.staging.resolve(mail.attachments ?? []), ...inline];
     const total: number = attachments.reduce(
       (sum: number, attachment: OutgoingAttachment): number => sum + attachment.bytes.byteLength,
       0,

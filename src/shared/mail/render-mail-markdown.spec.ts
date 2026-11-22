@@ -18,4 +18,22 @@ describe('renderMailMarkdown', (): void => {
     expect(html).not.toContain('href="javascript:');
     expect(html).toContain('href="https://example.com"');
   });
+
+  it('shows only the message’s own pictures, by Content-ID, never one from the web', (): void => {
+    const id: string = `staged-${'a'.repeat(32)}`;
+    const html: string = renderMailMarkdown(
+      `![chart](cid:${id}) ![pixel](https://tracker.example/p.gif) ![other](cid:staged-${'b'.repeat(32)})`,
+      [id],
+    );
+
+    expect(html).toContain(`<img src="cid:${id}@orbit" alt="chart">`);
+    expect(html).not.toContain('tracker.example');
+    expect(html).not.toContain('bbbb');
+  });
+
+  it('escapes a picture’s name', (): void => {
+    const id: string = `staged-${'c'.repeat(32)}`;
+
+    expect(renderMailMarkdown(`![" onerror="x](cid:${id})`, [id])).not.toContain('" onerror');
+  });
 });

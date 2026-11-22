@@ -2,6 +2,7 @@ import {
   type AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   type ElementRef,
   forwardRef,
   input,
@@ -22,7 +23,11 @@ import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
 import { ValueControl } from '@pebble/core/value-control';
 
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+
 import { htmlToMailMarkdown } from '../../services/html-to-mail-markdown';
+import type { InlineImageStager } from '../../services/inline-image-stager';
+import { isInlineImageType } from '../../services/is-inline-image-type';
 import { mailEditorHtml } from '../../services/mail-editor-html';
 import { pastedContent } from '../../services/pasted-content';
 import type { EditorCommand } from './editor-command';
@@ -50,6 +55,12 @@ export class MailEditor extends ValueControl<string> implements AfterViewInit {
   public readonly value: ModelSignal<string> = model<string>('');
   public readonly label: InputSignal<string> = input<string>('Message');
   public readonly filesPasted: OutputEmitterRef<ReadonlyArray<File>> = output<ReadonlyArray<File>>();
+  /** Takes pictures pasted or dropped in, to show inside the message; without it they go as files. */
+  public readonly pictureStager: InputSignal<InlineImageStager | undefined> = input<InlineImageStager | undefined>(
+    undefined,
+  );
+  /** Why the last picture couldn't be added, in plain words. */
+  protected readonly pictureProblem: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
 
   protected readonly emptyValue: string = '';
   protected readonly small: ButtonSize = ButtonSize.Small;
@@ -60,6 +71,17 @@ export class MailEditor extends ValueControl<string> implements AfterViewInit {
   private readonly surface: Signal<ElementRef<HTMLDivElement> | undefined> =
     viewChild<ElementRef<HTMLDivElement>>('surface');
   private savedRange: Range | undefined = undefined;
+  /** The pictures added, by staged id, and the local copies they show from. */
+  private readonly pictures: Map<string, string> = new Map<string, string>();
+
+  public constructor(destroyRef: DestroyRef) {
+    super();
+    destroyRef.onDestroy((): void => {
+      for (const local of this.pictures.values()) {
+        URL.revokeObjectURL(local);
+      }
+    });
+  }
 
   public override writeValue(value: string | null | undefined): void {
     super.writeValue(value);
@@ -175,7 +197,7 @@ export class MailEditor extends ValueControl<string> implements AfterViewInit {
     event.preventDefault();
     const files: ReadonlyArray<File> = Array.from(data.files);
     if (files.length > 0) {
-      this.filesPasted.emit(files);
+      void this.takeFiles(files);
       return;
     }
     const element: HTMLDivElement | undefined = this.element();
@@ -185,6 +207,61 @@ export class MailEditor extends ValueControl<string> implements AfterViewInit {
     this.commands(element).insert(
       pastedContent(element.ownerDocument, data.getData('text/html'), data.getData('text/plain')),
     );
+    this.onInput();
+  }
+
+  protected allowDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes('Files') === true) {
+      event.preventDefault();
+    }
+  }
+
+  protected async onDrop(event: DragEvent): Promise<void> {
+    const files: ReadonlyArray<File> = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length > 0) {
+      // The compose window takes files dropped elsewhere; here, pictures go into the message.
+      event.preventDefault();
+      event.stopPropagation();
+      await this.takeFiles(files);
+    }
+  }
+
+  // Pictures go inside the message where the caret is; anything else goes as a file.
+  private async takeFiles(files: ReadonlyArray<File>): Promise<void> {
+    const stager: InlineImageStager | undefined = this.pictureStager();
+    const pictures: ReadonlyArray<File> =
+      stager === undefined ? [] : files.filter((file: File): boolean => isInlineImageType(file.type));
+    const others: ReadonlyArray<File> = files.filter((file: File): boolean => !pictures.includes(file));
+    if (others.length > 0) {
+      this.filesPasted.emit(others);
+    }
+    this.pictureProblem.set(undefined);
+    for (const picture of pictures) {
+      await this.insertPicture(picture, stager);
+    }
+  }
+
+  private async insertPicture(file: File, stager: InlineImageStager | undefined): Promise<void> {
+    const element: HTMLDivElement | undefined = this.element();
+    if (stager === undefined || element === undefined) {
+      return;
+    }
+    let staged: StagedAttachment;
+    try {
+      staged = await stager.stageAttachment(file);
+    } catch {
+      this.pictureProblem.set(`Orbit could not add the picture ${file.name}.`);
+      return;
+    }
+    const local: string = URL.createObjectURL(file);
+    this.pictures.set(staged.id, local);
+    const image: HTMLImageElement = element.ownerDocument.createElement('img');
+    image.src = local;
+    image.alt = staged.name;
+    image.setAttribute('data-inline-id', staged.id);
+    const fragment: DocumentFragment = element.ownerDocument.createDocumentFragment();
+    fragment.appendChild(image);
+    this.commands(element).insert(fragment);
     this.onInput();
   }
 
@@ -215,7 +292,7 @@ export class MailEditor extends ValueControl<string> implements AfterViewInit {
   private draw(): void {
     const element: HTMLDivElement | undefined = this.element();
     if (element !== undefined && htmlToMailMarkdown(element) !== this.value()) {
-      element.innerHTML = mailEditorHtml(this.value());
+      element.innerHTML = mailEditorHtml(this.value(), this.pictures);
     }
   }
 }

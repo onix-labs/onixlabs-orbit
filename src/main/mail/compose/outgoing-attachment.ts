@@ -7,4 +7,6 @@ export interface OutgoingAttachment {
   /** Checked to be a plain `type/subtype` when it was staged. */
   readonly contentType: string;
   readonly bytes: Uint8Array;
+  /** Set for a picture shown inside the body, which refers to it as `cid:<contentId>`. */
+  readonly contentId?: string | undefined;
 }

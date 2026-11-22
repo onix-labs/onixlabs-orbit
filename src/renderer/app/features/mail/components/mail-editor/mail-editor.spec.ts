@@ -1,5 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import { stagedAttachmentIdSchema } from '@shared/mail/staged-attachment-id-schema';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
 import { MailEditor } from './mail-editor';
@@ -112,5 +114,53 @@ describe('MailEditor', (): void => {
 
     expect(editor.innerHTML).not.toContain('javascript:');
     expect(hostElement(fixture).textContent).toContain('A link is a web address');
+  });
+
+  it('puts a pasted picture inside the message, and writes it by its staged id', async (): Promise<void> => {
+    const id: string = `staged-${'1'.repeat(32)}`;
+    const staged: Array<string> = [];
+    fixture.componentRef.setInput('pictureStager', {
+      stageAttachment: async (file: File): Promise<StagedAttachment> => {
+        staged.push(file.name);
+        return Promise.resolve({
+          id: stagedAttachmentIdSchema.parse(id),
+          name: file.name,
+          contentType: file.type,
+          size: 1,
+        });
+      },
+    });
+    URL.createObjectURL = (): string => 'blob:orbit/picture';
+    URL.revokeObjectURL = (): void => undefined;
+    editor.innerHTML = '';
+    selectAll(editor);
+
+    paste(editor, '', '', [new File(['x'], 'chart.png', { type: 'image/png' })]);
+    await vi.waitFor((): void => {
+      expect(written).toBe(`![chart.png](cid:${id})`);
+    });
+
+    expect(staged).toEqual(['chart.png']);
+    expect(editor.querySelector('img')?.getAttribute('src')).toBe('blob:orbit/picture');
+    expect(pasted).toEqual([]);
+  });
+
+  it('sends an SVG as a file rather than a picture, as it can carry a script', (): void => {
+    fixture.componentRef.setInput('pictureStager', {
+      stageAttachment: async (): Promise<StagedAttachment> => Promise.reject(new Error('Not for SVG.')),
+    });
+    const svg: File = new File(['<svg onload="x()"/>'], 'logo.svg', { type: 'image/svg+xml' });
+
+    paste(editor, '', '', [svg]);
+
+    expect(pasted).toEqual([svg]);
+    expect(editor.querySelector('img')).toBeNull();
+  });
+
+  it('never shows a picture the message did not add, such as one from the web', (): void => {
+    fixture.componentInstance.writeValue('![pixel](https://tracker.example/p.gif) and text');
+
+    expect(editor.querySelector('img')).toBeNull();
+    expect(editor.innerHTML).not.toContain('tracker.example');
   });
 });

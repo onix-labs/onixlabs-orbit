@@ -99,6 +99,9 @@
     }
   </div>
 }
+@if (pictureProblem(); as problem) {
+  <p class="editor__problem" role="alert">{{ problem }}</p>
+}
 <div
   #surface
   class="editor__surface"
@@ -110,6 +113,8 @@
   [attr.contenteditable]="disabled() ? 'false' : 'true'"
   (input)="onInput()"
   (paste)="onPaste($event)"
+  (dragover)="allowDrop($event)"
+  (drop)="onDrop($event)"
   (keydown)="onKeydown($event)"
   (blur)="onBlur()"
 ></div>

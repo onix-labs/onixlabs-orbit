@@ -39,9 +39,14 @@ function inline(node: Node): string {
       const href: string = node.getAttribute('href') ?? '';
       return safeHref.test(href) ? `[${inner}](${href.replace(/[()\s]/g, encodeURIComponent)})` : inner;
     }
+    case 'IMG': {
+      // Only a picture the user added to this message, by its staged id.
+      const id: string = node.getAttribute('data-inline-id') ?? '';
+      const alt: string = (node.getAttribute('alt') ?? 'picture').replace(/[[\]\\]/g, '');
+      return /^staged-[0-9a-f]{32}$/.test(id) ? `![${alt}](cid:${id})` : '';
+    }
     case 'SCRIPT':
     case 'STYLE':
-    case 'IMG':
       return '';
     default:
       return isBlock(node) ? block(node) : inner;

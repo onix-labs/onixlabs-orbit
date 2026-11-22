@@ -93,10 +93,14 @@ function fileNameParameters(name: string): string {
 }
 
 function attachmentPart(attachment: OutgoingAttachment, boundary: string): ReadonlyArray<string> {
+  const contentId: string | undefined = attachment.contentId?.replace(/[^\x21-\x7e]|[<>]/g, '');
   return [
     `--${boundary}`,
     `Content-Type: ${attachment.contentType}`,
-    `Content-Disposition: attachment; ${fileNameParameters(attachment.name)}`,
+    contentId === undefined
+      ? `Content-Disposition: attachment; ${fileNameParameters(attachment.name)}`
+      : `Content-Disposition: inline; ${fileNameParameters(attachment.name)}`,
+    ...(contentId === undefined ? [] : [`Content-ID: <${contentId}>`]),
     'Content-Transfer-Encoding: base64',
     '',
     bytesInLines(attachment.bytes),
@@ -132,13 +136,14 @@ export function buildMimeMessage(input: MimeMessageInput): string {
   if (input.references !== undefined) {
     headers.push(`References: ${oneLine(input.references)}`);
   }
-  const attachments: ReadonlyArray<OutgoingAttachment> = input.attachments ?? [];
+  const files: ReadonlyArray<OutgoingAttachment> = (input.attachments ?? []).filter(
+    (attachment: OutgoingAttachment): boolean => attachment.contentId === undefined,
+  );
+  const pictures: ReadonlyArray<OutgoingAttachment> = (input.attachments ?? []).filter(
+    (attachment: OutgoingAttachment): boolean => attachment.contentId !== undefined,
+  );
   const mixed: string = `${input.boundary}-mixed`;
-  if (attachments.length > 0) {
-    headers.push(`Content-Type: multipart/mixed; boundary="${mixed}"`);
-  } else {
-    headers.push(`Content-Type: multipart/alternative; boundary="${input.boundary}"`);
-  }
+  const related: string = `${input.boundary}-related`;
   const alternative: ReadonlyArray<string> = [
     `--${input.boundary}`,
     'Content-Type: text/plain; charset="UTF-8"',
@@ -161,19 +166,35 @@ export function buildMimeMessage(input: MimeMessageInput): string {
         ]),
     `--${input.boundary}--`,
   ];
-  if (attachments.length === 0) {
-    return [...headers.map(fold), '', ...alternative, ''].join('\r\n');
+  // The text and HTML, with the pictures the HTML shows beside them (RFC 2387), then the files.
+  const body: ReadonlyArray<string> =
+    pictures.length === 0
+      ? alternative
+      : [
+          `--${related}`,
+          `Content-Type: multipart/alternative; boundary="${input.boundary}"`,
+          '',
+          ...alternative,
+          ...pictures.flatMap((picture: OutgoingAttachment): ReadonlyArray<string> => attachmentPart(picture, related)),
+          `--${related}--`,
+        ];
+  const bodyType: string =
+    pictures.length === 0
+      ? `multipart/alternative; boundary="${input.boundary}"`
+      : `multipart/related; type="multipart/alternative"; boundary="${related}"`;
+  if (files.length === 0) {
+    headers.push(`Content-Type: ${bodyType}`);
+    return [...headers.map(fold), '', ...body, ''].join('\r\n');
   }
+  headers.push(`Content-Type: multipart/mixed; boundary="${mixed}"`);
   return [
     ...headers.map(fold),
     '',
     `--${mixed}`,
-    `Content-Type: multipart/alternative; boundary="${input.boundary}"`,
+    `Content-Type: ${bodyType}`,
     '',
-    ...alternative,
-    ...attachments.flatMap((attachment: OutgoingAttachment): ReadonlyArray<string> =>
-      attachmentPart(attachment, mixed),
-    ),
+    ...body,
+    ...files.flatMap((attachment: OutgoingAttachment): ReadonlyArray<string> => attachmentPart(attachment, mixed)),
     `--${mixed}--`,
     '',
   ].join('\r\n');

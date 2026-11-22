@@ -29,7 +29,12 @@
           (paste)="pasteFiles($event)"
         />
       } @else {
-        <app-mail-editor formControlName="body" label="Message" (filesPasted)="filesPasted($event)" />
+        <app-mail-editor
+          formControlName="body"
+          label="Message"
+          [pictureStager]="pictureStager"
+          (filesPasted)="filesPasted($event)"
+        />
         @if (bodyHint; as hint) {
           <p class="compose__hint">{{ hint }}</p>
         }

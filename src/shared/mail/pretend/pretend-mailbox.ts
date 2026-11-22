@@ -248,6 +248,7 @@ export class PretendMailbox {
       contentType: attachment.contentType,
       content: '',
       bytes: attachment.bytes,
+      contentId: attachment.contentId,
     }));
     const key: string = `${folder}-${String(this.nextKey++)}`;
     const original: MailMessage | undefined = mail.original === undefined ? undefined : this.message(mail.original);
@@ -269,14 +270,14 @@ export class PretendMailbox {
       receivedAt: now.toISOString(),
       isRead: true,
       isFlagged: false,
-      hasAttachments: files.length > 0,
+      hasAttachments: files.some((file: PretendFile): boolean => file.contentId === undefined),
       body,
       attachments: files.map((file: PretendFile): MailAttachment => ({
         id: file.id,
         name: file.name,
         contentType: file.contentType,
         size: file.bytes?.byteLength ?? 0,
-        isInline: false,
+        isInline: file.contentId !== undefined,
       })),
       meetingLinks: findMeetingLinks(body.content),
       invitationUid: undefined,
