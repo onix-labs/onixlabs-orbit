@@ -68,4 +68,23 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE mail_trusted_senders (address TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
     ],
   },
+  {
+    version: 202,
+    description: 'A message in several folders, as Gmail labels are; when each folder first caught up',
+    statements: [
+      `CREATE TABLE mail_message_folders (
+        account_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        folder_id TEXT NOT NULL,
+        PRIMARY KEY (account_id, message_id, folder_id)
+      )`,
+      'CREATE INDEX mail_message_folders_by_folder ON mail_message_folders (account_id, folder_id)',
+      // Every message kept so far is in the one folder it was saved under.
+      `INSERT INTO mail_message_folders (account_id, message_id, folder_id)
+       SELECT account_id, id, folder_id FROM mail_messages`,
+      'ALTER TABLE mail_folders ADD COLUMN caught_up_at INTEGER',
+      // A folder synced before had finished its first pass, or new mail in it would never be announced.
+      'UPDATE mail_folders SET caught_up_at = synced_at WHERE synced_at IS NOT NULL',
+    ],
+  },
 ];

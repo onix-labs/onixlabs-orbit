@@ -30,6 +30,7 @@ const folderIcons: ReadonlyMap<MailFolderRole, string> = new Map<MailFolderRole,
   [MailFolderRole.Drafts, 'file-text'],
   [MailFolderRole.Sent, 'send'],
   [MailFolderRole.Archive, 'archive'],
+  [MailFolderRole.All, 'archive'],
   [MailFolderRole.Junk, 'alert-octagon'],
   [MailFolderRole.Trash, 'trash'],
 ]);

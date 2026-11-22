@@ -27,6 +27,7 @@ import { PretendSendRefusedError } from '@shared/mail/pretend/pretend-send-refus
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
+import type { SetLabelRequest } from '@shared/mail/set-label-request';
 
 /**
  * The pretend inbox in memory, for {@link PreviewOrbitBridge}: the same messages the main process's
@@ -85,6 +86,11 @@ export class PreviewMail implements MailApi {
     const archive: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Archive);
     await this.changed(archive !== undefined && this.mailbox.move(request.messageId, archive));
     return request.messageId;
+  }
+
+  // The pretend inbox files each message in one folder, as Outlook does.
+  public async setLabel(_request: SetLabelRequest): Promise<boolean> {
+    return Promise.reject(new Error('The pretend inbox has no labels.'));
   }
 
   public async delete(request: MessageRef): Promise<boolean> {

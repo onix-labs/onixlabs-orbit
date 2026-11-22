@@ -9,12 +9,19 @@ import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
+import { MailFolderModel } from './mail-folder-model';
+import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 
 /**
  * One account's mailbox at its provider (Microsoft Graph, Gmail, or the pretend inbox). Every
  * network answer is checked at this boundary; what comes out is Orbit's own models.
  */
 export abstract class MailProvider {
+  /** How the account files messages; one folder each unless the provider says otherwise. */
+  public get folderModel(): MailFolderModel {
+    return MailFolderModel.OneFolder;
+  }
+
   public abstract listFolders(): Promise<ReadonlyArray<MailFolder>>;
 
   /**
@@ -55,9 +62,15 @@ export abstract class MailProvider {
    * Moves a message.
    * @param message The message.
    * @param destination The folder to move it to.
+   * @param source The folder it is moved out of, where a message can be in several (Gmail's
+   * labels); one-folder providers ignore it.
    * @returns Returns its id afterwards (Microsoft Graph gives a moved message a new id).
    */
-  public abstract move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId>;
+  public abstract move(
+    message: MailMessageSummary,
+    destination: MailFolderId,
+    source?: MailFolderId,
+  ): Promise<MailMessageId>;
 
   /**
    * Archives a message: Graph's Archive folder, or Gmail's "remove from the inbox".
@@ -67,6 +80,17 @@ export abstract class MailProvider {
   public abstract archive(message: MailMessageSummary): Promise<MailMessageId>;
 
   public abstract setRead(message: MailMessageSummary, isRead: boolean): Promise<void>;
+
+  /**
+   * Puts a label on a message, or takes it off, where messages carry labels.
+   * @param _message The message.
+   * @param _label The label.
+   * @param _isApplied Whether it should carry the label.
+   * @throws MailUnsupportedError for providers whose messages are each in one folder.
+   */
+  public async setLabel(_message: MailMessageSummary, _label: MailFolderId, _isApplied: boolean): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account files each message in one folder.'));
+  }
 
   public abstract setFlagged(message: MailMessageSummary, isFlagged: boolean): Promise<void>;
 

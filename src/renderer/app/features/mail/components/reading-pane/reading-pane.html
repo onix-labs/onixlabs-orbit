@@ -116,6 +116,32 @@
       </div>
       <time class="reading__muted" [attr.datetime]="message().receivedAt">{{ received() }}</time>
     </div>
+    @if (isLabelled()) {
+      <div class="reading__labels" data-testid="labels">
+        @for (label of labels(); track label.id) {
+          <pebble-chip
+            icon="tag"
+            data-testid="label"
+            [removable]="isRemovable(label)"
+            [removeLabel]="'Remove the label ' + label.name"
+            (removed)="removeLabel(label)"
+          >
+            {{ label.name }}
+          </pebble-chip>
+        }
+        @if (labelOptions().length > 0) {
+          <pebble-select
+            class="reading__add-label"
+            label="Add a label"
+            hideLabel
+            placeholder="Add a label…"
+            data-testid="add-label"
+            [options]="labelOptions()"
+            [formControl]="newLabel"
+          />
+        }
+      </div>
+    }
   </header>
 
   @if (others().length > 1) {

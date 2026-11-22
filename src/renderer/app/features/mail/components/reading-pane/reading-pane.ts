@@ -2,19 +2,25 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   input,
   type InputSignal,
   output,
   type OutputEmitterRef,
   type Signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Avatar } from '@pebble/components/avatar/avatar';
 import { Badge } from '@pebble/components/badge/badge';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Chip } from '@pebble/components/chip/chip';
 import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
+import { Select } from '@pebble/components/select/select';
+import type { SelectOption } from '@pebble/components/select/select-option';
 import { Toolbar } from '@pebble/components/toolbar/toolbar';
 import { Intent } from '@pebble/core/intent';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
@@ -23,6 +29,9 @@ import { linkifyText } from '@shared/mail/linkify-text';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import type { MailConversation } from '@shared/mail/mail-conversation';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { TextSegment } from '@shared/mail/text-segment';
@@ -31,6 +40,7 @@ import { TextSegmentKind } from '@shared/mail/text-segment-kind';
 import { buildMailFrameDocument } from '../../services/build-mail-frame-document';
 import { formatFileSize } from '../../services/format-file-size';
 import { formatMailDate } from '../../services/format-mail-date';
+import type { LabelChange } from '../../services/label-change';
 import { MailHtmlSanitizer } from '../../services/mail-html-sanitizer';
 import { meetingLinkLabel } from '../../services/meeting-link-label';
 import type { SanitizedMail } from '../../services/sanitized-mail';
@@ -42,7 +52,7 @@ import { MailFrame } from '../mail-frame/mail-frame';
  */
 @Component({
   selector: 'app-reading-pane',
-  imports: [Avatar, Badge, Button, Icon, MailFrame, Notice, Toolbar],
+  imports: [ReactiveFormsModule, Avatar, Badge, Button, Chip, Icon, MailFrame, Notice, Select, Toolbar],
   templateUrl: './reading-pane.html',
   styleUrl: './reading-pane.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +65,8 @@ export class ReadingPane {
   /** Whether the user chose to show this message's pictures this time. */
   public readonly imagesShown: InputSignal<boolean> = input<boolean>(false);
   public readonly now: InputSignal<Date> = input<Date>(new Date());
+  /** The folders of the message's account, which name its labels (Gmail). */
+  public readonly folders: InputSignal<ReadonlyArray<MailFolder>> = input<ReadonlyArray<MailFolder>>([]);
 
   public readonly reply: OutputEmitterRef<void> = output();
   public readonly replyAll: OutputEmitterRef<void> = output();
@@ -74,6 +86,7 @@ export class ReadingPane {
   public readonly openLink: OutputEmitterRef<string> = output<string>();
   public readonly openMessage: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();
   public readonly keyPressed: OutputEmitterRef<KeyboardEvent> = output<KeyboardEvent>();
+  public readonly labelChange: OutputEmitterRef<LabelChange> = output<LabelChange>();
 
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
@@ -122,7 +135,52 @@ export class ReadingPane {
     new Date(this.message().receivedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
   );
 
-  public constructor(private readonly sanitizer: MailHtmlSanitizer) {}
+  /** Whether the account files messages under labels, so they are shown and can be changed. */
+  protected readonly isLabelled: Signal<boolean> = computed<boolean>(
+    (): boolean => this.message().labelIds !== undefined,
+  );
+  /** The message's labels, All Mail aside (every message is in it). */
+  protected readonly labels: Signal<ReadonlyArray<MailFolder>> = computed<ReadonlyArray<MailFolder>>(
+    (): ReadonlyArray<MailFolder> => {
+      const applied: ReadonlyArray<MailFolderId> = this.message().labelIds ?? [];
+      return this.folders().filter(
+        (folder: MailFolder): boolean => applied.includes(folder.id) && folder.role !== MailFolderRole.All,
+      );
+    },
+  );
+  protected readonly labelOptions: Signal<ReadonlyArray<SelectOption>> = computed<ReadonlyArray<SelectOption>>(
+    (): ReadonlyArray<SelectOption> => {
+      const applied: ReadonlyArray<MailFolderId> = this.message().labelIds ?? [];
+      return this.folders()
+        .filter((folder: MailFolder): boolean => folder.role === MailFolderRole.Other && !applied.includes(folder.id))
+        .map((folder: MailFolder): SelectOption => ({ value: folder.id, label: folder.name }));
+    },
+  );
+  protected readonly newLabel: FormControl<string> = new FormControl<string>('', { nonNullable: true });
+
+  public constructor(
+    private readonly sanitizer: MailHtmlSanitizer,
+    destroyRef: DestroyRef,
+  ) {
+    this.newLabel.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe((value: string): void => {
+      const folder: MailFolder | undefined = this.folders().find(
+        (candidate: MailFolder): boolean => candidate.id === value,
+      );
+      if (folder !== undefined) {
+        this.labelChange.emit({ folderId: folder.id, isApplied: true });
+        this.newLabel.setValue('', { emitEvent: false });
+      }
+    });
+  }
+
+  /** Only the user's own labels come off here; the inbox comes off by archiving. */
+  protected isRemovable(folder: MailFolder): boolean {
+    return folder.role === MailFolderRole.Other;
+  }
+
+  protected removeLabel(folder: MailFolder): void {
+    this.labelChange.emit({ folderId: folder.id, isApplied: false });
+  }
 
   protected meetingLabel(link: string): string {
     return meetingLinkLabel(link);

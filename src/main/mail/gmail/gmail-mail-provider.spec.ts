@@ -10,9 +10,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccessTokenSource } from '../../accounts/access-token-source';
 import { HttpMethod } from '../../net/http-method';
+import type { HttpRequest } from '../../net/http-request';
 import { ScriptedHttpClient } from '../../net/scripted-http-client';
 import { asAccountId } from '../../testing/as-account-id';
 import { asFolderId } from '../../testing/as-folder-id';
+import { asMessageId } from '../../testing/as-message-id';
+import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
@@ -95,7 +98,7 @@ describe('GmailMailProvider', (): void => {
     const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
     expect(
       folders.map((folder: MailFolder): string => `${folder.role}:${folder.name}:${String(folder.unreadCount)}`),
-    ).toEqual(['inbox:Inbox:2', 'other:Receipts:0']);
+    ).toEqual(['inbox:Inbox:2', 'all:All Mail:0', 'other:Receipts:0']);
   });
 
   it('lists a folder first, then reads only its history', async (): Promise<void> => {
@@ -252,5 +255,107 @@ describe('GmailMailProvider', (): void => {
     expect(mime).toContain('In-Reply-To: <abc@mail.example>');
     expect(mime).toContain('To: "Sam Rivera" <sam@example.com>');
     expect(sent).toMatchObject({ threadId: 'thread-m1' });
+  });
+});
+
+describe('GmailMailProvider labels', (): void => {
+  let http: ScriptedHttpClient;
+  let provider: GmailMailProvider;
+  const allMail: MailFolder = {
+    ...inbox,
+    id: asFolderId('orbit-all-mail'),
+    name: 'All Mail',
+    role: MailFolderRole.All,
+  };
+
+  beforeEach((): void => {
+    http = new ScriptedHttpClient();
+    provider = new GmailMailProvider(new GmailClient(http, new FixedTokens(), account.id), account, (): number => 0);
+  });
+
+  function summary(folderId: string): MailMessageSummary {
+    return {
+      accountId: account.id,
+      id: asMessageId('m1'),
+      folderId: asFolderId(folderId),
+      threadId: asThreadId('thread-m1'),
+      from: { name: 'Sam', address: 'sam@example.com' },
+      to: [],
+      subject: 'Report',
+      preview: '',
+      receivedAt: '2026-11-20T08:00:00.000Z',
+      isRead: true,
+      isFlagged: false,
+      hasAttachments: false,
+    };
+  }
+
+  function modifyBodies(): ReadonlyArray<unknown> {
+    return http.sentTo(/modify$/).map((request: HttpRequest): unknown => JSON.parse(request.body ?? '{}'));
+  }
+
+  it('reports every folder a message is in, All Mail included', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '1' } })
+      .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds=INBOX/, body: { messages: [{ id: 'm1' }] } })
+      .reply({
+        method: HttpMethod.Get,
+        url: /messages\/m1\?format=metadata/,
+        body: metadataOf('m1', ['INBOX', 'Label_1']),
+      });
+
+    const page: FolderSyncPage = await provider.syncFolder(inbox, undefined);
+
+    expect(page.folderIdsOf?.get(asMessageId('m1'))).toEqual(['INBOX', 'Label_1', 'orbit-all-mail']);
+  });
+
+  it('lists All Mail with no label, leaving out Spam and Bin', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '1' } })
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/messages\?maxResults=/,
+        body: { messages: [{ id: 'm1' }, { id: 'm2' }] },
+      })
+      .reply({ method: HttpMethod.Get, url: /messages\/m1\?format=metadata/, body: metadataOf('m1', ['Label_1']) })
+      .reply({ method: HttpMethod.Get, url: /messages\/m2\?format=metadata/, body: metadataOf('m2', ['SPAM']) });
+
+    const page: FolderSyncPage = await provider.syncFolder(allMail, undefined);
+
+    expect(page.changed.map((message: MailMessageSummary): string => message.id)).toEqual(['m1']);
+    expect(http.sentTo(/\/messages\?/)[0]?.url).not.toContain('labelIds');
+  });
+
+  it('archives by taking only the Inbox label off', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /messages\/m1\/modify$/, body: {} });
+
+    await provider.archive(summary('Label_1'));
+
+    expect(modifyBodies()).toEqual([{ addLabelIds: [], removeLabelIds: ['INBOX'] }]);
+  });
+
+  it('moves by swapping one label for another, and never sends All Mail as a label', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /messages\/m1\/modify$/, body: {}, repeat: true });
+
+    await provider.move(summary('INBOX'), asFolderId('Label_2'), asFolderId('Label_1'));
+    await provider.move(summary('INBOX'), asFolderId('Label_2'), asFolderId('orbit-all-mail'));
+
+    expect(modifyBodies()).toEqual([
+      { addLabelIds: ['Label_2'], removeLabelIds: ['Label_1'] },
+      { addLabelIds: ['Label_2'], removeLabelIds: [] },
+    ]);
+  });
+
+  it('puts a label on and takes it off, but never All Mail', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /messages\/m1\/modify$/, body: {}, repeat: true });
+
+    await provider.setLabel(summary('INBOX'), asFolderId('Label_1'), true);
+    await provider.setLabel(summary('INBOX'), asFolderId('Label_1'), false);
+    await provider.setLabel(summary('INBOX'), asFolderId('orbit-all-mail'), false);
+
+    expect(modifyBodies()).toEqual([
+      { addLabelIds: ['Label_1'], removeLabelIds: [] },
+      { addLabelIds: [], removeLabelIds: ['Label_1'] },
+    ]);
   });
 });

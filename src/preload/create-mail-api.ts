@@ -18,6 +18,7 @@ import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-atta
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
+import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
@@ -41,6 +42,7 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
+import type { SetLabelRequest } from '@shared/mail/set-label-request';
 
 import { createInvoker } from './create-invoker';
 import { createSubscriber } from './create-subscriber';
@@ -64,6 +66,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const markRead: Invoker<MarkReadRequest, boolean> = createInvoker(port, markMailReadContract);
   const flag: Invoker<FlagMessageRequest, boolean> = createInvoker(port, flagMailMessageContract);
   const move: Invoker<MoveMessageRequest, MailMessageId> = createInvoker(port, moveMailMessageContract);
+  const setLabel: Invoker<SetLabelRequest, boolean> = createInvoker(port, setMailLabelContract);
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
   const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
@@ -90,6 +93,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     flag: async (request: FlagMessageRequest): Promise<boolean> => flag(request),
     move: async (request: MoveMessageRequest): Promise<MailMessageId> => move(request),
     archive: async (request: MessageRef): Promise<MailMessageId> => archive(request),
+    setLabel: async (request: SetLabelRequest): Promise<boolean> => setLabel(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
     send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),

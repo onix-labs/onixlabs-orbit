@@ -108,6 +108,8 @@
             [conversation]="store.selectedConversation()"
             [imagesShown]="store.imagesShown().has(message.id)"
             [now]="now()"
+            [folders]="store.foldersOf(message.accountId)"
+            (labelChange)="store.setLabel($event)"
             (reply)="compose(modes.Reply)"
             (replyAll)="compose(modes.ReplyAll)"
             (forward)="compose(modes.Forward)"

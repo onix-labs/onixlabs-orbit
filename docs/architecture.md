@@ -287,10 +287,12 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
   calendar syncs soon, so a new account's calendars show without a restart) and when one is removed
   (`onAccountRemoved`: the calendar deletes its calendars and events).
 - **Providers** (`MailProvider`): Microsoft Graph (delta queries per folder), Gmail (labels as
-  folders, history sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`),
+  folders, a message under every label it carries, Orbit's own All Mail for archived mail, history
+  sync, raw RFC 5322 sending) and the pretend inbox (`src/shared/mail/pretend/`),
   which every fresh data folder starts with. Every response is checked with zod and mapped.
-- **Cache** (200–201): recent mail per folder, bodies when opened, FTS5 search. `MailSynchronizer`
-  runs about every three minutes; new unread inbox mail posts `mail.message-received`, keyed by an
+- **Cache** (200–202): recent mail, linked to each folder it is in (`mail_message_folders`), bodies
+  when opened, FTS5 search. A message no folder holds is forgotten. `MailSynchronizer`
+  runs about every three minutes; new unread inbox mail (first seen once the inbox has caught up) posts `mail.message-received`, keyed by an
   attached invitation's UID or else the message id.
 - **Safe display**: HTML is sanitised with DOMPurify, every link's `href` removed (clicks open in
   Orbit's browser), remote pictures held back until allowed, and shown in

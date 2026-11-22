@@ -12,4 +12,5 @@ export const moveMessageRequestSchema: ZodType<MoveMessageRequest> = z.strictObj
   accountId: accountIdSchema,
   messageId: mailMessageIdSchema,
   folderId: mailFolderIdSchema,
+  fromFolderId: mailFolderIdSchema.optional(),
 });

@@ -125,15 +125,16 @@ describe('MailService', (): void => {
     expect(draftMessages.some((message: MailMessageSummary): boolean => message.subject === 'Half-written')).toBe(true);
   });
 
-  it('does not announce older mail that a later sync round brings in', async (): Promise<void> => {
+  it('announces unread mail first seen after the inbox caught up, however old its date', async (): Promise<void> => {
     await rig.synchronizer.syncAll();
     const inbox: MailFolder = await folder(MailFolderRole.Inbox);
     const old: MailMessageSummary = await inboxMessage('Dinner');
-    await rig.cache.delete(old);
+    await rig.service.markRead({ accountId: old.accountId, messageId: old.id, isRead: false });
+    await rig.cache.delete({ ...old, isRead: false });
+
     await rig.synchronizer.syncFolder(pretendAccount, inbox);
-    expect(rig.events.map((event: OrbitEvent): unknown => event.details['subject'])).not.toContain(
-      'Dinner on Saturday?',
-    );
+
+    expect(rig.events.map((event: OrbitEvent): unknown => event.details['subject'])).toContain('Dinner on Saturday?');
   });
 
   it('announces new mail once the inbox was synced, naming an invitation by its UID', async (): Promise<void> => {

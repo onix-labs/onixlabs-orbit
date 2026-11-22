@@ -7,6 +7,7 @@ import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
@@ -18,6 +19,7 @@ import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { SetLabelRequest } from '@shared/mail/set-label-request';
 
 import type { AccountDirectory } from '../accounts/account-directory';
 import type { AttachmentSaver } from './attachments/attachment-saver';
@@ -26,8 +28,10 @@ import type { MailCacheStore } from './cache/mail-cache-store';
 import type { MailMessageDetail } from './cache/mail-message-detail';
 import type { CalendarReply } from './cross-part/calendar-reply';
 import { MailNotFoundError } from './errors/mail-not-found-error';
+import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import type { MessageDetailLoader } from './message-detail-loader';
 import type { AttachmentContent } from './providers/attachment-content';
+import { MailFolderModel } from './providers/mail-folder-model';
 import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
@@ -115,6 +119,7 @@ export class MailService {
     const summary: MailMessageSummary = await this.summary(ref);
     const detail: MailMessageDetail = await this.details.load(await this.account(ref.accountId), summary);
     const latest: MailMessageSummary = (await this.cache.getSummary(ref.accountId, ref.messageId)) ?? summary;
+    const labelled: boolean = this.provider(await this.account(ref.accountId)).folderModel === MailFolderModel.Labels;
     return {
       ...latest,
       cc: detail.cc,
@@ -124,6 +129,7 @@ export class MailService {
       meetingLinks: detail.meetingLinks,
       invitationUid: detail.invitationUid,
       remoteImagesAllowed: await this.cache.isSenderTrusted(latest.from.address),
+      ...(labelled ? { labelIds: await this.cache.foldersOf(ref.accountId, ref.messageId) } : {}),
     };
   }
 
@@ -148,35 +154,89 @@ export class MailService {
   }
 
   /**
-   * Moves a message to another folder of its account.
-   * @param request The message and folder.
+   * Moves a message to another folder of its account. Where a message can be in several (Gmail's
+   * labels), it leaves only the folder it was moved from.
+   * @param request The message, the folder, and the folder it is moved from.
    * @returns Returns the message's id afterwards.
    */
   public async move(request: MoveMessageRequest): Promise<MailMessageId> {
     const summary: MailMessageSummary = await this.summary(request);
-    await this.folderOf({ accountId: request.accountId, folderId: request.folderId });
-    if (summary.folderId === request.folderId) {
+    const destination: MailFolder = await this.folderOf({ accountId: request.accountId, folderId: request.folderId });
+    const provider: MailProvider = this.provider(await this.account(request.accountId));
+    if (provider.folderModel === MailFolderModel.OneFolder) {
+      if (summary.folderId === destination.id) {
+        return summary.id;
+      }
+      const newId: MailMessageId = await provider.move(summary, destination.id);
+      await this.cache.move(summary, newId, { leavesAll: true, leaves: [], joins: [destination.id] });
+      await this.onChanged(request.accountId);
+      return newId;
+    }
+    const source: MailFolderId = request.fromFolderId ?? summary.folderId;
+    if (source === destination.id) {
       return summary.id;
     }
-    const newId: MailMessageId = await this.provider(await this.account(request.accountId)).move(
-      summary,
-      request.folderId,
-    );
-    await this.cache.move(summary, newId, request.folderId);
+    const sourceFolder: MailFolder | undefined = await this.cache.folder({
+      accountId: request.accountId,
+      folderId: source,
+    });
+    const newId: MailMessageId = await provider.move(summary, destination.id, source);
+    // All Mail is not a label: a message stays in it wherever else it goes, until it is binned.
+    const leaves: ReadonlyArray<MailFolderId> = sourceFolder?.role === MailFolderRole.All ? [] : [source];
+    await this.cache.move(summary, newId, {
+      leavesAll: destination.role === MailFolderRole.Trash,
+      leaves,
+      joins: [destination.id],
+    });
     await this.onChanged(request.accountId);
     return newId;
   }
 
   public async archive(ref: MessageRef): Promise<MailMessageId> {
     const summary: MailMessageSummary = await this.summary(ref);
+    const provider: MailProvider = this.provider(await this.account(ref.accountId));
+    if (provider.folderModel === MailFolderModel.Labels) {
+      return this.archiveLabelled(summary, provider);
+    }
     const archive: MailFolder | undefined = await this.cache.folderByRole(ref.accountId, MailFolderRole.Archive);
     if (archive?.id === summary.folderId) {
       return summary.id;
     }
-    const newId: MailMessageId = await this.provider(await this.account(ref.accountId)).archive(summary);
-    await this.cache.move(summary, newId, archive?.id);
+    const newId: MailMessageId = await provider.archive(summary);
+    await this.cache.move(summary, newId, {
+      leavesAll: true,
+      leaves: [],
+      joins: archive === undefined ? [] : [archive.id],
+    });
     await this.onChanged(ref.accountId);
     return newId;
+  }
+
+  /**
+   * Puts a label on a message or takes it off, where messages carry labels (Gmail).
+   * @param request The message, the label, and whether it should carry it.
+   * @returns Returns `true`.
+   */
+  public async setLabel(request: SetLabelRequest): Promise<boolean> {
+    const summary: MailMessageSummary = await this.summary(request);
+    const label: MailFolder = await this.folderOf({ accountId: request.accountId, folderId: request.folderId });
+    const provider: MailProvider = this.provider(await this.account(request.accountId));
+    if (provider.folderModel !== MailFolderModel.Labels) {
+      throw new MailUnsupportedError('This account files each message in one folder; move it instead.');
+    }
+    if (label.role !== MailFolderRole.Other && label.role !== MailFolderRole.Inbox) {
+      throw new MailUnsupportedError('Only the inbox and your own labels can be put on or taken off.');
+    }
+    await provider.setLabel(summary, label.id, request.isApplied);
+    await this.cache.move(
+      summary,
+      summary.id,
+      request.isApplied
+        ? { leavesAll: false, leaves: [], joins: [label.id] }
+        : { leavesAll: false, leaves: [label.id], joins: [] },
+    );
+    await this.onChanged(request.accountId);
+    return true;
   }
 
   /**
@@ -188,12 +248,13 @@ export class MailService {
     const summary: MailMessageSummary = await this.summary(ref);
     const provider: MailProvider = this.provider(await this.account(ref.accountId));
     const trash: MailFolder | undefined = await this.cache.folderByRole(ref.accountId, MailFolderRole.Trash);
-    if (trash === undefined || trash.id === summary.folderId) {
+    const folders: ReadonlyArray<MailFolderId> = await this.cache.foldersOf(ref.accountId, ref.messageId);
+    if (trash === undefined || folders.includes(trash.id)) {
       await provider.deletePermanently(summary);
       await this.cache.delete(summary);
     } else {
       const newId: MailMessageId = await provider.move(summary, trash.id);
-      await this.cache.move(summary, newId, trash.id);
+      await this.cache.move(summary, newId, { leavesAll: true, leaves: [], joins: [trash.id] });
     }
     await this.onChanged(ref.accountId);
     return true;
@@ -277,6 +338,24 @@ export class MailService {
   public async refresh(): Promise<boolean> {
     await this.syncNow();
     return true;
+  }
+
+  // Gmail's archive takes the Inbox label off and nothing else; the message stays in All Mail.
+  private async archiveLabelled(summary: MailMessageSummary, provider: MailProvider): Promise<MailMessageId> {
+    const inbox: MailFolder | undefined = await this.cache.folderByRole(summary.accountId, MailFolderRole.Inbox);
+    const all: MailFolder | undefined = await this.cache.folderByRole(summary.accountId, MailFolderRole.All);
+    const folders: ReadonlyArray<MailFolderId> = await this.cache.foldersOf(summary.accountId, summary.id);
+    if (inbox === undefined || !folders.includes(inbox.id)) {
+      return summary.id;
+    }
+    const newId: MailMessageId = await provider.archive(summary);
+    await this.cache.move(summary, newId, {
+      leavesAll: false,
+      leaves: [inbox.id],
+      joins: all === undefined ? [] : [all.id],
+    });
+    await this.onChanged(summary.accountId);
+    return newId;
   }
 
   private async original(mail: OutgoingMail): Promise<MailMessageSummary | undefined> {

@@ -13,6 +13,7 @@ import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-atta
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
+import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
@@ -28,6 +29,7 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
+import type { SetLabelRequest } from '@shared/mail/set-label-request';
 
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
@@ -68,6 +70,9 @@ export class MailHandlers {
     );
     registry.handle(archiveMailMessageContract, async (request: MessageRef): Promise<MailMessageId> =>
       this.mail.archive(request),
+    );
+    registry.handle(setMailLabelContract, async (request: SetLabelRequest): Promise<boolean> =>
+      this.mail.setLabel(request),
     );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),

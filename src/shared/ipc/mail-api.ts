@@ -18,6 +18,7 @@ import type { OutgoingMail } from '../mail/outgoing-mail';
 import type { SavedAttachment } from '../mail/saved-attachment';
 import type { SearchMailRequest } from '../mail/search-mail-request';
 import type { SenderRequest } from '../mail/sender-request';
+import type { SetLabelRequest } from '../mail/set-label-request';
 import type { Unsubscribe } from './unsubscribe';
 
 /**
@@ -32,6 +33,8 @@ export interface MailApi {
   markRead(request: MarkReadRequest): Promise<boolean>;
   flag(request: FlagMessageRequest): Promise<boolean>;
   move(request: MoveMessageRequest): Promise<MailMessageId>;
+  /** Puts a label on a message or takes it off (Gmail). */
+  setLabel(request: SetLabelRequest): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
   /** Sends a message; a failed send answers why rather than throwing. */

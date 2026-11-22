@@ -4,6 +4,7 @@ import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { mailFolderSchema } from '@shared/mail/mail-folder-schema';
+import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { ZodSafeParseResult } from 'zod';
@@ -13,6 +14,7 @@ import type { SqliteRow } from '../../storage/sqlite-row';
 import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { FolderChange } from './folder-change';
 import { buildFullTextQuery } from './build-full-text-query';
 import type { FolderRow } from './folder-row';
 import { folderRowSchema } from './folder-row-schema';
@@ -25,14 +27,29 @@ import { MessageRowMapper } from './message-row-mapper';
 const folderColumns: string =
   'account_id AS accountId, id, name, role, unread_count AS unreadCount, total_count AS totalCount';
 
+/** The same columns, with the folder a message is listed under rather than its first folder. */
+const listedColumns: string = messageColumns.replace('m.folder_id AS folderId', 'l.folder_id AS folderId');
+
+// A message is listed first under its inbox, and under All Mail only when it is nowhere else.
+const firstFolder: string = `(SELECT l.folder_id FROM mail_message_folders l
+  LEFT JOIN mail_folders f ON f.account_id = l.account_id AND f.id = l.folder_id
+  WHERE l.account_id = mail_messages.account_id AND l.message_id = mail_messages.id
+  ORDER BY CASE f.role WHEN '${MailFolderRole.Inbox}' THEN 0 WHEN '${MailFolderRole.All}' THEN 2 ELSE 1 END, f.position
+  LIMIT 1)`;
+
+const orphan: string = `NOT EXISTS (SELECT 1 FROM mail_message_folders l
+  WHERE l.account_id = m.account_id AND l.message_id = m.id)`;
+
 function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (character: string): string => `\\${character}`);
 }
 
 /**
  * The local copy of recent mail: folders, message summaries, the bodies of opened messages, and a
- * search index. It can be cleared at any time; the mail itself stays in the account. Every write
- * goes through the storage thread, so the main process never waits on the disk.
+ * search index. A message can be in several folders (Gmail's labels): `mail_message_folders` links
+ * them, and a message no folder holds any more is forgotten. It can be cleared at any time; the
+ * mail itself stays in the account. Every write goes through the storage thread, so the main
+ * process never waits on the disk.
  */
 export class MailCacheStore {
   private readonly mapper: MessageRowMapper = new MessageRowMapper();
@@ -107,8 +124,8 @@ export class MailCacheStore {
       parameters: [accountId, folder.id, folder.name, folder.role, folder.unreadCount, folder.totalCount, position],
     }));
     statements.push(
-      ...this.forgetSearchRows(`account_id = ?${keepMessages}`, [accountId, ...ids]),
-      { sql: `DELETE FROM mail_messages WHERE account_id = ?${keepMessages}`, parameters: [accountId, ...ids] },
+      { sql: `DELETE FROM mail_message_folders WHERE account_id = ?${keepMessages}`, parameters: [accountId, ...ids] },
+      ...this.forgetOrphans(accountId),
       { sql: `DELETE FROM mail_folders WHERE account_id = ?${keep}`, parameters: [accountId, ...ids] },
     );
     await this.database.transaction(statements);
@@ -147,6 +164,40 @@ export class MailCacheStore {
   }
 
   /**
+   * When a folder first finished a sync with nothing more to fetch, so that what turns up in it
+   * afterwards is new mail rather than older mail still being fetched.
+   * @param ref The folder.
+   * @returns Returns the time in milliseconds since the epoch, or `undefined` when it hasn't yet.
+   */
+  public async caughtUpAt(ref: MailFolderRef): Promise<number | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT caught_up_at AS caughtUpAt FROM mail_folders WHERE account_id = ? AND id = ?',
+      [ref.accountId, ref.folderId],
+    );
+    const caughtUpAt: unknown = rows[0]?.['caughtUpAt'];
+    return typeof caughtUpAt === 'number' ? caughtUpAt : undefined;
+  }
+
+  /**
+   * The folders a message is in.
+   * @param accountId The account.
+   * @param id The message.
+   * @returns Returns their ids, in the order the folders show.
+   */
+  public async foldersOf(accountId: AccountId, id: MailMessageId): Promise<ReadonlyArray<MailFolderId>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT l.folder_id AS folderId FROM mail_message_folders l
+       JOIN mail_folders f ON f.account_id = l.account_id AND f.id = l.folder_id
+       WHERE l.account_id = ? AND l.message_id = ? ORDER BY f.position`,
+      [accountId, id],
+    );
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<MailFolderId> => {
+      const folderId: unknown = row['folderId'];
+      return isMailFolderId(folderId) ? [folderId] : [];
+    });
+  }
+
+  /**
    * Applies one page of changes to a folder.
    * @param ref The folder.
    * @param page The changes.
@@ -164,23 +215,35 @@ export class MailCacheStore {
     );
     const statements: Array<SqliteStatement> = [];
     for (const message of page.changed) {
-      statements.push(this.upsert(message), ...this.indexRow(ref.accountId, message.id));
+      statements.push(
+        this.upsert(message),
+        ...this.linkSynced(ref, message.id, page.folderIdsOf?.get(message.id)),
+        this.settleFirstFolder(ref.accountId, message.id),
+        ...this.indexRow(ref.accountId, message.id),
+      );
     }
     for (const id of page.removed) {
-      statements.push(...this.deleteRow(ref.accountId, id));
+      statements.push(
+        {
+          sql: 'DELETE FROM mail_message_folders WHERE account_id = ? AND message_id = ? AND folder_id = ?',
+          parameters: [ref.accountId, id, ref.folderId],
+        },
+        this.settleFirstFolder(ref.accountId, id),
+      );
     }
     if (page.replacesAll) {
       const ids: Array<string> = page.changed.map((message: MailMessageSummary): string => message.id);
-      const notIn: string = ids.length === 0 ? '' : ` AND id NOT IN (${ids.map((): string => '?').join(', ')})`;
-      const where: string = `account_id = ? AND folder_id = ?${notIn}`;
-      statements.push(...this.forgetSearchRows(where, [ref.accountId, ref.folderId, ...ids]), {
-        sql: `DELETE FROM mail_messages WHERE ${where}`,
+      const notIn: string = ids.length === 0 ? '' : ` AND message_id NOT IN (${ids.map((): string => '?').join(', ')})`;
+      statements.push({
+        sql: `DELETE FROM mail_message_folders WHERE account_id = ? AND folder_id = ?${notIn}`,
         parameters: [ref.accountId, ref.folderId, ...ids],
       });
     }
-    statements.push({
-      sql: 'UPDATE mail_folders SET sync_cursor = ?, synced_at = ? WHERE account_id = ? AND id = ?',
-      parameters: [page.cursor ?? null, syncedAt, ref.accountId, ref.folderId],
+    statements.push(...this.forgetOrphans(ref.accountId), {
+      sql: `UPDATE mail_folders SET sync_cursor = ?, synced_at = ?,
+              caught_up_at = COALESCE(caught_up_at, CASE WHEN ? = 1 THEN NULL ELSE ? END)
+            WHERE account_id = ? AND id = ?`,
+      parameters: [page.cursor ?? null, syncedAt, page.hasMore ? 1 : 0, syncedAt, ref.accountId, ref.folderId],
     });
     await this.database.transaction(statements);
     return page.changed.filter((message: MailMessageSummary): boolean => !known.has(message.id));
@@ -199,14 +262,16 @@ export class MailCacheStore {
     const rows: ReadonlyArray<SqliteRow> =
       folder === undefined
         ? await this.database.query(
-            `SELECT ${messageColumns} FROM mail_messages m
-             JOIN mail_folders f ON f.account_id = m.account_id AND f.id = m.folder_id
+            `SELECT ${listedColumns} FROM mail_message_folders l
+             JOIN mail_folders f ON f.account_id = l.account_id AND f.id = l.folder_id
+             JOIN mail_messages m ON m.account_id = l.account_id AND m.id = l.message_id
              WHERE f.role = ? ORDER BY m.received_at DESC LIMIT ?`,
             [MailFolderRole.Inbox, limit],
           )
         : await this.database.query(
-            `SELECT ${messageColumns} FROM mail_messages m WHERE m.account_id = ? AND m.folder_id = ?
-             ORDER BY m.received_at DESC LIMIT ?`,
+            `SELECT ${listedColumns} FROM mail_message_folders l
+             JOIN mail_messages m ON m.account_id = l.account_id AND m.id = l.message_id
+             WHERE l.account_id = ? AND l.folder_id = ? ORDER BY m.received_at DESC LIMIT ?`,
             [folder.accountId, folder.folderId, limit],
           );
     return this.mapper.toSummaries(rows);
@@ -274,7 +339,12 @@ export class MailCacheStore {
         sql: 'UPDATE mail_messages SET is_read = ? WHERE account_id = ? AND id = ?',
         parameters: [isRead ? 1 : 0, message.accountId, message.id],
       },
-      this.adjustUnread(message.accountId, message.folderId, change),
+      // Every folder it is in counts it: a Gmail message in the inbox and a label is unread in both.
+      {
+        sql: `UPDATE mail_folders SET unread_count = MAX(0, unread_count + ?) WHERE account_id = ? AND id IN
+                (SELECT folder_id FROM mail_message_folders WHERE account_id = ? AND message_id = ?)`,
+        parameters: [change, message.accountId, message.accountId, message.id],
+      },
     ]);
   }
 
@@ -288,44 +358,59 @@ export class MailCacheStore {
   }
 
   /**
-   * Records a move, which may give the message a new id.
+   * Records a move, an archive or a label added or taken off, which may give the message a new id.
+   * A message left in no folder Orbit shows is forgotten.
    * @param message The message as it was.
    * @param newId Its id now.
-   * @param destination Its folder now, or `undefined` when it left every folder Orbit shows.
+   * @param change The folders it left and joined.
    */
-  public async move(
-    message: MailMessageSummary,
-    newId: MailMessageId,
-    destination: MailFolderId | undefined,
-  ): Promise<void> {
+  public async move(message: MailMessageSummary, newId: MailMessageId, change: FolderChange): Promise<void> {
+    const accountId: AccountId = message.accountId;
     const unread: number = message.isRead ? 0 : 1;
-    if (destination === undefined) {
-      await this.delete(message);
-      return;
-    }
-    await this.database.transaction([
+    const statements: Array<SqliteStatement> = [];
+    if (newId !== message.id) {
       // A sync may already have seen the message under its new id; the moved row replaces that one.
-      ...(newId === message.id ? [] : this.deleteRow(message.accountId, newId)),
+      statements.push(...this.deleteRow(accountId, newId), ...this.renameRow(accountId, message.id, newId));
+    }
+    const leaves: string = change.leaves.map((): string => '?').join(', ');
+    const left: string = change.leavesAll
+      ? 'account_id = ? AND message_id = ?'
+      : `account_id = ? AND message_id = ? AND folder_id IN (${leaves === '' ? "''" : leaves})`;
+    const leftParameters: ReadonlyArray<SqliteValue> = change.leavesAll
+      ? [accountId, newId]
+      : [accountId, newId, ...change.leaves];
+    statements.push(
       {
-        sql: 'UPDATE mail_bodies SET message_id = ? WHERE account_id = ? AND message_id = ?',
-        parameters: [newId, message.accountId, message.id],
+        sql: `UPDATE mail_folders SET unread_count = MAX(0, unread_count - ?), total_count = MAX(0, total_count - 1)
+              WHERE account_id = ? AND id IN (SELECT folder_id FROM mail_message_folders WHERE ${left})`,
+        parameters: [unread, accountId, ...leftParameters],
       },
-      {
-        sql: 'UPDATE mail_messages SET id = ?, folder_id = ? WHERE account_id = ? AND id = ?',
-        parameters: [newId, destination, message.accountId, message.id],
-      },
-      this.adjustUnread(message.accountId, message.folderId, -unread),
-      this.adjustUnread(message.accountId, destination, unread),
-      this.adjustTotal(message.accountId, message.folderId, -1),
-      this.adjustTotal(message.accountId, destination, 1),
-    ]);
+      { sql: `DELETE FROM mail_message_folders WHERE ${left}`, parameters: leftParameters },
+    );
+    for (const folderId of change.joins) {
+      statements.push(
+        {
+          sql: `UPDATE mail_folders SET unread_count = unread_count + ?, total_count = total_count + 1
+                WHERE account_id = ? AND id = ? AND NOT EXISTS (SELECT 1 FROM mail_message_folders
+                  WHERE account_id = ? AND message_id = ? AND folder_id = ?)`,
+          parameters: [unread, accountId, folderId, accountId, newId, folderId],
+        },
+        this.link(accountId, newId, folderId),
+      );
+    }
+    statements.push(this.settleFirstFolder(accountId, newId), ...this.forgetOrphans(accountId));
+    await this.database.transaction(statements);
   }
 
   public async delete(message: MailMessageSummary): Promise<void> {
     await this.database.transaction([
+      {
+        sql: `UPDATE mail_folders SET unread_count = MAX(0, unread_count - ?), total_count = MAX(0, total_count - 1)
+              WHERE account_id = ? AND id IN
+                (SELECT folder_id FROM mail_message_folders WHERE account_id = ? AND message_id = ?)`,
+        parameters: [message.isRead ? 0 : 1, message.accountId, message.accountId, message.id],
+      },
       ...this.deleteRow(message.accountId, message.id),
-      this.adjustUnread(message.accountId, message.folderId, message.isRead ? 0 : -1),
-      this.adjustTotal(message.accountId, message.folderId, -1),
     ]);
   }
 
@@ -398,6 +483,7 @@ export class MailCacheStore {
     await this.database.transaction([
       ...this.forgetSearchRows('account_id = ?', [accountId]),
       { sql: 'DELETE FROM mail_bodies WHERE account_id = ?', parameters: [accountId] },
+      { sql: 'DELETE FROM mail_message_folders WHERE account_id = ?', parameters: [accountId] },
       { sql: 'DELETE FROM mail_messages WHERE account_id = ?', parameters: [accountId] },
       { sql: 'DELETE FROM mail_folders WHERE account_id = ?', parameters: [accountId] },
     ]);
@@ -421,7 +507,7 @@ export class MailCacheStore {
       sql: `INSERT INTO mail_messages (account_id, id, folder_id, thread_id, from_name, from_address, to_json, subject,
               preview, received_at, is_read, is_flagged, has_attachments)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (account_id, id) DO UPDATE SET folder_id = excluded.folder_id, thread_id = excluded.thread_id,
+            ON CONFLICT (account_id, id) DO UPDATE SET thread_id = excluded.thread_id,
               from_name = excluded.from_name, from_address = excluded.from_address, to_json = excluded.to_json,
               subject = excluded.subject, preview = excluded.preview, received_at = excluded.received_at,
               is_read = excluded.is_read, is_flagged = excluded.is_flagged, has_attachments = excluded.has_attachments`,
@@ -464,7 +550,74 @@ export class MailCacheStore {
     return [
       ...this.forgetSearchRows('account_id = ? AND id = ?', [accountId, id]),
       { sql: 'DELETE FROM mail_bodies WHERE account_id = ? AND message_id = ?', parameters: [accountId, id] },
+      { sql: 'DELETE FROM mail_message_folders WHERE account_id = ? AND message_id = ?', parameters: [accountId, id] },
       { sql: 'DELETE FROM mail_messages WHERE account_id = ? AND id = ?', parameters: [accountId, id] },
+    ];
+  }
+
+  private renameRow(accountId: AccountId, id: MailMessageId, newId: MailMessageId): ReadonlyArray<SqliteStatement> {
+    return [
+      {
+        sql: 'UPDATE mail_bodies SET message_id = ? WHERE account_id = ? AND message_id = ?',
+        parameters: [newId, accountId, id],
+      },
+      {
+        sql: 'UPDATE mail_message_folders SET message_id = ? WHERE account_id = ? AND message_id = ?',
+        parameters: [newId, accountId, id],
+      },
+      { sql: 'UPDATE mail_messages SET id = ? WHERE account_id = ? AND id = ?', parameters: [newId, accountId, id] },
+    ];
+  }
+
+  // Given every folder the message is in, those replace what was kept. Without, it joins the folder
+  // synced and stays wherever else it was until those folders' own syncs say it left.
+  private linkSynced(
+    ref: MailFolderRef,
+    id: MailMessageId,
+    folderIds: ReadonlyArray<MailFolderId> | undefined,
+  ): ReadonlyArray<SqliteStatement> {
+    if (folderIds === undefined) {
+      return [this.link(ref.accountId, id, ref.folderId)];
+    }
+    return [
+      {
+        sql: 'DELETE FROM mail_message_folders WHERE account_id = ? AND message_id = ?',
+        parameters: [ref.accountId, id],
+      },
+      ...folderIds.map((folderId: MailFolderId): SqliteStatement => this.link(ref.accountId, id, folderId)),
+    ];
+  }
+
+  // Only folders Orbit knows are linked, so a label it doesn't show never holds a message.
+  private link(accountId: AccountId, id: MailMessageId, folderId: MailFolderId): SqliteStatement {
+    return {
+      sql: `INSERT OR IGNORE INTO mail_message_folders (account_id, message_id, folder_id)
+            SELECT account_id, ?, id FROM mail_folders WHERE account_id = ? AND id = ?`,
+      parameters: [id, accountId, folderId],
+    };
+  }
+
+  // The folder a message names when it is looked up by id: its inbox, if it is in it.
+  private settleFirstFolder(accountId: AccountId, id: MailMessageId): SqliteStatement {
+    return {
+      sql: `UPDATE mail_messages SET folder_id = COALESCE(${firstFolder}, folder_id) WHERE account_id = ? AND id = ?`,
+      parameters: [accountId, id],
+    };
+  }
+
+  private forgetOrphans(accountId: AccountId): ReadonlyArray<SqliteStatement> {
+    const where: string = `m.account_id = ? AND ${orphan}`;
+    return [
+      ...this.forgetSearchRows(`rowid IN (SELECT m.rowid FROM mail_messages m WHERE ${where})`, [accountId]),
+      {
+        sql: `DELETE FROM mail_bodies WHERE account_id = ? AND message_id IN
+                (SELECT m.id FROM mail_messages m WHERE ${where})`,
+        parameters: [accountId, accountId],
+      },
+      {
+        sql: `DELETE FROM mail_messages WHERE rowid IN (SELECT m.rowid FROM mail_messages m WHERE ${where})`,
+        parameters: [accountId],
+      },
     ];
   }
 
@@ -475,20 +628,6 @@ export class MailCacheStore {
     return [
       { sql: `DELETE FROM mail_search WHERE rowid IN (SELECT rowid FROM mail_messages WHERE ${where})`, parameters },
     ];
-  }
-
-  private adjustUnread(accountId: AccountId, folderId: MailFolderId, change: number): SqliteStatement {
-    return {
-      sql: 'UPDATE mail_folders SET unread_count = MAX(0, unread_count + ?) WHERE account_id = ? AND id = ?',
-      parameters: [change, accountId, folderId],
-    };
-  }
-
-  private adjustTotal(accountId: AccountId, folderId: MailFolderId, change: number): SqliteStatement {
-    return {
-      sql: 'UPDATE mail_folders SET total_count = MAX(0, total_count + ?) WHERE account_id = ? AND id = ?',
-      parameters: [change, accountId, folderId],
-    };
   }
 
   private toFolder(row: SqliteRow): ReadonlyArray<MailFolder> {

@@ -6,4 +6,6 @@ import type { MessageRef } from './message-ref';
  */
 export interface MoveMessageRequest extends MessageRef {
   readonly folderId: MailFolderId;
+  /** The folder it is moved out of, where a message can be in several (Gmail); its first one otherwise. */
+  readonly fromFolderId?: MailFolderId | undefined;
 }

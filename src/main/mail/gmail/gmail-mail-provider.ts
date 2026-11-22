@@ -22,6 +22,7 @@ import { mapWithConcurrency } from '../map-with-concurrency';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import { MailFolderModel } from '../providers/mail-folder-model';
 import { MailProvider } from '../providers/mail-provider';
 import type { GmailAttachmentDto } from './dto/gmail-attachment-dto';
 import { gmailAttachmentSchema } from './dto/gmail-attachment-schema';
@@ -58,6 +59,14 @@ const systemLabels: ReadonlyMap<string, readonly [MailFolderRole, string]> = new
   ['TRASH', [MailFolderRole.Trash, 'Bin']],
 ]);
 
+/**
+ * Orbit's own id for All Mail, which Gmail lists without a label. It is never a Gmail label id
+ * (those are upper-case words or `Label_` and a number), so it is never sent to Gmail as one.
+ */
+const allMail: string = 'orbit-all-mail';
+/** Messages in these are not in All Mail. */
+const outsideAllMail: ReadonlyArray<string> = ['SPAM', 'TRASH'];
+
 const metadata: string = 'format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject';
 const firstSyncSize: number = 50;
 const maximumLabels: number = 40;
@@ -68,8 +77,10 @@ function changedIds(changes: ReadonlyArray<GmailHistoryChangeDto> | undefined): 
 }
 
 /**
- * {@link MailProvider} over the Gmail API. Labels are shown as folders; a folder's first sync lists
- * its newest messages, and later syncs read the mailbox history from where the last one stopped.
+ * {@link MailProvider} over the Gmail API. Labels are shown as folders, and a message is in every
+ * folder whose label it carries; All Mail holds everything outside Spam and Bin, so archived mail
+ * (which only loses the Inbox label) stays in reach. A folder's first sync lists its newest
+ * messages, and later syncs read the mailbox history from where the last one stopped.
  */
 export class GmailMailProvider extends MailProvider {
   private readonly mapper: GmailMessageMapper = new GmailMessageMapper();
@@ -80,6 +91,10 @@ export class GmailMailProvider extends MailProvider {
     private readonly now: () => number,
   ) {
     super();
+  }
+
+  public override get folderModel(): MailFolderModel {
+    return MailFolderModel.Labels;
   }
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -93,9 +108,22 @@ export class GmailMailProvider extends MailProvider {
       async (label: GmailLabelDto): Promise<GmailLabelDto> =>
         this.gmail.get(`/labels/${encodeURIComponent(label.id)}`, gmailLabelSchema),
     );
-    const order: Array<string> = [...systemLabels.keys()];
-    return detailed
-      .flatMap((label: GmailLabelDto): ReadonlyArray<MailFolder> => {
+    const order: Array<string> = ['INBOX', 'DRAFT', 'SENT', allMail, 'SPAM', 'TRASH'];
+    const all: ReadonlyArray<MailFolder> = isMailFolderId(allMail)
+      ? [
+          {
+            accountId: this.account.id,
+            id: allMail,
+            name: 'All Mail',
+            role: MailFolderRole.All,
+            unreadCount: 0,
+            totalCount: 0,
+          },
+        ]
+      : [];
+    return [
+      ...all,
+      ...detailed.flatMap((label: GmailLabelDto): ReadonlyArray<MailFolder> => {
         if (!isMailFolderId(label.id)) {
           return [];
         }
@@ -110,18 +138,31 @@ export class GmailMailProvider extends MailProvider {
             totalCount: Math.max(0, label.messagesTotal ?? 0),
           },
         ];
-      })
-      .sort((a: MailFolder, b: MailFolder): number => {
-        const ai: number = order.indexOf(a.id);
-        const bi: number = order.indexOf(b.id);
-        return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi) || a.name.localeCompare(b.name);
-      });
+      }),
+    ].sort((a: MailFolder, b: MailFolder): number => {
+      const ai: number = order.indexOf(a.id);
+      const bi: number = order.indexOf(b.id);
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi) || a.name.localeCompare(b.name);
+    });
   }
 
   public async syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage> {
+    const labels: Map<MailMessageId, ReadonlyArray<MailFolderId>> = new Map<
+      MailMessageId,
+      ReadonlyArray<MailFolderId>
+    >();
+    const page: FolderSyncPage = await this.syncFolderPage(folder, cursor, labels);
+    return { ...page, folderIdsOf: labels };
+  }
+
+  private async syncFolderPage(
+    folder: MailFolder,
+    cursor: string | undefined,
+    labels: Map<MailMessageId, ReadonlyArray<MailFolderId>>,
+  ): Promise<FolderSyncPage> {
     if (cursor !== undefined) {
       try {
-        return await this.syncFromHistory(folder, cursor);
+        return await this.syncFromHistory(folder, cursor, labels);
       } catch (error: unknown) {
         // A history id older than about a week is refused; start the folder over.
         if (!(error instanceof MailNotFoundError)) {
@@ -132,14 +173,17 @@ export class GmailMailProvider extends MailProvider {
     const profile: GmailProfileDto = await this.gmail.get('/profile', gmailProfileSchema);
     // messages.list leaves out Spam and Bin unless asked, even when listing those labels.
     const spamOrTrash: string = folder.id === 'SPAM' || folder.id === 'TRASH' ? '&includeSpamTrash=true' : '';
+    // All Mail is every message outside Spam and Bin: messages.list with no label.
+    const label: string = folder.id === allMail ? '' : `labelIds=${encodeURIComponent(folder.id)}&`;
     const list: GmailMessageListDto = await this.gmail.get(
-      `/messages?labelIds=${encodeURIComponent(folder.id)}&maxResults=${String(firstSyncSize)}${spamOrTrash}`,
+      `/messages?${label}maxResults=${String(firstSyncSize)}${spamOrTrash}`,
       gmailMessageListSchema,
     );
     const changed: ReadonlyArray<MailMessageSummary | undefined> = await mapWithConcurrency(
       list.messages ?? [],
       5,
-      async (ref: GmailMessageRefDto): Promise<MailMessageSummary | undefined> => this.fetchSummary(ref.id, folder),
+      async (ref: GmailMessageRefDto): Promise<MailMessageSummary | undefined> =>
+        this.fetchSummary(ref.id, folder, labels),
     );
     return {
       changed: changed.filter(
@@ -220,18 +264,36 @@ export class GmailMailProvider extends MailProvider {
     return draft.message.id;
   }
 
-  public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
+  // Moving swaps one label for another. All Mail is no label: moving there takes the source's off,
+  // and moving out of it only adds the destination's.
+  public async move(
+    message: MailMessageSummary,
+    destination: MailFolderId,
+    source: MailFolderId = message.folderId,
+  ): Promise<MailMessageId> {
     if (destination === 'TRASH') {
       await this.gmail.postWithoutAnswer(`/messages/${encodeURIComponent(message.id)}/trash`, {});
     } else {
-      await this.modify(message, [destination], [message.folderId]);
+      await this.modify(
+        message,
+        destination === allMail ? [] : [destination],
+        source === allMail || source === destination ? [] : [source],
+      );
     }
     return message.id;
   }
 
+  // Gmail's archive takes only the Inbox label off; the message keeps its other labels.
   public async archive(message: MailMessageSummary): Promise<MailMessageId> {
-    await this.modify(message, [], [...new Set<string>(['INBOX', message.folderId])]);
+    await this.modify(message, [], ['INBOX']);
     return message.id;
+  }
+
+  public override async setLabel(message: MailMessageSummary, label: MailFolderId, isApplied: boolean): Promise<void> {
+    if (label === allMail) {
+      return;
+    }
+    await this.modify(message, isApplied ? [label] : [], isApplied ? [] : [label]);
   }
 
   public async setRead(message: MailMessageSummary, isRead: boolean): Promise<void> {
@@ -246,7 +308,11 @@ export class GmailMailProvider extends MailProvider {
     await this.gmail.delete(`/messages/${encodeURIComponent(message.id)}`);
   }
 
-  private async syncFromHistory(folder: MailFolder, cursor: string): Promise<FolderSyncPage> {
+  private async syncFromHistory(
+    folder: MailFolder,
+    cursor: string,
+    labels: Map<MailMessageId, ReadonlyArray<MailFolderId>>,
+  ): Promise<FolderSyncPage> {
     const deleted: Set<string> = new Set<string>();
     const touched: Set<string> = new Set<string>();
     let historyId: string = cursor;
@@ -254,8 +320,9 @@ export class GmailMailProvider extends MailProvider {
     let pageToken: string | undefined;
     for (let page: number = 0; page < maximumHistoryPages; page++) {
       const token: string = pageToken === undefined ? '' : `&pageToken=${encodeURIComponent(pageToken)}`;
+      const label: string = folder.id === allMail ? '' : `&labelId=${encodeURIComponent(folder.id)}`;
       const history: GmailHistoryListDto = await this.gmail.get(
-        `/history?startHistoryId=${encodeURIComponent(cursor)}&labelId=${encodeURIComponent(folder.id)}&maxResults=100${token}`,
+        `/history?startHistoryId=${encodeURIComponent(cursor)}${label}&maxResults=100${token}`,
         gmailHistoryListSchema,
       );
       for (const record of history.history ?? []) {
@@ -275,7 +342,7 @@ export class GmailMailProvider extends MailProvider {
       5,
       async (id: string): Promise<readonly [string, MailMessageSummary | undefined]> => [
         id,
-        await this.fetchSummary(id, folder),
+        await this.fetchSummary(id, folder, labels),
       ],
     );
     for (const [id, summary] of fetched) {
@@ -310,8 +377,13 @@ export class GmailMailProvider extends MailProvider {
     }
   }
 
-  // Answers `undefined` when the message is gone or no longer carries the folder's label.
-  private async fetchSummary(id: string, folder: MailFolder): Promise<MailMessageSummary | undefined> {
+  // Answers `undefined` when the message is gone or no longer in the folder, and notes every folder
+  // it is in, so a message with two labels shows under both.
+  private async fetchSummary(
+    id: string,
+    folder: MailFolder,
+    labels: Map<MailMessageId, ReadonlyArray<MailFolderId>>,
+  ): Promise<MailMessageSummary | undefined> {
     let dto: GmailMessageDto;
     try {
       dto = await this.gmail.get(`/messages/${encodeURIComponent(id)}?${metadata}`, gmailMessageSchema);
@@ -321,10 +393,17 @@ export class GmailMailProvider extends MailProvider {
       }
       throw error;
     }
-    if (!(dto.labelIds ?? []).includes(folder.id)) {
+    const carried: ReadonlyArray<string> = dto.labelIds ?? [];
+    const isInAllMail: boolean = !carried.some((label: string): boolean => outsideAllMail.includes(label));
+    const folders: ReadonlyArray<MailFolderId> = [...carried, ...(isInAllMail ? [allMail] : [])].filter(isMailFolderId);
+    if (!folders.includes(folder.id)) {
       return undefined;
     }
-    return this.mapper.toSummary(this.account.id, dto, folder.id);
+    const summary: MailMessageSummary | undefined = this.mapper.toSummary(this.account.id, dto, folder.id);
+    if (summary !== undefined) {
+      labels.set(summary.id, folders);
+    }
+    return summary;
   }
 
   private async modify(

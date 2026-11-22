@@ -2,6 +2,7 @@ import { computed, Injectable, type OnDestroy, signal, type Signal, type Writabl
 import { Intent } from '@pebble/core/intent';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { Account } from '@shared/accounts/account';
+import type { AccountId } from '@shared/accounts/account-id';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
@@ -15,6 +16,7 @@ import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
@@ -25,6 +27,7 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ComposeOutbox } from './compose-outbox';
+import type { LabelChange } from './label-change';
 import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
 import { singleConversations } from './single-conversations';
@@ -274,6 +277,39 @@ export class MailStore implements OnDestroy, ComposeOutbox {
         'Orbit could not delete that message, so it stays here. Check your connection, then try again.',
       );
     }
+  }
+
+  /**
+   * Puts a label on the open message, or takes it off (Gmail).
+   * @param change The label, and whether it should be on.
+   */
+  public async setLabel(change: LabelChange): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message === undefined) {
+      return;
+    }
+    const name: string =
+      this.folderList().find((folder: MailFolder): boolean => folder.id === change.folderId)?.name ?? 'the label';
+    try {
+      await this.bridge.mail.setLabel({ accountId: message.accountId, messageId: message.id, ...change });
+    } catch {
+      this.toasts.show(`Orbit could not change the label ${name}. Try again in a moment.`, Intent.Danger);
+      return;
+    }
+    const others: ReadonlyArray<MailFolderId> = (message.labelIds ?? []).filter(
+      (id: MailFolderId): boolean => id !== change.folderId,
+    );
+    this.openMessage.set({ ...message, labelIds: change.isApplied ? [...others, change.folderId] : others });
+    this.toasts.show(change.isApplied ? `Labelled ${name}` : `Took off ${name}`, Intent.Neutral);
+  }
+
+  /**
+   * One account's folders.
+   * @param accountId The account.
+   * @returns Returns them, in order.
+   */
+  public foldersOf(accountId: AccountId): ReadonlyArray<MailFolder> {
+    return this.folderList().filter((folder: MailFolder): boolean => folder.accountId === accountId);
   }
 
   /** Shows the open message's pictures this once. */

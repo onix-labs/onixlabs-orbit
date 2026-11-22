@@ -32,4 +32,5 @@ export const mailMessageSchema: ZodType<MailMessage> = z.object({
   meetingLinks: z.array(z.url()).max(50),
   invitationUid: z.union([z.string().max(1024), z.undefined()]),
   remoteImagesAllowed: z.boolean(),
+  labelIds: z.array(mailFolderIdSchema).max(200).optional(),
 });

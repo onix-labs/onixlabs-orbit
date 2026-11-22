@@ -8,6 +8,8 @@ export enum MailFolderRole {
   Archive = 'archive',
   Junk = 'junk',
   Trash = 'trash',
+  /** Every message in the account, wherever it is filed: Gmail's All Mail, where archived mail lives. */
+  All = 'all',
   /** A folder (or label) the user made. */
   Other = 'other',
 }
