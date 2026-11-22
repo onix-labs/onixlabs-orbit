@@ -3,6 +3,7 @@
  */
 export enum SettingsSection {
   Appearance = 'appearance',
+  General = 'general',
   Accounts = 'accounts',
   Browser = 'browser',
   Downloads = 'downloads',

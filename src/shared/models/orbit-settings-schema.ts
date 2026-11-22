@@ -15,4 +15,6 @@ export const orbitSettingsSchema: ZodType<OrbitSettings> = z.object({
   isSideStripShown: z.boolean(),
   hiddenParts: z.array(z.enum(OptionalPart)),
   pagesFollowTheme: z.boolean(),
+  keepsRunningInMenuBar: z.boolean(),
+  opensAtLogin: z.boolean(),
 });

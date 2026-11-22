@@ -68,6 +68,8 @@ export class SettingsPage {
   protected readonly colorSchemeOptions: ReadonlyArray<SegmentedOption> = colorSchemeOptions;
   protected readonly colorScheme: Signal<ColorScheme>;
   protected readonly pagesFollowTheme: Signal<boolean>;
+  protected readonly keepsRunningInMenuBar: Signal<boolean>;
+  protected readonly opensAtLogin: Signal<boolean>;
   protected readonly sidebarParts: ReadonlyArray<SidebarPartOption> = sidebarPartOptions;
   protected readonly hiddenParts: Signal<ReadonlyArray<OptionalPart>>;
   protected readonly appInfo: ResourceRef<AppInfo | undefined>;
@@ -86,6 +88,8 @@ export class SettingsPage {
   ) {
     this.colorScheme = settings.colorScheme;
     this.pagesFollowTheme = computed<boolean>((): boolean => settings.settings().pagesFollowTheme);
+    this.keepsRunningInMenuBar = computed<boolean>((): boolean => settings.settings().keepsRunningInMenuBar);
+    this.opensAtLogin = computed<boolean>((): boolean => settings.settings().opensAtLogin);
     this.hiddenParts = computed<ReadonlyArray<OptionalPart>>(
       (): ReadonlyArray<OptionalPart> => settings.settings().hiddenParts,
     );
@@ -115,6 +119,14 @@ export class SettingsPage {
 
   protected async setPagesFollowTheme(value: boolean): Promise<void> {
     await this.settings.update({ pagesFollowTheme: value });
+  }
+
+  protected async setKeepsRunningInMenuBar(value: boolean): Promise<void> {
+    await this.settings.update({ keepsRunningInMenuBar: value });
+  }
+
+  protected async setOpensAtLogin(value: boolean): Promise<void> {
+    await this.settings.update({ opensAtLogin: value });
   }
 
   protected async chooseColorScheme(value: string): Promise<void> {

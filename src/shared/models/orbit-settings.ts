@@ -18,4 +18,11 @@ export interface OrbitSettings {
    * Orbit's own pages follow its scheme either way.
    */
   readonly pagesFollowTheme: boolean;
+  /**
+   * Whether Orbit keeps running in the menu bar (the system tray elsewhere) once its last window
+   * closes, so reminders and new mail still notify. Quitting from the menu always stops it.
+   */
+  readonly keepsRunningInMenuBar: boolean;
+  /** Whether Orbit starts when the user logs in to the computer. */
+  readonly opensAtLogin: boolean;
 }

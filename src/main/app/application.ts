@@ -47,6 +47,8 @@ import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
+import { ElectronMenuBarHost } from './electron-menu-bar-host';
+import { MenuBarPresence } from './menu-bar-presence';
 import { themeSourceFor } from './theme-source-for';
 
 // How long quitting waits for the parts to stop.
@@ -60,6 +62,7 @@ export class Application {
   private readonly logger: AppLogger = this.createLogger();
   private database: Database | undefined = undefined;
   private windows: AppWindows | undefined = undefined;
+  private menuBar: MenuBarPresence | undefined = undefined;
   private readonly modules: ReadonlyArray<FeatureModule> = createFeatureModules();
   /** Set once the parts have stopped, after which quitting goes ahead. */
   private hasStopped: boolean = false;
@@ -143,6 +146,23 @@ export class Application {
     this.logActions(context.actions);
     this.addShellMenuItems(context.menu);
 
+    const menuBar: MenuBarPresence = new MenuBarPresence(new ElectronMenuBarHost(this.logger), {
+      openWindow: (): void => {
+        void this.showWindow();
+      },
+      quit: (): void => {
+        app.quit();
+      },
+    });
+    this.menuBar = menuBar;
+    windows.onOpened((): void => {
+      menuBar.windowOpened();
+    });
+    this.applyMenuBar(settings.settings);
+    settings.onChanged((changed: OrbitSettings): void => {
+      this.applyMenuBar(changed);
+    });
+
     await windows.open();
     app.on('second-instance', (): void => {
       void this.openWindow();
@@ -153,7 +173,7 @@ export class Application {
       }
     });
     app.on('window-all-closed', (): void => {
-      if (process.platform !== 'darwin') {
+      if (menuBar.lastWindowClosed()) {
         app.quit();
       }
     });
@@ -173,6 +193,28 @@ export class Application {
 
   private async openWindow(): Promise<void> {
     await this.windows?.open();
+  }
+
+  // From the menu bar: brings back a window that is already open, and only opens one when none is.
+  private async showWindow(): Promise<void> {
+    const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
+      (window: BrowserWindow): boolean => !window.isDestroyed() && window.getParentWindow() === null,
+    );
+    if (open === undefined) {
+      await this.openWindow();
+    } else {
+      open.show();
+    }
+    app.focus({ steal: true });
+  }
+
+  // A menu bar icon that cannot be made (a Linux desktop with no tray) must not stop Orbit starting.
+  private applyMenuBar(settings: OrbitSettings): void {
+    try {
+      this.menuBar?.apply(settings);
+    } catch (error: unknown) {
+      this.logger.warn('app', 'The menu bar icon could not be set up.', error);
+    }
   }
 
   // Agents are offered whatever is registered once every module has started, so a part whose
@@ -260,6 +302,7 @@ export class Application {
   }
 
   private async stop(): Promise<void> {
+    this.menuBar?.dispose();
     await Promise.all(this.modules.map(async (module: FeatureModule): Promise<void> => module.stop()));
     await this.logger.flush();
     await this.database?.close();

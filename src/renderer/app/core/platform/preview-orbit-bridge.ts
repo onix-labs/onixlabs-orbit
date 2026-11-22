@@ -75,6 +75,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
         isSideStripShown: update.isSideStripShown ?? this.current.isSideStripShown,
         hiddenParts: update.hiddenParts ?? this.current.hiddenParts,
         pagesFollowTheme: update.pagesFollowTheme ?? this.current.pagesFollowTheme,
+        keepsRunningInMenuBar: update.keepsRunningInMenuBar ?? this.current.keepsRunningInMenuBar,
+        opensAtLogin: update.opensAtLogin ?? this.current.opensAtLogin,
       };
       for (const listener of this.listeners) {
         listener(this.current);
