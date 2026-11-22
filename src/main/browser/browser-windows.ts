@@ -29,6 +29,8 @@ import { ElectronClipboardWriter } from './window/electron-clipboard-writer';
 import { ElectronWindowShell } from './window/electron-window-shell';
 import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
+import type { WindowRequest } from './window-request';
+import { WindowRequests } from './window-requests';
 
 /**
  * Every browser window: makes each one's tabs, pop-ups and (for private windows) session the
@@ -38,11 +40,10 @@ import { PublishedShellEvents } from './window/published-shell-events';
 export class BrowserWindows extends BrowserCommands {
   private readonly entries: Map<number, BrowserWindowEntry> = new Map<number, BrowserWindowEntry>();
   private readonly privateWindows: Set<number> = new Set<number>();
-  private readonly pendingRestore: Map<number, SavedWindow> = new Map<number, SavedWindow>();
-  private readonly pendingUrls: Map<number, string> = new Map<number, string>();
-  private restoreQueue: Array<SavedWindow> = [];
-  private nextIsPrivate: boolean = false;
-  private nextUrl: string | undefined = undefined;
+  // What each window was opened for, from its request to its tabs: never a shared "next" field,
+  // which two windows opened close together could swap.
+  private readonly requests: WindowRequests = new WindowRequests();
+  private isRestoring: boolean = false;
   private lastFocusedId: number | undefined = undefined;
   /** Where every ordinary window's visits go. */
   private readonly history: StoredHistoryRecorder;
@@ -54,7 +55,7 @@ export class BrowserWindows extends BrowserCommands {
 
   /** Starts adopting the windows the app opens. */
   public start(saved: BrowserSessionState | undefined): void {
-    this.restoreQueue = [...(saved?.windows ?? [])];
+    this.requests.start(saved?.windows ?? []);
     this.dependencies.windows.onOpened((window: BrowserWindow): void => {
       this.adopt(window);
     });
@@ -147,14 +148,11 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   public openWindow(isPrivate: boolean): void {
-    this.nextIsPrivate = isPrivate;
-    // The window is announced to `adopt` before `open` first waits, so the flag reaches it.
-    void this.openQuietly(isPrivate);
+    void this.openQuietly({ isPrivate, url: undefined, saved: undefined });
   }
 
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
-    this.nextUrl = url;
-    this.openWindow(isPrivate);
+    void this.openQuietly({ isPrivate, url, saved: undefined });
   }
 
   public async importBookmarks(): Promise<number> {
@@ -181,9 +179,15 @@ export class BrowserWindows extends BrowserCommands {
     return this.lastFocusedId === undefined ? undefined : this.entries.get(this.lastFocusedId)?.controller;
   }
 
-  private async openQuietly(isPrivate: boolean): Promise<void> {
+  private async openQuietly(request: WindowRequest): Promise<void> {
     try {
-      await this.dependencies.windows.open('browser', isPrivate ? { private: '1' } : {});
+      await this.dependencies.windows.open(
+        'browser',
+        request.isPrivate ? { private: '1' } : {},
+        (window: BrowserWindow): void => {
+          this.requests.prepare(window.webContents.id, request);
+        },
+      );
     } catch (error: unknown) {
       this.dependencies.logger.warn('browser', 'Could not open a window.', error);
     }
@@ -192,29 +196,24 @@ export class BrowserWindows extends BrowserCommands {
   // Called for every window the app opens, before its page loads.
   private adopt(window: BrowserWindow): void {
     const id: number = window.webContents.id;
-    const isPrivate: boolean = this.nextIsPrivate;
-    this.nextIsPrivate = false;
-    if (this.nextUrl !== undefined) {
-      this.pendingUrls.set(id, this.nextUrl);
-      this.nextUrl = undefined;
-    }
-    if (isPrivate) {
+    const request: WindowRequest = this.requests.adopt(id);
+    window.once('closed', (): void => {
+      this.requests.forget(id);
+    });
+    if (request.isPrivate) {
       this.privateWindows.add(id);
       return;
     }
-    const saved: SavedWindow | undefined = this.restoreQueue.shift();
-    if (saved === undefined) {
-      return;
-    }
-    this.pendingRestore.set(id, saved);
-    if (saved.placement !== undefined) {
+    const saved: SavedWindow | undefined = request.saved;
+    if (saved?.placement !== undefined) {
       window.setBounds(saved.placement);
       if (saved.placement.isMaximized) {
         window.maximize();
       }
     }
     // The app opens one window; the rest of the last session's windows open after it.
-    if (this.restoreQueue.length > 0) {
+    if (saved !== undefined && this.requests.hasSavedWindows && !this.isRestoring) {
+      this.isRestoring = true;
       queueMicrotask((): void => {
         void this.openRestored();
       });
@@ -222,13 +221,16 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   private async openRestored(): Promise<void> {
-    while (this.restoreQueue.length > 0) {
-      await this.openQuietly(false);
+    let saved: SavedWindow | undefined = this.requests.nextSaved();
+    while (saved !== undefined) {
+      await this.openQuietly({ isPrivate: false, url: undefined, saved });
+      saved = this.requests.nextSaved();
     }
   }
 
   private create(window: BrowserWindow): BrowserWindowEntry {
     const id: number = window.webContents.id;
+    const request: WindowRequest = this.requests.take(id);
     const isPrivate: boolean = this.privateWindows.has(id);
     const privateSession: Session | undefined = isPrivate ? this.makePrivateSession() : undefined;
     const session: Session = privateSession ?? this.dependencies.session;
@@ -281,14 +283,11 @@ export class BrowserWindows extends BrowserCommands {
     const entry: BrowserWindowEntry = { window, controller, popups, privateSession };
     this.entries.set(id, entry);
     this.lastFocusedId = id;
-    const saved: SavedWindow | undefined = this.pendingRestore.get(id);
-    this.pendingRestore.delete(id);
-    if (saved !== undefined) {
+    const { saved, url } = request;
+    if (saved !== undefined && !isPrivate) {
       tabs.restoreOnStart({ tabs: saved.tabs, activeIndex: saved.activeIndex });
       controller.setLock(saved.lock ?? unlockedWindow);
     }
-    const url: string | undefined = this.pendingUrls.get(id);
-    this.pendingUrls.delete(id);
     if (url !== undefined) {
       tabs.restoreOnStart({ tabs: [{ url, title: url, isPinned: false }], activeIndex: 0 });
     }
