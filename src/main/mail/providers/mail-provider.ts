@@ -5,6 +5,7 @@ import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
+import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
@@ -40,8 +41,13 @@ export abstract class MailProvider {
    * Sends a message. Only ever called because the user pressed Send, or approved an agent's request.
    * @param mail What the user wrote.
    * @param original The message replied to or forwarded.
+   * @param attachments The files that go with it.
    */
-  public abstract send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void>;
+  public abstract send(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments?: ReadonlyArray<OutgoingAttachment>,
+  ): Promise<void>;
 
   /**
    * Sends an invitation reply to its organiser. Only ever called because the user pressed Accept,
@@ -54,9 +60,14 @@ export abstract class MailProvider {
    * Saves a draft in the account's Drafts folder, without sending it.
    * @param mail What was written.
    * @param original The message replied to or forwarded.
+   * @param attachments The files that go with it.
    * @returns Returns the draft's id.
    */
-  public abstract saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId>;
+  public abstract saveDraft(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments?: ReadonlyArray<OutgoingAttachment>,
+  ): Promise<MailMessageId>;
 
   /**
    * Moves a message.

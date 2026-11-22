@@ -7,6 +7,7 @@ import type { HttpClient } from '../net/http-client';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import { GmailClient } from './gmail/gmail-client';
 import { GmailMailProvider } from './gmail/gmail-mail-provider';
+import { GraphAttachmentUploader } from './graph/graph-attachment-uploader';
 import { GraphClient } from './graph/graph-client';
 import { GraphMailProvider } from './graph/graph-mail-provider';
 import { PretendMailProvider } from './pretend/pretend-mail-provider';
@@ -28,8 +29,10 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
 
   public create(account: Account): MailProvider {
     switch (account.provider) {
-      case AccountProvider.Microsoft:
-        return new GraphMailProvider(new GraphClient(this.http, this.tokens, account.id), account, this.now);
+      case AccountProvider.Microsoft: {
+        const graph: GraphClient = new GraphClient(this.http, this.tokens, account.id);
+        return new GraphMailProvider(graph, account, this.now, new GraphAttachmentUploader(graph, this.http));
+      }
       case AccountProvider.Google:
         return new GmailMailProvider(new GmailClient(this.http, this.tokens, account.id), account, this.now);
       case AccountProvider.Pretend:

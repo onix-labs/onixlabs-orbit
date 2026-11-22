@@ -14,6 +14,8 @@ import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-con
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
+import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
+import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
@@ -30,6 +32,9 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
 
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
@@ -73,6 +78,12 @@ export class MailHandlers {
     );
     registry.handle(setMailLabelContract, async (request: SetLabelRequest): Promise<boolean> =>
       this.mail.setLabel(request),
+    );
+    registry.handle(stageMailAttachmentContract, async (request: StageAttachmentRequest): Promise<StagedAttachment> =>
+      Promise.resolve(this.mail.stageAttachment(request)),
+    );
+    registry.handle(discardMailAttachmentContract, async (request: StagedAttachmentRef): Promise<boolean> =>
+      Promise.resolve(this.mail.discardAttachment(request.id)),
     );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),

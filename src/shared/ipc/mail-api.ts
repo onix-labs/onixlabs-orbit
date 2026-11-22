@@ -19,6 +19,9 @@ import type { SavedAttachment } from '../mail/saved-attachment';
 import type { SearchMailRequest } from '../mail/search-mail-request';
 import type { SenderRequest } from '../mail/sender-request';
 import type { SetLabelRequest } from '../mail/set-label-request';
+import type { StageAttachmentRequest } from '../mail/stage-attachment-request';
+import type { StagedAttachment } from '../mail/staged-attachment';
+import type { StagedAttachmentRef } from '../mail/staged-attachment-ref';
 import type { Unsubscribe } from './unsubscribe';
 
 /**
@@ -35,6 +38,9 @@ export interface MailApi {
   move(request: MoveMessageRequest): Promise<MailMessageId>;
   /** Puts a label on a message or takes it off (Gmail). */
   setLabel(request: SetLabelRequest): Promise<boolean>;
+  /** Keeps a file the user added to a message until it is sent; answers its id. */
+  stageAttachment(request: StageAttachmentRequest): Promise<StagedAttachment>;
+  discardAttachment(request: StagedAttachmentRef): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
   /** Sends a message; a failed send answers why rather than throwing. */

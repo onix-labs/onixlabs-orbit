@@ -28,6 +28,11 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import { isStagedAttachmentId } from '@shared/mail/is-staged-attachment-id';
+import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
+import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
 
 /**
  * The pretend inbox in memory, for {@link PreviewOrbitBridge}: the same messages the main process's
@@ -43,6 +48,8 @@ export class PreviewMail implements MailApi {
   public nextSendFailure: MailSendFailure | undefined = undefined;
 
   private readonly trustedSenders: Set<string> = new Set<string>();
+  private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
+  private nextStaged: number = 1;
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -103,8 +110,18 @@ export class PreviewMail implements MailApi {
       this.nextSendFailure = undefined;
       return { isSent: false, failure };
     }
+    const files: ReadonlyArray<StageAttachmentRequest | undefined> = (mail.attachments ?? []).map(
+      (id: StagedAttachmentId): StageAttachmentRequest | undefined => this.staged.get(id),
+    );
+    if (files.some((file: StageAttachmentRequest | undefined): boolean => file === undefined)) {
+      return { isSent: false, failure: MailSendFailure.AttachmentMissing };
+    }
     try {
-      this.mailbox.send(mail, new Date());
+      this.mailbox.send(
+        mail,
+        new Date(),
+        files.filter((file: StageAttachmentRequest | undefined): file is StageAttachmentRequest => file !== undefined),
+      );
     } catch (error: unknown) {
       if (error instanceof PretendSendRefusedError) {
         return { isSent: false, failure: MailSendFailure.Refused };
@@ -120,6 +137,24 @@ export class PreviewMail implements MailApi {
     const id: MailMessageId = this.mailbox.saveDraft(mail, new Date());
     await this.changed(true);
     return id;
+  }
+
+  public async stageAttachment(request: StageAttachmentRequest): Promise<StagedAttachment> {
+    const id: string = `staged-${String(this.nextStaged++).padStart(32, '0')}`;
+    if (!isStagedAttachmentId(id)) {
+      throw new Error('Not a staged id.');
+    }
+    this.staged.set(id, request);
+    return Promise.resolve({
+      id,
+      name: request.name,
+      contentType: request.contentType,
+      size: request.bytes.byteLength,
+    });
+  }
+
+  public async discardAttachment(request: StagedAttachmentRef): Promise<boolean> {
+    return Promise.resolve(this.staged.delete(request.id));
   }
 
   public async saveAttachment(request: AttachmentRequest): Promise<SavedAttachment> {

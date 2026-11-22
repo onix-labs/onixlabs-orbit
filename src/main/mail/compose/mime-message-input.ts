@@ -1,5 +1,7 @@
 import type { MailAddress } from '@shared/mail/mail-address';
 
+import type { OutgoingAttachment } from './outgoing-attachment';
+
 /**
  * What goes into an RFC 5322 message Orbit builds (for Gmail, which sends raw messages).
  */
@@ -20,6 +22,8 @@ export interface MimeMessageInput {
    * the organiser's calendar records the answer.
    */
   readonly calendarReply?: string | undefined;
+  /** Files sent with it, after the text and HTML. */
+  readonly attachments?: ReadonlyArray<OutgoingAttachment> | undefined;
   /** The MIME boundary; random unless a test fixes it. */
   readonly boundary: string;
 }

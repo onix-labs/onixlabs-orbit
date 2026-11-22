@@ -75,4 +75,47 @@ describe('buildMimeMessage', (): void => {
     expect(reply).toContain(Buffer.from('BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR').toString('base64'));
     expect(message).not.toContain('text/calendar');
   });
+
+  it('sends files after the text and HTML, in a mixed message', (): void => {
+    const withFiles: string = buildMimeMessage({
+      from: { name: '', address: 'zoe@example.com' },
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'Files',
+      text: 'Hello',
+      html: '<p>Hello</p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      boundary: 'orbit-boundary',
+      attachments: [
+        { name: 'report.pdf', contentType: 'application/pdf', bytes: new Uint8Array([1, 2, 3]) },
+        { name: 'café "menu".txt', contentType: 'text/plain', bytes: new TextEncoder().encode('Soup') },
+      ],
+    });
+
+    expect(withFiles).toContain('Content-Type: multipart/mixed; boundary="orbit-boundary-mixed"');
+    expect(withFiles).toContain('Content-Type: multipart/alternative; boundary="orbit-boundary"');
+    expect(withFiles).toContain('Content-Disposition: attachment; filename="report.pdf"');
+    expect(withFiles).toContain(Buffer.from([1, 2, 3]).toString('base64'));
+    expect(withFiles).toContain(`filename="caf_ menu.txt"; filename*=UTF-8''caf%C3%A9%20%22menu%22.txt`);
+    expect(withFiles.indexOf('text/html')).toBeLessThan(withFiles.indexOf('report.pdf'));
+    expect(withFiles.trimEnd().endsWith('--orbit-boundary-mixed--')).toBe(true);
+  });
+
+  it('never lets a file name add a header', (): void => {
+    const hostile: string = buildMimeMessage({
+      from: { name: '', address: 'zoe@example.com' },
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'Files',
+      text: 'Hello',
+      html: '<p>Hello</p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      boundary: 'orbit-boundary',
+      attachments: [{ name: 'a.txt"\r\nBcc: spy@example.com', contentType: 'text/plain', bytes: new Uint8Array() }],
+    });
+
+    expect(hostile).not.toMatch(/^Bcc: spy/m);
+  });
 });

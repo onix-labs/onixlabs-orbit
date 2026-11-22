@@ -19,6 +19,8 @@ import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-con
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
+import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
+import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
@@ -43,6 +45,9 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
 
 import { createInvoker } from './create-invoker';
 import { createSubscriber } from './create-subscriber';
@@ -67,6 +72,11 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const flag: Invoker<FlagMessageRequest, boolean> = createInvoker(port, flagMailMessageContract);
   const move: Invoker<MoveMessageRequest, MailMessageId> = createInvoker(port, moveMailMessageContract);
   const setLabel: Invoker<SetLabelRequest, boolean> = createInvoker(port, setMailLabelContract);
+  const stageAttachment: Invoker<StageAttachmentRequest, StagedAttachment> = createInvoker(
+    port,
+    stageMailAttachmentContract,
+  );
+  const discardAttachment: Invoker<StagedAttachmentRef, boolean> = createInvoker(port, discardMailAttachmentContract);
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
   const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
@@ -94,6 +104,8 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     move: async (request: MoveMessageRequest): Promise<MailMessageId> => move(request),
     archive: async (request: MessageRef): Promise<MailMessageId> => archive(request),
     setLabel: async (request: SetLabelRequest): Promise<boolean> => setLabel(request),
+    stageAttachment: async (request: StageAttachmentRequest): Promise<StagedAttachment> => stageAttachment(request),
+    discardAttachment: async (request: StagedAttachmentRef): Promise<boolean> => discardAttachment(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
     send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),

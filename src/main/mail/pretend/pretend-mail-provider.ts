@@ -11,6 +11,7 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { PretendFile } from '@shared/mail/pretend/pretend-file';
 import type { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
 
+import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import type { AttachmentContent } from '../providers/attachment-content';
@@ -68,12 +69,16 @@ export class PretendMailProvider extends MailProvider {
     return Promise.resolve({
       name: file.name,
       contentType: file.contentType,
-      bytes: new TextEncoder().encode(file.content),
+      bytes: file.bytes ?? new TextEncoder().encode(file.content),
     });
   }
 
-  public async send(mail: OutgoingMail, _original: MailMessageSummary | undefined): Promise<void> {
-    this.mailbox.send(mail, new Date(this.now()));
+  public async send(
+    mail: OutgoingMail,
+    _original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<void> {
+    this.mailbox.send(mail, new Date(this.now()), attachments);
     await Promise.resolve();
   }
 
@@ -94,8 +99,12 @@ export class PretendMailProvider extends MailProvider {
     await Promise.resolve();
   }
 
-  public async saveDraft(mail: OutgoingMail, _original: MailMessageSummary | undefined): Promise<MailMessageId> {
-    return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now())));
+  public async saveDraft(
+    mail: OutgoingMail,
+    _original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now()), attachments));
   }
 
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {

@@ -8,6 +8,9 @@ import { mailMessageIdSchema } from '@shared/mail/mail-message-id-schema';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
+import { stagedAttachmentIdSchema } from '@shared/mail/staged-attachment-id-schema';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -16,6 +19,7 @@ import { ComposeAction } from '../../services/compose-action';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import type { ComposeOutbox } from '../../services/compose-outbox';
+import { readFileBytes } from '../../services/read-file-bytes';
 import { ComposeDialog } from './compose-dialog';
 
 class ClosingRef {
@@ -46,6 +50,20 @@ class ScriptedOutbox implements ComposeOutbox {
   public async saveDraft(mail: OutgoingMail): Promise<boolean> {
     this.drafts.push(mail);
     return Promise.resolve(true);
+  }
+
+  public readonly discarded: Array<StagedAttachmentId> = [];
+  private nextId: number = 1;
+
+  public async stageAttachment(file: File): Promise<StagedAttachment> {
+    const bytes: Uint8Array = await readFileBytes(file);
+    const id: StagedAttachmentId = stagedAttachmentIdSchema.parse(`staged-${String(this.nextId++).padStart(32, '0')}`);
+    return { id, name: file.name, contentType: file.type, size: bytes.byteLength };
+  }
+
+  public async discardAttachment(id: StagedAttachmentId): Promise<void> {
+    this.discarded.push(id);
+    await Promise.resolve();
   }
 }
 
@@ -209,6 +227,72 @@ describe('ComposeDialog', (): void => {
 
     expect(outbox.drafts.map((mail: OutgoingMail): string => mail.subject)).toEqual(['Hello']);
     expect(ref.result).toBe(ComposeAction.SaveDraft);
+  });
+
+  async function attach(files: ReadonlyArray<File>): Promise<void> {
+    const input: HTMLInputElement | null = hostElement(fixture).querySelector('[data-testid="compose-file-input"]');
+    if (input === null) {
+      throw new Error('No file input.');
+    }
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor((): void => {
+      expect(hostElement(fixture).querySelector('[data-testid="compose-adding"]')).toBeNull();
+    });
+    await fixture.whenStable();
+  }
+
+  it('sends the files the user chose with the message', async (): Promise<void> => {
+    writeToAda();
+    await attach([new File(['one'], 'one.txt', { type: 'text/plain' }), new File(['two!'], 'two.txt')]);
+
+    expect(
+      Array.from(hostElement(fixture).querySelectorAll('[data-testid="compose-file"]'), (chip: Element): string =>
+        chip.textContent.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['one.txt 3 bytes', 'two.txt 4 bytes']);
+    queryByTestId(fixture, 'compose-send')?.click();
+    await vi.waitFor((): void => {
+      expect(outbox.sent).toHaveLength(1);
+    });
+    expect(outbox.sent[0]?.attachments).toHaveLength(2);
+  });
+
+  it('takes a file off the message, letting it go', async (): Promise<void> => {
+    await attach([new File(['one'], 'one.txt')]);
+
+    hostElement(fixture).querySelector<HTMLButtonElement>('[aria-label="Remove one.txt"]')?.click();
+    await fixture.whenStable();
+
+    expect(hostElement(fixture).querySelectorAll('[data-testid="compose-file"]')).toHaveLength(0);
+    expect(outbox.discarded).toHaveLength(1);
+  });
+
+  it('refuses a file that changed while it was read, saying so', async (): Promise<void> => {
+    const file: File = new File(['short'], 'growing.log');
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async (): Promise<ArrayBuffer> => Promise.resolve(new ArrayBuffer(99)),
+    });
+
+    await attach([file]);
+
+    expect(queryByTestId(fixture, 'compose-file-problem')?.textContent).toContain('growing.log changed');
+    expect(hostElement(fixture).querySelectorAll('[data-testid="compose-file"]')).toHaveLength(0);
+  });
+
+  it('warns before sending files larger than the account takes, and does not send', async (): Promise<void> => {
+    writeToAda();
+    const big: File = new File([''], 'huge.bin');
+    Object.defineProperty(big, 'size', { value: 30 * 1024 * 1024 });
+    Object.defineProperty(big, 'arrayBuffer', {
+      value: async (): Promise<ArrayBuffer> => Promise.resolve(new ArrayBuffer(30 * 1024 * 1024)),
+    });
+    await attach([big]);
+
+    expect(queryByTestId(fixture, 'compose-too-large')?.textContent).toContain('more than you@orbit.example can send');
+    queryByTestId(fixture, 'compose-send')?.click();
+    await fixture.whenStable();
+    expect(outbox.sent).toHaveLength(0);
   });
 
   it('saves a draft without recipients', async (): Promise<void> => {

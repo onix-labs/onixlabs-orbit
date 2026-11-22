@@ -9,6 +9,10 @@ export enum MailSendFailure {
   SignInRequired = 'sign-in-required',
   /** The service answered, and would not send it (a bad address, a message too large). */
   Refused = 'refused',
+  /** The attachments add up to more than the service takes in one message. */
+  TooLarge = 'too-large',
+  /** A file added to the message is no longer there to send (Orbit restarted since). */
+  AttachmentMissing = 'attachment-missing',
   /** The service asked Orbit to slow down. */
   Throttled = 'throttled',
   /** Anything else. */

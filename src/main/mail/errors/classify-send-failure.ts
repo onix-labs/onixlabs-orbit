@@ -4,7 +4,9 @@ import { PretendSendRefusedError } from '@shared/mail/pretend/pretend-send-refus
 import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
 import { NetworkError } from '../../net/network-error';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
+import { MailAttachmentsTooLargeError } from './mail-attachments-too-large-error';
 import { MailThrottledError } from './mail-throttled-error';
+import { StagedAttachmentMissingError } from './staged-attachment-missing-error';
 
 /**
  * Says why a send failed, in the few words a window may hear: never the error's own message, which
@@ -21,6 +23,12 @@ export function classifySendFailure(error: unknown): MailSendFailure {
   }
   if (error instanceof MailThrottledError) {
     return MailSendFailure.Throttled;
+  }
+  if (error instanceof MailAttachmentsTooLargeError) {
+    return MailSendFailure.TooLarge;
+  }
+  if (error instanceof StagedAttachmentMissingError) {
+    return MailSendFailure.AttachmentMissing;
   }
   if (error instanceof PretendSendRefusedError) {
     return MailSendFailure.Refused;

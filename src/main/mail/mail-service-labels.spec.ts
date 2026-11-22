@@ -31,6 +31,8 @@ import { createMailTestDatabase } from '../testing/create-mail-test-database';
 import { createSilentLogger } from '../testing/create-silent-logger';
 import { MaskingEncryption } from '../testing/masking-encryption';
 import { AttachmentSaver } from './attachments/attachment-saver';
+import { AttachmentStaging } from './compose/attachment-staging';
+import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
 import { MailCacheStore } from './cache/mail-cache-store';
 import type { CalendarReply } from './cross-part/calendar-reply';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
@@ -251,6 +253,7 @@ describe('MailService with Gmail labels', (): void => {
       (): void => undefined,
       async (_accountId: AccountId | undefined): Promise<void> => Promise.resolve(),
       now,
+      new AttachmentStaging(createStagedAttachmentId, now),
     );
     await synchronizer.syncAccount(gmail);
   });

@@ -11,6 +11,8 @@ import { OrbitAccountDirectory } from '../accounts/orbit-account-directory';
 import { SignInSettingsStore } from '../accounts/sign-in-settings-store';
 import { OrbitEvents } from '../events/orbit-events';
 import { AttachmentSaver } from '../mail/attachments/attachment-saver';
+import { AttachmentStaging } from '../mail/compose/attachment-staging';
+import { createStagedAttachmentId } from '../mail/compose/create-staged-attachment-id';
 import { MailCacheStore } from '../mail/cache/mail-cache-store';
 import { MailService } from '../mail/mail-service';
 import { MessageDetailLoader } from '../mail/message-detail-loader';
@@ -101,6 +103,7 @@ export class MailTestRig {
         await Promise.resolve();
       },
       now,
+      new AttachmentStaging(createStagedAttachmentId, now),
     );
     const posted: Array<OrbitEvent> = [];
     events.listen(undefined, (event: OrbitEvent): void => {

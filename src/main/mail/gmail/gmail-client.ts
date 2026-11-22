@@ -15,6 +15,8 @@ import type { AuthorizedSend } from '../providers/authorized-send';
 import { gmailScopes } from './gmail-scopes';
 
 const gmailBase: string = 'https://gmail.googleapis.com/gmail/v1/users/me';
+/** Where messages too large for a JSON body go, with their metadata (RFC 2387 multipart). */
+const gmailUploadBase: string = 'https://gmail.googleapis.com/upload/gmail/v1/users/me';
 
 /**
  * Calls the Gmail API for one account.
@@ -42,6 +44,52 @@ export class GmailClient {
     await this.request(HttpMethod.Delete, path, undefined);
   }
 
+  /**
+   * Sends a whole RFC 5322 message through Gmail's upload endpoint, which takes up to 35 MB where
+   * a JSON body takes far less.
+   * @param path The method, such as `/messages/send` or `/drafts`.
+   * @param metadata Its JSON part (a thread id, or a draft's wrapper).
+   * @param message The message, base64 inside, so plain ASCII.
+   * @param boundary The multipart boundary.
+   * @param schema The answer's shape.
+   * @returns Returns the answer.
+   */
+  public async upload<TBody>(
+    path: string,
+    metadata: unknown,
+    message: string,
+    boundary: string,
+    schema: ZodType<TBody>,
+  ): Promise<TBody> {
+    const body: string = [
+      `--${boundary}`,
+      'Content-Type: application/json; charset=UTF-8',
+      '',
+      JSON.stringify(metadata),
+      `--${boundary}`,
+      'Content-Type: message/rfc822',
+      '',
+      message,
+      `--${boundary}--`,
+      '',
+    ].join('\r\n');
+    const response: HttpResponse = this.check(
+      await this.sendSignedIn(async (token: string): Promise<HttpResponse> =>
+        this.http.send({
+          method: HttpMethod.Post,
+          url: `${gmailUploadBase}${path}?uploadType=multipart`,
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: 'application/json',
+            'content-type': `multipart/related; boundary=${boundary}`,
+          },
+          body,
+        }),
+      ),
+    );
+    return parseJsonBody(response, schema, 'Gmail response');
+  }
+
   private async request(method: HttpMethod, path: string, body: unknown): Promise<HttpResponse> {
     const send: AuthorizedSend = async (token: string): Promise<HttpResponse> =>
       this.http.send({
@@ -54,7 +102,10 @@ export class GmailClient {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    const response: HttpResponse = await this.sendSignedIn(send);
+    return this.check(await this.sendSignedIn(send));
+  }
+
+  private check(response: HttpResponse): HttpResponse {
     // Gmail throttles with 429, or 403 with the reason rateLimitExceeded or userRateLimitExceeded.
     if (response.status === 429 || (response.status === 403 && /ratelimitexceeded/i.test(response.body))) {
       throw new MailThrottledError(readRetryAfter(response));

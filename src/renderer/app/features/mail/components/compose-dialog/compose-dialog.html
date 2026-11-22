@@ -1,4 +1,11 @@
-<form class="compose" data-testid="compose-dialog" [formGroup]="form" (ngSubmit)="send()">
+<form
+  class="compose"
+  data-testid="compose-dialog"
+  [formGroup]="form"
+  (ngSubmit)="send()"
+  (dragover)="allowDrop($event)"
+  (drop)="dropFiles($event)"
+>
   <pebble-dialog [heading]="heading">
     <fieldset class="compose__fields" [disabled]="isBusy()">
       <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
@@ -6,7 +13,49 @@
       <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
       <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
-      <pebble-text-area label="Message" formControlName="body" autoGrow [hint]="bodyHint" [rows]="10" />
+      <pebble-text-area
+        label="Message"
+        formControlName="body"
+        autoGrow
+        [hint]="bodyHint"
+        [rows]="10"
+        (paste)="pasteFiles($event)"
+      />
+      <div class="compose__files" data-testid="compose-files">
+        @for (file of attachments.files(); track file.id) {
+          <pebble-chip
+            icon="paperclip"
+            data-testid="compose-file"
+            removable
+            [removeLabel]="'Remove ' + file.name"
+            (removed)="removeFile(file)"
+          >
+            {{ file.name }} <span class="compose__size">{{ sizeOf(file) }}</span>
+          </pebble-chip>
+        }
+        @if (attachments.adding() > 0) {
+          <span class="compose__adding" data-testid="compose-adding">Adding files…</span>
+        }
+        <button type="button" pebble-button data-testid="compose-attach" [variant]="ghost" (click)="fileInput.click()">
+          <pebble-icon name="paperclip" /> Attach files
+        </button>
+        <input
+          #fileInput
+          class="compose__file-input"
+          type="file"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          data-testid="compose-file-input"
+          (change)="chooseFiles($event)"
+        />
+      </div>
+      @if (attachments.problem(); as problem) {
+        <pebble-notice data-testid="compose-file-problem" [intent]="warning">{{ problem }}</pebble-notice>
+      }
+      @if (limitWarning(); as text) {
+        <pebble-notice data-testid="compose-too-large" [intent]="warning">{{ text }}</pebble-notice>
+      }
     </fieldset>
     @if (failure(); as text) {
       <pebble-notice

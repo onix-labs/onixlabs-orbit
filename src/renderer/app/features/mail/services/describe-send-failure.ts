@@ -10,6 +10,14 @@ const descriptions: ReadonlyMap<MailSendFailure, string> = new Map<MailSendFailu
     MailSendFailure.Refused,
     'Your mail service would not send this message. Check the addresses, and that it isn’t too large, then try again.',
   ],
+  [
+    MailSendFailure.TooLarge,
+    'The attachments are larger than your mail service takes in one message. Remove some, or send them in more than one message.',
+  ],
+  [
+    MailSendFailure.AttachmentMissing,
+    'A file you added is no longer waiting to be sent, as when Orbit restarted. Remove it and add it again.',
+  ],
   [MailSendFailure.Throttled, 'Your mail service asked Orbit to slow down. Wait a minute, then try again.'],
   [MailSendFailure.Failed, 'Something went wrong sending this message. Try again in a moment.'],
 ]);

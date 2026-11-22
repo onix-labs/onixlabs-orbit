@@ -35,6 +35,8 @@ import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
+import { AttachmentStaging } from './compose/attachment-staging';
+import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
 import { MailCopies } from './cross-part/mail-copies';
 import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
@@ -147,6 +149,7 @@ export class MailModule extends FeatureModule {
       },
       publishChange,
       now,
+      new AttachmentStaging(createStagedAttachmentId, now),
     );
 
     manager.onRemoved(async (accountId: AccountId): Promise<void> => {

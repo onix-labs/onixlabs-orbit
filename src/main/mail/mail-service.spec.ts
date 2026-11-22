@@ -2,13 +2,18 @@ import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MailTestRig } from '../testing/mail-test-rig';
+import { MailAttachmentsTooLargeError } from './errors/mail-attachments-too-large-error';
+import { StagedAttachmentMissingError } from './errors/staged-attachment-missing-error';
 
 describe('MailService', (): void => {
   let rig: MailTestRig;
@@ -123,6 +128,57 @@ describe('MailService', (): void => {
       limit: 50,
     });
     expect(draftMessages.some((message: MailMessageSummary): boolean => message.subject === 'Half-written')).toBe(true);
+  });
+
+  it('sends staged files with a message, and lets them go once sent', async (): Promise<void> => {
+    const file: StagedAttachment = rig.service.stageAttachment({
+      name: 'plan.txt',
+      contentType: 'text/plain',
+      bytes: new TextEncoder().encode('The plan'),
+    });
+    const mail: OutgoingMail = {
+      accountId: pretendAccount.id,
+      mode: ComposeMode.New,
+      to: [{ name: '', address: 'ada@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'With a file',
+      body: 'Attached.',
+      attachments: [file.id],
+    };
+
+    await rig.service.send(mail);
+    await rig.synchronizer.syncAll();
+
+    const sent: MailFolder = await folder(MailFolderRole.Sent);
+    const found: MailMessageSummary | undefined = (
+      await rig.service.listMessages({ folder: { accountId: sent.accountId, folderId: sent.id }, limit: 50 })
+    ).find((message: MailMessageSummary): boolean => message.subject === 'With a file');
+    if (found === undefined) {
+      throw new Error('Not sent.');
+    }
+    const message: MailMessage = await rig.service.getMessage({ accountId: found.accountId, messageId: found.id });
+    expect(message.attachments.map((attachment: MailAttachment): string => attachment.name)).toEqual(['plan.txt']);
+    await expect(rig.service.send(mail)).rejects.toBeInstanceOf(StagedAttachmentMissingError);
+  });
+
+  it('refuses files that add up to more than the account takes, sending nothing', async (): Promise<void> => {
+    const big: Uint8Array = new Uint8Array(13 * 1024 * 1024);
+    const first: StagedAttachment = rig.service.stageAttachment({ name: 'a', contentType: 'text/plain', bytes: big });
+    const second: StagedAttachment = rig.service.stageAttachment({ name: 'b', contentType: 'text/plain', bytes: big });
+
+    await expect(
+      rig.service.send({
+        accountId: pretendAccount.id,
+        mode: ComposeMode.New,
+        to: [{ name: '', address: 'ada@example.com' }],
+        cc: [],
+        bcc: [],
+        subject: 'Too big',
+        body: '',
+        attachments: [first.id, second.id],
+      }),
+    ).rejects.toBeInstanceOf(MailAttachmentsTooLargeError);
   });
 
   it('announces unread mail first seen after the inbox caught up, however old its date', async (): Promise<void> => {

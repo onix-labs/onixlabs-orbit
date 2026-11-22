@@ -1,5 +1,7 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
+import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
+import { IpcErrorCode } from '@shared/ipc/ipc-error-code';
 import type { IpcChannel } from '@shared/ipc/ipc-channel';
 import type { PageChannel } from '@shared/ipc/page-channel';
 import { ComposeMode } from '@shared/mail/compose-mode';
@@ -79,5 +81,32 @@ describe('MailHandlers sending', (): void => {
     const answer: unknown = await port.invoke(sendMailContract.channel, message('nobody@bounce.invalid'));
 
     expect(JSON.stringify(answer)).not.toContain('bounce.invalid');
+  });
+
+  it('stages a file from bytes, and refuses a request that names a path', async (): Promise<void> => {
+    const staged: unknown = await port.invoke(stageMailAttachmentContract.channel, {
+      name: 'a.txt',
+      contentType: 'text/plain',
+      bytes: new TextEncoder().encode('Hi'),
+    });
+    expect(staged).toMatchObject({ ok: true, value: { name: 'a.txt', size: 2 } });
+
+    await expect(
+      port.invoke(stageMailAttachmentContract.channel, {
+        name: 'passwd',
+        contentType: 'text/plain',
+        bytes: new Uint8Array(),
+        path: '/etc/passwd',
+      }),
+    ).resolves.toMatchObject({ ok: false, code: IpcErrorCode.InvalidRequest });
+  });
+
+  it('answers that a file is missing when a message names one never staged', async (): Promise<void> => {
+    await expect(
+      port.invoke(sendMailContract.channel, {
+        ...message('ada@example.com'),
+        attachments: [`staged-${'a'.repeat(32)}`],
+      }),
+    ).resolves.toEqual({ ok: true, value: { isSent: false, failure: MailSendFailure.AttachmentMissing } });
   });
 });

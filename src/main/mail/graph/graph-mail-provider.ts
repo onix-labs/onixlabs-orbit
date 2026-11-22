@@ -12,7 +12,8 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
-import { renderMailMarkdown } from '../compose/render-mail-markdown';
+import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
+import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
@@ -35,6 +36,7 @@ import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
 import { GraphMessageMapper } from './graph-message-mapper';
+import type { GraphAttachmentUploader } from './graph-attachment-uploader';
 import { putBeforeQuote } from './put-before-quote';
 
 const messageSelect: string =
@@ -88,6 +90,7 @@ export class GraphMailProvider extends MailProvider {
     private readonly graph: GraphClient,
     private readonly account: Account,
     private readonly now: () => number,
+    private readonly uploader: GraphAttachmentUploader,
   ) {
     super();
   }
@@ -182,9 +185,14 @@ export class GraphMailProvider extends MailProvider {
     };
   }
 
-  public async send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void> {
+  public async send(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<void> {
     const html: string = renderMailMarkdown(mail.body);
-    if (mail.mode === ComposeMode.New || original === undefined) {
+    const isNew: boolean = mail.mode === ComposeMode.New || original === undefined;
+    if (isNew && attachments.length === 0) {
       await this.graph.postWithoutAnswer('/me/sendMail', {
         message: this.draftBody(mail, html),
         saveToSentItems: true,
@@ -192,9 +200,10 @@ export class GraphMailProvider extends MailProvider {
       return;
     }
     // Graph's reply and forward take the text as `comment`, which it may treat as plain text and
-    // which ignores an edited subject. So the reply is made as a draft, given the subject and the
-    // HTML body, then sent; a draft left by a failed send is deleted.
-    const draftId: MailMessageId = await this.createAnswerDraft(mail, original, html);
+    // which ignores an edited subject; and files over 3 MB can only be added to a draft. So the
+    // message is made as a draft, given its subject, HTML body and files, then sent; a draft left
+    // by a failed send is deleted.
+    const draftId: MailMessageId = await this.createDraft(mail, original, html, attachments);
     try {
       await this.graph.postWithoutAnswer(`/me/messages/${encodeURIComponent(draftId)}/send`, {});
     } catch (error: unknown) {
@@ -224,13 +233,12 @@ export class GraphMailProvider extends MailProvider {
     });
   }
 
-  public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {
-    const html: string = renderMailMarkdown(mail.body);
-    if (mail.mode === ComposeMode.New || original === undefined) {
-      const created: GraphIdDto = await this.graph.post('/me/messages', this.draftBody(mail, html), graphIdSchema);
-      return this.messageId(created.id);
-    }
-    return this.createAnswerDraft(mail, original, html);
+  public async saveDraft(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    return this.createDraft(mail, original, renderMailMarkdown(mail.body), attachments);
   }
 
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
@@ -362,6 +370,26 @@ export class GraphMailProvider extends MailProvider {
       ccRecipients: recipients(mail.cc),
       bccRecipients: recipients(mail.bcc),
     };
+  }
+
+  // A new message, reply or forward as a draft in Drafts, with its files.
+  private async createDraft(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    html: string,
+    attachments: ReadonlyArray<OutgoingAttachment>,
+  ): Promise<MailMessageId> {
+    const draftId: MailMessageId =
+      mail.mode === ComposeMode.New || original === undefined
+        ? this.messageId((await this.graph.post('/me/messages', this.draftBody(mail, html), graphIdSchema)).id)
+        : await this.createAnswerDraft(mail, original, html);
+    try {
+      await this.uploader.addAll(draftId, attachments);
+    } catch (error: unknown) {
+      await this.discardDraft(draftId);
+      throw error;
+    }
+    return draftId;
   }
 
   // A reply or forward as a draft in Drafts: Microsoft quotes the original and keeps the thread's

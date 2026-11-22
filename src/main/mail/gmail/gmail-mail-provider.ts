@@ -15,8 +15,9 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import { buildMimeMessage } from '../compose/build-mime-message';
+import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
-import { renderMailMarkdown } from '../compose/render-mail-markdown';
+import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { mapWithConcurrency } from '../map-with-concurrency';
 import type { AttachmentContent } from '../providers/attachment-content';
@@ -46,6 +47,7 @@ import type { GmailProfileDto } from './dto/gmail-profile-dto';
 import { gmailProfileSchema } from './dto/gmail-profile-schema';
 import type { GmailClient } from './gmail-client';
 import { GmailMessageMapper } from './gmail-message-mapper';
+import type { GmailOutgoing } from './gmail-outgoing';
 
 /** Gmail's system labels Orbit shows as folders, with their roles and names. */
 const systemLabels: ReadonlyMap<string, readonly [MailFolderRole, string]> = new Map<
@@ -66,6 +68,9 @@ const systemLabels: ReadonlyMap<string, readonly [MailFolderRole, string]> = new
 const allMail: string = 'orbit-all-mail';
 /** Messages in these are not in All Mail. */
 const outsideAllMail: ReadonlyArray<string> = ['SPAM', 'TRASH'];
+
+/** Beyond this, a message goes through the upload endpoint rather than as JSON. */
+const largestJsonMessage: number = 4 * 1024 * 1024;
 
 const metadata: string = 'format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject';
 const firstSyncSize: number = 50;
@@ -232,8 +237,19 @@ export class GmailMailProvider extends MailProvider {
     };
   }
 
-  public async send(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<void> {
-    await this.gmail.postWithoutAnswer('/messages/send', await this.rawMessage(mail, original));
+  public async send(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<void> {
+    const outgoing: GmailOutgoing = await this.compose(mail, original, attachments);
+    const thread: Readonly<Record<string, string>> =
+      outgoing.threadId === undefined ? {} : { threadId: outgoing.threadId };
+    if (outgoing.mime.length > largestJsonMessage) {
+      await this.gmail.upload('/messages/send', thread, outgoing.mime, this.boundary(), gmailMessageSchema);
+      return;
+    }
+    await this.gmail.postWithoutAnswer('/messages/send', { raw: this.encode(outgoing.mime), ...thread });
   }
 
   public async sendCalendarReply(reply: CalendarReply): Promise<void> {
@@ -252,12 +268,22 @@ export class GmailMailProvider extends MailProvider {
     await this.gmail.postWithoutAnswer('/messages/send', { raw: Buffer.from(raw, 'utf8').toString('base64url') });
   }
 
-  public async saveDraft(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<MailMessageId> {
-    const draft: GmailDraftDto = await this.gmail.post(
-      '/drafts',
-      { message: await this.rawMessage(mail, original) },
-      gmailDraftSchema,
-    );
+  public async saveDraft(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    const outgoing: GmailOutgoing = await this.compose(mail, original, attachments);
+    const thread: Readonly<Record<string, string>> =
+      outgoing.threadId === undefined ? {} : { threadId: outgoing.threadId };
+    const draft: GmailDraftDto =
+      outgoing.mime.length > largestJsonMessage
+        ? await this.gmail.upload('/drafts', { message: thread }, outgoing.mime, this.boundary(), gmailDraftSchema)
+        : await this.gmail.post(
+            '/drafts',
+            { message: { raw: this.encode(outgoing.mime), ...thread } },
+            gmailDraftSchema,
+          );
     if (!isMailMessageId(draft.message.id)) {
       throw new MailNotFoundError('Gmail returned a draft id Orbit cannot use.');
     }
@@ -417,7 +443,19 @@ export class GmailMailProvider extends MailProvider {
     });
   }
 
-  private async rawMessage(mail: OutgoingMail, original: MailMessageSummary | undefined): Promise<unknown> {
+  private boundary(): string {
+    return `orbit-${randomBytes(12).toString('hex')}`;
+  }
+
+  private encode(mime: string): string {
+    return Buffer.from(mime, 'utf8').toString('base64url');
+  }
+
+  private async compose(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment>,
+  ): Promise<GmailOutgoing> {
     let text: string = mail.body;
     let html: string = renderMailMarkdown(mail.body);
     let inReplyTo: string | undefined;
@@ -452,11 +490,12 @@ export class GmailMailProvider extends MailProvider {
       date: new Date(this.now()),
       inReplyTo,
       references,
-      boundary: `orbit-${randomBytes(12).toString('hex')}`,
+      attachments,
+      boundary: this.boundary(),
     });
-    const encoded: string = Buffer.from(raw, 'utf8').toString('base64url');
-    return original === undefined || mail.mode === ComposeMode.Forward
-      ? { raw: encoded }
-      : { raw: encoded, threadId: original.threadId };
+    return {
+      mime: raw,
+      threadId: original === undefined || mail.mode === ComposeMode.Forward ? undefined : original.threadId,
+    };
   }
 }

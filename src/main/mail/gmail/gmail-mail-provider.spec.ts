@@ -6,6 +6,7 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccessTokenSource } from '../../accounts/access-token-source';
@@ -357,5 +358,58 @@ describe('GmailMailProvider labels', (): void => {
       { addLabelIds: ['Label_1'], removeLabelIds: [] },
       { addLabelIds: [], removeLabelIds: ['Label_1'] },
     ]);
+  });
+});
+
+describe('GmailMailProvider attachments', (): void => {
+  let http: ScriptedHttpClient;
+  let provider: GmailMailProvider;
+
+  beforeEach((): void => {
+    http = new ScriptedHttpClient();
+    provider = new GmailMailProvider(new GmailClient(http, new FixedTokens(), account.id), account, (): number => 0);
+  });
+
+  const mail: OutgoingMail = {
+    accountId: account.id,
+    mode: ComposeMode.New,
+    to: [{ name: 'Sam', address: 'sam@example.com' }],
+    cc: [],
+    bcc: [],
+    subject: 'Files',
+    body: 'Here they are',
+  };
+
+  it('sends a file inside the raw message', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /\/messages\/send$/, body: { id: 'sent-1' } });
+
+    await provider.send(mail, undefined, [
+      { name: 'notes.txt', contentType: 'text/plain', bytes: new TextEncoder().encode('Remember the milk') },
+    ]);
+
+    const sent: unknown = JSON.parse(http.sentTo(/send$/)[0]?.body ?? '{}');
+    const raw: string =
+      typeof sent === 'object' && sent !== null && 'raw' in sent && typeof sent.raw === 'string' ? sent.raw : '';
+    const mime: string = Buffer.from(raw, 'base64url').toString('utf8');
+    expect(mime).toContain('Content-Disposition: attachment; filename="notes.txt"');
+    expect(mime).toContain(Buffer.from('Remember the milk').toString('base64'));
+  });
+
+  it('sends a large message through the upload endpoint', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Post,
+      url: /\/upload\/gmail\/v1\/users\/me\/messages\/send\?uploadType=multipart$/,
+      body: { id: 'sent-2' },
+    });
+
+    await provider.send(mail, undefined, [
+      { name: 'big.bin', contentType: 'application/octet-stream', bytes: new Uint8Array(5 * 1024 * 1024) },
+    ]);
+
+    const request: HttpRequest | undefined = http.sent[0];
+    expect(request?.url).toContain('/upload/gmail/v1/users/me/messages/send');
+    expect(request?.headers['content-type']).toMatch(/^multipart\/related; boundary=orbit-/);
+    expect(request?.body).toContain('Content-Type: message/rfc822');
+    expect(request?.headers['authorization']).toBe('Bearer gmail-token');
   });
 });

@@ -20,13 +20,20 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
+import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 
 import type { AccountDirectory } from '../accounts/account-directory';
 import type { AttachmentSaver } from './attachments/attachment-saver';
 import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
+import type { AttachmentStaging } from './compose/attachment-staging';
+import type { OutgoingAttachment } from './compose/outgoing-attachment';
 import type { MailMessageDetail } from './cache/mail-message-detail';
 import type { CalendarReply } from './cross-part/calendar-reply';
+import { MailAttachmentsTooLargeError } from './errors/mail-attachments-too-large-error';
 import { MailNotFoundError } from './errors/mail-not-found-error';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import type { MessageDetailLoader } from './message-detail-loader';
@@ -52,6 +59,7 @@ export class MailService {
     private readonly syncSoon: () => void,
     private readonly onChanged: (accountId: AccountId | undefined) => Promise<void>,
     private readonly now: () => number,
+    private readonly staging: AttachmentStaging,
   ) {}
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -267,14 +275,34 @@ export class MailService {
    */
   public async send(mail: OutgoingMail): Promise<boolean> {
     const account: Account = await this.account(mail.accountId);
-    await this.provider(account).send(mail, await this.original(mail));
+    const attachments: ReadonlyArray<OutgoingAttachment> = this.attachmentsOf(mail, account);
+    await this.provider(account).send(mail, await this.original(mail), attachments);
+    this.staging.release(mail.attachments ?? []);
     this.syncSoon();
+    return true;
+  }
+
+  /**
+   * Keeps a file the user added to a message until it is sent.
+   * @param request The file's name, type and bytes.
+   * @returns Returns its id and size.
+   */
+  public stageAttachment(request: StageAttachmentRequest): StagedAttachment {
+    return this.staging.stage(request);
+  }
+
+  public discardAttachment(id: StagedAttachmentId): boolean {
+    this.staging.release([id]);
     return true;
   }
 
   public async saveDraft(mail: OutgoingMail): Promise<MailMessageId> {
     const account: Account = await this.account(mail.accountId);
-    const id: MailMessageId = await this.provider(account).saveDraft(mail, await this.original(mail));
+    const id: MailMessageId = await this.provider(account).saveDraft(
+      mail,
+      await this.original(mail),
+      this.attachmentsOf(mail, account),
+    );
     const drafts: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Drafts);
     if (drafts !== undefined) {
       await this.synchronizer.syncFolder(account, drafts);
@@ -356,6 +384,20 @@ export class MailService {
     });
     await this.onChanged(summary.accountId);
     return newId;
+  }
+
+  // The files a message names, refused before anything is sent when they add up to more than the
+  // account's service takes.
+  private attachmentsOf(mail: OutgoingMail, account: Account): ReadonlyArray<OutgoingAttachment> {
+    const attachments: ReadonlyArray<OutgoingAttachment> = this.staging.resolve(mail.attachments ?? []);
+    const total: number = attachments.reduce(
+      (sum: number, attachment: OutgoingAttachment): number => sum + attachment.bytes.byteLength,
+      0,
+    );
+    if (total > attachmentLimitFor(account.provider)) {
+      throw new MailAttachmentsTooLargeError('The attachments are larger than the account takes.');
+    }
+    return attachments;
   }
 
   private async original(mail: OutgoingMail): Promise<MailMessageSummary | undefined> {

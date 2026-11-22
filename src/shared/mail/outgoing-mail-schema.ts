@@ -5,6 +5,7 @@ import { ComposeMode } from './compose-mode';
 import { mailMessageIdSchema } from './mail-message-id-schema';
 import type { OutgoingMail } from './outgoing-mail';
 import { recipientSchema } from './recipient-schema';
+import { stagedAttachmentIdSchema } from './staged-attachment-id-schema';
 
 /**
  * Checks an {@link OutgoingMail}: a reply or forward names its original, and the subject cannot
@@ -23,6 +24,7 @@ export const outgoingMailSchema: ZodType<OutgoingMail> = z
       .max(998)
       .refine((subject: string): boolean => !/[\r\n]/.test(subject), 'A subject is one line.'),
     body: z.string().max(1024 * 1024),
+    attachments: z.array(stagedAttachmentIdSchema).max(100).optional(),
   })
   .refine(
     (mail: OutgoingMail): boolean => mail.mode === ComposeMode.New || mail.original !== undefined,

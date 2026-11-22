@@ -21,6 +21,7 @@ import type { OutgoingMail } from '../outgoing-mail';
 import { parseIcsUid } from '../parse-ics-uid';
 import { pretendArrivals } from './pretend-arrivals';
 import type { PretendEntry } from './pretend-entry';
+import type { PretendAttachment } from './pretend-attachment';
 import type { PretendFile } from './pretend-file';
 import { PretendFolderKey } from './pretend-folder-key';
 import { PretendSendRefusedError } from './pretend-send-refused-error';
@@ -189,18 +190,18 @@ export class PretendMailbox {
    * @throws PretendSendRefusedError when a recipient is at a `.invalid` domain, as a real service
    * refuses an address it can't deliver to.
    */
-  public send(mail: OutgoingMail, now: Date): MailMessageId {
+  public send(mail: OutgoingMail, now: Date, attachments: ReadonlyArray<PretendAttachment> = []): MailMessageId {
     const refused: MailAddress | undefined = [...mail.to, ...mail.cc, ...mail.bcc].find(
       (recipient: MailAddress): boolean => /\.invalid$/i.test(recipient.address),
     );
     if (refused !== undefined) {
       throw new PretendSendRefusedError(refused.address);
     }
-    return this.store(mail, PretendFolderKey.Sent, now);
+    return this.store(mail, PretendFolderKey.Sent, now, attachments);
   }
 
-  public saveDraft(mail: OutgoingMail, now: Date): MailMessageId {
-    return this.store(mail, PretendFolderKey.Drafts, now);
+  public saveDraft(mail: OutgoingMail, now: Date, attachments: ReadonlyArray<PretendAttachment> = []): MailMessageId {
+    return this.store(mail, PretendFolderKey.Drafts, now, attachments);
   }
 
   /**
@@ -238,7 +239,19 @@ export class PretendMailbox {
     return this.sorted(matches).slice(0, limit);
   }
 
-  private store(mail: OutgoingMail, folder: PretendFolderKey, now: Date): MailMessageId {
+  private store(
+    mail: OutgoingMail,
+    folder: PretendFolderKey,
+    now: Date,
+    attachments: ReadonlyArray<PretendAttachment>,
+  ): MailMessageId {
+    const files: Array<PretendFile> = attachments.map((attachment: PretendAttachment): PretendFile => ({
+      id: attachmentId(this.nextAttachment++),
+      name: attachment.name,
+      contentType: attachment.contentType,
+      content: '',
+      bytes: attachment.bytes,
+    }));
     const key: string = `${folder}-${String(this.nextKey++)}`;
     const original: MailMessage | undefined = mail.original === undefined ? undefined : this.message(mail.original);
     const body: MailBody = {
@@ -262,9 +275,15 @@ export class PretendMailbox {
       receivedAt: now.toISOString(),
       isRead: true,
       isFlagged: false,
-      hasAttachments: false,
+      hasAttachments: files.length > 0,
       body,
-      attachments: [],
+      attachments: files.map((file: PretendFile): MailAttachment => ({
+        id: file.id,
+        name: file.name,
+        contentType: file.contentType,
+        size: file.bytes?.byteLength ?? 0,
+        isInline: false,
+      })),
       meetingLinks: findMeetingLinks(body.content),
       invitationUid: undefined,
       remoteImagesAllowed: false,
@@ -274,7 +293,7 @@ export class PretendMailbox {
       (entry: PretendEntry): boolean =>
         !(entry.message.folderId === folderId(PretendFolderKey.Drafts) && entry.message.id === mail.original),
     );
-    this.entries.push({ message, files: [] });
+    this.entries.push({ message, files });
     return message.id;
   }
 

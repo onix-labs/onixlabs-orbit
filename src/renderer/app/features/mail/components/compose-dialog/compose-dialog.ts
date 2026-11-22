@@ -11,7 +11,9 @@ import {
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Chip } from '@pebble/components/chip/chip';
 import { DialogShell } from '@pebble/components/dialog-shell/dialog-shell';
+import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
 import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
@@ -22,15 +24,19 @@ import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import { isEmailAddress } from '@shared/mail/is-email-address';
+import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import { parseAddressList } from '@shared/mail/parse-address-list';
 
 import { ComposeAction } from '../../services/compose-action';
+import { ComposeAttachments } from '../../services/compose-attachments';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import { describeSendFailure } from '../../services/describe-send-failure';
+import { formatFileSize } from '../../services/format-file-size';
 import type { ComposeFormControls } from './compose-form-controls';
 import { ComposeStatus } from './compose-status';
 
@@ -51,7 +57,7 @@ const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>(
  */
 @Component({
   selector: 'app-compose-dialog',
-  imports: [ReactiveFormsModule, Button, DialogShell, Notice, Select, TextArea, TextField],
+  imports: [ReactiveFormsModule, Button, Chip, DialogShell, Icon, Notice, Select, TextArea, TextField],
   templateUrl: './compose-dialog.html',
   styleUrl: './compose-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +83,8 @@ export class ComposeDialog {
   );
   /** What went wrong with the last send or save, in plain words. */
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  protected readonly warning: Intent = Intent.Warning;
+  protected readonly attachments: ComposeAttachments;
 
   public constructor(
     formBuilder: NonNullableFormBuilder,
@@ -85,6 +93,7 @@ export class ComposeDialog {
     private readonly confirm: PebbleConfirm,
   ) {
     const draft: ComposeDraft = data.draft;
+    this.attachments = new ComposeAttachments(data.outbox);
     this.heading = headings.get(draft.mode) ?? 'New message';
     // The mail service adds the forwarded message itself, so the box starts empty; say so.
     this.bodyHint =
@@ -112,6 +121,15 @@ export class ComposeDialog {
   protected async send(): Promise<void> {
     const mail: OutgoingMail | undefined = this.collect(true);
     if (mail === undefined || this.isBusy()) {
+      return;
+    }
+    if (this.attachments.adding() > 0) {
+      this.failure.set('Orbit is still adding your files. Send again once they show below.');
+      return;
+    }
+    const tooLarge: string | undefined = this.limitWarning();
+    if (tooLarge !== undefined) {
+      this.failure.set(tooLarge);
       return;
     }
     this.failure.set(undefined);
@@ -160,8 +178,61 @@ export class ComposeDialog {
         destructive: true,
       }));
     if (isSure) {
+      await this.attachments.discardAll();
       this.dialogRef.close();
     }
+  }
+
+  protected sizeOf(file: StagedAttachment): string {
+    return formatFileSize(file.size);
+  }
+
+  /** Says, before sending, when the files are more than the chosen account's service takes. */
+  protected limitWarning(): string | undefined {
+    const account: ConnectedAccount | undefined = this.data.accounts.find(
+      (candidate: ConnectedAccount): boolean => candidate.id === this.form.controls.accountId.value,
+    );
+    const total: number = this.attachments.totalBytes();
+    if (account === undefined || total <= attachmentLimitFor(account.provider)) {
+      return undefined;
+    }
+    return `These files add up to ${formatFileSize(total)}, more than ${account.email} can send in one message (${formatFileSize(attachmentLimitFor(account.provider))}). Remove some to send it.`;
+  }
+
+  protected async chooseFiles(event: Event): Promise<void> {
+    const input: EventTarget | null = event.target;
+    if (input instanceof HTMLInputElement && input.files !== null) {
+      const files: ReadonlyArray<File> = Array.from(input.files);
+      // Cleared at once, so choosing the same file again still adds it.
+      input.value = '';
+      await this.attachments.add(files);
+    }
+  }
+
+  protected allowDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes('Files') === true) {
+      event.preventDefault();
+    }
+  }
+
+  protected async dropFiles(event: DragEvent): Promise<void> {
+    const files: ReadonlyArray<File> = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length > 0) {
+      event.preventDefault();
+      await this.attachments.add(files);
+    }
+  }
+
+  protected async pasteFiles(event: ClipboardEvent): Promise<void> {
+    const files: ReadonlyArray<File> = Array.from(event.clipboardData?.files ?? []);
+    if (files.length > 0) {
+      event.preventDefault();
+      await this.attachments.add(files);
+    }
+  }
+
+  protected async removeFile(file: StagedAttachment): Promise<void> {
+    await this.attachments.remove(file);
   }
 
   // Anything the user typed or changed, compared with what the window opened with.
@@ -173,7 +244,8 @@ export class ComposeDialog {
       controls.cc.value !== draft.cc ||
       controls.bcc.value !== draft.bcc ||
       controls.subject.value !== draft.subject ||
-      controls.body.value !== draft.body
+      controls.body.value !== draft.body ||
+      this.attachments.files().length > 0
     );
   }
 
@@ -207,6 +279,7 @@ export class ComposeDialog {
       bcc,
       subject: this.form.controls.subject.value.replace(/[\r\n]+/g, ' '),
       body: this.form.controls.body.value,
+      ...(this.attachments.files().length === 0 ? {} : { attachments: this.attachments.ids() }),
     };
   }
 

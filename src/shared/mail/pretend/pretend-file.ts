@@ -8,4 +8,6 @@ export interface PretendFile {
   readonly name: string;
   readonly contentType: string;
   readonly content: string;
+  /** The file's bytes, for one a message sent from Orbit carried; `content` is then empty. */
+  readonly bytes?: Uint8Array | undefined;
 }

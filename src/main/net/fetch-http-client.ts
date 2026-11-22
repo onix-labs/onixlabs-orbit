@@ -17,7 +17,7 @@ export class FetchHttpClient extends HttpClient {
       response = await fetch(request.url, {
         method: request.method,
         headers: request.headers,
-        body: request.body ?? null,
+        body: request.binaryBody ?? request.body ?? null,
         redirect: request.manualRedirects === true ? 'manual' : 'error',
         signal: AbortSignal.timeout(timeoutMilliseconds),
       });

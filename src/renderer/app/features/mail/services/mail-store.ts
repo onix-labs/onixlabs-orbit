@@ -23,11 +23,14 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import type { StagedAttachment } from '@shared/mail/staged-attachment';
+import type { StagedAttachmentId } from '@shared/mail/staged-attachment-id';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ComposeOutbox } from './compose-outbox';
 import type { LabelChange } from './label-change';
+import { readFileBytes } from './read-file-bytes';
 import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
 import { singleConversations } from './single-conversations';
@@ -440,6 +443,23 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.toasts.show('Message sent', Intent.Success);
     }
     return result;
+  }
+
+  public async stageAttachment(file: File): Promise<StagedAttachment> {
+    const bytes: Uint8Array = await readFileBytes(file);
+    return this.bridge.mail.stageAttachment({
+      name: file.name,
+      contentType: file.type === '' ? 'application/octet-stream' : file.type,
+      bytes,
+    });
+  }
+
+  public async discardAttachment(id: StagedAttachmentId): Promise<void> {
+    try {
+      await this.bridge.mail.discardAttachment({ id });
+    } catch {
+      // The main process lets go of staged files after a day in any case.
+    }
   }
 
   /**

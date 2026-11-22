@@ -191,6 +191,8 @@ export enum IpcChannel {
   MailCreateTodo = 'mail:create-todo',
   MailSaveToNotes = 'mail:save-to-notes',
   MailSetLabel = 'mail:set-label',
+  MailStageAttachment = 'mail:stage-attachment',
+  MailDiscardAttachment = 'mail:discard-attachment',
   CalendarListCalendars = 'calendar:list-calendars',
   CalendarListOccurrences = 'calendar:list-occurrences',
   CalendarListInvitations = 'calendar:list-invitations',

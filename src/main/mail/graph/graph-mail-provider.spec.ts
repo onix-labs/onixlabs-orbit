@@ -21,6 +21,7 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import { GraphAttachmentUploader } from './graph-attachment-uploader';
 import { GraphClient } from './graph-client';
 import { GraphMailProvider } from './graph-mail-provider';
 
@@ -58,8 +59,12 @@ describe('GraphMailProvider', (): void => {
 
   beforeEach((): void => {
     http = new ScriptedHttpClient();
-    provider = new GraphMailProvider(new GraphClient(http, new FixedTokens(), account.id), account, (): number =>
-      Date.parse('2026-11-20T09:00:00Z'),
+    const graph: GraphClient = new GraphClient(http, new FixedTokens(), account.id);
+    provider = new GraphMailProvider(
+      graph,
+      account,
+      (): number => Date.parse('2026-11-20T09:00:00Z'),
+      new GraphAttachmentUploader(graph, http),
     );
   });
 

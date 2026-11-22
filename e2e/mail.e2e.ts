@@ -122,6 +122,30 @@ test('writes and sends a message, which lands in Sent', async (): Promise<void> 
   }
 });
 
+test('sends a message with two attachments, which arrive with it in Sent', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await dialog.getByLabel('Subject').fill('Two files');
+    await dialog.getByTestId('compose-file-input').setInputFiles([
+      { name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('The plan') },
+      { name: 'budget.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') },
+    ]);
+    await expect(dialog.getByTestId('compose-file')).toHaveCount(2);
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Two files').click();
+    await expect(orbit.window.getByTestId('attachment')).toHaveCount(2);
+    await expect(orbit.window.getByTestId('attachment').first()).toContainText('plan.txt');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps a message whose send failed, says why, and saves it as a draft', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
