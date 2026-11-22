@@ -49,6 +49,8 @@ import type { AddCalendarResult } from '../../components/add-calendar-dialog/add
 import { AgendaList } from '../../components/agenda-list/agenda-list';
 import { CalendarList } from '../../components/calendar-list/calendar-list';
 import { CalendarToolbar } from '../../components/calendar-toolbar/calendar-toolbar';
+import { EditCalendarDialog } from '../../components/edit-calendar-dialog/edit-calendar-dialog';
+import type { EditCalendarResult } from '../../components/edit-calendar-dialog/edit-calendar-result';
 import { EventDialog } from '../../components/event-dialog/event-dialog';
 import { EventDialogAction } from '../../components/event-dialog/event-dialog-action';
 import type { EventDialogData } from '../../components/event-dialog/event-dialog-data';
@@ -346,6 +348,18 @@ export class CalendarPage implements OnInit {
       case AddCalendarMode.Import:
         await this.importInto(result.calendarId, result.text);
         return;
+    }
+  }
+
+  protected async editCalendar(calendar: CalendarSummary): Promise<void> {
+    const ref: DialogRef<EditCalendarResult, EditCalendarDialog> = this.dialogs.open<
+      EditCalendarResult,
+      CalendarSummary,
+      EditCalendarDialog
+    >(EditCalendarDialog, { data: calendar, label: `Rename or recolour ${calendar.name}` });
+    const result: EditCalendarResult | undefined = await firstValueFrom(ref.closed);
+    if (result !== undefined) {
+      await this.store.restyleCalendar(calendar, result.name, result.color);
     }
   }
 

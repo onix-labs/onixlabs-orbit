@@ -37,6 +37,8 @@ const day: number = 86_400_000;
 const minute: number = 60_000;
 /** How often account calendars are synced, before jitter. */
 const interval: number = 10 * minute;
+/** A window coming to the front checks again only when the last check is this old. */
+const focusInterval: number = 2 * minute;
 /** Subscriptions change rarely; their servers are asked at most hourly. */
 const subscriptionInterval: number = 60 * minute;
 const pushDelay: number = 1500;
@@ -77,6 +79,7 @@ export class CalendarSync {
   private message: string | undefined = undefined;
   private connectedAccounts: number = 0;
   private isStopped: boolean = false;
+  private lastRunStartedAt: number | undefined = undefined;
 
   public constructor(dependencies: CalendarSyncDependencies) {
     this.deps = dependencies;
@@ -102,6 +105,23 @@ export class CalendarSync {
     this.isStopped = true;
     this.cancelTimer?.();
     this.cancelPush?.();
+  }
+
+  /**
+   * The computer woke from sleep: whatever changed meanwhile (deletions included) is fetched now,
+   * and the interval starts again from here. A check already running is not doubled.
+   */
+  public wake(): void {
+    this.lastRunStartedAt = undefined;
+    this.schedule(pushDelay);
+  }
+
+  /** An Orbit window came to the front: checks again, unless it checked a moment ago. */
+  public windowFocused(): void {
+    const last: number | undefined = this.lastRunStartedAt;
+    if (this.running === undefined && (last === undefined || this.deps.clock.now() - last >= focusInterval)) {
+      this.schedule(pushDelay);
+    }
   }
 
   /** Sends queued changes soon; several changes in a row are sent together. */
@@ -188,6 +208,7 @@ export class CalendarSync {
 
   private async run(): Promise<void> {
     this.runNotes.length = 0;
+    this.lastRunStartedAt = this.deps.clock.now();
     const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
     this.connectedAccounts = accounts.length;
     if (this.deps.accounts.isAvailable) {

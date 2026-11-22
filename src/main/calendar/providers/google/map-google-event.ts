@@ -2,6 +2,7 @@ import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 
 import type { RemoteEvent } from '../remote-event';
@@ -51,7 +52,8 @@ export function mapGoogleEvent(
   // Someone else's event on a calendar shared with the user is not an invitation; one with the
   // user among its guests is.
   const isInvitation: boolean = !isOrganizer && self !== undefined;
-  const notes: string = (dto.description ?? '').trim();
+  // Google keeps notes as HTML; Orbit shows and edits them as text.
+  const notes: string = plainTextOfHtml(dto.description ?? '').trim();
   const location: string = dto.location ?? '';
   const video: string | undefined =
     (dto.conferenceData?.entryPoints ?? []).find(

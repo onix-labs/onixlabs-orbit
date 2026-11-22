@@ -218,6 +218,12 @@ export class CalendarViewStore {
     });
   }
 
+  public async restyleCalendar(calendar: CalendarSummary, name: string, color: CalendarColor): Promise<boolean> {
+    return this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, name, color });
+    });
+  }
+
   public async createCalendar(name: string, color: CalendarColor): Promise<boolean> {
     return this.attempt('Orbit could not add the calendar.', async (): Promise<void> => {
       await this.bridge.calendar.createCalendar({ name, color });

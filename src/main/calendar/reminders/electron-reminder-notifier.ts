@@ -1,19 +1,33 @@
 import { Notification } from 'electron';
 
+import type { ExternalOpener } from '../../security/external-opener';
+import type { ExternalUrlPolicy } from '../../security/external-url-policy';
+import { ReminderAction } from './reminder-action';
+import { reminderActionsFor } from './reminder-actions-for';
 import type { ReminderNotice } from './reminder-notice';
 import { ReminderNotifier } from './reminder-notifier';
 
 const timeFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const labels: ReadonlyMap<ReminderAction, string> = new Map<ReminderAction, string>([
+  [ReminderAction.Join, 'Join'],
+  [ReminderAction.SnoozeFive, 'Snooze 5 minutes'],
+  [ReminderAction.SnoozeFifteen, 'Snooze 15 minutes'],
+]);
 
 /**
- * Shows reminders as desktop notifications, with snooze buttons where the system offers them
- * (macOS). Notifications are kept until closed, or the system could collect them and lose their
- * buttons' handlers.
+ * Shows reminders as desktop notifications, with Join (for a meeting with a link) and snooze
+ * buttons where the system offers them (macOS). Shown from the main process, so reminders come
+ * while no Orbit window is open. Notifications are kept until closed, or the system could collect
+ * them and lose their buttons' handlers.
  */
 export class ElectronReminderNotifier extends ReminderNotifier {
   private readonly showing: Set<Notification> = new Set<Notification>();
 
-  public constructor(private readonly openCalendar: () => void) {
+  public constructor(
+    private readonly openCalendar: () => void,
+    private readonly links: ExternalUrlPolicy,
+    private readonly opener: ExternalOpener,
+  ) {
     super();
   }
 
@@ -26,18 +40,34 @@ export class ElectronReminderNotifier extends ReminderNotifier {
       : notice.minutesUntil <= 0
         ? `Now (${timeFormat.format(new Date(notice.start))})`
         : `In ${String(notice.minutesUntil)} min, at ${timeFormat.format(new Date(notice.start))}`;
+    const actions: ReadonlyArray<ReminderAction> = reminderActionsFor(notice, this.links);
     const notification: Notification = new Notification({
       title: notice.title === '' ? 'Event' : notice.title,
       body: notice.location === '' ? when : `${when} · ${notice.location}`,
-      actions: [
-        { type: 'button', text: 'Snooze 5 minutes' },
-        { type: 'button', text: 'Snooze 15 minutes' },
-      ],
+      actions: actions.map((action: ReminderAction): Electron.NotificationAction => ({
+        type: 'button',
+        text: labels.get(action) ?? '',
+      })),
       closeButtonText: 'Dismiss',
     });
     this.showing.add(notification);
     notification.on('action', (_event: Electron.Event, index: number): void => {
-      snooze(index === 0 ? 5 : 15);
+      switch (actions[index]) {
+        case ReminderAction.Join:
+          // Checked again as it is opened: only an HTTPS link reaches the system.
+          if (this.links.isAllowed(notice.onlineMeetingUrl)) {
+            void this.opener.open(notice.onlineMeetingUrl);
+          }
+          return;
+        case ReminderAction.SnoozeFive:
+          snooze(5);
+          return;
+        case ReminderAction.SnoozeFifteen:
+          snooze(15);
+          return;
+        case undefined:
+          return;
+      }
     });
     notification.on('click', (): void => {
       this.openCalendar();

@@ -79,4 +79,13 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 302,
+    description: 'When each series ends and which occurrence each change replaces, so a range reads only what it shows',
+    statements: [
+      'ALTER TABLE calendar_events ADD COLUMN series_end_ms INTEGER',
+      'ALTER TABLE calendar_events ADD COLUMN original_start_ms INTEGER',
+      'CREATE INDEX calendar_events_original ON calendar_events (calendar_id, original_start_ms)',
+    ],
+  },
 ];

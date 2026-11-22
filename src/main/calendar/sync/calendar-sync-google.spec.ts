@@ -195,4 +195,20 @@ describe('CalendarSync with Google', (): void => {
       server.instancesOf(server.lastId()).map((item: Record<string, unknown>): unknown => item['summary']),
     ).toEqual(['Piano', 'Piano (exam)', 'Piano']);
   });
+
+  it('shows notes Google keeps as HTML as plain text, never as markup', async (): Promise<void> => {
+    server.add({
+      summary: 'Review',
+      description: '<b>Agenda</b><br>See <a href="https://example.com/doc">the doc</a><script>alert(1)</script>',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+
+    await sync.syncNow();
+
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event.notes).toBe('Agenda\nSee the doc (https://example.com/doc)');
+  });
 });

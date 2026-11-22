@@ -25,6 +25,7 @@ import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { draftOf } from '../testing/draft-of';
 import { FakeCalendarProvider } from '../testing/fake-calendar-provider';
 import { ManualScheduler } from '../testing/manual-scheduler';
+import type { ManualTask } from '../testing/manual-task';
 import { quietLogger } from '../testing/quiet-logger';
 import { remoteEventOf } from '../testing/remote-event-of';
 import { ScriptedHttpClient } from '../testing/scripted-http-client';
@@ -381,5 +382,37 @@ describe('CalendarSync', (): void => {
       .sort();
     expect(titles).toEqual(['a:Planning', 'b:Moved planning', 'd:New']);
     expect((await bed.calendars.get(calendar.id))?.syncToken).toBe('token-2');
+  });
+
+  it('catches up on waking after a week asleep, deletions included', async (): Promise<void> => {
+    provider.events = [
+      remoteEventOf('e1'),
+      remoteEventOf('e2', { start: '2026-11-30T10:00:00.000Z', end: '2026-11-30T11:00:00.000Z' }),
+    ];
+    await sync.syncNow();
+    bed.clock.time += 7 * 86_400_000;
+    provider.events = [remoteEventOf('e1', { title: 'Planning (moved)' })];
+
+    sync.wake();
+    expect(scheduler.tasks.filter((task: ManualTask): boolean => !task.isCancelled)).toHaveLength(1);
+    scheduler.runAll();
+    await sync.syncNow();
+
+    const titles: ReadonlyArray<string> = (
+      await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'))
+    ).map((occurrence: CalendarOccurrence): string => occurrence.title);
+    expect(titles).toEqual(['Planning (moved)']);
+  });
+
+  it('checks again when a window comes to the front, but not straight after a check', async (): Promise<void> => {
+    await sync.syncNow();
+    scheduler.tasks.length = 0;
+
+    sync.windowFocused();
+    expect(scheduler.tasks).toHaveLength(0);
+
+    bed.clock.time += 3 * 60_000;
+    sync.windowFocused();
+    expect(scheduler.tasks.map((task: ManualTask): number => task.delay)).toEqual([1500]);
   });
 });

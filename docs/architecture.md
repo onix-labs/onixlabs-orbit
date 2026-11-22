@@ -318,7 +318,12 @@ the view: after a clash both versions with Keep mine and Keep the account's, oth
 Discard, with the event marked "Not saved to your account" meanwhile. Changes made to a new series
 before Outlook or Google had it (a deleted date, a changed occurrence) are sent as soon as their
 occurrences are listed. `calendar.invitation-received` (keyed by UID) and `calendar.event-starting-soon` are
-posted; reminders are desktop notifications with snooze.
+posted; reminders are desktop notifications with snooze, and Join for a meeting with an HTTPS
+link. Calendars are checked again on waking from sleep and when an Orbit window comes to the front
+(at most every two minutes). A range query reads only the series that may reach it: each row keeps
+when its series ends at the latest and which occurrence a changed one replaces (migration 302).
+Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and
+recolours any calendar (Orbit's own name and colour; the account keeps its own).
 
 Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
 repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.

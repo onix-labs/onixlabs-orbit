@@ -2,7 +2,7 @@ import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
 import type { OrbitEvent } from '@shared/events/orbit-event';
-import { BrowserWindow } from 'electron';
+import { app, BrowserWindow, powerMonitor } from 'electron';
 
 import type { AccountId } from '@shared/accounts/account-id';
 
@@ -10,6 +10,8 @@ import type { AccountDirectory } from '../accounts/account-directory';
 import { iCloudEndpointFor } from '../accounts/icloud/icloud-endpoint-for';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import { ExternalUrlPolicy } from '../security/external-url-policy';
+import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
 import { CalendarActions } from './actions/calendar-actions';
 import { CalendarAccounts } from './calendar-accounts';
@@ -48,6 +50,7 @@ export class CalendarModule extends FeatureModule {
 
   private sync: CalendarSync | undefined = undefined;
   private reminders: ReminderService | undefined = undefined;
+  private stopWatching: (() => void) | undefined = undefined;
 
   public async start(context: FeatureContext): Promise<void> {
     const directory: AccountDirectory | undefined = this.directoryOf(context);
@@ -129,9 +132,13 @@ export class CalendarModule extends FeatureModule {
         service.listOccurrences(start, end, true),
       viewTimeZone: zone,
       notices,
-      notifier: new ElectronReminderNotifier((): void => {
-        this.showCalendar(context);
-      }),
+      notifier: new ElectronReminderNotifier(
+        (): void => {
+          this.showCalendar(context);
+        },
+        new ExternalUrlPolicy(),
+        new ShellExternalOpener(),
+      ),
       clock,
       scheduler,
       logger: context.logger,
@@ -152,12 +159,34 @@ export class CalendarModule extends FeatureModule {
     // Neither waits: the window opens while the first sync and reminder check run in the background.
     sync.start();
     reminders.start();
+    this.stopWatching = this.watchForReturn(sync);
   }
 
   public override async stop(): Promise<void> {
+    this.stopWatching?.();
     this.sync?.stop();
     this.reminders?.stop();
     await Promise.resolve();
+  }
+
+  /**
+   * Checks the calendars again when the computer wakes (what changed while it slept), and when an
+   * Orbit window comes to the front after a while, so the first look is never stale.
+   * @returns Returns a function that stops watching.
+   */
+  private watchForReturn(sync: CalendarSync): () => void {
+    const onResume: () => void = (): void => {
+      sync.wake();
+    };
+    const onFocus: () => void = (): void => {
+      sync.windowFocused();
+    };
+    powerMonitor.on('resume', onResume);
+    app.on('browser-window-focus', onFocus);
+    return (): void => {
+      powerMonitor.off('resume', onResume);
+      app.off('browser-window-focus', onFocus);
+    };
   }
 
   private directoryOf(context: FeatureContext): AccountDirectory | undefined {
