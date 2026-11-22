@@ -9,6 +9,22 @@ import { RecurrenceFrequency } from '../models/recurrence-frequency';
 import type { RecurrenceRule } from '../models/recurrence-rule';
 
 const frequencies: ReadonlySet<string> = new Set<string>(Object.values(RecurrenceFrequency));
+/** Finer repeats Orbit shows once a day, marked as possibly shown wrongly. */
+const finerFrequencies: ReadonlySet<string> = new Set<string>(['HOURLY', 'MINUTELY', 'SECONDLY']);
+/** The parts Orbit follows; any other makes the rule approximate. */
+const followedParts: ReadonlySet<string> = new Set<string>([
+  'FREQ',
+  'INTERVAL',
+  'COUNT',
+  'UNTIL',
+  'BYDAY',
+  'BYMONTHDAY',
+  'BYMONTH',
+  'BYSETPOS',
+  'BYWEEKNO',
+  'BYYEARDAY',
+  'WKST',
+]);
 const weekdays: ReadonlySet<string> = new Set<string>(Object.values(Weekday));
 
 function isFrequency(value: string): value is RecurrenceFrequency {
@@ -51,8 +67,9 @@ function days(text: string | undefined): ReadonlyArray<RecurrenceDay> {
  * @param value The RRULE value.
  * @param isAllDay Whether the event is all-day, which decides how UNTIL is stored.
  * @param timeZone The event's zone, for an UNTIL written as a floating time.
- * @returns Returns the rule, or `undefined` for a rule Orbit cannot follow (unknown FREQ, or
- * hourly and finer).
+ * @returns Returns the rule, or `undefined` for one with no frequency Orbit knows. A rule with parts
+ * Orbit can't follow (BYHOUR, an hourly repeat, BYWEEKNO on a monthly rule) keeps its text in
+ * `original`, so it is marked and written back as it was.
  */
 export function parseRecurrenceRule(value: string, isAllDay: boolean, timeZone: string): RecurrenceRule | undefined {
   const parts: Map<string, string> = new Map<string, string>();
@@ -68,10 +85,25 @@ export function parseRecurrenceRule(value: string, isAllDay: boolean, timeZone: 
       );
     }
   }
-  const frequency: string = parts.get('FREQ') ?? '';
-  if (!isFrequency(frequency)) {
+  const written: string = parts.get('FREQ') ?? '';
+  const frequency: RecurrenceFrequency | undefined = isFrequency(written)
+    ? written
+    : finerFrequencies.has(written)
+      ? RecurrenceFrequency.Daily
+      : undefined;
+  if (frequency === undefined) {
     return undefined;
   }
+  const byWeekNumber: ReadonlyArray<number> = [
+    ...new Set<number>(numbers(parts.get('BYWEEKNO')).filter((week: number): boolean => Math.abs(week) <= 53)),
+  ].slice(0, 106);
+  const byYearDay: ReadonlyArray<number> = [
+    ...new Set<number>(numbers(parts.get('BYYEARDAY')).filter((day: number): boolean => Math.abs(day) <= 366)),
+  ].slice(0, 732);
+  const isApproximate: boolean =
+    !isFrequency(written) ||
+    [...parts.keys()].some((part: string): boolean => !followedParts.has(part)) ||
+    (frequency !== RecurrenceFrequency.Yearly && (byWeekNumber.length > 0 || byYearDay.length > 0));
   const interval: number = Number(parts.get('INTERVAL') ?? '1');
   const count: number = Number(parts.get('COUNT') ?? 'NaN');
   const untilText: string | undefined = parts.get('UNTIL');
@@ -101,5 +133,9 @@ export function parseRecurrenceRule(value: string, isAllDay: boolean, timeZone: 
     byMonth: numbers(parts.get('BYMONTH')).filter((month: number): boolean => month >= 1 && month <= 12),
     bySetPosition: numbers(parts.get('BYSETPOS')).filter((position: number): boolean => Math.abs(position) <= 366),
     weekStart: isWeekday(weekStart) ? weekStart : Weekday.Monday,
+    byWeekNumber: byWeekNumber.length > 0 ? byWeekNumber : undefined,
+    byYearDay: byYearDay.length > 0 ? byYearDay : undefined,
+    // Kept only while it fits what Orbit stores; a longer one is written back from its known parts.
+    original: isApproximate && value.trim().length <= 2000 ? value.trim() : undefined,
   };
 }

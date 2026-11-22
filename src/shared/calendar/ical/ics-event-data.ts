@@ -18,6 +18,8 @@ export interface IcsEventData {
   readonly timeZone: string;
   readonly recurrence?: RecurrenceRule | undefined;
   readonly exceptionDates: ReadonlyArray<string>;
+  /** Extra starts added to the series (RDATE), as event times. */
+  readonly recurrenceDates?: ReadonlyArray<string> | undefined;
   readonly recurrenceId?: string | undefined;
   readonly attendees: ReadonlyArray<CalendarAttendee>;
   readonly organizer?: CalendarPerson | undefined;

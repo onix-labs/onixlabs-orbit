@@ -146,6 +146,8 @@ export class EventDialog {
   /** Graph expands its own series: their repeat is changed in Outlook. */
   protected readonly canRepeat: boolean;
   protected readonly organizer: string;
+  /** The repeat came from another app with parts Orbit can't follow. */
+  protected readonly isRepeatApproximate: boolean;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -185,6 +187,7 @@ export class EventDialog {
     this.isReadOnly = event !== undefined && (event.isReadOnly || calendar?.isReadOnly === true);
     this.isRecurring = occurrence?.isRecurring === true;
     this.canRepeat = event?.isSeriesInstance !== true && !this.isInvitation;
+    this.isRepeatApproximate = event?.recurrence?.original !== undefined;
     this.heading =
       event === undefined ? 'New event' : this.isInvitation ? 'Invitation' : this.isReadOnly ? 'Event' : 'Edit event';
     this.organizer =

@@ -31,4 +31,5 @@ export const calendarOccurrenceSchema: ZodType<CalendarOccurrence> = z.strictObj
   color: z.enum(CalendarColor),
   isReadOnly: z.boolean(),
   isUnsaved: z.boolean().optional(),
+  isRepeatApproximate: z.boolean().optional(),
 });

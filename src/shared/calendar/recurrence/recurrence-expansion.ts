@@ -12,6 +12,8 @@ export interface RecurrenceExpansion {
   readonly timeZone: string;
   /** Original starts removed from the series (EXDATE), as event times. */
   readonly exceptionDates: ReadonlyArray<string>;
+  /** Extra starts added to the series (RDATE), as event times; COUNT doesn't count them. */
+  readonly recurrenceDates?: ReadonlyArray<string> | undefined;
   /** Only occurrences starting before this instant are produced. */
   readonly windowEnd: number;
   /** Occurrences ending before this instant are skipped (but still counted for COUNT). */

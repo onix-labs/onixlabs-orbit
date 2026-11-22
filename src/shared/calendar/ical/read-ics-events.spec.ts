@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ResponseStatus } from '../models/response-status';
 import { RecurrenceFrequency } from '../models/recurrence-frequency';
+import { recurrenceRuleSchema } from '../models/recurrence-rule-schema';
 import { Weekday } from '../time/weekday';
 import type { IcsEventData } from './ics-event-data';
 import type { IcsReadResult } from './ics-read-result';
@@ -158,5 +159,33 @@ describe('readIcsEvents', (): void => {
     expect(reply).toContain('METHOD:REPLY');
     expect(reply).toContain('PARTSTAT=ACCEPTED');
     expect(reply.match(/^ATTENDEE/gm)).toHaveLength(1);
+  });
+
+  it('keeps a hostile feed’s repeat within what Orbit stores, and reads it quickly', (): void => {
+    const dates: string = Array.from(
+      { length: 20_000 },
+      (_: unknown, index: number): string =>
+        `2027${String((index % 12) + 1).padStart(2, '0')}${String((index % 28) + 1).padStart(2, '0')}T090000Z`,
+    ).join(',');
+    const text: string = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:flood',
+      'DTSTART:20261120T090000Z',
+      `RRULE:FREQ=YEARLY;BYYEARDAY=${Array.from({ length: 5000 }, (_: unknown, index: number): string => String((index % 366) + 1)).join(',')};BYWEEKNO=999999,-999999,20;BYHOUR=${'9,'.repeat(3000)}9`,
+      `RDATE:${dates}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const started: number = performance.now();
+
+    const event: IcsEventData | undefined = readIcsEvents(text, { fallbackTimeZone: 'UTC', ownEmails: [] }).events[0];
+
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(event?.recurrenceDates).toHaveLength(5000);
+    expect(event?.recurrence?.byYearDay).toHaveLength(366);
+    expect(event?.recurrence?.byWeekNumber).toEqual([20]);
+    expect(event?.recurrence?.original).toBeUndefined();
+    expect(recurrenceRuleSchema.safeParse(event?.recurrence).success).toBe(true);
   });
 });

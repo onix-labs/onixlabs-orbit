@@ -30,6 +30,8 @@ export interface CalendarEvent {
   readonly recurrence?: RecurrenceRule | undefined;
   /** Original starts of occurrences removed from the series. */
   readonly exceptionDates: ReadonlyArray<string>;
+  /** Extra starts added to the series beyond its rule (RDATE). */
+  readonly recurrenceDates?: ReadonlyArray<string> | undefined;
   /** For a changed occurrence of a series: which occurrence it replaces (its original start). */
   readonly recurrenceId?: string | undefined;
   /** For a provider that expands series itself (Microsoft): this is one occurrence of a series. */

@@ -35,6 +35,7 @@ export function toEventRecord(
     timeZone: data.timeZone,
     recurrence: data.recurrence,
     exceptionDates: data.exceptionDates,
+    recurrenceDates: data.recurrenceDates,
     recurrenceId: data.recurrenceId,
     isSeriesInstance: remote.isSeriesInstance,
     attendees: data.attendees,

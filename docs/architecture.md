@@ -302,7 +302,12 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
 
 `src/main/calendar/` (300+) keeps every calendar's events in SQLite, so it works offline. Instants
 are stored in UTC beside the event's IANA zone, and days are worked out on the wall clock with
-`Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion. Providers: Microsoft Graph,
+`Intl`. Orbit has its own RFC 5545 reader and writer and RRULE expansion (BYDAY, BYMONTHDAY,
+BYMONTH, BYSETPOS, BYWEEKNO, BYYEARDAY, RDATE and EXDATE), checked against RFC 5545's worked
+examples and, over random rules, against `rrule` (a port of Python's dateutil; a dev dependency
+used only by the tests). A series written in UTC repeats at the same UTC time; a rule with parts
+Orbit can't follow (BYHOUR, an hourly repeat) is kept as written and marked "Repeat may be shown
+wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
 sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
 only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with

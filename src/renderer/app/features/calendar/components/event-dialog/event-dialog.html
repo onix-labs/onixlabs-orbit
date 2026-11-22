@@ -38,6 +38,12 @@
     @if (!isAllDay()) {
       <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
     }
+    @if (isRepeatApproximate) {
+      <pebble-notice [intent]="warning" data-testid="event-repeat-approximate">
+        This event repeats in a way Orbit can't fully follow, so some of its dates may be shown wrongly. Its repeat is
+        kept as it is unless you change it.
+      </pebble-notice>
+    }
     @if (canRepeat) {
       <pebble-select label="Repeat" [options]="repeatOptions()" formControlName="repeat" data-testid="event-repeat" />
       @if (showsRepeatEnd()) {

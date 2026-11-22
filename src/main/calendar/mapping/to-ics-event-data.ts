@@ -20,6 +20,7 @@ export function toIcsEventData(event: CalendarEvent, sequence: number): IcsEvent
     timeZone: event.timeZone,
     recurrence: event.recurrence,
     exceptionDates: event.exceptionDates,
+    recurrenceDates: event.recurrenceDates,
     recurrenceId: event.recurrenceId,
     attendees: event.attendees,
     organizer: event.organizer,

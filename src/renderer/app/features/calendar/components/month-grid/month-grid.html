@@ -26,7 +26,13 @@
               [class.month-chip--tentative]="chip.isTentative"
               [class.month-chip--all-day]="chip.occurrence.isAllDay"
               [class.month-chip--unsaved]="chip.occurrence.isUnsaved === true"
-              [attr.title]="chip.occurrence.isUnsaved ? 'Not saved to your account' : null"
+              [attr.title]="
+                chip.occurrence.isUnsaved
+                  ? 'Not saved to your account'
+                  : chip.occurrence.isRepeatApproximate
+                    ? 'Repeat may be shown wrongly'
+                    : null
+              "
               (click)="open.emit(chip.occurrence)"
             >
               {{ chip.label }}

@@ -270,6 +270,7 @@ export class PreviewCalendar implements CalendarApi {
         ...this.eventOf(this.newId(), { ...data, calendarId: request.calendarId, attendees: [] }, data.uid),
         recurrence: data.recurrence,
         exceptionDates: data.exceptionDates,
+        recurrenceDates: data.recurrenceDates,
         recurrenceId: data.recurrenceId,
       });
     }

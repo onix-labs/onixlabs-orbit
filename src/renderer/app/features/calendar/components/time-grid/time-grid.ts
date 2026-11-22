@@ -338,7 +338,7 @@ export class TimeGrid {
       width: `${String(100 / item.columns)}%`,
       time,
       colorClass: calendarColorClass('grid-event', occurrence.color),
-      ariaLabel: `${occurrence.title}, ${time}${occurrence.location === '' ? '' : `, ${occurrence.location}`}${occurrence.isUnsaved === true ? ', not saved to your account' : ''}`,
+      ariaLabel: `${occurrence.title}, ${time}${occurrence.location === '' ? '' : `, ${occurrence.location}`}${occurrence.isUnsaved === true ? ', not saved to your account' : ''}${occurrence.isRepeatApproximate === true ? ', repeat may be shown wrongly' : ''}`,
       isDraggable: !occurrence.isReadOnly && !occurrence.isInvitation && !item.continuesBefore && !item.continuesAfter,
       isTentative:
         occurrence.myResponse === ResponseStatus.Tentative || occurrence.myResponse === ResponseStatus.NeedsAction,

@@ -71,9 +71,18 @@ function readEvent(
   if (start === undefined || uid === '') {
     return undefined;
   }
-  const timeZone: string =
-    start.isDate || start.isUtc
-      ? options.fallbackTimeZone
+  const rruleProperty: IcsProperty | undefined = first(component, 'RRULE');
+  const repeats: boolean =
+    rruleProperty !== undefined ||
+    component.properties.some((property: IcsProperty): boolean => property.name === 'RDATE');
+  // A series written in universal time repeats at the same universal time, so its wall-clock time
+  // moves when the viewer's clocks change; a one-off is shown in the viewer's zone either way.
+  const timeZone: string = start.isDate
+    ? options.fallbackTimeZone
+    : start.isUtc
+      ? repeats
+        ? 'UTC'
+        : options.fallbackTimeZone
       : (ianaTimeZoneFor(start.timeZoneId) ?? options.fallbackTimeZone);
   const endProperty: IcsProperty | undefined = first(component, 'DTEND');
   const end: IcsDateValue | undefined =
@@ -94,7 +103,6 @@ function readEvent(
   if (start.isDate ? endText <= startText : Date.parse(endText) < Date.parse(startText)) {
     endText = start.isDate ? formatCivilDate(addDays(start.wall, 1)) : startText;
   }
-  const rruleProperty: IcsProperty | undefined = first(component, 'RRULE');
   const recurrence: RecurrenceRule | undefined =
     rruleProperty === undefined ? undefined : parseRecurrenceRule(rruleProperty.value, start.isDate, timeZone);
   const exceptionDates: Array<string> = [];
@@ -106,6 +114,28 @@ function readEvent(
       const parsed: IcsDateValue | undefined = parseIcsDateValue(value, property.parameters);
       if (parsed !== undefined) {
         exceptionDates.push(start.isDate ? formatCivilDate(parsed.wall) : eventTime(parsed, timeZone));
+      }
+    }
+  }
+  const recurrenceDates: Array<string> = [];
+  for (const property of component.properties) {
+    if (property.name !== 'RDATE') {
+      continue;
+    }
+    // A PERIOD gives its start (start/end or start/duration); Orbit keeps the series' length.
+    const isPeriod: boolean = property.parameters['VALUE']?.toUpperCase() === 'PERIOD';
+    const parameters: Readonly<Record<string, string>> = isPeriod
+      ? Object.fromEntries(
+          Object.entries(property.parameters).filter(([name]: [string, string]): boolean => name !== 'VALUE'),
+        )
+      : property.parameters;
+    for (const value of property.value.split(',')) {
+      const parsed: IcsDateValue | undefined = parseIcsDateValue(
+        isPeriod ? (value.split('/')[0] ?? '') : value,
+        parameters,
+      );
+      if (parsed !== undefined) {
+        recurrenceDates.push(start.isDate ? formatCivilDate(parsed.wall) : eventTime(parsed, timeZone));
       }
     }
   }
@@ -154,6 +184,8 @@ function readEvent(
     timeZone,
     recurrence,
     exceptionDates,
+    // As many as Orbit keeps of a series' extra dates; a feed can't make it hold more.
+    recurrenceDates: recurrenceDates.length > 0 ? recurrenceDates.slice(0, 5000) : undefined,
     recurrenceId: recurrenceIdValue === undefined ? undefined : eventTime(recurrenceIdValue, timeZone),
     attendees,
     organizer,

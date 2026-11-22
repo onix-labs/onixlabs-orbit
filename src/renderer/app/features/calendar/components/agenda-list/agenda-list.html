@@ -17,6 +17,9 @@
               @if (entry.occurrence.onlineMeetingUrl) {
                 <pebble-icon class="agenda-entry__meeting" name="video" label="Online meeting" />
               }
+              @if (entry.occurrence.isRepeatApproximate) {
+                <span class="agenda-entry__unsaved">Repeat may be shown wrongly</span>
+              }
               @if (entry.occurrence.isUnsaved) {
                 <span class="agenda-entry__unsaved">Not saved to your account</span>
               }

@@ -14,6 +14,7 @@ export const managedIcsProperties: ReadonlySet<string> = new Set<string>([
   'URL',
   'RRULE',
   'EXDATE',
+  'RDATE',
   'RECURRENCE-ID',
   'ORGANIZER',
   'ATTENDEE',

@@ -29,4 +29,6 @@ export interface CalendarOccurrence {
   readonly isReadOnly: boolean;
   /** The user changed it, but the change could not be saved to their account. */
   readonly isUnsaved?: boolean | undefined;
+  /** Its repeat has parts Orbit can't follow, so its dates may be shown wrongly. */
+  readonly isRepeatApproximate?: boolean | undefined;
 }

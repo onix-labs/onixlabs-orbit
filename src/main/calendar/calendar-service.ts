@@ -910,7 +910,11 @@ export class CalendarService {
         event: this.shiftedOverride(record.event, shift),
       })),
     );
-    return { ...after, exceptionDates: after.exceptionDates.map(shift) };
+    return {
+      ...after,
+      exceptionDates: after.exceptionDates.map(shift),
+      recurrenceDates: after.recurrenceDates?.map(shift),
+    };
   }
 
   /**
@@ -997,6 +1001,7 @@ export class CalendarService {
       timeZone: data.timeZone,
       recurrence: data.recurrence,
       exceptionDates: data.exceptionDates,
+      recurrenceDates: data.recurrenceDates,
       recurrenceId: data.recurrenceId,
       isSeriesInstance: false,
       attendees: data.attendees,

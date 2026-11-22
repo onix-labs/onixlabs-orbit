@@ -87,6 +87,12 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
   if (event.recurrence !== undefined) {
     properties.push({ name: 'RRULE', parameters: {}, value: formatRecurrenceRule(event.recurrence) });
   }
+  for (const extra of event.recurrenceDates ?? []) {
+    const property: IcsProperty | undefined = dateProperty('RDATE', extra, event);
+    if (property !== undefined) {
+      properties.push(property);
+    }
+  }
   for (const exception of event.exceptionDates) {
     const property: IcsProperty | undefined = dateProperty('EXDATE', exception, event);
     if (property !== undefined) {

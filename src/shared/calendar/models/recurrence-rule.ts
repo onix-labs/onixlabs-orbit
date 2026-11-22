@@ -17,4 +17,13 @@ export interface RecurrenceRule {
   readonly byMonth: ReadonlyArray<number>;
   readonly bySetPosition: ReadonlyArray<number>;
   readonly weekStart: Weekday;
+  /** For a yearly rule: which weeks of the year (BYWEEKNO; `-1` for the last). */
+  readonly byWeekNumber?: ReadonlyArray<number> | undefined;
+  /** For a yearly rule: which days of the year (BYYEARDAY; `-1` for 31 December). */
+  readonly byYearDay?: ReadonlyArray<number> | undefined;
+  /**
+   * The RRULE as written, kept only when it has parts Orbit can't follow (say BYHOUR), so its
+   * dates may be shown wrongly. It is written back unchanged unless the user changes the repeat.
+   */
+  readonly original?: string | undefined;
 }
