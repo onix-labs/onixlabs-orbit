@@ -22,6 +22,8 @@ import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
 import type { BrowserPreferences } from '../browser/browser-preferences';
+import type { TabListing } from '../browser/tab-listing';
+import type { WindowTabRequest } from '../browser/window-tab-request';
 import type { DefaultBrowserState } from '../browser/default-browser-state';
 import type { BlockingExceptionRequest } from '../browser/blocking-exception-request';
 import type { SearchSettings } from '../browser/search-settings';
@@ -53,6 +55,9 @@ export interface BrowserApi {
   newTab(request: NewTabRequest): Promise<BrowserState>;
   closeTab(request: TabRequest): Promise<BrowserState>;
   activateTab(request: TabRequest): Promise<BrowserState>;
+  /** Every tab tab search finds among, and showing one wherever it is. */
+  listEveryTab(): Promise<ReadonlyArray<TabListing>>;
+  showTabAnywhere(request: WindowTabRequest): Promise<void>;
   /** Carries on to a site whose certificate failed, for this session, where its error page allows. */
   proceedPastCertificate(request: TabRequest): Promise<BrowserState>;
   navigate(request: NavigateRequest): Promise<BrowserState>;

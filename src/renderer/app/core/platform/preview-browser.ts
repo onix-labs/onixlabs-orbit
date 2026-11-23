@@ -1,4 +1,6 @@
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
@@ -150,6 +152,25 @@ export class PreviewBrowser implements BrowserApi {
 
   public async proceedPastCertificate(_request: TabRequest): Promise<BrowserState> {
     return Promise.resolve(this.changed());
+  }
+
+  public async listEveryTab(): Promise<ReadonlyArray<TabListing>> {
+    return Promise.resolve(
+      this.tabs.map((tab: TabState): TabListing => ({
+        windowId: 1,
+        tabId: tab.id,
+        title: tab.title,
+        url: tab.url,
+        faviconUrl: tab.faviconUrl,
+        isThisWindow: true,
+      })),
+    );
+  }
+
+  public async showTabAnywhere(request: WindowTabRequest): Promise<void> {
+    this.activeTabId = request.tabId;
+    this.changed();
+    await Promise.resolve();
   }
 
   public async activateTab(request: TabRequest): Promise<BrowserState> {

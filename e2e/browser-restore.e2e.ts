@@ -82,3 +82,46 @@ test('reopens a closed window from the History menu', async (): Promise<void> =>
     await site.stop();
   }
 });
+
+test('finds a tab in another window by its title, and shows it there; never a private window’s', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    await expect(tab(orbit, 'Page A')).toHaveCount(1);
+    const windowsBefore: ReadonlyArray<Page> = orbit.application.windows();
+    await ui.chooseMenuItem('File', 'New Private Window');
+    const isNew: (page: Page) => boolean = (page: Page): boolean =>
+      !windowsBefore.includes(page) && page.url().includes('private=1');
+    await expect.poll((): boolean => orbit.application.windows().some(isNew)).toBe(true);
+    const privateWindow: Page | undefined = orbit.application.windows().find(isNew);
+    if (privateWindow === undefined) {
+      throw new Error('No private window.');
+    }
+    await privateWindow.waitForSelector('[data-testid="address"]');
+    const address: Locator = privateWindow.getByTestId('address');
+    await address.click();
+    await address.fill(site.url('/c'));
+    await address.press('Enter');
+    await expect(privateWindow.locator('[data-testid^="tab-tab-"]').filter({ hasText: 'Page C' })).toHaveCount(1);
+
+    // From the ordinary window: its own tabs, never the private window's.
+    await orbit.window.bringToFront();
+    await orbit.window.getByTestId('new-tab').click();
+    await ui.go(site.url('/b'));
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    await ui.chooseMenuItem('Tab', 'Search Tabs…');
+    const field: Locator = orbit.window.getByTestId('tab-search-input');
+    await field.fill('page');
+    await expect(orbit.window.getByTestId('tab-search')).toContainText('Page A');
+    await expect(orbit.window.getByTestId('tab-search')).not.toContainText('Page C');
+    await field.fill('page a');
+    await field.press('Enter');
+    await expect(orbit.window.getByTestId('tab-search')).toHaveCount(0);
+    await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

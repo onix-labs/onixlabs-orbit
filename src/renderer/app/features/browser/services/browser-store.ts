@@ -5,6 +5,8 @@ import type { PageBounds } from '@shared/browser/page-bounds';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import type { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import type { WindowLock } from '@shared/browser/window-lock';
@@ -102,6 +104,16 @@ export class BrowserStore implements OnDestroy {
     if (tabId !== undefined) {
       this.current.set(await this.bridge.browser.proceedPastCertificate({ tabId }));
     }
+  }
+
+  /** Every tab tab search finds among. */
+  public async listEveryTab(): Promise<ReadonlyArray<TabListing>> {
+    return this.bridge.browser.listEveryTab();
+  }
+
+  /** Shows a tab tab search found, in whichever window it is. */
+  public async showTabAnywhere(request: WindowTabRequest): Promise<void> {
+    await this.bridge.browser.showTabAnywhere(request);
   }
 
   public async activate(tabId: TabId): Promise<void> {

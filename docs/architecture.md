@@ -262,6 +262,9 @@ window reports.
   microphone or screen never sleep. Sessions keep each tab's back and forward list (web pages and
   titles only, never what the pages held), each window's closed tabs (⇧⌘T works after a restart)
   and the last ten closed windows (History › Reopen Closed Window).
+- **Tab search** (⇧⌘A, Tab › Search Tabs…): a dialog in the window (the page steps aside) finds a
+  tab by title or address among the window's own tabs and every ordinary window's (never another
+  private window's), and shows it in its window.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -443,6 +446,7 @@ and Linux).
 | ⌘S | Show or hide the browser's side panel |
 | ⌥⌘U | View the page's source |
 | ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
+| ⇧⌘A | Search tabs in every window |
 | ⌘, | Settings |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |

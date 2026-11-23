@@ -31,6 +31,9 @@ import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
 import { CertificateGate } from './certificates/certificate-gate';
 import type { WindowRequest } from './window-request';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { TabState } from '@shared/browser/tab-state';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import { WindowRequests } from './window-requests';
 
 /** How often tabs are looked at for sleeping. */
@@ -117,6 +120,42 @@ export class BrowserWindows extends BrowserCommands {
       controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
     }
     controller.openIncomingLink(url);
+  }
+
+  /**
+   * The tabs tab search finds among for a window: every ordinary window's, and its own. A private
+   * window's tabs are never listed in another window.
+   * @param asking The window that asks.
+   */
+  public listEveryTab(asking: BrowserWindowController): ReadonlyArray<TabListing> {
+    const windows: ReadonlyArray<BrowserWindowController> = [
+      asking,
+      ...this.ordinary().filter((controller: BrowserWindowController): boolean => controller !== asking),
+    ];
+    return windows.flatMap((controller: BrowserWindowController): ReadonlyArray<TabListing> =>
+      controller.state.tabs.map((tab: TabState): TabListing => ({
+        windowId: controller.shellContentsId,
+        tabId: tab.id,
+        title: tab.title,
+        url: tab.url,
+        faviconUrl: tab.faviconUrl,
+        isThisWindow: controller === asking,
+      })),
+    );
+  }
+
+  /**
+   * Shows a tab tab search found: in the asking window, or in an ordinary one, never another
+   * private window's.
+   * @param asking The window that asks.
+   * @param request The tab and its window.
+   */
+  public showTabAnywhere(asking: BrowserWindowController, request: WindowTabRequest): void {
+    const target: BrowserWindowController | undefined = this.entries.get(request.windowId)?.controller;
+    if (target === undefined || (target !== asking && target.isPrivate)) {
+      return;
+    }
+    target.showTab(request.tabId);
   }
 
   /** Puts every window's tabs not looked at for a while to sleep, as the user chose. */

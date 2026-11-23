@@ -152,6 +152,7 @@ export function buildAppMenu(
       submenu: [
         { label: 'Next Tab', command: AppCommand.NextTab, accelerator: 'Ctrl+Tab' },
         { label: 'Previous Tab', command: AppCommand.PreviousTab, accelerator: 'Ctrl+Shift+Tab' },
+        { label: 'Search Tabs…', command: AppCommand.SearchTabs, accelerator: 'CmdOrCtrl+Shift+A' },
         separator,
         ...tabs,
       ],

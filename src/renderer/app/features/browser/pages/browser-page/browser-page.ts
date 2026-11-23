@@ -17,6 +17,12 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import type { DialogRef } from '@angular/cdk/dialog';
+import { firstValueFrom } from 'rxjs';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import { TabSearchDialog } from '../../components/tab-search/tab-search-dialog';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { BrowserLayout } from '@shared/browser/browser-layout';
 import type { FindResult } from '@shared/browser/find-result';
@@ -109,6 +115,7 @@ export class BrowserPage implements OnInit {
     private readonly bookmarksState: BookmarksState,
     private readonly layoutState: BrowserLayoutState,
     private readonly overlays: OpenOverlays,
+    private readonly dialogs: PebbleDialog,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -284,6 +291,20 @@ export class BrowserPage implements OnInit {
     await this.store.stopFind();
   }
 
+  // Tab search, over the page (which steps aside while a dialog is open).
+  private async searchTabs(): Promise<void> {
+    const tabs: ReadonlyArray<TabListing> = await this.store.listEveryTab();
+    const ref: DialogRef<WindowTabRequest, TabSearchDialog> = this.dialogs.open<
+      WindowTabRequest,
+      ReadonlyArray<TabListing>,
+      TabSearchDialog
+    >(TabSearchDialog, { data: tabs, label: 'Search tabs', width: '36rem' });
+    const chosen: WindowTabRequest | undefined = await firstValueFrom(ref.closed);
+    if (chosen !== undefined) {
+      await this.store.showTabAnywhere(chosen);
+    }
+  }
+
   private showPage(isCovered: boolean): void {
     if (this.lastBounds !== undefined) {
       void this.store.placePage(isCovered ? hiddenBounds : this.lastBounds);
@@ -306,6 +327,9 @@ export class BrowserPage implements OnInit {
         return;
       case ShellCommand.ToggleSidePanel:
         this.toggleSidePanel();
+        return;
+      case ShellCommand.SearchTabs:
+        void this.searchTabs();
         return;
       case ShellCommand.FocusAddress:
         return;

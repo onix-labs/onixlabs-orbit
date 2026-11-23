@@ -590,6 +590,20 @@ export class BrowserWindowController {
   }
 
   /**
+   * Shows one of the window's tabs and brings the window to the front on the browser, as tab search
+   * does from any window.
+   * @param tabId The tab.
+   */
+  public showTab(tabId: TabId): void {
+    if (this.dependencies.tabs.tab(tabId) === undefined) {
+      return;
+    }
+    this.dependencies.tabs.activate(tabId);
+    this.dependencies.events.showBrowser();
+    this.dependencies.shell.bringToFront();
+  }
+
+  /**
    * Opens a link another app handed Orbit as a new tab here, and brings the window to the front on
    * the browser.
    * @param url The link, already checked.
@@ -722,6 +736,9 @@ export class BrowserWindowController {
         return;
       case AppCommand.ToggleSidePanel:
         this.dependencies.events.command(ShellCommand.ToggleSidePanel);
+        return;
+      case AppCommand.SearchTabs:
+        this.dependencies.events.command(ShellCommand.SearchTabs);
         return;
       case AppCommand.ShowHistory:
         tabs.showInternal(InternalPage.History);

@@ -30,6 +30,10 @@ import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { listEveryTabContract } from '@shared/ipc/contracts/list-every-tab-contract';
+import { showTabAnywhereContract } from '@shared/ipc/contracts/show-tab-anywhere-contract';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import { proceedPastCertificateContract } from '@shared/ipc/contracts/proceed-past-certificate-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
 import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
@@ -149,6 +153,18 @@ export class BrowserHandlers {
       proceedPastCertificateContract,
       async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
         Promise.resolve(this.window(sender).tabs.proceedPastCertificate(request.tabId)),
+    );
+    registry.handle(
+      listEveryTabContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TabListing>> =>
+        Promise.resolve(this.windows.listEveryTab(this.window(sender))),
+    );
+    registry.handle(
+      showTabAnywhereContract,
+      async (request: WindowTabRequest, sender: IpcInvocation): Promise<undefined> => {
+        this.windows.showTabAnywhere(this.window(sender), request);
+        return Promise.resolve(undefined);
+      },
     );
     registry.handle(activateTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).tabs.activate(request.tabId)),
