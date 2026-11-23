@@ -1,3 +1,7 @@
+import type { RigOffline } from './rig-offline';
+import { ConnectionState } from '../mail/outbox/connection-state';
+import { MailOutboxStore } from '../mail/outbox/mail-outbox-store';
+import { MailStorageSettingsStore } from '../mail/outbox/mail-storage-settings-store';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { AccountId } from '@shared/accounts/account-id';
 import type { OrbitEvent } from '@shared/events/orbit-event';
@@ -71,6 +75,7 @@ export class MailTestRig {
     public readonly files: RecordingFileOpener,
     public readonly viewer: RecordingAttachmentViewer,
     private readonly notificationSettings: { current: MailNotificationSettings },
+    public readonly offline: RigOffline,
   ) {}
 
   /** Changes how new mail is notified, as Settings would. */
@@ -98,14 +103,20 @@ export class MailTestRig {
     );
     const cache: MailCacheStore = new MailCacheStore(database);
     await cache.open();
+    const mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date(start), olderCount);
+    const offlineSwitch: { isOffline: boolean } = { isOffline: false };
     const providers: MailProviderRegistry = new MailProviderRegistry(
       new OrbitMailProviderFactory(
         new ScriptedHttpClient(),
         directory,
-        new PretendMailbox(pretendAccount, new Date(start), olderCount),
+        mailbox,
         now,
+        (): boolean => offlineSwitch.isOffline,
       ),
     );
+    const connection: ConnectionState = new ConnectionState();
+    const outbox: MailOutboxStore = new MailOutboxStore(database, now);
+    const refused: Array<string> = [];
     const events: OrbitEvents = new OrbitEvents((): void => undefined);
     const loader: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
     const changes: Array<AccountId | undefined> = [];
@@ -133,6 +144,7 @@ export class MailTestRig {
       contacts,
       async (account: Account, folder: MailFolder, messages: ReadonlyArray<MailMessageSummary>): Promise<void> =>
         notifications.arrived(account, folder, messages),
+      connection,
     );
     const saver: RecordingSaver = new RecordingSaver();
     const files: RecordingFileOpener = new RecordingFileOpener();
@@ -158,6 +170,15 @@ export class MailTestRig {
       undefined,
       files,
       viewer,
+      undefined,
+      {
+        store: outbox,
+        connection,
+        refused: (text: string): void => {
+          refused.push(text);
+        },
+      },
+      new MailStorageSettingsStore(database),
     );
     const posted: Array<OrbitEvent> = [];
     events.listen(undefined, (event: OrbitEvent): void => {
@@ -175,6 +196,16 @@ export class MailTestRig {
       files,
       viewer,
       notificationSettings,
+      {
+        database,
+        mailbox,
+        outbox,
+        connection,
+        refused,
+        setOffline: (isOffline: boolean): void => {
+          offlineSwitch.isOffline = isOffline;
+        },
+      },
     );
   }
 }

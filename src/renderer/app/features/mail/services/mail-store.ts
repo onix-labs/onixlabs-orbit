@@ -1,3 +1,5 @@
+import type { MailChange } from '@shared/mail/mail-change';
+import type { OutboxNotice } from '@shared/mail/outbox-notice';
 import type { AttachmentPreview } from '@shared/mail/attachment-preview';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { SaveAsResult } from '@shared/mail/save-as-result';
@@ -177,6 +179,10 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   public readonly inlineImages: Signal<ReadonlyMap<string, string>>;
   /** The open message's whole conversation, oldest first, the user's own replies among them. */
   public readonly thread: Signal<ReadonlyArray<MailMessageSummary>>;
+  /** The mail services can't be reached. */
+  public readonly isOffline: Signal<boolean>;
+  /** Changes made offline, waiting to go. */
+  public readonly waiting: Signal<number>;
   /** Attachments being fetched, by id, with how far each has got. */
   public readonly transfers: Signal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>>;
 
@@ -201,6 +207,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly threadList: WritableSignal<ReadonlyArray<MailMessageSummary>> = signal<
     ReadonlyArray<MailMessageSummary>
   >([]);
+  private readonly offline: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly waitingCount: WritableSignal<number> = signal<number>(0);
   private readonly transferList: WritableSignal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>> = signal<
     ReadonlyMap<MailAttachmentId, AttachmentTransfer>
   >(new Map<MailAttachmentId, AttachmentTransfer>());
@@ -289,6 +297,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.inlineImages = this.ownPictures.asReadonly();
     this.thread = this.threadList.asReadonly();
     this.transfers = this.transferList.asReadonly();
+    this.isOffline = this.offline.asReadonly();
+    this.waiting = this.waitingCount.asReadonly();
     this.selectedRows = this.selected.asReadonly();
     this.view = this.listView.asReadonly();
   }
@@ -305,8 +315,13 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.bridge.mail.onAttachmentProgress((progress: AttachmentProgress): void => {
         this.onProgress(progress);
       }),
-      this.bridge.mail.onChanged((): void => {
+      this.bridge.mail.onChanged((change: MailChange): void => {
+        this.offline.set(change.isOffline === true);
+        this.waitingCount.set(change.waiting ?? 0);
         void this.reload();
+      }),
+      this.bridge.mail.onOutboxRefused((notice: OutboxNotice): void => {
+        this.toasts.show(notice.text, Intent.Warning);
       }),
     );
     this.accountList.set(await this.bridge.accounts.list());
@@ -1072,7 +1087,12 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    */
   public async send(mail: OutgoingMail): Promise<MailSendResult> {
     const result: MailSendResult = await this.bridge.mail.send(mail);
-    if (result.isSent) {
+    if (result.isQueued === true) {
+      this.toasts.show(
+        'Orbit is offline, so the message waits in the outbox. It goes when the connection is back.',
+        Intent.Neutral,
+      );
+    } else if (result.isSent) {
       this.toasts.show('Message sent', Intent.Success);
     }
     return result;

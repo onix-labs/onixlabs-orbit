@@ -1,3 +1,5 @@
+import { isAccountId } from '@shared/accounts/is-account-id';
+import { isMailMessageId } from '@shared/mail/is-mail-message-id';
 import type { MailThreadId } from '@shared/mail/mail-thread-id';
 import type { AccountId } from '@shared/accounts/account-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
@@ -423,11 +425,110 @@ export class MailCacheStore {
     await this.database.transaction([this.upsert(message), ...this.indexRow(message.accountId, message.id)]);
   }
 
+  /**
+   * The messages of a folder received since a time whose text was never downloaded, newest first,
+   * for fetching ahead so they can be read offline.
+   * @param ref The folder.
+   * @param since The earliest time, ISO 8601.
+   * @param limit The most to list.
+   * @returns Returns the messages.
+   */
+  public async withoutDetail(
+    ref: MailFolderRef,
+    since: string,
+    limit: number,
+  ): Promise<ReadonlyArray<MailMessageSummary>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${listedColumns} FROM mail_message_folders l
+       JOIN mail_messages m ON m.account_id = l.account_id AND m.id = l.message_id
+       LEFT JOIN mail_bodies b ON b.account_id = m.account_id AND b.message_id = m.id
+       WHERE l.account_id = ? AND l.folder_id = ? AND m.received_at >= ? AND b.message_id IS NULL
+       ORDER BY m.received_at DESC LIMIT ?`,
+      [ref.accountId, ref.folderId, since, limit],
+    );
+    return this.mapper.toSummaries(rows);
+  }
+
+  /** The space downloaded message text takes, in bytes (as stored, near enough). */
+  public async downloadedBytes(): Promise<number> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT COALESCE(SUM(LENGTH(detail_json) + LENGTH(body_text)), 0) AS used FROM mail_bodies',
+      [],
+    );
+    return Number(rows[0]?.['used'] ?? 0);
+  }
+
+  /**
+   * Lets go of downloaded message text until it fits in a limit, the longest unread first (by when
+   * it was last opened, or else downloaded). The messages stay listed; their text is fetched again
+   * when opened.
+   * @param limitBytes The limit.
+   * @returns Returns how many were let go.
+   */
+  public async trimDownloads(limitBytes: number): Promise<number> {
+    let removed: number = 0;
+    for (let round: number = 0; round < 1000 && (await this.downloadedBytes()) > limitBytes; round++) {
+      const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+        `SELECT account_id AS accountId, message_id AS messageId FROM mail_bodies
+         ORDER BY COALESCE(used_at, fetched_at) ASC LIMIT 25`,
+        [],
+      );
+      if (rows.length === 0) {
+        break;
+      }
+      await this.forgetBodies(rows);
+      removed += rows.length;
+    }
+    return removed;
+  }
+
+  /** Lets go of every downloaded message's text. */
+  public async clearDownloads(): Promise<void> {
+    for (;;) {
+      const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+        'SELECT account_id AS accountId, message_id AS messageId FROM mail_bodies LIMIT 200',
+        [],
+      );
+      if (rows.length === 0) {
+        return;
+      }
+      await this.forgetBodies(rows);
+    }
+  }
+
+  // Removes downloaded text, and searches the messages by what is listed of them from then on.
+  private async forgetBodies(rows: ReadonlyArray<SqliteRow>): Promise<void> {
+    const statements: Array<SqliteStatement> = [];
+    for (const row of rows) {
+      const accountId: unknown = row['accountId'];
+      const messageId: unknown = row['messageId'];
+      if (typeof accountId !== 'string' || typeof messageId !== 'string') {
+        continue;
+      }
+      statements.push({
+        sql: 'DELETE FROM mail_bodies WHERE account_id = ? AND message_id = ?',
+        parameters: [accountId, messageId],
+      });
+      if (isAccountId(accountId) && isMailMessageId(messageId)) {
+        statements.push(...this.indexRow(accountId, messageId));
+      }
+    }
+    await this.database.transaction(statements);
+  }
+
   public async getDetail(accountId: AccountId, id: MailMessageId): Promise<MailMessageDetail | undefined> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT detail_json AS detail FROM mail_bodies WHERE account_id = ? AND message_id = ?',
       [accountId, id],
     );
+    if (rows.length > 0) {
+      await this.database.transaction([
+        {
+          sql: 'UPDATE mail_bodies SET used_at = ? WHERE account_id = ? AND message_id = ?',
+          parameters: [Date.now(), accountId, id],
+        },
+      ]);
+    }
     const text: unknown = rows[0]?.['detail'];
     if (typeof text !== 'string') {
       return undefined;

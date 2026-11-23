@@ -61,6 +61,7 @@
   </pebble-switch>
 
   <app-mail-notification-settings [accounts]="accounts()" />
+  <app-mail-storage-settings />
 
   @if (signingIn(); as provider) {
     <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">

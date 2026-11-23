@@ -1,3 +1,15 @@
+import type { MailStorage } from '@shared/mail/mail-storage';
+import { defaultDownloadLimitMegabytes } from '@shared/mail/default-download-limit-megabytes';
+import type { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
+import { NetworkError } from '../net/network-error';
+import type { MailOutbox } from './outbox/mail-outbox';
+import type { MessageBefore } from './outbox/message-before';
+import type { OutboxEntry } from './outbox/outbox-entry';
+import { OutboxKind } from './outbox/outbox-kind';
+import type { QueuedBulk } from './outbox/queued-bulk';
+import type { QueuedFile } from './outbox/queued-file';
+import type { QueuedSend } from './outbox/queued-send';
+import { SendOutcome } from './outbox/send-outcome';
 import { writeFile, open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AttachmentViewer } from './attachments/attachment-viewer';
@@ -101,6 +113,10 @@ import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
+/** Messages this recent have their text fetched ahead. */
+const fetchAheadDays: number = 14;
+/** At most this many are fetched ahead each sync. */
+const fetchAheadPerSync: number = 25;
 /** The most of a message's source View Source shows. */
 const maximumSource: number = 2 * 1024 * 1024;
 /** The most messages of one conversation the reading pane shows. */
@@ -136,6 +152,8 @@ export class MailService {
     private readonly fileOpener?: FileOpener,
     private readonly viewer?: AttachmentViewer,
     private readonly quarantine?: FileQuarantine,
+    private readonly offline?: MailOutbox,
+    private readonly storageSettings?: MailStorageSettingsStore,
   ) {}
 
   /** Attachments fetched to be dragged out, by attachment. */
@@ -298,9 +316,15 @@ export class MailService {
   public async markRead(request: MarkReadRequest): Promise<boolean> {
     const summary: MailMessageSummary = await this.summary(request);
     if (summary.isRead !== request.isRead) {
-      await this.provider(await this.account(request.accountId)).setRead(summary, request.isRead);
-      await this.cache.setRead(summary, request.isRead);
-      await this.onChanged(request.accountId);
+      await this.waitingIfOffline(
+        request,
+        request.isRead ? BulkAction.MarkRead : BulkAction.MarkUnread,
+        async (provider: MailProvider): Promise<void> => {
+          await provider.setRead(summary, request.isRead);
+          await this.cache.setRead(summary, request.isRead);
+          await this.onChanged(request.accountId);
+        },
+      );
     }
     return true;
   }
@@ -308,11 +332,41 @@ export class MailService {
   public async flag(request: FlagMessageRequest): Promise<boolean> {
     const summary: MailMessageSummary = await this.summary(request);
     if (summary.isFlagged !== request.isFlagged) {
-      await this.provider(await this.account(request.accountId)).setFlagged(summary, request.isFlagged);
-      await this.cache.setFlagged(summary, request.isFlagged);
-      await this.onChanged(request.accountId);
+      await this.waitingIfOffline(
+        request,
+        request.isFlagged ? BulkAction.Flag : BulkAction.Unflag,
+        async (provider: MailProvider): Promise<void> => {
+          await provider.setFlagged(summary, request.isFlagged);
+          await this.cache.setFlagged(summary, request.isFlagged);
+          await this.onChanged(request.accountId);
+        },
+      );
     }
     return true;
+  }
+
+  // Makes a change to one message now, or, with no connection, keeps it in the outbox.
+  private async waitingIfOffline(
+    ref: MessageRef,
+    action: BulkAction,
+    change: (provider: MailProvider) => Promise<void>,
+  ): Promise<void> {
+    const account: Account = await this.account(ref.accountId);
+    const provider: MailProvider = this.provider(account);
+    const message: MailMessageSummary = await this.summary(ref);
+    if (await this.mustWait()) {
+      await this.queueBulk(account, provider, [message], { accountId: account.id, messageIds: [message.id], action });
+      return;
+    }
+    try {
+      await change(provider);
+    } catch (error: unknown) {
+      if (!(error instanceof NetworkError) || this.offline === undefined) {
+        throw error;
+      }
+      this.offline.connection.markOffline();
+      await this.queueBulk(account, provider, [message], { accountId: account.id, messageIds: [message.id], action });
+    }
   }
 
   /**
@@ -391,7 +445,19 @@ export class MailService {
     const messages: ReadonlyArray<MailMessageSummary> = found.filter(
       (message: MailMessageSummary | undefined): message is MailMessageSummary => message !== undefined,
     );
-    const outcome: BulkMailResult = await this.applyAction(account, provider, messages, request);
+    if (await this.mustWait()) {
+      return this.queueBulk(account, provider, messages, request);
+    }
+    let outcome: BulkMailResult;
+    try {
+      outcome = await this.applyAction(account, provider, messages, request);
+    } catch (error: unknown) {
+      if (!(error instanceof NetworkError) || this.offline === undefined) {
+        throw error;
+      }
+      this.offline.connection.markOffline();
+      return this.queueBulk(account, provider, messages, request);
+    }
     await this.onChanged(account.id);
     return { moved: outcome.moved, failed: outcome.failed + request.messageIds.length - messages.length };
   }
@@ -567,15 +633,351 @@ export class MailService {
    * @param mail What was written.
    * @returns Returns `true`.
    */
-  public async send(mail: OutgoingMail): Promise<boolean> {
+  /**
+   * Sends a message, or, with no connection, keeps it (with its files) in the outbox to send when
+   * the connection comes back.
+   * @param mail What the user wrote.
+   * @returns Returns whether it went now or waits.
+   */
+  public async send(mail: OutgoingMail): Promise<SendOutcome> {
     const account: Account = await this.account(mail.accountId);
     const attachments: ReadonlyArray<OutgoingAttachment> = await this.attachmentsOf(mail, account);
-    await this.provider(account).send(mail, await this.original(mail), attachments);
+    try {
+      await this.provider(account).send(mail, await this.original(mail), attachments);
+    } catch (error: unknown) {
+      if (!(error instanceof NetworkError) || this.offline === undefined) {
+        throw error;
+      }
+      this.offline.connection.markOffline();
+      await this.offline.store.addSend(account.id, {
+        mail,
+        files: attachments.map((file: OutgoingAttachment): QueuedFile => ({
+          name: file.name,
+          contentType: file.contentType,
+          base64: Buffer.from(file.bytes).toString('base64'),
+          ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
+        })),
+      });
+      this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
+      await this.onChanged(account.id);
+      return SendOutcome.Queued;
+    }
+    this.offline?.connection.markOnline();
     this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
     await this.forgetDraftOf(mail, account);
     this.syncSoon();
+    return SendOutcome.Sent;
+  }
+
+  /**
+   * Fetches the text of an inbox's messages from the last two weeks that were never opened, a few
+   * at a time, so they can be read on a train. Stops at the first that can't be fetched.
+   * @param account The account.
+   * @param inbox Its inbox.
+   */
+  public async fetchAhead(account: Account, inbox: MailFolder): Promise<void> {
+    const since: string = new Date(this.now() - fetchAheadDays * 24 * 60 * 60 * 1000).toISOString();
+    const waiting: ReadonlyArray<MailMessageSummary> = await this.cache.withoutDetail(
+      { accountId: account.id, folderId: inbox.id },
+      since,
+      fetchAheadPerSync,
+    );
+    for (const message of waiting) {
+      try {
+        await this.details.load(account, message);
+      } catch (error: unknown) {
+        this.logger.warn('mail', 'Stopped fetching messages ahead.', error);
+        return;
+      }
+    }
+  }
+
+  /** How much downloaded mail is kept, and the limit. */
+  public async storage(): Promise<MailStorage> {
+    return {
+      usedBytes: await this.cache.downloadedBytes(),
+      limitMegabytes: (await this.storageSettings?.read())?.limitMegabytes ?? defaultDownloadLimitMegabytes,
+    };
+  }
+
+  /**
+   * Sets the limit on downloaded mail, letting go of the longest unread at once if it is over.
+   * @param limitMegabytes The limit.
+   */
+  public async setStorageLimit(limitMegabytes: number): Promise<boolean> {
+    await this.storageSettings?.save({ limitMegabytes });
+    await this.trimDownloads();
     return true;
+  }
+
+  /** Keeps downloaded mail under its limit, letting go of the longest unread first. */
+  public async trimDownloads(): Promise<void> {
+    const limit: number = (await this.storage()).limitMegabytes;
+    await this.cache.trimDownloads(limit * 1024 * 1024);
+  }
+
+  /** Lets go of all downloaded message text; messages are fetched again when opened. */
+  public async clearDownloads(): Promise<boolean> {
+    await this.cache.clearDownloads();
+    return true;
+  }
+
+  /**
+   * Carries out what waits in the outbox, in the order it was done, while the services can be
+   * reached. A change a service refuses for good (the message went elsewhere) is put back here
+   * and the user told; a message that can't be sent goes back to their unsent messages.
+   */
+  public async runOutbox(): Promise<void> {
+    if (this.offline === undefined) {
+      return;
+    }
+    for (const entry of await this.offline.store.list()) {
+      try {
+        if (entry.kind === OutboxKind.Send) {
+          await this.replaySend(entry.accountId, entry.payload);
+        } else {
+          await this.replayBulk(entry.accountId, entry.payload);
+        }
+        await this.offline.store.remove(entry.id);
+        this.offline.connection.markOnline();
+      } catch (error: unknown) {
+        if (error instanceof NetworkError) {
+          this.offline.connection.markOffline();
+          await this.offline.store.recordAttempt(entry.id, error.message);
+          return;
+        }
+        await this.offline.store.remove(entry.id);
+        await this.putBack(entry, error);
+      }
+      await this.onChanged(entry.accountId);
+    }
+  }
+
+  // Whether a change must wait: the services can't be reached, or earlier changes still wait.
+  private async mustWait(): Promise<boolean> {
+    return this.offline !== undefined && (this.offline.connection.isOffline || (await this.offline.store.count()) > 0);
+  }
+
+  // Shows a change made offline at once, and keeps it to make when the connection comes back.
+  private async queueBulk(
+    account: Account,
+    provider: MailProvider,
+    messages: ReadonlyArray<MailMessageSummary>,
+    request: BulkMailRequest,
+  ): Promise<BulkMailResult> {
+    if (this.offline === undefined) {
+      throw new MailUnsupportedError('Changes can’t wait for the connection here.');
+    }
+    const before: ReadonlyArray<MessageBefore> = await Promise.all(
+      messages.map(async (message: MailMessageSummary): Promise<MessageBefore> => ({
+        summary: message,
+        folderIds: await this.cache.foldersOf(account.id, message.id),
+      })),
+    );
+    await this.applyLocally(account, provider, before, request);
+    await this.offline.store.addBulk(account.id, {
+      request: { ...request, messageIds: messages.map((message: MailMessageSummary): MailMessageId => message.id) },
+      before,
+    });
+    await this.onChanged(account.id);
+    return { moved: [], failed: request.messageIds.length - messages.length };
+  }
+
+  // What a change would do to the copy kept here, done without the service.
+  private async applyLocally(
+    account: Account,
+    provider: MailProvider,
+    before: ReadonlyArray<MessageBefore>,
+    request: BulkMailRequest,
+  ): Promise<void> {
+    const isLabelled: boolean = provider.folderModel === MailFolderModel.Labels;
+    const destination: MailFolder | undefined = await this.localDestination(account, provider, request);
+    const trash: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Trash);
+    for (const { summary, folderIds } of before) {
+      switch (request.action) {
+        case BulkAction.MarkRead:
+        case BulkAction.MarkUnread:
+          await this.cache.setRead(summary, request.action === BulkAction.MarkRead);
+          break;
+        case BulkAction.Flag:
+        case BulkAction.Unflag:
+          await this.cache.setFlagged(summary, request.action === BulkAction.Flag);
+          break;
+        default: {
+          if (request.action === BulkAction.Delete && trash !== undefined && folderIds.includes(trash.id)) {
+            await this.cache.delete(summary);
+          } else if (destination !== undefined) {
+            const from: MailFolderId = request.fromFolderId ?? summary.folderId;
+            const archivesByLabel: boolean = request.action === BulkAction.Archive && isLabelled;
+            await this.cache.move(summary, summary.id, {
+              leavesAll: !isLabelled || destination.role === MailFolderRole.Trash,
+              leaves: archivesByLabel ? folderIds.filter((id: MailFolderId): boolean => id !== destination.id) : [from],
+              joins: [destination.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Where a move, archive, delete or junking takes messages; nothing for marks and flags.
+  private async localDestination(
+    account: Account,
+    provider: MailProvider,
+    request: BulkMailRequest,
+  ): Promise<MailFolder | undefined> {
+    switch (request.action) {
+      case BulkAction.Archive:
+        return this.cache.folderByRole(
+          account.id,
+          provider.folderModel === MailFolderModel.Labels ? MailFolderRole.All : MailFolderRole.Archive,
+        );
+      case BulkAction.Delete:
+        return this.cache.folderByRole(account.id, MailFolderRole.Trash);
+      case BulkAction.Move:
+      case BulkAction.Junk:
+      case BulkAction.NotJunk:
+        return this.destinationOf(account, request);
+      default:
+        return undefined;
+    }
+  }
+
+  private async replaySend(accountId: AccountId, queued: QueuedSend): Promise<void> {
+    const account: Account = await this.account(accountId);
+    const attachments: ReadonlyArray<OutgoingAttachment> = queued.files.map((file: QueuedFile): OutgoingAttachment => ({
+      name: file.name,
+      contentType: file.contentType,
+      bytes: Buffer.from(file.base64, 'base64'),
+      ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
+    }));
+    await this.provider(account).send(queued.mail, await this.original(queued.mail), attachments);
+    await this.contacts.noteWritten([...queued.mail.to, ...queued.mail.cc, ...queued.mail.bcc]);
+    await this.forgetDraftOf(queued.mail, account);
+    this.syncSoon();
+  }
+
+  // Makes a change done offline, from the messages as they were; the ids the service gives moved
+  // messages replace the old ones here, and what it refuses is put back.
+  private async replayBulk(accountId: AccountId, queued: QueuedBulk): Promise<void> {
+    const account: Account = await this.account(accountId);
+    const provider: MailProvider = this.provider(account);
+    const request: BulkMailRequest = queued.request;
+    const messages: ReadonlyArray<MailMessageSummary> = queued.before.map(
+      (before: MessageBefore): MailMessageSummary => before.summary,
+    );
+    let outcomes: ReadonlyArray<BatchOutcome>;
+    switch (request.action) {
+      case BulkAction.MarkRead:
+      case BulkAction.MarkUnread:
+        outcomes = await provider.setReadMany(messages, request.action === BulkAction.MarkRead);
+        break;
+      case BulkAction.Flag:
+      case BulkAction.Unflag:
+        outcomes = await provider.setFlaggedMany(messages, request.action === BulkAction.Flag);
+        break;
+      case BulkAction.Archive:
+        outcomes =
+          provider.folderModel === MailFolderModel.Labels
+            ? await provider.archiveMany(messages)
+            : await provider.moveMany(messages, (await this.archiveFolder(account)).id, undefined);
+        break;
+      default:
+        outcomes = await this.replayMoves(account, provider, queued);
+    }
+    for (const done of succeeded(outcomes)) {
+      const current: MailMessageSummary | undefined = await this.cache.getSummary(account.id, done.message.id);
+      if (current !== undefined && done.newId !== current.id) {
+        await this.cache.move(current, done.newId, { leavesAll: false, leaves: [], joins: [] });
+      }
+    }
+    const refused: ReadonlyArray<MessageBefore> = queued.before.filter((before: MessageBefore): boolean =>
+      outcomes.some(
+        (outcome: BatchOutcome): boolean => outcome.message.id === before.summary.id && outcome.newId === undefined,
+      ),
+    );
+    if (refused.length > 0) {
+      await this.undoLocally(account.id, refused);
+      this.offline?.refused(
+        refused.length === 1
+          ? `A change made offline to “${refused[0]?.summary.subject ?? ''}” couldn’t be made, so it was put back.`
+          : `${String(refused.length)} changes made offline couldn’t be made, so they were put back.`,
+      );
+    }
+  }
+
+  private async replayMoves(
+    account: Account,
+    provider: MailProvider,
+    queued: QueuedBulk,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const request: BulkMailRequest = queued.request;
+    if (request.action === BulkAction.Delete) {
+      const trash: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Trash);
+      if (trash === undefined) {
+        throw new MailNotFoundError('The account has no Deleted folder.');
+      }
+      const outcomes: Array<BatchOutcome> = [];
+      const binned: Array<MailMessageSummary> = [];
+      for (const before of queued.before) {
+        if (before.folderIds.includes(trash.id)) {
+          await provider.deletePermanently(before.summary);
+          outcomes.push({ message: before.summary, newId: before.summary.id });
+        } else {
+          binned.push(before.summary);
+        }
+      }
+      return [...outcomes, ...(await provider.moveMany(binned, trash.id, request.fromFolderId))];
+    }
+    const destination: MailFolder = await this.destinationOf(account, request);
+    return provider.moveMany(
+      queued.before.map((before: MessageBefore): MailMessageSummary => before.summary),
+      destination.id,
+      request.fromFolderId,
+    );
+  }
+
+  private async archiveFolder(account: Account): Promise<MailFolder> {
+    const archive: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Archive);
+    if (archive === undefined) {
+      throw new MailNotFoundError('The account has no archive folder.');
+    }
+    return archive;
+  }
+
+  // Puts messages back as they were before a change made offline.
+  private async undoLocally(accountId: AccountId, befores: ReadonlyArray<MessageBefore>): Promise<void> {
+    for (const before of befores) {
+      let current: MailMessageSummary | undefined = await this.cache.getSummary(accountId, before.summary.id);
+      if (current === undefined) {
+        await this.cache.saveSummary(before.summary);
+        current = before.summary;
+      }
+      await this.cache.move(current, current.id, { leavesAll: true, leaves: [], joins: before.folderIds });
+      const moved: MailMessageSummary = (await this.cache.getSummary(accountId, before.summary.id)) ?? current;
+      if (moved.isRead !== before.summary.isRead) {
+        await this.cache.setRead(moved, before.summary.isRead);
+      }
+      if (moved.isFlagged !== before.summary.isFlagged) {
+        await this.cache.setFlagged(moved, before.summary.isFlagged);
+      }
+    }
+  }
+
+  // A change that can't be made goes back: a message to the user's unsent messages, other changes
+  // undone here; either way the user is told.
+  private async putBack(entry: OutboxEntry, error: unknown): Promise<void> {
+    this.logger.warn('mail', 'A change made offline was refused.', error);
+    if (entry.kind === OutboxKind.Send) {
+      await this.localDrafts.save(createLocalDraftId(), undefined, entry.payload.mail, this.now());
+      this.offline?.refused(
+        `“${entry.payload.mail.subject || '(no subject)'}” couldn’t be sent, so it’s back with your unsent messages.`,
+      );
+      return;
+    }
+    await this.undoLocally(entry.accountId, entry.payload.before);
+    this.offline?.refused('A change made offline couldn’t be made, so it was put back.');
   }
 
   /**

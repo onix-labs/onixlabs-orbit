@@ -42,6 +42,7 @@ import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
 import { SignatureDialog } from '../signature-dialog/signature-dialog';
 import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
+import { MailStorageSettingsPanel } from '../mail-storage-settings/mail-storage-settings-panel';
 import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
 import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
@@ -68,6 +69,7 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
     List,
     ListItem,
     MailNotificationSettingsPanel,
+    MailStorageSettingsPanel,
     Notice,
     Switch,
     TextField,

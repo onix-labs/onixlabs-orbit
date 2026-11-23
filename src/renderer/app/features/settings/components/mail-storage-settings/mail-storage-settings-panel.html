@@ -1,0 +1,24 @@
+<section class="storage" aria-labelledby="mail-storage-heading" data-testid="mail-storage-settings">
+  <h3 id="mail-storage-heading" class="storage__heading">Mail kept for reading offline</h3>
+  <p class="storage__used" data-testid="mail-storage-used">{{ used() }} used</p>
+  <div class="storage__row">
+    <pebble-select
+      class="storage__limit"
+      label="Keep up to"
+      data-testid="mail-storage-limit"
+      [options]="limits"
+      [value]="limit()"
+      (valueChange)="setLimit($event)"
+    />
+    <button
+      type="button"
+      pebble-button
+      data-testid="mail-storage-clear"
+      [size]="small"
+      [variant]="ghost"
+      (click)="clear()"
+    >
+      Clear downloaded mail
+    </button>
+  </div>
+</section>

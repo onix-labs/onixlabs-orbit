@@ -13,6 +13,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
+import { Intent } from '@pebble/core/intent';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+
 import { MailStore } from './mail-store';
 
 describe('MailStore', (): void => {
@@ -246,6 +249,14 @@ describe('MailStore', (): void => {
 
     await store.openById(dinner.accountId, dinner.id);
     expect(store.message()?.subject).toBe('Dinner on Saturday?');
+  });
+
+  it('tells the user when a change made offline was put back', (): void => {
+    const show: ReturnType<typeof vi.spyOn> = vi.spyOn(TestBed.inject(PebbleToasts), 'show');
+
+    bridge.mail.refuse('A change made offline couldn’t be made, so it was put back.');
+
+    expect(show).toHaveBeenCalledWith('A change made offline couldn’t be made, so it was put back.', Intent.Warning);
   });
 
   it('opens the next unread message', async (): Promise<void> => {

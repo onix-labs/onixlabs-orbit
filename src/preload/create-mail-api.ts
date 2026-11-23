@@ -1,3 +1,11 @@
+import { getMailStorageContract } from '@shared/ipc/contracts/get-mail-storage-contract';
+import { setMailStorageLimitContract } from '@shared/ipc/contracts/set-mail-storage-limit-contract';
+import { clearMailDownloadsContract } from '@shared/ipc/contracts/clear-mail-downloads-contract';
+import { mailOutboxRefusedContract } from '@shared/ipc/contracts/mail-outbox-refused-contract';
+import type { MailStorage } from '@shared/mail/mail-storage';
+import type { StorageLimitRequest } from '@shared/mail/storage-limit-request';
+import type { OutboxNotice } from '@shared/mail/outbox-notice';
+import type { OutboxNoticeListener } from '@shared/mail/outbox-notice-listener';
 import { previewMailAttachmentContract } from '@shared/ipc/contracts/preview-mail-attachment-contract';
 import { prepareMailAttachmentDragContract } from '@shared/ipc/contracts/prepare-mail-attachment-drag-contract';
 import { dragMailAttachmentContract } from '@shared/ipc/contracts/drag-mail-attachment-contract';
@@ -201,6 +209,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     prepareMailAttachmentDragContract,
   );
   const dragAttachment: Invoker<AttachmentRequest, boolean> = createInvoker(port, dragMailAttachmentContract);
+  const getStorage: Invoker<undefined, MailStorage> = createInvoker(port, getMailStorageContract);
+  const setStorageLimit: Invoker<StorageLimitRequest, boolean> = createInvoker(port, setMailStorageLimitContract);
+  const clearDownloads: Invoker<undefined, boolean> = createInvoker(port, clearMailDownloadsContract);
+  const onOutboxRefused: Subscriber<OutboxNotice> = createSubscriber(port, mailOutboxRefusedContract);
   const onAttachmentProgress: Subscriber<AttachmentProgress> = createSubscriber(port, mailAttachmentProgressContract);
   const print: Invoker<PrintRequest, boolean> = createInvoker(port, printMailContract);
   const savePdf: Invoker<PrintRequest, SavedAttachment> = createInvoker(port, saveMailPdfContract);
@@ -274,6 +286,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     previewAttachment: async (request: AttachmentRequest): Promise<AttachmentPreview> => previewAttachment(request),
     prepareAttachmentDrag: async (request: AttachmentRequest): Promise<boolean> => prepareAttachmentDrag(request),
     dragAttachment: async (request: AttachmentRequest): Promise<boolean> => dragAttachment(request),
+    getStorage: async (): Promise<MailStorage> => getStorage(undefined),
+    setStorageLimit: async (request: StorageLimitRequest): Promise<boolean> => setStorageLimit(request),
+    clearDownloads: async (): Promise<boolean> => clearDownloads(undefined),
+    onOutboxRefused: (listener: OutboxNoticeListener): Unsubscribe => onOutboxRefused(listener),
     onAttachmentProgress: (listener: AttachmentProgressListener): Unsubscribe => onAttachmentProgress(listener),
     print: async (request: PrintRequest): Promise<boolean> => print(request),
     savePdf: async (request: PrintRequest): Promise<SavedAttachment> => savePdf(request),

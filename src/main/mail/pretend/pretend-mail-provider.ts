@@ -1,3 +1,4 @@
+import { NetworkError } from '../../net/network-error';
 import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import type { MailAddress } from '@shared/mail/mail-address';
 import { pretendAccount } from '@shared/accounts/pretend-account';
@@ -34,18 +35,33 @@ const pageSize: number = 50;
 export class PretendMailProvider extends MailProvider {
   private inboxSyncs: number = 0;
 
+  /**
+   * @param mailbox The pretend mailbox.
+   * @param now The time.
+   * @param isOffline Whether to behave as if the connection were gone, for trying Orbit offline.
+   */
   public constructor(
     private readonly mailbox: PretendMailbox,
     private readonly now: () => number,
+    private readonly isOffline: () => boolean = (): boolean => false,
   ) {
     super();
   }
 
+  // As a service would with no connection: nothing gets through.
+  private connect(): void {
+    if (this.isOffline()) {
+      throw new NetworkError('The pretend inbox is offline.', false);
+    }
+  }
+
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
+    this.connect();
     return Promise.resolve(this.mailbox.folders());
   }
 
   public override async createFolder(name: string, parent: MailFolder | undefined): Promise<void> {
+    this.connect();
     if (this.mailbox.createFolder(name, parent?.id) === undefined) {
       throw new MailNotFoundError('There is no such folder.');
     }
@@ -53,6 +69,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public override async renameFolder(folder: MailFolder, name: string): Promise<void> {
+    this.connect();
     if (!this.mailbox.renameFolder(folder.id, name)) {
       throw new MailNotFoundError('There is no such folder.');
     }
@@ -60,6 +77,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public override async moveFolder(folder: MailFolder, parent: MailFolder | undefined): Promise<void> {
+    this.connect();
     if (!this.mailbox.moveFolder(folder.id, parent?.id)) {
       throw new MailNotFoundError('There is no such folder.');
     }
@@ -67,6 +85,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public override async deleteFolder(folder: MailFolder): Promise<void> {
+    this.connect();
     if (!this.mailbox.deleteFolder(folder.id)) {
       throw new MailNotFoundError('There is no such folder.');
     }
@@ -74,6 +93,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public async syncFolder(folder: MailFolder, _cursor: string | undefined): Promise<FolderSyncPage> {
+    this.connect();
     if (folder.role === MailFolderRole.Inbox && this.inboxSyncs++ > 0) {
       this.mailbox.deliverNext(new Date(this.now()));
     }
@@ -92,6 +112,7 @@ export class PretendMailProvider extends MailProvider {
     cursor: string | undefined,
     before: string | undefined,
   ): Promise<OlderPage> {
+    this.connect();
     const from: string | undefined = cursor ?? before;
     const older: ReadonlyArray<MailMessageSummary> = this.mailbox
       .messages(folder.id)
@@ -109,10 +130,12 @@ export class PretendMailProvider extends MailProvider {
     folder: MailFolder | undefined,
     limit: number,
   ): Promise<SearchHits> {
+    this.connect();
     return Promise.resolve({ messages: this.mailbox.searchAll(query, filters, folder?.id, limit) });
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {
+    this.connect();
     const message: MailMessage = this.find(summary.id);
     return Promise.resolve({
       summary,
@@ -125,6 +148,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public override async getSource(message: MailMessageSummary): Promise<string> {
+    this.connect();
     const full: MailMessage | undefined = this.mailbox.message(message.id);
     if (full === undefined) {
       throw new MailNotFoundError('There is no such message.');
@@ -147,6 +171,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public async getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent> {
+    this.connect();
     const file: PretendFile | undefined = this.mailbox.attachment(messageId, attachmentId);
     if (file === undefined) {
       throw new MailNotFoundError('There is no such attachment.');
@@ -163,6 +188,7 @@ export class PretendMailProvider extends MailProvider {
     _original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment> = [],
   ): Promise<void> {
+    this.connect();
     this.mailbox.send(mail, new Date(this.now()), attachments);
     await Promise.resolve();
   }
@@ -189,6 +215,7 @@ export class PretendMailProvider extends MailProvider {
     _original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment> = [],
   ): Promise<MailMessageId> {
+    this.connect();
     return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now()), attachments));
   }
 
@@ -198,16 +225,19 @@ export class PretendMailProvider extends MailProvider {
     _original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment> = [],
   ): Promise<MailMessageId> {
+    this.connect();
     this.mailbox.deleteDraft(draftId);
     return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now()), attachments));
   }
 
   public async deleteDraft(draftId: MailMessageId): Promise<void> {
+    this.connect();
     this.mailbox.deleteDraft(draftId);
     await Promise.resolve();
   }
 
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
+    this.connect();
     if (!this.mailbox.move(message.id, destination)) {
       throw new MailNotFoundError('There is no such message or folder.');
     }
@@ -215,6 +245,7 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public async archive(message: MailMessageSummary): Promise<MailMessageId> {
+    this.connect();
     const archive: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Archive);
     if (archive === undefined) {
       throw new MailNotFoundError('There is no archive folder.');
@@ -223,16 +254,19 @@ export class PretendMailProvider extends MailProvider {
   }
 
   public async setRead(message: MailMessageSummary, isRead: boolean): Promise<void> {
+    this.connect();
     this.mailbox.setRead(message.id, isRead);
     await Promise.resolve();
   }
 
   public async setFlagged(message: MailMessageSummary, isFlagged: boolean): Promise<void> {
+    this.connect();
     this.mailbox.setFlagged(message.id, isFlagged);
     await Promise.resolve();
   }
 
   public async deletePermanently(message: MailMessageSummary): Promise<void> {
+    this.connect();
     const trash: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Trash);
     // The pretend mailbox deletes for good only from Deleted, so move it there first.
     if (trash !== undefined && message.folderId !== trash) {

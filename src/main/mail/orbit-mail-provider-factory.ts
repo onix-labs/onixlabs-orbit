@@ -23,6 +23,7 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
     private readonly tokens: AccessTokenSource,
     private readonly pretend: PretendMailbox,
     private readonly now: () => number,
+    private readonly isPretendOffline: () => boolean = (): boolean => false,
   ) {
     super();
   }
@@ -36,7 +37,7 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
       case AccountProvider.Google:
         return new GmailMailProvider(new GmailClient(this.http, this.tokens, account.id), account, this.now);
       case AccountProvider.Pretend:
-        return new PretendMailProvider(this.pretend, this.now);
+        return new PretendMailProvider(this.pretend, this.now, this.isPretendOffline);
       case AccountProvider.ICloud:
         throw new MailUnsupportedError('iCloud mail is not supported yet.');
     }

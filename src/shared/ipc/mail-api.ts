@@ -1,3 +1,6 @@
+import type { MailStorage } from '../mail/mail-storage';
+import type { StorageLimitRequest } from '../mail/storage-limit-request';
+import type { OutboxNoticeListener } from '../mail/outbox-notice-listener';
 import type { AttachmentPreview } from '../mail/attachment-preview';
 import type { SavedAttachments } from '../mail/saved-attachments';
 import type { SaveAsResult } from '../mail/save-as-result';
@@ -130,6 +133,11 @@ export interface MailApi {
   /** Fetches an attachment pressed on, ready to drag out. */
   prepareAttachmentDrag(request: AttachmentRequest): Promise<boolean>;
   dragAttachment(request: AttachmentRequest): Promise<boolean>;
+  getStorage(): Promise<MailStorage>;
+  setStorageLimit(request: StorageLimitRequest): Promise<boolean>;
+  clearDownloads(): Promise<boolean>;
+  /** A change made offline couldn't be made, and was put back. */
+  onOutboxRefused(listener: OutboxNoticeListener): Unsubscribe;
   /** How far attachments this window asked for have got. */
   onAttachmentProgress(listener: AttachmentProgressListener): Unsubscribe;
   saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;

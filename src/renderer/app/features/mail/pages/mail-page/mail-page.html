@@ -113,6 +113,24 @@
           </form>
           <div class="mail__list-title">
             <h1 class="mail__heading" data-testid="mail-heading">{{ store.heading() }}</h1>
+            @if (store.isOffline() || store.waiting() > 0) {
+              <span
+                class="mail__offline"
+                data-testid="mail-offline"
+                role="status"
+                [title]="
+                  store.waiting() > 0
+                    ? 'Changes made offline go when the connection is back'
+                    : 'Mail can’t be checked now'
+                "
+              >
+                <pebble-icon name="wifi-slash" />
+                {{ store.isOffline() ? 'Offline' : 'Sending' }}
+                @if (store.waiting() > 0) {
+                  · {{ store.waiting() }} waiting
+                }
+              </span>
+            }
             @if (isSearching()) {
               <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="clearSearch()">
                 Clear

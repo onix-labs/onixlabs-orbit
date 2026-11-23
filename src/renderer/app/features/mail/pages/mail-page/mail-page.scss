@@ -101,6 +101,18 @@
   font-weight: var(--pebble-weight-semibold);
 }
 
+.mail__offline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding: 0.125rem var(--pebble-space-2);
+  border-radius: var(--pebble-radius-pill);
+  background: color-mix(in srgb, var(--pebble-warning, #b26b00) 16%, transparent);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-xs);
+  white-space: nowrap;
+}
+
 .mail__notice {
   margin: 0 var(--pebble-space-3) var(--pebble-space-2);
 }

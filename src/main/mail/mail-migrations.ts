@@ -126,4 +126,20 @@ export const mailMigrations: ReadonlyArray<Migration> = [
     description: 'The folder each folder sits in',
     statements: ['ALTER TABLE mail_folders ADD COLUMN parent_id TEXT'],
   },
+  {
+    version: 207,
+    description: 'Changes made offline, waiting to go; when each downloaded message was last read',
+    statements: [
+      `CREATE TABLE mail_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
+      )`,
+      'ALTER TABLE mail_bodies ADD COLUMN used_at INTEGER',
+    ],
+  },
 ];

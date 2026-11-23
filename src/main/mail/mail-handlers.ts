@@ -1,3 +1,4 @@
+import { SendOutcome } from './outbox/send-outcome';
 import { allowSenderImagesContract } from '@shared/ipc/contracts/allow-sender-images-contract';
 import { archiveMailMessageContract } from '@shared/ipc/contracts/archive-mail-message-contract';
 import { deleteMailMessageContract } from '@shared/ipc/contracts/delete-mail-message-contract';
@@ -177,8 +178,8 @@ export class MailHandlers {
   // A failed send is answered, not thrown, so the window keeps the message and says why.
   private async send(mail: OutgoingMail): Promise<MailSendResult> {
     try {
-      await this.mail.send(mail);
-      return { isSent: true };
+      const outcome: SendOutcome = await this.mail.send(mail);
+      return outcome === SendOutcome.Queued ? { isSent: true, isQueued: true } : { isSent: true };
     } catch (error: unknown) {
       this.logger.warn('mail', 'Sending a message failed.', error);
       return { isSent: false, failure: classifySendFailure(error) };

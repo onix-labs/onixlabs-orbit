@@ -1,3 +1,7 @@
+import type { MailStorage } from '@shared/mail/mail-storage';
+import type { StorageLimitRequest } from '@shared/mail/storage-limit-request';
+import type { OutboxNoticeListener } from '@shared/mail/outbox-notice-listener';
+import { defaultDownloadLimitMegabytes } from '@shared/mail/default-download-limit-megabytes';
 import type { AttachmentPreview } from '@shared/mail/attachment-preview';
 import { AttachmentPreviewKind } from '@shared/mail/attachment-preview-kind';
 import type { SavedAttachments } from '@shared/mail/saved-attachments';
@@ -419,6 +423,39 @@ export class PreviewMail implements MailApi {
 
   public async dragAttachment(_request: AttachmentRequest): Promise<boolean> {
     return Promise.resolve(true);
+  }
+
+  private storageLimit: number = defaultDownloadLimitMegabytes;
+  private readonly refusedListeners: Set<OutboxNoticeListener> = new Set<OutboxNoticeListener>();
+
+  public async getStorage(): Promise<MailStorage> {
+    return Promise.resolve({ usedBytes: 4_200_000, limitMegabytes: this.storageLimit });
+  }
+
+  public async setStorageLimit(request: StorageLimitRequest): Promise<boolean> {
+    this.storageLimit = request.limitMegabytes;
+    return Promise.resolve(true);
+  }
+
+  public async clearDownloads(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  public onOutboxRefused(listener: OutboxNoticeListener): Unsubscribe {
+    this.refusedListeners.add(listener);
+    return (): void => {
+      this.refusedListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Says a change made offline was refused, as the main process would.
+   * @param text What the user is told.
+   */
+  public refuse(text: string): void {
+    for (const listener of this.refusedListeners) {
+      listener({ text });
+    }
   }
 
   public async cancelAttachment(_transfer: TransferRef): Promise<boolean> {

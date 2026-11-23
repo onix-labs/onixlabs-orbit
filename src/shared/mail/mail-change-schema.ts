@@ -9,4 +9,6 @@ import type { MailChange } from './mail-change';
 export const mailChangeSchema: ZodType<MailChange> = z.object({
   accountId: accountIdSchema.optional(),
   unreadCount: z.int().nonnegative(),
+  isOffline: z.boolean().optional(),
+  waiting: z.int().nonnegative().optional(),
 });

@@ -1,3 +1,4 @@
+import { NetworkError } from '../../net/network-error';
 import type { AttachmentWriter } from './attachment-writer';
 import { attachmentPieceBytes } from './attachment-piece-bytes';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
@@ -264,7 +265,11 @@ export abstract class MailProvider {
     for (const message of messages) {
       try {
         outcomes.push({ message, newId: await change(message) });
-      } catch {
+      } catch (error: unknown) {
+        // A lost connection is no answer about this message: the whole batch waits for it.
+        if (error instanceof NetworkError) {
+          throw error;
+        }
         outcomes.push({ message, newId: undefined });
       }
     }

@@ -1,3 +1,5 @@
+import type { ConnectionState } from '../outbox/connection-state';
+import { NetworkError } from '../../net/network-error';
 import type { Account } from '@shared/accounts/account';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -45,6 +47,10 @@ export class MailSynchronizer {
       folder: MailFolder,
       messages: ReadonlyArray<MailMessageSummary>,
     ) => Promise<void> = async (): Promise<void> => Promise.resolve(),
+    /** Whether the services can be reached, as each sync finds. */
+    private readonly connection?: ConnectionState,
+    /** Fetches the text of an inbox's recent messages ahead, to read offline. */
+    private readonly fetchAhead?: (account: Account, inbox: MailFolder) => Promise<void>,
   ) {}
 
   public async syncAll(): Promise<void> {
@@ -69,6 +75,13 @@ export class MailSynchronizer {
         }
       }
       this.pausedUntil.delete(account.id);
+      this.connection?.markOnline();
+      const inbox: MailFolder | undefined = folders.find(
+        (folder: MailFolder): boolean => folder.role === MailFolderRole.Inbox,
+      );
+      if (inbox !== undefined) {
+        await this.fetchAhead?.(account, inbox);
+      }
     } catch (error: unknown) {
       this.noteFailure(account, error);
     } finally {
@@ -133,6 +146,9 @@ export class MailSynchronizer {
   }
 
   private noteFailure(account: Account, error: unknown): void {
+    if (error instanceof NetworkError) {
+      this.connection?.markOffline();
+    }
     if (error instanceof AccountSignInRequiredError) {
       this.logger.info('mail', `Not syncing ${account.id} until it signs in again.`);
       return;

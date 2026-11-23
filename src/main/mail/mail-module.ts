@@ -1,3 +1,8 @@
+import { ConnectionState } from './outbox/connection-state';
+import { MailOutboxStore } from './outbox/mail-outbox-store';
+import { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
+import { MailStorageHandlers } from './outbox/mail-storage-handlers';
+import { mailOutboxRefusedContract } from '@shared/ipc/contracts/mail-outbox-refused-contract';
 import { ElectronAttachmentViewer } from './attachments/electron-attachment-viewer';
 import { ShellFileOpener } from './attachments/shell-file-opener';
 import { MailAttachmentHandlers } from './attachments/mail-attachment-handlers';
@@ -139,6 +144,8 @@ export class MailModule extends FeatureModule {
         directory,
         new PretendMailbox(pretendAccount, new Date(), pretendOlderCount(context.appInfo.isPackaged)),
         now,
+        // For trying Orbit offline in development and its tests; a packaged Orbit never reads it.
+        (): boolean => !context.appInfo.isPackaged && process.env['ORBIT_PRETEND_OFFLINE'] === '1',
       ),
     );
     const contacts: MailContactStore = new MailContactStore(context.database, now);
@@ -151,13 +158,23 @@ export class MailModule extends FeatureModule {
       const settings: MailNotificationSettings = await notificationSettings.read();
       badge.show(settings.isDockCountShown ? unreadCount : 0, false);
     };
+    const connection: ConnectionState = new ConnectionState();
+    const outboxStore: MailOutboxStore = new MailOutboxStore(context.database, now);
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
     ): Promise<void> => {
       const unreadCount: number = await cache.unreadInboxCount();
-      context.events.publish(mailChangedContract, { accountId, unreadCount });
+      context.events.publish(mailChangedContract, {
+        accountId,
+        unreadCount,
+        isOffline: connection.isOffline,
+        waiting: await outboxStore.count(),
+      });
       await showBadge(unreadCount);
     };
+    connection.onChange((): void => {
+      void publishChange(undefined);
+    });
     const notifications: NewMailNotifications = new NewMailNotifications(
       async (): Promise<MailNotificationSettings> => notificationSettings.read(),
       new ElectronMailNotifier(),
@@ -175,10 +192,17 @@ export class MailModule extends FeatureModule {
       contacts,
       async (account: Account, folder: MailFolder, messages: ReadonlyArray<MailMessageSummary>): Promise<void> =>
         notifications.arrived(account, folder, messages),
+      connection,
+      async (account: Account, inbox: MailFolder): Promise<void> => service.fetchAhead(account, inbox),
     );
     const scheduler: SyncScheduler = new SyncScheduler(
       new NodeSyncTimer(),
-      async (): Promise<void> => synchronizer.syncAll(),
+      // What waited offline goes first, so a sync never undoes it on screen.
+      async (): Promise<void> => {
+        await service.runOutbox();
+        await synchronizer.syncAll();
+        await service.trimDownloads();
+      },
       syncIntervalMilliseconds,
       Math.random,
       context.logger,
@@ -210,6 +234,14 @@ export class MailModule extends FeatureModule {
       new ShellFileOpener(),
       new ElectronAttachmentViewer(),
       new XattrFileQuarantine(process.platform, context.logger),
+      {
+        store: outboxStore,
+        connection,
+        refused: (text: string): void => {
+          context.events.publish(mailOutboxRefusedContract, { text });
+        },
+      },
+      new MailStorageSettingsStore(context.database),
     );
 
     const signatures: MailSignatureStore = new MailSignatureStore(context.database);
@@ -217,6 +249,7 @@ export class MailModule extends FeatureModule {
       await cache.clearAccount(accountId);
       await signatures.forget(accountId);
       await localDrafts.forgetAccount(accountId);
+      await outboxStore.forgetAccount(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -227,6 +260,7 @@ export class MailModule extends FeatureModule {
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
     new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
+    new MailStorageHandlers(service).register(context.ipc);
     new MailAttachmentHandlers(
       service,
       new AttachmentTransfers(),

@@ -7,4 +7,6 @@ import type { MailSendFailure } from './mail-send-failure';
 export interface MailSendResult {
   readonly isSent: boolean;
   readonly failure?: MailSendFailure | undefined;
+  /** Sent with no connection: it waits in the outbox and goes when the connection is back. */
+  readonly isQueued?: boolean | undefined;
 }
