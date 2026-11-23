@@ -189,7 +189,7 @@ describe('AccountManager', (): void => {
           provider: AccountProvider.ICloud,
           email: 'matthew@icloud.com',
           displayName: 'Matthew Layton',
-          capabilities: ['calendar'],
+          capabilities: ['mail', 'calendar'],
           needsSignIn: false,
         },
       });

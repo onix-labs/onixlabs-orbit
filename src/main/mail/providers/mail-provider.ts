@@ -36,6 +36,11 @@ export abstract class MailProvider {
 
   public abstract listFolders(): Promise<ReadonlyArray<MailFolder>>;
 
+  /** Lets go of any connection the provider holds open; most hold none. */
+  public async close(): Promise<void> {
+    await Promise.resolve();
+  }
+
   /**
    * Fetches what changed in a folder.
    * @param folder The folder.

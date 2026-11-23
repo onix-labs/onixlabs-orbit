@@ -1,6 +1,9 @@
 import type { AccountRequest } from '../accounts/account-request';
 import type { AddAccountRequest } from '../accounts/add-account-request';
 import type { ConnectICloudRequest } from '../accounts/connect-icloud-request';
+import type { ConnectMailServerRequest } from '../accounts/connect-mail-server-request';
+import type { GuessMailServersRequest } from '../mail/guess-mail-servers-request';
+import type { MailServerGuess } from '../mail/mail-server-guess';
 import type { ConnectedAccount } from '../accounts/connected-account';
 import type { ConnectedAccountsListener } from '../accounts/connected-accounts-listener';
 import type { SignInResult } from '../accounts/sign-in-result';
@@ -18,6 +21,10 @@ export interface AccountsApi {
   reconnect(request: AccountRequest): Promise<SignInResult>;
   /** Adds an iCloud account, or signs one in again, with an app-specific password checked with iCloud first. */
   connectICloud(request: ConnectICloudRequest): Promise<SignInResult>;
+  /** Adds any other mail account, or signs one in again, once its IMAP and SMTP servers accept the password. */
+  connectMailServer(request: ConnectMailServerRequest): Promise<SignInResult>;
+  /** The servers Orbit suggests for an address. */
+  guessMailServers(request: GuessMailServersRequest): Promise<MailServerGuess>;
   cancelSignIn(): Promise<boolean>;
   remove(request: AccountRequest): Promise<boolean>;
   getSignInSettings(): Promise<SignInSettings>;

@@ -24,6 +24,8 @@ export interface MimeMessageInput {
   readonly calendarReply?: string | undefined;
   /** Files sent with it, after the text and HTML. */
   readonly attachments?: ReadonlyArray<OutgoingAttachment> | undefined;
+  /** The message's own `Message-ID`, for a copy kept in Sent or Drafts to be threaded by. */
+  readonly messageId?: string | undefined;
   /** The MIME boundary; random unless a test fixes it. */
   readonly boundary: string;
 }

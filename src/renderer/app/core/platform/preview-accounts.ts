@@ -4,6 +4,11 @@ import type { AccountId } from '@shared/accounts/account-id';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
 import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
+import type { ConnectMailServerRequest } from '@shared/accounts/connect-mail-server-request';
+import { ConnectionSecurity } from '@shared/mail/connection-security';
+import type { GuessMailServersRequest } from '@shared/mail/guess-mail-servers-request';
+import { guessMailServers } from '@shared/mail/known-mail-servers';
+import type { MailServerGuess } from '@shared/mail/mail-server-guess';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { ConnectedAccountsListener } from '@shared/accounts/connected-accounts-listener';
@@ -93,7 +98,7 @@ export class PreviewAccounts implements AccountsApi {
             provider: AccountProvider.ICloud,
             email: request.email,
             displayName: request.email,
-            capabilities: [AccountCapability.Calendar],
+            capabilities: [AccountCapability.Mail, AccountCapability.Calendar],
             needsSignIn: false,
           }
         : { ...existing, needsSignIn: false };
@@ -104,6 +109,60 @@ export class PreviewAccounts implements AccountsApi {
       account,
       message: existing === undefined ? `Connected ${account.email}.` : `Signed in to ${account.email} again.`,
     });
+  }
+
+  /** Makes every mail server refuse the password. */
+  public mailServerRefuses: boolean = false;
+  /** What the last mail-server connection asked for, for tests. */
+  public lastMailServer: ConnectMailServerRequest | undefined = undefined;
+
+  public async connectMailServer(request: ConnectMailServerRequest): Promise<SignInResult> {
+    this.lastMailServer = request;
+    const settings: ConnectMailServerRequest['settings'] = request.settings;
+    const isUnencrypted: boolean =
+      settings !== undefined &&
+      (settings.imap.security === ConnectionSecurity.None || settings.smtp.security === ConnectionSecurity.None);
+    if (isUnencrypted && settings?.allowsUnencrypted !== true) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'That server isn’t encrypted.',
+      });
+    }
+    if (this.mailServerRefuses) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'The mail server refused that address and password.',
+      });
+    }
+    const existing: ConnectedAccount | undefined = this.accounts.find(
+      (account: ConnectedAccount): boolean =>
+        account.id === request.accountId ||
+        (account.provider === AccountProvider.Imap && account.email.toLowerCase() === request.email.toLowerCase()),
+    );
+    const account: ConnectedAccount =
+      existing === undefined
+        ? {
+            id: this.newId(),
+            provider: AccountProvider.Imap,
+            email: request.email,
+            displayName: request.email,
+            capabilities: [AccountCapability.Mail],
+            needsSignIn: false,
+          }
+        : { ...existing, needsSignIn: false };
+    this.accounts = [...this.accounts.filter((other: ConnectedAccount): boolean => other.id !== account.id), account];
+    this.changed();
+    return Promise.resolve({
+      outcome: existing === undefined ? SignInOutcome.Added : SignInOutcome.Reconnected,
+      account,
+      message: existing === undefined ? `Connected ${account.email}.` : `Signed in to ${account.email} again.`,
+    });
+  }
+
+  public async guessMailServers(request: GuessMailServersRequest): Promise<MailServerGuess> {
+    return Promise.resolve(guessMailServers(request.email));
   }
 
   public async cancelSignIn(): Promise<boolean> {

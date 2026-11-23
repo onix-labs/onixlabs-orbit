@@ -213,6 +213,8 @@ export enum IpcChannel {
   AccountsAdd = 'accounts:add',
   AccountsReconnect = 'accounts:reconnect',
   AccountsConnectICloud = 'accounts:connect-icloud',
+  AccountsConnectMailServer = 'accounts:connect-mail-server',
+  AccountsGuessMailServers = 'accounts:guess-mail-servers',
   AccountsCancelSignIn = 'accounts:cancel-sign-in',
   AccountsRemove = 'accounts:remove',
   AccountsGetSignInSettings = 'accounts:get-sign-in-settings',

@@ -36,6 +36,11 @@ import { AccountPasswordStore } from '../accounts/account-password-store';
 import { AccountStore } from '../accounts/account-store';
 import { AccountTokenStore } from '../accounts/account-token-store';
 import { AccountsHandlers } from '../accounts/accounts-handlers';
+import { ImapLinks } from './imap/imap-links';
+import { LiveMailServerCheck } from './imap/live-mail-server-check';
+import { MailServerAccounts } from './imap/mail-server-accounts';
+import { MailServerHandlers } from './imap/mail-server-handlers';
+import { MailServerSettingsStore } from './imap/mail-server-settings-store';
 import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
 import { createAccountId } from '../accounts/create-account-id';
 import { ICloudCredentialCheck } from '../accounts/icloud/icloud-credential-check';
@@ -143,6 +148,7 @@ export class MailModule extends FeatureModule {
       context.logger,
     );
 
+    const mailServers: MailServerSettingsStore = new MailServerSettingsStore(context.database);
     const cache: MailCacheStore = new MailCacheStore(context.database);
     const mode: MailSearchMode = await cache.open();
     context.logger.info('mail', `Mail search uses ${mode}.`);
@@ -154,6 +160,15 @@ export class MailModule extends FeatureModule {
         now,
         // For trying Orbit offline in development and its tests; a packaged Orbit never reads it.
         (): boolean => !context.appInfo.isPackaged && process.env['ORBIT_PRETEND_OFFLINE'] === '1',
+        new ImapLinks(
+          directory,
+          mailServers,
+          iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL']).isTestServer,
+        ),
+        // A mail server's inbox changed (IMAP IDLE): new mail shows at once, not at the next check.
+        (): void => {
+          this.scheduler?.requestSoon();
+        },
       ),
     );
     const contacts: MailContactStore = new MailContactStore(context.database, now);
@@ -269,6 +284,7 @@ export class MailModule extends FeatureModule {
       await outboxStore.forgetAccount(accountId);
       await scheduledStore.forgetAccount(accountId);
       await snoozeStore.forgetAccount(accountId);
+      await mailServers.forget(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -277,6 +293,18 @@ export class MailModule extends FeatureModule {
       scheduler.requestSoon();
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
+    new MailServerHandlers(
+      new MailServerAccounts(
+        accounts,
+        passwords,
+        mailServers,
+        new LiveMailServerCheck(),
+        createAccountId,
+        now,
+        async (): Promise<void> => manager.notifyChanged(),
+        context.logger,
+      ),
+    ).register(context.ipc);
     new MailHandlers(
       service,
       context.logger,

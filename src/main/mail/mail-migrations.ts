@@ -163,4 +163,15 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 209,
+    description: 'iCloud mail, and the mail servers of other accounts',
+    statements: [
+      `UPDATE mail_accounts SET capabilities = '["mail","calendar"]' WHERE provider = 'icloud'`,
+      `CREATE TABLE mail_servers (
+        account_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL
+      )`,
+    ],
+  },
 ];

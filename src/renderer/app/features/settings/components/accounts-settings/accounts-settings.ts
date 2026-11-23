@@ -44,6 +44,8 @@ import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
+import { MailServerDialog } from '../mail-server-dialog/mail-server-dialog';
+import type { MailServerDialogData } from '../mail-server-dialog/mail-server-dialog-data';
 import { SignatureDialog } from '../signature-dialog/signature-dialog';
 import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
 import { MailStorageSettingsPanel } from '../mail-storage-settings/mail-storage-settings-panel';
@@ -173,10 +175,19 @@ export class AccountsSettings implements OnInit {
     await this.askForICloudPassword({});
   }
 
+  protected async addMailServer(): Promise<void> {
+    this.failure.set(undefined);
+    await this.askForMailServer({});
+  }
+
   protected async reconnect(account: ConnectedAccount): Promise<void> {
     this.failure.set(undefined);
     if (account.provider === AccountProvider.ICloud) {
       await this.askForICloudPassword({ accountId: account.id, email: account.email });
+      return;
+    }
+    if (account.provider === AccountProvider.Imap) {
+      await this.askForMailServer({ accountId: account.id, email: account.email });
       return;
     }
     this.signingIn.set(account.provider);
@@ -265,6 +276,19 @@ export class AccountsSettings implements OnInit {
 
   protected async openGoogleConsole(): Promise<void> {
     await this.bridge.app.openExternal({ url: googleCredentials });
+  }
+
+  private async askForMailServer(data: MailServerDialogData): Promise<void> {
+    const result: SignInResult | undefined = await firstValueFrom(
+      this.dialogs.open<SignInResult, MailServerDialogData, MailServerDialog>(MailServerDialog, {
+        data,
+        label: data.accountId === undefined ? 'Connect a mail account' : 'Sign in to your mail again',
+        width: '40rem',
+      }).closed,
+    );
+    if (result !== undefined) {
+      this.report(result);
+    }
   }
 
   private async askForICloudPassword(data: AppleAccountDialogData): Promise<void> {

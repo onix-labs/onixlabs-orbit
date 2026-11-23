@@ -1,0 +1,49 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.mail-server,
+.mail-server__servers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
+.mail-server__text {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.mail-server__error {
+  margin: 0;
+  color: var(--pebble-danger);
+  font-size: var(--pebble-text-sm);
+}
+
+.mail-server__checking {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.mail-server__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 11rem;
+  gap: var(--pebble-space-2);
+  align-items: end;
+}
+
+.mail-server__link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pebble-primary);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}

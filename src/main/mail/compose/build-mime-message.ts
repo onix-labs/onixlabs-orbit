@@ -125,6 +125,9 @@ export function buildMimeMessage(input: MimeMessageInput): string {
   if (input.bcc.length > 0) {
     headers.push(`Bcc: ${input.bcc.map(formatAddress).join(', ')}`);
   }
+  if (input.messageId !== undefined) {
+    headers.push(`Message-ID: ${oneLine(input.messageId)}`);
+  }
   headers.push(
     `Subject: ${encodeWord(oneLine(input.subject))}`,
     `Date: ${input.date.toUTCString()}`,
