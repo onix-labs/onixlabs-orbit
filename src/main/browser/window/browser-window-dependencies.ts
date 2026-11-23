@@ -1,4 +1,5 @@
 import type { PopupHost } from '../../popups/popup-host';
+import type { BlockingControls } from '../blocking/blocking-controls';
 import type { BookmarkStore } from '../bookmarks/bookmark-store';
 import type { SuggestionService } from '../suggestions/suggestion-service';
 import type { TabManager } from '../tab-manager';
@@ -22,6 +23,8 @@ export interface BrowserWindowDependencies {
   readonly commands: BrowserCommands;
   /** The docked app the window may be showing in place of its tabs. */
   readonly dockedPages: DockedAppPages;
+  /** Ad and tracker blocking, as the shield menu changes it. */
+  readonly blocking: BlockingControls;
   /** The search page in use, with `%s` where the words go; the user can change it at any time. */
   readonly searchUrl: () => string;
   readonly isPrivate: boolean;

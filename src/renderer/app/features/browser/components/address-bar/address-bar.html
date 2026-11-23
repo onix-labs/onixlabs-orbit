@@ -92,6 +92,24 @@
       <span class="address__short" aria-hidden="true" data-testid="address-short">{{ short }}</span>
     }
   </label>
+  @if (isWebPage()) {
+    <button
+      type="button"
+      pebble-button
+      class="address__button address__shield"
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-label]="blockedLabel()"
+      [attr.title]="blockedLabel()"
+      data-testid="shield"
+      (click)="shield($event)"
+    >
+      <pebble-icon name="shield-check" />
+      @if (current?.blockedCount; as count) {
+        <span class="address__count" data-testid="shield-count">{{ count }}</span>
+      }
+    </button>
+  }
   <button
     type="button"
     pebble-button

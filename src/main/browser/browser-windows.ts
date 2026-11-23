@@ -89,6 +89,11 @@ export class BrowserWindows extends BrowserCommands {
     return this.create(window).controller;
   }
 
+  /** Counts a request the blocker stopped for a tab's page. */
+  public pageBlocked(contentsId: number): void {
+    this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId);
+  }
+
   /** The window whose tab (or sign-in window) shows a page. */
   public controllerForPage(contentsId: number): BrowserWindowController | undefined {
     for (const entry of this.entries.values()) {
@@ -285,6 +290,7 @@ export class BrowserWindows extends BrowserCommands {
       clipboard: new ElectronClipboardWriter(),
       commands: this,
       dockedPages: this.dependencies.dockedPages,
+      blocking: this.dependencies.blocking,
       searchUrl: this.dependencies.searchUrl,
       isPrivate,
       isPackaged: this.dependencies.isPackaged,

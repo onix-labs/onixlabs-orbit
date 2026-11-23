@@ -20,6 +20,7 @@ function tab(id: string, overrides: Partial<TabState> = {}): TabState {
     isAudible: false,
     isMuted: false,
     zoomFactor: 1,
+    blockedCount: 0,
     internalPage: undefined,
     error: undefined,
     ...overrides,

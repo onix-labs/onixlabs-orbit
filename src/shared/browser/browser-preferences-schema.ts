@@ -8,4 +8,6 @@ import { PdfHandling } from './pdf-handling';
  */
 export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObject({
   pdfs: z.enum(PdfHandling),
+  blockAds: z.boolean(),
+  blockAdsInDockedApps: z.boolean(),
 });

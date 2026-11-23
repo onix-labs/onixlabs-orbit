@@ -85,6 +85,11 @@ import type { NeoImporter } from '../../browser/neo-import/neo-importer';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserPreferencesStore } from '../../browser/preferences/browser-preferences-store';
+import type { BlockingExceptionStore } from '../../browser/blocking/blocking-exception-store';
+import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
+import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
+import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
+import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
 import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
@@ -107,6 +112,7 @@ export class BrowserHandlers {
     private readonly layout: BrowserLayoutStore,
     private readonly neo: NeoImporter,
     private readonly preferences: BrowserPreferencesStore,
+    private readonly blockingExceptions: BlockingExceptionStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -189,6 +195,13 @@ export class BrowserHandlers {
       return undefined;
     });
     registry.handle(
+      showBlockingMenuContract,
+      async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).showBlockingMenu(request.anchor);
+        return undefined;
+      },
+    );
+    registry.handle(
       showBrowserMenuContract,
       async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
         await this.window(sender).showBrowserMenu(request.anchor);
@@ -233,6 +246,16 @@ export class BrowserHandlers {
     );
     registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
       this.search.update(settings),
+    );
+    registry.handle(listBlockingExceptionsContract, async (): Promise<ReadonlyArray<string>> =>
+      Promise.resolve(this.blockingExceptions.sites),
+    );
+    registry.handle(
+      removeBlockingExceptionContract,
+      async (request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> => {
+        await this.blockingExceptions.remove(request.host);
+        return this.blockingExceptions.sites;
+      },
     );
     registry.handle(getBrowserPreferencesContract, async (): Promise<BrowserPreferences> =>
       Promise.resolve(this.preferences.preferences),

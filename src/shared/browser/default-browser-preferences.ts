@@ -2,6 +2,11 @@ import type { BrowserPreferences } from './browser-preferences';
 import { PdfHandling } from './pdf-handling';
 
 /**
- * The browser's preferences before the user changes any: PDFs open in the tab, as in other browsers.
+ * The browser's preferences before the user changes any: PDFs open in the tab, as in other browsers,
+ * and ads and trackers are blocked in the browser but not in docked apps.
  */
-export const defaultBrowserPreferences: BrowserPreferences = { pdfs: PdfHandling.Open };
+export const defaultBrowserPreferences: BrowserPreferences = {
+  pdfs: PdfHandling.Open,
+  blockAds: true,
+  blockAdsInDockedApps: false,
+};

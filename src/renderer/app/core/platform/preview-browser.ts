@@ -1,4 +1,5 @@
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import type { AnchorRequest } from '@shared/browser/anchor-request';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
@@ -76,6 +77,7 @@ export class PreviewBrowser implements BrowserApi {
   public readonly opened: Array<OpenWindowRequest> = [];
   public searchSettings: SearchSettings = defaultSearchSettings;
   public preferences: BrowserPreferences = defaultBrowserPreferences;
+  public blockingExceptions: ReadonlyArray<string> = [];
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
   public readonly neoImports: Array<NeoImportRequest> = [];
@@ -423,6 +425,19 @@ export class PreviewBrowser implements BrowserApi {
     return Promise.resolve(settings);
   }
 
+  public async listBlockingExceptions(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(this.blockingExceptions);
+  }
+
+  public async removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> {
+    this.blockingExceptions = this.blockingExceptions.filter((host: string): boolean => host !== request.host);
+    return Promise.resolve(this.blockingExceptions);
+  }
+
+  public async showBlockingMenu(_request: AnchorRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
   public async getPreferences(): Promise<BrowserPreferences> {
     return Promise.resolve(this.preferences);
   }
@@ -516,6 +531,7 @@ export class PreviewBrowser implements BrowserApi {
       isAudible: false,
       isMuted: false,
       zoomFactor: 1,
+      blockedCount: 0,
       internalPage,
       error: undefined,
     });

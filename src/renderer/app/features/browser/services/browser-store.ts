@@ -143,6 +143,10 @@ export class BrowserStore implements OnDestroy {
     await this.bridge.browser.showTabMenu({ tabId });
   }
 
+  public async showBlockingMenu(anchor: PopupAnchor): Promise<void> {
+    await this.bridge.browser.showBlockingMenu({ anchor });
+  }
+
   public async showBrowserMenu(anchor: PopupAnchor): Promise<void> {
     await this.bridge.browser.showBrowserMenu({ anchor });
   }

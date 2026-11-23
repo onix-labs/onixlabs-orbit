@@ -44,6 +44,7 @@ import { FakePageViewFactory } from '../testing/fake-page-view-factory';
 import { RecordingHistory } from '../testing/recording-history';
 import { RecordingTabEvents } from '../testing/recording-tab-events';
 import { BrowserCommands } from './browser-commands';
+import { BlockingControls } from '../blocking/blocking-controls';
 import { CertificateGate } from '../certificates/certificate-gate';
 import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
@@ -224,6 +225,28 @@ class RecordingShellEvents extends ShellEvents {
   }
 }
 
+class FakeBlocking extends BlockingControls {
+  public isOn: boolean = true;
+  public readonly allowed: Set<string> = new Set<string>();
+
+  public isEnabled(): boolean {
+    return this.isOn;
+  }
+
+  public isAllowedSite(host: string): boolean {
+    return this.allowed.has(host);
+  }
+
+  public async setAllowedSite(host: string, isAllowed: boolean): Promise<void> {
+    if (isAllowed) {
+      this.allowed.add(host);
+    } else {
+      this.allowed.delete(host);
+    }
+    await Promise.resolve();
+  }
+}
+
 class RecordingCommands extends BrowserCommands {
   public readonly windows: Array<string> = [];
   public cleared: BrowsingDataChoice | undefined = undefined;
@@ -306,8 +329,10 @@ describe('BrowserWindowController', (): void => {
   let tabs: TabManager;
   let controller: BrowserWindowController;
   let dockedPages: FakeDockedPages;
+  let blocking: FakeBlocking;
 
   beforeEach(async (): Promise<void> => {
+    blocking = new FakeBlocking();
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     bookmarks = new BookmarkStore(database);
@@ -335,6 +360,7 @@ describe('BrowserWindowController', (): void => {
     controller = new BrowserWindowController({
       shell,
       dockedPages,
+      blocking,
       tabs,
       popups,
       events,
@@ -366,6 +392,40 @@ describe('BrowserWindowController', (): void => {
     }
     return id;
   }
+
+  describe('the shield', (): void => {
+    const anchor: PopupAnchor = { x: 1, y: 1, width: 1, height: 1 };
+
+    it('says how many ads and trackers were blocked, and turns blocking off for the site', async (): Promise<void> => {
+      for (let index: number = 0; index < 3; index++) {
+        tabs.pageBlocked(views.at(0).contentsId);
+      }
+      popups.menuAnswer = 'toggle-blocking';
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        '3 ads and trackers blocked on this page',
+        'Turn Off Blocking on home.example',
+      ]);
+      expect(blocking.allowed.has('home.example')).toBe(true);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('turns blocking back on for a site it was off for', async (): Promise<void> => {
+      blocking.allowed.add('home.example');
+      popups.menuAnswer = 'toggle-blocking';
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.[0]?.label).toBe('Blocking is off on home.example');
+      expect(blocking.allowed.has('home.example')).toBe(false);
+    });
+
+    it('says when blocking is off in Settings, and offers nothing to change', async (): Promise<void> => {
+      blocking.isOn = false;
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        'Ad and tracker blocking is off in Settings',
+      ]);
+    });
+  });
 
   it('applies the window lock to the window and its tabs', (): void => {
     controller.setLock({ ...unlockedWindow, keepOnTop: true, pinInPlace: true, lockTabs: true });

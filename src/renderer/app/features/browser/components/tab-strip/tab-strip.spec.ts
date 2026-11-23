@@ -24,6 +24,7 @@ function tab(id: string, title: string, overrides: Partial<TabState> = {}): TabS
     isAudible: false,
     isMuted: false,
     zoomFactor: 1,
+    blockedCount: 0,
     internalPage: undefined,
     error: undefined,
     ...overrides,

@@ -21,6 +21,9 @@ import { PopupPlacement } from '@shared/popups/popup-placement';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 import type { AppLinkAnswer } from '../app-links/app-link-answer';
+import type { BlockingControls } from '../blocking/blocking-controls';
+import { BlockingMenuCommand } from '../menus/blocking-menu-command';
+import { MenuEntries } from '../menus/menu-entries';
 import type { PromptOutcome } from '../page-prompts/prompt-outcome';
 import type { SignInCredentials } from '../page-prompts/sign-in-credentials';
 import { UnresponsiveChoice } from '../page-prompts/unresponsive-choice';
@@ -133,6 +136,43 @@ export class BrowserWindowController {
       buildBrowserMenu(this.state, this.dependencies.platform),
     );
     await this.runBrowserMenu(choice);
+  }
+
+  /**
+   * Shows the shield's menu under its button: how many ads and trackers were blocked on the page,
+   * and turning blocking off (or back on) for its site, which then reloads.
+   * @param anchor The shield.
+   */
+  public async showBlockingMenu(anchor: PopupAnchor): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.activeTab;
+    const host: string | undefined = tab === undefined || tab.internalPage !== undefined ? undefined : hostOf(tab.url);
+    if (tab === undefined || host === undefined) {
+      return;
+    }
+    const blocking: BlockingControls = this.dependencies.blocking;
+    const isAllowed: boolean = blocking.isAllowedSite(host);
+    const entries: MenuEntries = new MenuEntries();
+    if (!blocking.isEnabled()) {
+      entries.heading('Ad and tracker blocking is off in Settings');
+    } else {
+      entries
+        .heading(isAllowed ? `Blocking is off on ${host}` : describeBlocked(tab.blockedCount))
+        .item(
+          BlockingMenuCommand.Toggle,
+          isAllowed ? `Block Ads and Trackers on ${host}` : `Turn Off Blocking on ${host}`,
+          { icon: isAllowed ? 'shield-check' : 'shield-slash' },
+        );
+    }
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowEnd,
+      'Ad and tracker blocking',
+      entries.build(),
+    );
+    if (choice === BlockingMenuCommand.Toggle) {
+      await blocking.setAllowedSite(host, !isAllowed);
+      this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+    }
   }
 
   /**
@@ -1076,6 +1116,15 @@ export class BrowserWindowController {
   private pageTopRight(): PopupAnchor {
     return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
   }
+}
+
+function describeBlocked(count: number): string {
+  if (count === 0) {
+    return 'Nothing blocked on this page';
+  }
+  return count === 1
+    ? '1 ad or tracker blocked on this page'
+    : `${String(count)} ads and trackers blocked on this page`;
 }
 
 // From a page's third prompt on, the user may stop it asking (see `PagePromptGuard`).

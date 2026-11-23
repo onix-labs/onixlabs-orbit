@@ -338,6 +338,12 @@ describe('TabManager', (): void => {
       expect(events.states.at(-1)?.tabs[0]).toMatchObject({ title: 'Welcome', canGoBack: true, isAudible: true });
     });
 
+    it('keeps the address it is loading while the page has none yet', (): void => {
+      tabs.ensureTab();
+      views.at(0).report({ url: '', title: '', isLoading: true });
+      expect(tabs.state.tabs[0]?.url).toBe(home);
+    });
+
     it('mutes a tab', (): void => {
       tabs.ensureTab();
       tabs.run(id(0), TabCommand.Mute);
@@ -401,6 +407,17 @@ describe('TabManager', (): void => {
       tabs.proceedPastCertificate(id(0));
       expect(views.at(0).loaded).toEqual([home, 'https://router.home/']);
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
+    });
+
+    it('counts what was blocked on a page, and starts again on the next', (): void => {
+      tabs.ensureTab();
+      tabs.pageBlocked(views.at(0).contentsId);
+      tabs.pageBlocked(views.at(0).contentsId);
+      tabs.pageBlocked(4242);
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(2);
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(0);
+      tabs.dispose();
     });
 
     it('says how to leave full screen only for the tab showing', (): void => {

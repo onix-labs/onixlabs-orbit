@@ -211,6 +211,10 @@ export class BrowserPage implements OnInit {
     await this.store.showAllTabsMenu(anchor);
   }
 
+  protected async openShield(anchor: PopupAnchor): Promise<void> {
+    await this.store.showBlockingMenu(anchor);
+  }
+
   protected async openMenu(anchor: PopupAnchor): Promise<void> {
     await this.store.showBrowserMenu(anchor);
   }

@@ -19,6 +19,8 @@ export interface TabState {
   readonly isMuted: boolean;
   /** The page's zoom, where 1 is actual size. */
   readonly zoomFactor: number;
+  /** How many ads and trackers were blocked on the page it shows now. */
+  readonly blockedCount: number;
   /** Set when the tab shows one of Orbit's own pages instead of a website. */
   readonly internalPage: InternalPage | undefined;
   /** Set when the page failed to load; Orbit shows why in its place. */

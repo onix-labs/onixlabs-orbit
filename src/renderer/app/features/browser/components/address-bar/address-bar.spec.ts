@@ -31,6 +31,7 @@ function tab(): TabState {
     isAudible: false,
     isMuted: false,
     zoomFactor: 1,
+    blockedCount: 0,
     internalPage: undefined,
     error: undefined,
   };

@@ -27,6 +27,14 @@ import type { MenuCommand } from '@shared/menus/menu-command';
 import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
 import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
 import { CertificateGate } from './certificates/certificate-gate';
+import { BlockingExceptionStore } from './blocking/blocking-exception-store';
+import { ContentBlocker } from './blocking/content-blocker';
+import { ElectronFilterListFetcher } from './blocking/electron-filter-list-fetcher';
+import { filterListSources } from './blocking/filter-list-sources';
+import { FilterListUpdater } from './blocking/filter-list-updater';
+import { NodeFilterListFiles } from './blocking/node-filter-list-files';
+import { StoredBlockingControls } from './blocking/stored-blocking-controls';
+import { WorkerFilterEngineBuilder } from './blocking/worker-filter-engine-builder';
 import { HstsHostStore } from './certificates/hsts-host-store';
 import { BrowserPreferencesStore } from './preferences/browser-preferences-store';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
@@ -110,6 +118,7 @@ export class BrowserModule extends FeatureModule {
   public readonly name: string = 'browser';
   public readonly migrations: ReadonlyArray<Migration> = browserMigrations;
   private windows: BrowserWindows | undefined = undefined;
+  private filterLists: FilterListUpdater | undefined = undefined;
 
   /**
    * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
@@ -147,6 +156,8 @@ export class BrowserModule extends FeatureModule {
     const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
     const hsts: HstsHostStore = new HstsHostStore(context.database);
     const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
+    const blockingExceptions: BlockingExceptionStore = new BlockingExceptionStore(context.database);
+    const blocker: ContentBlocker = new ContentBlocker((host: string): boolean => blockingExceptions.has(host));
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
@@ -164,6 +175,7 @@ export class BrowserModule extends FeatureModule {
       appLinkAnswers.load(),
       hsts.load(),
       preferences.load(),
+      blockingExceptions.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -216,6 +228,10 @@ export class BrowserModule extends FeatureModule {
       ),
       context.logger,
       (): BrowserPreferences => preferences.preferences,
+      blocker,
+      (contentsId: number): void => {
+        this.windows?.pageBlocked(contentsId);
+      },
     );
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
     // Links to other apps follow only a key or pointer press the page preload saw.
@@ -270,6 +286,11 @@ export class BrowserModule extends FeatureModule {
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
       if (entry.kind === WebSessionKind.DockApp) {
         sessionSetup.applyPermissions(entry.session, gate, refusedForDockedApps);
+        // Off for docked apps unless the user turns it on: web apps break more easily.
+        sessionSetup.applyBlocking(
+          entry.session,
+          (): boolean => preferences.preferences.blockAds && preferences.preferences.blockAdsInDockedApps,
+        );
       }
     });
     this.sharedSignInWindows.provide(signInWindows);
@@ -293,6 +314,7 @@ export class BrowserModule extends FeatureModule {
       prompts: pagePrompts,
       certificates: new CertificateGate(hsts),
       hsts,
+      blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
       history,
       bookmarks,
       bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
@@ -335,6 +357,18 @@ export class BrowserModule extends FeatureModule {
     this.sharedMenus.provide(windowMenus);
     new WindowMenuHandlers(windowMenus).register(context.ipc);
     windows.start(await sessionStore.load());
+    // The lists load on a thread of their own; until they have, nothing is blocked.
+    this.filterLists = new FilterListUpdater(
+      filterListSources,
+      new NodeFilterListFiles(join(__dirname, 'filter-lists'), join(context.userDataPath, 'Filter Lists')),
+      new ElectronFilterListFetcher(sessions.fromPartition('orbit-filter-lists')),
+      new WorkerFilterEngineBuilder(join(__dirname, 'filter-engine-worker.js')),
+      blocker,
+      context.logger,
+    );
+    void this.filterLists.start().catch((error: unknown): void => {
+      context.logger.warn('browser', 'Could not load the filter lists.', error);
+    });
 
     new PopupHandlers(popupHosts).register(context.ipc);
     context.ipc.handle(getSiteIconsContract, async (): Promise<ReadonlyArray<SiteIcon>> =>
@@ -351,6 +385,7 @@ export class BrowserModule extends FeatureModule {
       layout,
       neo,
       preferences,
+      blockingExceptions,
     ).register(context.ipc);
     signInWindows.register(context.ipc);
 
@@ -393,6 +428,7 @@ export class BrowserModule extends FeatureModule {
   }
 
   public override async stop(): Promise<void> {
+    this.filterLists?.stop();
     await this.windows?.quit();
   }
 

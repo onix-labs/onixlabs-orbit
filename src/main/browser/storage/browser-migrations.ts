@@ -84,4 +84,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The browser’s own preferences, such as what PDF links do',
     statements: ['CREATE TABLE browser_preferences (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
   },
+  {
+    version: 112,
+    description: 'The sites the user turned ad and tracker blocking off for',
+    statements: ['CREATE TABLE browser_blocking_exceptions (host TEXT PRIMARY KEY)'],
+  },
 ];

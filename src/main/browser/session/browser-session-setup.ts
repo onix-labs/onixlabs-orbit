@@ -4,6 +4,7 @@ import type { AppLogger } from '../../logging/app-logger';
 import type { HstsHostStore } from '../certificates/hsts-host-store';
 import { strictTransportSecurity } from '../certificates/strict-transport-security';
 import { pdfDownloadHeaders } from '../preferences/pdf-download-headers';
+import type { ContentBlocker } from '../blocking/content-blocker';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
@@ -26,6 +27,8 @@ export class BrowserSessionSetup {
     private readonly screens: ScreenShareGate,
     private readonly logger: AppLogger,
     private readonly preferences: () => BrowserPreferences,
+    private readonly blocker: ContentBlocker,
+    private readonly onBlocked: (contentsId: number) => void,
   ) {}
 
   /**
@@ -51,6 +54,7 @@ export class BrowserSessionSetup {
     );
     this.applyPermissions(session, gate);
     this.watchResponses(session, hsts);
+    this.applyBlocking(session, (): boolean => this.preferences().blockAds);
     session.registerPreloadScript({ type: 'frame', filePath: this.preloads.page });
     if (!this.passkeys.isAvailable) {
       session.registerPreloadScript({ type: 'frame', filePath: this.preloads.passkeyGuard });
@@ -108,6 +112,33 @@ export class BrowserSessionSetup {
         void this.shareScreen(request, callback);
       },
       { useSystemPicker: true },
+    );
+  }
+
+  /**
+   * Blocks the ads and trackers the filter lists name in a session, while `isOn` says so. The page
+   * itself always loads; each request stopped is counted for its page's shield.
+   * @param session The session.
+   * @param isOn Whether blocking is on for it, read at every request.
+   */
+  public applyBlocking(session: Session, isOn: () => boolean): void {
+    session.webRequest.onBeforeRequest(
+      (
+        details: Electron.OnBeforeRequestListenerDetails,
+        callback: (response: Electron.CallbackResponse) => void,
+      ): void => {
+        const block: boolean =
+          isOn() &&
+          this.blocker.shouldBlock({
+            url: details.url,
+            pageUrl: details.webContents?.getURL() ?? '',
+            resourceType: details.resourceType,
+          });
+        callback({ cancel: block });
+        if (block && details.webContentsId !== undefined) {
+          this.onBlocked(details.webContentsId);
+        }
+      },
     );
   }
 

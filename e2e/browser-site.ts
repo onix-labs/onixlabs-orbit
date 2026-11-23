@@ -150,6 +150,19 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        </script>`,
     ),
   ],
+  [
+    '/ads',
+    // A picture at an address EasyList blocks (`/ads/banners/*$image`); the page says whether it came.
+    page(
+      'Ads',
+      `<h1>Ads</h1><img id="ad" src="/ads/banners/top.gif" alt=""><p id="result">waiting</p>
+       <script>
+         const ad = document.querySelector('#ad');
+         ad.addEventListener('load', () => { document.querySelector('#result').textContent = 'loaded'; });
+         ad.addEventListener('error', () => { document.querySelector('#result').textContent = 'blocked'; });
+       </script>`,
+    ),
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',
@@ -221,6 +234,9 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
     response.end(
       page('Framed', `<h1>Framed</h1><iframe src="http://localhost:${port}/prompt" width="600" height="300"></iframe>`),
     );
+  } else if (url.pathname === '/ads/banners/top.gif') {
+    response.writeHead(200, { 'Content-Type': 'image/gif' });
+    response.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
   } else if (url.pathname === '/doc.pdf') {
     response.writeHead(200, { 'Content-Type': 'application/pdf' });
     response.end(tinyPdf());

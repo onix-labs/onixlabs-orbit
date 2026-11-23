@@ -46,6 +46,9 @@ import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chose
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
 import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
+import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
+import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
+import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
 import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
 import { getBrowserLayoutContract } from '@shared/ipc/contracts/get-browser-layout-contract';
 import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
@@ -113,6 +116,9 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     getSearchSettings: createEmptyInvoker(port, getSearchSettingsContract),
     updateSearchSettings: createInvoker(port, updateSearchSettingsContract),
     getPreferences: createEmptyInvoker(port, getBrowserPreferencesContract),
+    listBlockingExceptions: createEmptyInvoker(port, listBlockingExceptionsContract),
+    removeBlockingException: createInvoker(port, removeBlockingExceptionContract),
+    showBlockingMenu: createInvoker(port, showBlockingMenuContract),
     updatePreferences: createInvoker(port, updateBrowserPreferencesContract),
     getLayout: createEmptyInvoker(port, getBrowserLayoutContract),
     updateLayout: createInvoker(port, updateBrowserLayoutContract),

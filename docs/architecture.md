@@ -236,6 +236,16 @@ window reports.
   the page's settings in place); Settings › Downloads › PDF links can make PDFs download instead
   (the tab's own PDF response is marked as an attachment; a framed PDF never is). Picture-in-picture
   works as Chromium has it.
+- **Ad and tracker blocking** (`blocking/`): EasyList and EasyPrivacy (CC BY-SA, `lists/NOTICE.txt`)
+  ship with Orbit, kept to their network rules (Orbit never changes pages, so element-hiding rules
+  are dropped), and are matched by Ghostery's engine (`@ghostery/adblocker`, MPL-2.0) in each
+  browser session's `onBeforeRequest`. The engine is built on its own thread
+  (`filter-engine-worker.js`, about 370 ms) and taken in about 8 ms; a request is matched in about
+  0.014 ms. Newer lists are fetched in a cookie-less session once the kept ones are four days old,
+  given up on past 10 MB, and used only when they check out as the whole list; a kept copy is
+  checked again before use. The page itself always loads. The shield by the address bar counts
+  what was blocked and turns blocking off or on for the site (migration 112); Settings › Browser
+  turns it off, or on for docked apps (off at first).
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -250,10 +260,11 @@ window reports.
   times, leaving out addresses already bookmarked and visits already recorded, so a second import
   adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
   ones ticked.
-- **Storage** (100–111): history, the bookmark tree, permission answers, zoom per site, the session,
+- **Storage** (100–112): history, the bookmark tree, permission answers, zoom per site, the session,
   how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108), the sites
   allowed to open other apps (109), the sites that asked for secure connections only (110) and the
-  browser's preferences (111, `BrowserPreferencesStore`: what PDF links do).
+  browser's preferences (111, `BrowserPreferencesStore`: PDFs, ad blocking) and the sites ad blocking
+  is off for (112).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint

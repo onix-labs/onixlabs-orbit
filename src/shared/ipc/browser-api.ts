@@ -22,6 +22,7 @@ import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
 import type { BrowserPreferences } from '../browser/browser-preferences';
+import type { BlockingExceptionRequest } from '../browser/blocking-exception-request';
 import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
 import type { SignInWindowStateListener } from '../browser/sign-in-window-state-listener';
@@ -95,6 +96,11 @@ export interface BrowserApi {
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
   /** The browser's own preferences, such as what PDF links do. */
   getPreferences(): Promise<BrowserPreferences>;
+  /** The sites ad and tracker blocking is off for. */
+  listBlockingExceptions(): Promise<ReadonlyArray<string>>;
+  removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;
+  /** Shows the shield's menu under its button. */
+  showBlockingMenu(request: AnchorRequest): Promise<void>;
   updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences>;
   getLayout(): Promise<BrowserLayout>;
   updateLayout(layout: BrowserLayout): Promise<BrowserLayout>;

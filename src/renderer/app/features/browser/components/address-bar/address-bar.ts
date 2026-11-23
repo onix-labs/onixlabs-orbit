@@ -52,6 +52,8 @@ export class AddressBar {
   public readonly navigate: OutputEmitterRef<string> = output<string>();
   public readonly runCommand: OutputEmitterRef<TabCommand> = output<TabCommand>();
   public readonly openMenu: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
+  /** The shield: what was blocked on the page, and blocking on or off for its site. */
+  public readonly openShield: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
   public readonly editBookmark: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
   public readonly toggleSidePanel: OutputEmitterRef<void> = output();
 
@@ -62,6 +64,12 @@ export class AddressBar {
   protected readonly isWebPage: Signal<boolean> = computed<boolean>((): boolean => {
     const tab: TabState | undefined = this.tab();
     return tab !== undefined && tab.internalPage === undefined && tab.error === undefined;
+  });
+  protected readonly blockedLabel: Signal<string> = computed<string>((): string => {
+    const count: number = this.tab()?.blockedCount ?? 0;
+    return count === 0
+      ? 'Ad and tracker blocking'
+      : `${String(count)} ${count === 1 ? 'ad or tracker' : 'ads and trackers'} blocked on this page`;
   });
   protected readonly siteIcon: Signal<string> = computed<string>((): string => {
     const tab: TabState | undefined = this.tab();
@@ -181,6 +189,12 @@ export class AddressBar {
   protected menu(event: Event): void {
     if (event.currentTarget instanceof Element) {
       this.openMenu.emit(anchorOf(event.currentTarget));
+    }
+  }
+
+  protected shield(event: Event): void {
+    if (event.currentTarget instanceof Element) {
+      this.openShield.emit(anchorOf(event.currentTarget));
     }
   }
 

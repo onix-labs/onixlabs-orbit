@@ -23,10 +23,22 @@ describe('BrowserPreferencesStore', (): void => {
   });
 
   it('keeps a change across a restart', async (): Promise<void> => {
-    await new BrowserPreferencesStore(database, createSilentLogger()).update({ pdfs: PdfHandling.Download });
+    await new BrowserPreferencesStore(database, createSilentLogger()).update({
+      ...defaultBrowserPreferences,
+      pdfs: PdfHandling.Download,
+    });
     const reloaded: BrowserPreferencesStore = new BrowserPreferencesStore(database, createSilentLogger());
     await reloaded.load();
     expect(reloaded.preferences.pdfs).toBe(PdfHandling.Download);
+  });
+
+  it('gives a preference added later its default, keeping the rest', async (): Promise<void> => {
+    await database.transaction([
+      { sql: 'INSERT INTO browser_preferences (id, state) VALUES (1, \'{"pdfs":"download"}\')', parameters: [] },
+    ]);
+    const store: BrowserPreferencesStore = new BrowserPreferencesStore(database, createSilentLogger());
+    await store.load();
+    expect(store.preferences).toEqual({ ...defaultBrowserPreferences, pdfs: PdfHandling.Download });
   });
 
   it('falls back to the defaults for a damaged row', async (): Promise<void> => {

@@ -6,4 +6,8 @@ import type { PdfHandling } from './pdf-handling';
 export interface BrowserPreferences {
   /** What a PDF link does. */
   readonly pdfs: PdfHandling;
+  /** Whether ads and trackers are blocked in the browser's windows. */
+  readonly blockAds: boolean;
+  /** Whether they are blocked in docked apps too (off at first: web apps break more easily). */
+  readonly blockAdsInDockedApps: boolean;
 }

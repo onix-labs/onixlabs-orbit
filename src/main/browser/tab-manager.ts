@@ -37,6 +37,8 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
 const closedTabsKept: number = 25;
 // A navigation replaced by another reports this; it is not a failure worth showing.
 const abortedCode: number = -3;
+// Blocked requests come in bursts; the window hears of them once a burst has passed.
+const countDelayMs: number = 250;
 
 const internalTitles: Readonly<Record<InternalPage, string>> = {
   [InternalPage.NewTab]: 'New Tab',
@@ -58,6 +60,7 @@ export class TabManager extends PageReports {
   private lock: WindowLock = unlockedWindow;
   private readonly closed: Array<ClosedTab> = [];
   private pendingRestore: SavedTabs | undefined = undefined;
+  private countTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public constructor(private readonly dependencies: TabManagerDependencies) {
     super();
@@ -471,6 +474,9 @@ export class TabManager extends PageReports {
   }
 
   public dispose(): void {
+    if (this.countTimer !== undefined) {
+      clearTimeout(this.countTimer);
+    }
     for (const entry of this.tabs.values()) {
       entry.view.close();
     }
@@ -549,6 +555,7 @@ export class TabManager extends PageReports {
       isAudible: false,
       isMuted: false,
       zoomFactor: 1,
+      blockedCount: 0,
       internalPage: undefined,
       error: undefined,
     };
@@ -709,7 +716,8 @@ export class TabManager extends PageReports {
     const title: string = state.title;
     entry.state = {
       ...entry.state,
-      url: entry.state.error === undefined ? state.url : entry.state.url,
+      // Before its first page arrives a page reports no address; the tab keeps the one it is loading.
+      url: entry.state.error === undefined && state.url !== '' ? state.url : entry.state.url,
       title: entry.state.error === undefined ? title : entry.state.title,
       faviconUrl: state.faviconUrl,
       isLoading: state.isLoading,
@@ -777,7 +785,29 @@ export class TabManager extends PageReports {
     }
   }
 
+  /**
+   * Counts a request the blocker stopped for a tab's page, for the shield by the address bar. The
+   * window hears of the count a moment later, once for a burst of them.
+   * @param contentsId The page.
+   */
+  public pageBlocked(contentsId: number): void {
+    const id: TabId | undefined = this.tabForContents(contentsId);
+    const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
+    if (entry === undefined) {
+      return;
+    }
+    entry.state = { ...entry.state, blockedCount: entry.state.blockedCount + 1 };
+    this.countTimer ??= setTimeout((): void => {
+      this.countTimer = undefined;
+      this.changed();
+    }, countDelayMs);
+  }
+
   public pageNavigationStarted(entry: TabEntry, url: string): void {
+    // A new page's count starts again.
+    if (entry.state.blockedCount !== 0) {
+      entry.state = { ...entry.state, blockedCount: 0 };
+    }
     if (entry.state.error !== undefined) {
       entry.state = { ...entry.state, error: undefined, url };
       this.placeActive();

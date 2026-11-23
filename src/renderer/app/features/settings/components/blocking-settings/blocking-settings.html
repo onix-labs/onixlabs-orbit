@@ -1,0 +1,40 @@
+<pebble-card>
+  <h2 class="blocking__heading">Ads and trackers</h2>
+  <pebble-switch data-testid="block-ads" [value]="preferences().blockAds" (valueChange)="setBlocking($event)">
+    Block ads and trackers
+    <span class="blocking__muted">(with the EasyList and EasyPrivacy lists, kept up to date)</span>
+  </pebble-switch>
+  <pebble-switch
+    data-testid="block-ads-in-docked-apps"
+    [value]="preferences().blockAdsInDockedApps"
+    (valueChange)="setBlockingInDockedApps($event)"
+  >
+    Block them in docked apps too
+    <span class="blocking__muted">(web apps break more easily, so this starts off)</span>
+  </pebble-switch>
+  <h3 class="blocking__subheading">Sites where blocking is off</h3>
+  @if (sites().length === 0) {
+    <p class="blocking__muted" data-testid="blocking-exceptions-empty">
+      None. Turn blocking off for a site from the shield by the address bar.
+    </p>
+  } @else {
+    <ul class="blocking__sites" data-testid="blocking-exceptions">
+      @for (site of sites(); track site) {
+        <li class="blocking__site">
+          <span>{{ site }}</span>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Block ads and trackers on ' + site + ' again'"
+            [attr.data-testid]="'allow-again-' + site"
+            (click)="allowAgain(site)"
+          >
+            <pebble-icon name="x" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</pebble-card>
