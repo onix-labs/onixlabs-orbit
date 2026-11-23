@@ -1,3 +1,5 @@
+import type { MailUnsubscribe } from '../mail-unsubscribe';
+import { parseListUnsubscribe } from '../parse-list-unsubscribe';
 import type { Account } from '../../accounts/account';
 import { findMeetingLinks } from '../find-meeting-links';
 import { htmlToText } from '../html-to-text';
@@ -508,8 +510,15 @@ export class PretendMailbox {
       meetingLinks: findMeetingLinks(seed.body.content),
       invitationUid: invitation === undefined ? undefined : parseIcsUid(invitation.content),
       remoteImagesAllowed: false,
+      ...this.unsubscribeOf(seed),
     };
     return { message, files };
+  }
+
+  private unsubscribeOf(seed: PretendSeedMessage): { readonly unsubscribe?: MailUnsubscribe } {
+    const unsubscribe: MailUnsubscribe | undefined =
+      seed.listUnsubscribe === undefined ? undefined : parseListUnsubscribe(...seed.listUnsubscribe);
+    return unsubscribe === undefined ? {} : { unsubscribe };
   }
 
   private find(id: MailMessageId): PretendEntry | undefined {

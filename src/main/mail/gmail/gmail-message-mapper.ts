@@ -1,3 +1,5 @@
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
+import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
 import { htmlToText } from '@shared/mail/html-to-text';
 import { isMailAttachmentId } from '@shared/mail/is-mail-attachment-id';
@@ -126,6 +128,15 @@ export class GmailMessageMapper {
       replyTo: parseAddressList(header(dto.payload, 'Reply-To')),
       body,
       attachments,
+      ...this.unsubscribeOf(dto.payload),
     };
+  }
+
+  private unsubscribeOf(payload: GmailPartDto | undefined): { readonly unsubscribe?: MailUnsubscribe } {
+    const unsubscribe: MailUnsubscribe | undefined = parseListUnsubscribe(
+      header(payload, 'List-Unsubscribe'),
+      header(payload, 'List-Unsubscribe-Post'),
+    );
+    return unsubscribe === undefined ? {} : { unsubscribe };
   }
 }

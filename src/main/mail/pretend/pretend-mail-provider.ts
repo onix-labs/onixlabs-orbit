@@ -1,3 +1,5 @@
+import { MailBodyKind } from '@shared/mail/mail-body-kind';
+import type { MailAddress } from '@shared/mail/mail-address';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
@@ -118,7 +120,30 @@ export class PretendMailProvider extends MailProvider {
       replyTo: message.replyTo,
       body: message.body,
       attachments: message.attachments,
+      ...(message.unsubscribe === undefined ? {} : { unsubscribe: message.unsubscribe }),
     });
+  }
+
+  public override async getSource(message: MailMessageSummary): Promise<string> {
+    const full: MailMessage | undefined = this.mailbox.message(message.id);
+    if (full === undefined) {
+      throw new MailNotFoundError('There is no such message.');
+    }
+    const address: (who: MailAddress) => string = (who: MailAddress): string =>
+      who.name === '' ? who.address : `"${who.name}" <${who.address}>`;
+    return Promise.resolve(
+      [
+        `From: ${address(full.from)}`,
+        `To: ${full.to.map(address).join(', ')}`,
+        `Subject: ${full.subject}`,
+        `Date: ${new Date(full.receivedAt).toUTCString()}`,
+        `Message-ID: <${full.id}@orbit.example>`,
+        'MIME-Version: 1.0',
+        `Content-Type: ${full.body.kind === MailBodyKind.Html ? 'text/html' : 'text/plain'}; charset=utf-8`,
+        '',
+        full.body.content,
+      ].join('\r\n'),
+    );
   }
 
   public async getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent> {

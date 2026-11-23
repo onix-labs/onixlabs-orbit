@@ -1,3 +1,5 @@
+import { AccountProvider } from '@shared/accounts/account-provider';
+import type { OneClickUnsubscriber } from './unsubscribe/one-click-unsubscriber';
 import type { Account } from '@shared/accounts/account';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -79,6 +81,8 @@ import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
+/** The most of a message's source View Source shows. */
+const maximumSource: number = 2 * 1024 * 1024;
 /** The most messages of one conversation the reading pane shows. */
 const maximumConversation: number = 200;
 /** Folders are followed this far up when checking where one sits. */
@@ -108,6 +112,7 @@ export class MailService {
     private readonly contacts: MailContactStore,
     private readonly localDrafts: LocalDraftStore,
     private readonly logger: AppLogger,
+    private readonly oneClick?: OneClickUnsubscriber,
   ) {}
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -257,6 +262,7 @@ export class MailService {
       invitationUid: detail.invitationUid,
       remoteImagesAllowed: await this.cache.isSenderTrusted(latest.from.address),
       ...(labelled ? { labelIds: await this.cache.foldersOf(ref.accountId, ref.messageId) } : {}),
+      ...(detail.unsubscribe === undefined ? {} : { unsubscribe: detail.unsubscribe }),
     };
   }
 
@@ -646,6 +652,52 @@ export class MailService {
       request.attachmentId,
     );
     return { fileName: await this.saver.save(attachment.name, content.bytes) };
+  }
+
+  /**
+   * Leaves the list a message came from the one-click way (RFC 8058), at the address in the
+   * message's own `List-Unsubscribe` header as Orbit read it: never an address the window names.
+   * The pretend inbox only pretends.
+   * @param ref The message.
+   * @returns Returns `true` once the list answered.
+   */
+  public async unsubscribe(ref: MessageRef): Promise<boolean> {
+    const account: Account = await this.account(ref.accountId);
+    const detail: MailMessageDetail = await this.details.load(account, await this.summary(ref));
+    const web: string | undefined = detail.unsubscribe?.isOneClick === true ? detail.unsubscribe.web : undefined;
+    if (web === undefined) {
+      throw new MailUnsupportedError('This message can’t be unsubscribed from in one click.');
+    }
+    if (account.provider === AccountProvider.Pretend) {
+      return true;
+    }
+    if (this.oneClick === undefined) {
+      throw new MailUnsupportedError('Unsubscribing is not set up.');
+    }
+    await this.oneClick.post(web);
+    return true;
+  }
+
+  /**
+   * A message as it was sent, headers and all, for View Source; cut at two megabytes.
+   * @param ref The message.
+   * @returns Returns the source text.
+   */
+  public async source(ref: MessageRef): Promise<string> {
+    const account: Account = await this.account(ref.accountId);
+    const text: string = await this.provider(account).getSource(await this.summary(ref));
+    return text.length > maximumSource ? `${text.slice(0, maximumSource)}\n\n[The rest is not shown.]` : text;
+  }
+
+  /**
+   * Keeps a message printed to PDF in the Downloads folder.
+   * @param title The message's subject, for the file's name.
+   * @param bytes The PDF.
+   * @returns Returns the file's name.
+   */
+  public async savePdf(title: string, bytes: Uint8Array): Promise<SavedAttachment> {
+    const name: string = (title.trim() === '' ? 'Message' : title.trim()).slice(0, 120);
+    return { fileName: await this.saver.save(safeFileName(`${name}.pdf`), bytes) };
   }
 
   /**

@@ -1,3 +1,4 @@
+import { gmailRawSchema } from './dto/gmail-raw-schema';
 import { randomBytes } from 'node:crypto';
 
 import type { Account } from '@shared/accounts/account';
@@ -341,6 +342,14 @@ export class GmailMailProvider extends MailProvider {
       gmailMessageSchema,
     );
     return this.mapper.toFetched(summary, dto);
+  }
+
+  public override async getSource(message: MailMessageSummary): Promise<string> {
+    const answer: { readonly raw: string } = await this.gmail.get(
+      `/messages/${encodeURIComponent(message.id)}?format=raw`,
+      gmailRawSchema,
+    );
+    return Buffer.from(answer.raw, 'base64url').toString('utf8');
   }
 
   public async getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent> {

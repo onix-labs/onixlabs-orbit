@@ -1,3 +1,4 @@
+import type { PrintRequest } from '@shared/mail/print-request';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
@@ -400,6 +401,33 @@ export class PreviewMail implements MailApi {
     for (const listener of this.openListeners) {
       listener(ref);
     }
+  }
+
+  /** Messages left in one click, for tests. */
+  public readonly unsubscribed: Array<MailMessageId> = [];
+  public readonly printed: Array<string> = [];
+
+  public async unsubscribe(ref: MessageRef): Promise<boolean> {
+    if (this.mailbox.message(ref.messageId)?.unsubscribe?.isOneClick !== true) {
+      return Promise.reject(new Error('Not a one-click list.'));
+    }
+    this.unsubscribed.push(ref.messageId);
+    return Promise.resolve(true);
+  }
+
+  public async getSource(ref: MessageRef): Promise<string> {
+    const message: MailMessage | undefined = this.mailbox.message(ref.messageId);
+    return Promise.resolve(message === undefined ? '' : `Subject: ${message.subject}\r\n\r\n${message.body.content}`);
+  }
+
+  public async print(request: PrintRequest): Promise<boolean> {
+    this.printed.push(request.title);
+    return Promise.resolve(true);
+  }
+
+  public async savePdf(request: PrintRequest): Promise<SavedAttachment> {
+    this.printed.push(request.title);
+    return Promise.resolve({ fileName: `${request.title}.pdf` });
   }
 
   public async getConversation(ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> {

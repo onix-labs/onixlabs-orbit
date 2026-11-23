@@ -14,6 +14,11 @@ import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract
 import { mailOpenRequestedContract } from '@shared/ipc/contracts/mail-open-requested-contract';
 import { getMailInlineImagesContract } from '@shared/ipc/contracts/get-mail-inline-images-contract';
 import { getMailConversationContract } from '@shared/ipc/contracts/get-mail-conversation-contract';
+import { unsubscribeMailContract } from '@shared/ipc/contracts/unsubscribe-mail-contract';
+import { getMailSourceContract } from '@shared/ipc/contracts/get-mail-source-contract';
+import { printMailContract } from '@shared/ipc/contracts/print-mail-contract';
+import { saveMailPdfContract } from '@shared/ipc/contracts/save-mail-pdf-contract';
+import type { PrintRequest } from '@shared/mail/print-request';
 import type { InlineImage } from '@shared/mail/inline-image';
 import { getMailNotificationSettingsContract } from '@shared/ipc/contracts/get-mail-notification-settings-contract';
 import { saveMailNotificationSettingsContract } from '@shared/ipc/contracts/save-mail-notification-settings-contract';
@@ -162,6 +167,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const saveToNotes: Invoker<MessageRef, CopiedMessage> = createInvoker(port, saveMailToNotesContract);
   const onChanged: Subscriber<MailChange> = createSubscriber(port, mailChangedContract);
   const onOpenRequested: Subscriber<MessageRef> = createSubscriber(port, mailOpenRequestedContract);
+  const unsubscribe: Invoker<MessageRef, boolean> = createInvoker(port, unsubscribeMailContract);
+  const getSource: Invoker<MessageRef, string> = createInvoker(port, getMailSourceContract);
+  const print: Invoker<PrintRequest, boolean> = createInvoker(port, printMailContract);
+  const savePdf: Invoker<PrintRequest, SavedAttachment> = createInvoker(port, saveMailPdfContract);
   const getConversation: Invoker<MessageRef, ReadonlyArray<MailMessageSummary>> = createInvoker(
     port,
     getMailConversationContract,
@@ -223,6 +232,10 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     onOpenRequested: (listener: MessageRefListener): Unsubscribe => onOpenRequested(listener),
     getInlineImages: async (ref: MessageRef): Promise<ReadonlyArray<InlineImage>> => getInlineImages(ref),
     getConversation: async (ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> => getConversation(ref),
+    unsubscribe: async (ref: MessageRef): Promise<boolean> => unsubscribe(ref),
+    getSource: async (ref: MessageRef): Promise<string> => getSource(ref),
+    print: async (request: PrintRequest): Promise<boolean> => print(request),
+    savePdf: async (request: PrintRequest): Promise<SavedAttachment> => savePdf(request),
     getNotificationSettings: async (): Promise<MailNotificationSettings> => getNotificationSettings(undefined),
     saveNotificationSettings: async (settings: MailNotificationSettings): Promise<boolean> =>
       saveNotificationSettings(settings),

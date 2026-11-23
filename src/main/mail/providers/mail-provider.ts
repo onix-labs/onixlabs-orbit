@@ -75,6 +75,15 @@ export abstract class MailProvider {
   public abstract getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent>;
 
   /**
+   * A message as it was sent: its headers and body in MIME, for View Source.
+   * @param _message The message.
+   * @returns Returns the source text.
+   */
+  public async getSource(_message: MailMessageSummary): Promise<string> {
+    return Promise.reject(new MailUnsupportedError('This account can’t show a message’s source.'));
+  }
+
+  /**
    * The pictures a message carries for its body to show in place (`cid:`), within the limits.
    * By default each named in the message's attachments is fetched in turn.
    * @param message The message.

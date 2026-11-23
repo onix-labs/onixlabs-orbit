@@ -462,6 +462,10 @@
             (openLink)="openLink($event)"
             (openMessage)="open($event)"
             (keyPressed)="onKeydown($event)"
+            (printMessage)="store.print($event)"
+            (savePdf)="store.savePdf($event)"
+            (viewSource)="viewSource(message)"
+            (unsubscribe)="unsubscribe(message)"
           />
         } @else if (store.isOpening()) {
           <div class="mail__loading"><pebble-spinner label="Opening message" /></div>

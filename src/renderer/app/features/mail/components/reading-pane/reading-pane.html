@@ -314,6 +314,52 @@
     >
       <pebble-icon name="magnifying-glass-plus" label="Larger" />
     </button>
+    <button
+      type="button"
+      pebble-button
+      title="Print"
+      data-testid="print"
+      [size]="small"
+      [variant]="ghost"
+      (click)="printMessage.emit(printable())"
+    >
+      <pebble-icon name="printer" label="Print" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      title="Save as PDF"
+      data-testid="save-pdf"
+      [size]="small"
+      [variant]="ghost"
+      (click)="savePdf.emit(printable())"
+    >
+      <pebble-icon name="file-pdf" label="Save as PDF" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      title="View source"
+      data-testid="view-source"
+      [size]="small"
+      [variant]="ghost"
+      (click)="viewSource.emit()"
+    >
+      <pebble-icon name="code" label="View source" />
+    </button>
+    @if (message().unsubscribe !== undefined) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="unsubscribe"
+        title="Stop getting this newsletter"
+        [size]="small"
+        [variant]="ghost"
+        (click)="unsubscribe.emit()"
+      >
+        Unsubscribe
+      </button>
+    }
     @if (canShowDark()) {
       <button
         type="button"

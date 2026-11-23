@@ -1,3 +1,4 @@
+import { escapeHtml } from '@shared/mail/escape-html';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -98,6 +99,12 @@ export class ReadingPane {
   public readonly openMessage: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();
   public readonly keyPressed: OutputEmitterRef<KeyboardEvent> = output<KeyboardEvent>();
   public readonly labelChange: OutputEmitterRef<LabelChange> = output<LabelChange>();
+  /** Print the message: the document to print. */
+  public readonly printMessage: OutputEmitterRef<string> = output<string>();
+  /** Keep the message as a PDF: the document to print to it. */
+  public readonly savePdf: OutputEmitterRef<string> = output<string>();
+  public readonly viewSource: OutputEmitterRef<void> = output();
+  public readonly unsubscribe: OutputEmitterRef<void> = output();
 
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
@@ -141,6 +148,30 @@ export class ReadingPane {
         : buildMailFrameDocument(sanitized, this.imagesAllowed(), { isDark: this.isDarkShown(), zoom: this.zoom() });
     },
   );
+  /**
+   * The message as it prints: its subject, sender, recipients and date above its body, all escaped,
+   * in the same sanitised document the frame shows (as sent, not dark).
+   */
+  protected readonly printable: Signal<string> = computed<string>((): string => {
+    const message: MailMessage = this.message();
+    const heading: string = [
+      `<h2>${escapeHtml(message.subject || '(no subject)')}</h2>`,
+      `<p>From: ${escapeHtml(formatAddressList([message.from]))}<br>`,
+      `To: ${escapeHtml(formatAddressList(message.to))}<br>`,
+      `${escapeHtml(this.received())}</p><hr>`,
+    ].join('');
+    const sanitized: SanitizedMail | undefined = this.sanitized();
+    return buildMailFrameDocument(
+      {
+        body: heading + (sanitized?.body ?? `<pre>${escapeHtml(message.body.content)}</pre>`),
+        styles: sanitized?.styles ?? '',
+        blockedImages: 0,
+        isDesigned: true,
+      },
+      this.imagesAllowed(),
+    );
+  });
+
   /** A plain-text message, split where the earlier messages it quotes begin. */
   protected readonly quotedText: Signal<QuotedText> = computed<QuotedText>((): QuotedText =>
     this.message().body.kind === MailBodyKind.Text

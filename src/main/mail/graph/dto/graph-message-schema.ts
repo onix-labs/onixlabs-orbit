@@ -35,5 +35,9 @@ export const graphMessageSchema: ZodType<GraphMessageDto> = z.object({
   parentFolderId: z.string().nullish(),
   body: z.object({ contentType: z.string().nullish(), content: z.string().nullish() }).nullish(),
   attachments: z.array(attachment).nullish(),
+  internetMessageHeaders: z
+    .array(z.object({ name: z.string(), value: z.string() }))
+    .max(500)
+    .nullish(),
   '@removed': z.object({ reason: z.string().optional() }).optional(),
 });

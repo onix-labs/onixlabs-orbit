@@ -20,4 +20,6 @@ export interface PretendSeedMessage {
   readonly isFlagged: boolean;
   readonly body: MailBody;
   readonly attachments: ReadonlyArray<PretendSeedAttachment>;
+  /** The `List-Unsubscribe` and `List-Unsubscribe-Post` headers, for a newsletter. */
+  readonly listUnsubscribe?: readonly [string, string] | undefined;
 }

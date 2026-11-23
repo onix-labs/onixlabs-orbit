@@ -1,3 +1,6 @@
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { expect, type FrameLocator, type Locator, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
@@ -79,6 +82,43 @@ test('shows plain mail in dark colours in dark mode, with the original a click a
     await row(orbit, 'Issue 142: Calm interfaces').click();
     await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Issue 142: Calm interfaces');
     await expect(orbit.window.getByTestId('original-colours')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('shows a message’s source, and keeps it as a PDF in Downloads', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Project kickoff on Monday').click();
+    await orbit.window.getByTestId('view-source').click();
+    await expect(orbit.window.getByTestId('source-text')).toContainText('Subject: Project kickoff on Monday');
+    await orbit.window.getByTestId('source-dialog').getByRole('button', { name: 'Done' }).click();
+    await expect(orbit.window.getByTestId('source-dialog')).toHaveCount(0);
+
+    await orbit.window.getByTestId('save-pdf').click();
+    await expect(orbit.window.getByText('Saved Project kickoff on Monday.pdf to Downloads')).toBeVisible();
+    expect(await readdir(join(orbit.dataFolder, 'Downloads'))).toContain('Project kickoff on Monday.pdf');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('unsubscribes from a newsletter in one click, after asking', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Issue 142: Calm interfaces').click();
+    await orbit.window.getByTestId('unsubscribe').click();
+    await expect(
+      orbit.window.getByText('Orbit will ask weekindesign.example to stop sending you this mail.'),
+    ).toBeVisible();
+    await orbit.window.getByTestId('confirm-ok').click();
+    await expect(orbit.window.getByText('Unsubscribed. It can take a few days for the mail to stop.')).toBeVisible();
+
+    await row(orbit, 'Dinner on Saturday?').click();
+    await expect(orbit.window.getByTestId('unsubscribe')).toHaveCount(0);
   } finally {
     await orbit.dispose();
   }

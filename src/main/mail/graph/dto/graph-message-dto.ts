@@ -23,5 +23,7 @@ export interface GraphMessageDto {
   readonly parentFolderId?: string | null | undefined;
   readonly body?: GraphItemBodyDto | null | undefined;
   readonly attachments?: ReadonlyArray<GraphAttachmentDto> | null | undefined;
+  /** The message's internet headers, when asked for (for `List-Unsubscribe`). */
+  readonly internetMessageHeaders?: ReadonlyArray<{ readonly name: string; readonly value: string }> | null | undefined;
   readonly '@removed'?: GraphRemovedDto | undefined;
 }

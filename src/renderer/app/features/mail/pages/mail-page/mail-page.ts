@@ -72,6 +72,9 @@ import type { FolderNameDialogData } from '../../components/folder-name-dialog/f
 import type { FolderNode } from '../../services/folder-node';
 import { folderTree } from '../../services/folder-tree';
 import { ShortcutHelp } from '../../components/shortcut-help/shortcut-help';
+import { SourceDialog } from '../../components/source-dialog/source-dialog';
+import type { SourceDialogData } from '../../components/source-dialog/source-dialog-data';
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
 import type { ListView } from '../../services/list-view';
 import { rowKey } from '../../services/row-key';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
@@ -696,6 +699,58 @@ export class MailPage implements OnInit {
   protected async openLink(url: string): Promise<void> {
     if ((await this.links.open(url)) === MailLinkKind.Mail) {
       await this.compose(ComposeMode.New, parseMailtoUrl(url));
+    }
+  }
+
+  protected viewSource(message: MailMessage): void {
+    this.dialogs.open<undefined, SourceDialogData, SourceDialog>(SourceDialog, {
+      data: { ref: { accountId: message.accountId, messageId: message.id }, subject: message.subject },
+      label: 'Message source',
+      width: '48rem',
+    });
+  }
+
+  /**
+   * Leaves a newsletter's list, asking first and saying where the request goes: in one click where
+   * the list allows, else by writing to its address or opening its page.
+   */
+  protected async unsubscribe(message: MailMessage): Promise<void> {
+    const way: MailUnsubscribe | undefined = message.unsubscribe;
+    if (way === undefined) {
+      return;
+    }
+    const sender: string = message.from.address.split('@').at(-1)?.toLowerCase() ?? '';
+    const name: string = message.from.name === '' ? message.from.address : message.from.name;
+    if (way.isOneClick && way.web !== undefined) {
+      const host: string = new URL(way.web).hostname;
+      const isElsewhere: boolean =
+        sender !== '' && host !== sender && !host.endsWith(`.${sender}`) && !sender.endsWith(`.${host}`);
+      const isSure: boolean = await this.confirm.ask({
+        heading: `Unsubscribe from ${name}?`,
+        message:
+          `Orbit will ask ${host} to stop sending you this mail.` +
+          (isElsewhere ? ` That isn’t the sender’s own address (${sender}).` : ''),
+        confirmLabel: 'Unsubscribe',
+      });
+      if (isSure) {
+        await this.store.unsubscribeOneClick();
+      }
+      return;
+    }
+    if (way.mailto !== undefined) {
+      await this.compose(ComposeMode.New, parseMailtoUrl(way.mailto));
+      return;
+    }
+    if (way.web !== undefined) {
+      const host: string = new URL(way.web).hostname;
+      const isSure: boolean = await this.confirm.ask({
+        heading: `Unsubscribe from ${name}?`,
+        message: `Orbit will open ${host} in the browser, where you can finish unsubscribing.`,
+        confirmLabel: 'Open the page',
+      });
+      if (isSure) {
+        await this.links.open(way.web);
+      }
     }
   }
 

@@ -37,6 +37,15 @@ export class GraphClient {
     return parseJsonBody(response, schema, 'Microsoft Graph response');
   }
 
+  /**
+   * A text answer, such as a message's MIME source.
+   * @param path The path.
+   * @returns Returns the text.
+   */
+  public async getText(path: string): Promise<string> {
+    return (await this.request(HttpMethod.Get, path, undefined, { accept: 'text/plain' })).body;
+  }
+
   public async post<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
     const response: HttpResponse = await this.request(HttpMethod.Post, path, body, {});
     return parseJsonBody(response, schema, 'Microsoft Graph response');

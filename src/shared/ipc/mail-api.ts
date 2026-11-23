@@ -1,3 +1,4 @@
+import type { PrintRequest } from '../mail/print-request';
 import type { InlineImage } from '../mail/inline-image';
 import type { MailNotificationSettings } from '../mail/mail-notification-settings';
 import type { MessageRefListener } from '../mail/message-ref-listener';
@@ -109,5 +110,10 @@ export interface MailApi {
   getInlineImages(ref: MessageRef): Promise<ReadonlyArray<InlineImage>>;
   /** The whole conversation a message is part of, oldest first. */
   getConversation(ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>>;
+  /** Leaves the list a message came from in one click. */
+  unsubscribe(ref: MessageRef): Promise<boolean>;
+  getSource(ref: MessageRef): Promise<string>;
+  print(request: PrintRequest): Promise<boolean>;
+  savePdf(request: PrintRequest): Promise<SavedAttachment>;
   saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;
 }

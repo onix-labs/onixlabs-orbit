@@ -1,3 +1,6 @@
+import { HttpOneClickUnsubscriber } from './unsubscribe/http-one-click-unsubscriber';
+import { ElectronMailPrinter } from './printing/electron-mail-printer';
+import { MailPrintHandlers } from './printing/mail-print-handlers';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -197,6 +200,7 @@ export class MailModule extends FeatureModule {
       contacts,
       localDrafts,
       context.logger,
+      new HttpOneClickUnsubscriber(http),
     );
 
     const signatures: MailSignatureStore = new MailSignatureStore(context.database);
@@ -213,6 +217,7 @@ export class MailModule extends FeatureModule {
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
+    new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
     new MailNotificationHandlers(notificationSettings, async (): Promise<void> => {
       await showBadge(await cache.unreadInboxCount());
     }).register(context.ipc);

@@ -535,6 +535,25 @@ describe('GraphMailProvider', (): void => {
     expect(http.sent).toHaveLength(1);
   });
 
+  it('reads a newsletter’s List-Unsubscribe header from its internet headers', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /messages\/AAMk-1\?\$select=.*internetMessageHeaders/,
+      body: {
+        ...message,
+        body: { contentType: 'html', content: '<p>News</p>' },
+        internetMessageHeaders: [
+          { name: 'List-Unsubscribe', value: '<https://news.example/u>, <javascript:alert(1)>' },
+          { name: 'List-Unsubscribe-Post', value: 'List-Unsubscribe=One-Click' },
+        ],
+      },
+    });
+
+    const fetched: FetchedMessage = await provider.getMessage(summaryOf(message));
+
+    expect(fetched.unsubscribe).toEqual({ web: 'https://news.example/u', isOneClick: true });
+  });
+
   it('puts a folder id in a path only escaped', async (): Promise<void> => {
     const odd: MailFolder = { ...inbox(), id: asFolderId('a/../b?x=1'), role: MailFolderRole.Other };
     http.reply({ method: HttpMethod.Patch, url: /mailFolders\/a%2F\.\.%2Fb%3Fx%3D1$/, status: 200, body: {} });

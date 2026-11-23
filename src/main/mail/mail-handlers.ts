@@ -18,6 +18,8 @@ import { applyToMailFolderContract } from '@shared/ipc/contracts/apply-to-mail-f
 import { createMailFolderContract } from '@shared/ipc/contracts/create-mail-folder-contract';
 import { getMailInlineImagesContract } from '@shared/ipc/contracts/get-mail-inline-images-contract';
 import { getMailConversationContract } from '@shared/ipc/contracts/get-mail-conversation-contract';
+import { unsubscribeMailContract } from '@shared/ipc/contracts/unsubscribe-mail-contract';
+import { getMailSourceContract } from '@shared/ipc/contracts/get-mail-source-contract';
 import type { InlineImage } from '@shared/mail/inline-image';
 import { deleteMailFolderContract } from '@shared/ipc/contracts/delete-mail-folder-contract';
 import { moveMailFolderContract } from '@shared/ipc/contracts/move-mail-folder-contract';
@@ -141,6 +143,8 @@ export class MailHandlers {
     registry.handle(applyToMailFolderContract, async (request: FolderActionRequest): Promise<FolderActionResult> =>
       this.mail.applyToFolder(request),
     );
+    registry.handle(unsubscribeMailContract, async (ref: MessageRef): Promise<boolean> => this.mail.unsubscribe(ref));
+    registry.handle(getMailSourceContract, async (ref: MessageRef): Promise<string> => this.mail.source(ref));
     registry.handle(getMailConversationContract, async (ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> =>
       this.mail.conversation(ref),
     );

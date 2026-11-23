@@ -291,6 +291,10 @@ export const pretendSeed: ReadonlyArray<PretendSeedMessage> = [
     isFlagged: false,
     body: { kind: MailBodyKind.Html, content: newsletter },
     attachments: [],
+    listUnsubscribe: [
+      '<https://weekindesign.example/unsubscribe?u=4471>, <mailto:leave@weekindesign.example?subject=unsubscribe>',
+      'List-Unsubscribe=One-Click',
+    ],
   },
   {
     key: 'github',

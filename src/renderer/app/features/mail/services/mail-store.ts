@@ -763,6 +763,48 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     await this.reload();
   }
 
+  /**
+   * Prints the open message through the system's print dialog.
+   * @param html The document to print.
+   */
+  public async print(html: string): Promise<void> {
+    try {
+      await this.bridge.mail.print({ html, title: this.openMessage()?.subject ?? '' });
+    } catch {
+      this.toasts.show('Orbit could not print that message.', Intent.Danger);
+    }
+  }
+
+  /**
+   * Keeps the open message as a PDF in Downloads.
+   * @param html The document to print to it.
+   */
+  public async savePdf(html: string): Promise<void> {
+    try {
+      const saved: SavedAttachment = await this.bridge.mail.savePdf({
+        html,
+        title: this.openMessage()?.subject ?? '',
+      });
+      this.toasts.show(`Saved ${saved.fileName} to Downloads`, Intent.Success);
+    } catch {
+      this.toasts.show('Orbit could not save that message as a PDF.', Intent.Danger);
+    }
+  }
+
+  /** Leaves the open message's list in one click, at the address the message itself gives. */
+  public async unsubscribeOneClick(): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      await this.bridge.mail.unsubscribe(ref);
+      this.toasts.show('Unsubscribed. It can take a few days for the mail to stop.', Intent.Success);
+    } catch {
+      this.toasts.show('The list did not answer, so you may still be on it. Try again later.', Intent.Danger);
+    }
+  }
+
   /** Shows the open message's pictures this once. */
   public showImages(): void {
     const message: MailMessage | undefined = this.openMessage();

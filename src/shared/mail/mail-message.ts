@@ -1,3 +1,4 @@
+import type { MailUnsubscribe } from './mail-unsubscribe';
 import type { MailAddress } from './mail-address';
 import type { MailAttachment } from './mail-attachment';
 import type { MailBody } from './mail-body';
@@ -20,4 +21,6 @@ export interface MailMessage extends MailMessageSummary {
   readonly remoteImagesAllowed: boolean;
   /** Every folder it is in, for accounts whose messages carry labels (Gmail); absent otherwise. */
   readonly labelIds?: ReadonlyArray<MailFolderId> | undefined;
+  /** How to leave the list the message came from, when it says. */
+  readonly unsubscribe?: MailUnsubscribe | undefined;
 }

@@ -241,7 +241,7 @@ export class GraphMailProvider extends MailProvider {
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {
     const dto: GraphMessageDto = await this.graph.get(
-      `/me/messages/${encodeURIComponent(summary.id)}?$select=${messageSelect},body,ccRecipients,replyTo&$expand=attachments($select=id,name,contentType,size,isInline)`,
+      `/me/messages/${encodeURIComponent(summary.id)}?$select=${messageSelect},body,ccRecipients,replyTo,internetMessageHeaders&$expand=attachments($select=id,name,contentType,size,isInline)`,
       graphMessageSchema,
       { prefer: 'outlook.body-content-type="html"' },
     );
@@ -261,6 +261,10 @@ export class GraphMailProvider extends MailProvider {
       contentType: dto.contentType ?? 'application/octet-stream',
       bytes: Buffer.from(dto.contentBytes, 'base64'),
     };
+  }
+
+  public override async getSource(message: MailMessageSummary): Promise<string> {
+    return this.graph.getText(`/me/messages/${encodeURIComponent(message.id)}/$value`);
   }
 
   // Graph names a picture's Content-ID only on the attachment itself, so the inline ones are listed

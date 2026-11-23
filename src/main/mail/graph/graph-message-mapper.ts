@@ -1,3 +1,5 @@
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
+import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isMailAttachmentId } from '@shared/mail/is-mail-attachment-id';
 import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
@@ -79,7 +81,21 @@ export class GraphMessageMapper {
             ]
           : [],
       ),
+      ...this.unsubscribeOf(dto),
     };
+  }
+
+  private unsubscribeOf(dto: GraphMessageDto): { readonly unsubscribe?: MailUnsubscribe } {
+    const named: (name: string) => string = (name: string): string =>
+      dto.internetMessageHeaders?.find(
+        (header: { readonly name: string; readonly value: string }): boolean =>
+          header.name.toLowerCase() === name.toLowerCase(),
+      )?.value ?? '';
+    const unsubscribe: MailUnsubscribe | undefined = parseListUnsubscribe(
+      named('List-Unsubscribe'),
+      named('List-Unsubscribe-Post'),
+    );
+    return unsubscribe === undefined ? {} : { unsubscribe };
   }
 
   private address(recipient: GraphRecipientDto | null | undefined): MailAddress {

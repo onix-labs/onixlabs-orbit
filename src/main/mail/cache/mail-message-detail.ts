@@ -1,3 +1,4 @@
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailBody } from '@shared/mail/mail-body';
@@ -12,4 +13,5 @@ export interface MailMessageDetail {
   readonly attachments: ReadonlyArray<MailAttachment>;
   readonly meetingLinks: ReadonlyArray<string>;
   readonly invitationUid?: string | undefined;
+  readonly unsubscribe?: MailUnsubscribe | undefined;
 }

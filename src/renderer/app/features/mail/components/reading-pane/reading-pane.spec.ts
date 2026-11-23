@@ -140,6 +140,28 @@ describe('ReadingPane', (): void => {
     expect(queryByTestId(fixture, 'text-body')?.textContent).not.toContain('Confirmed');
     expect(queryByTestId(fixture, 'show-quoted')).not.toBeUndefined();
   });
+
+  it('prints the message with its header escaped, so a subject can never add markup', async (): Promise<void> => {
+    const message: MailMessage = { ...messageAbout('Dinner'), subject: '<script>alert(1)</script>' };
+    await show(message);
+    const printed: Array<string> = [];
+    fixture.componentInstance.printMessage.subscribe((html: string): void => {
+      printed.push(html);
+    });
+
+    queryByTestId(fixture, 'print')?.click();
+
+    expect(printed[0]).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(printed[0]).not.toContain('<script>alert(1)');
+    expect(printed[0]).toContain("default-src 'none'");
+  });
+
+  it('offers to unsubscribe only from a message that says how', async (): Promise<void> => {
+    await show(messageAbout('Calm interfaces'));
+    expect(queryByTestId(fixture, 'unsubscribe')).not.toBeUndefined();
+    await show(messageAbout('Dinner'));
+    expect(queryByTestId(fixture, 'unsubscribe')).toBeUndefined();
+  });
 });
 
 function folderNamed(message: MailMessage, id: string, name: string, role: MailFolderRole): MailFolder {
