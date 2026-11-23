@@ -25,6 +25,7 @@ import { mapWithConcurrency } from '../map-with-concurrency';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { BatchOutcome } from '../providers/batch-outcome';
 import type { OlderPage } from '../providers/older-page';
 import { MailFolderModel } from '../providers/mail-folder-model';
 import { MailProvider } from '../providers/mail-provider';
@@ -79,6 +80,8 @@ const anyFolderId: MailFolderId = asGmailFolderId('orbit-any-folder');
 /** Messages in these are not in All Mail. */
 const outsideAllMail: ReadonlyArray<string> = ['SPAM', 'TRASH'];
 
+/** Gmail's batchModify takes at most this many messages. */
+const largestBatch: number = 1000;
 /** Drafts are looked up through at most this many pages of a hundred. */
 const maximumDraftPages: number = 5;
 /** Beyond this, a message goes through the upload endpoint rather than as JSON. */
@@ -437,6 +440,41 @@ export class GmailMailProvider extends MailProvider {
     return message.id;
   }
 
+  public override async archiveMany(messages: ReadonlyArray<MailMessageSummary>): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.batchModify(messages, [], ['INBOX']);
+  }
+
+  public override async moveMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: MailFolderId,
+    source?: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    // The bin isn't a label a batch can add; each message is binned on its own.
+    if (destination === 'TRASH') {
+      return super.moveMany(messages, destination, source);
+    }
+    const from: string | undefined = source ?? messages[0]?.folderId;
+    return this.batchModify(
+      messages,
+      destination === allMail ? [] : [destination],
+      from === undefined || from === allMail || from === destination ? [] : [from],
+    );
+  }
+
+  public override async setReadMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isRead: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.batchModify(messages, isRead ? [] : ['UNREAD'], isRead ? ['UNREAD'] : []);
+  }
+
+  public override async setFlaggedMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isFlagged: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.batchModify(messages, isFlagged ? ['STARRED'] : [], isFlagged ? [] : ['STARRED']);
+  }
+
   public override async setLabel(message: MailMessageSummary, label: MailFolderId, isApplied: boolean): Promise<void> {
     if (label === allMail) {
       return;
@@ -553,6 +591,29 @@ export class GmailMailProvider extends MailProvider {
       labels.set(summary.id, folders);
     }
     return summary;
+  }
+
+  // Gmail changes up to a thousand messages' labels in one request; a refused batch fails them all.
+  private async batchModify(
+    messages: ReadonlyArray<MailMessageSummary>,
+    add: ReadonlyArray<string>,
+    remove: ReadonlyArray<string>,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const outcomes: Array<BatchOutcome> = [];
+    for (let start: number = 0; start < messages.length; start += largestBatch) {
+      const chunk: ReadonlyArray<MailMessageSummary> = messages.slice(start, start + largestBatch);
+      try {
+        await this.gmail.postWithoutAnswer('/messages/batchModify', {
+          ids: chunk.map((message: MailMessageSummary): string => message.id),
+          addLabelIds: add,
+          removeLabelIds: remove,
+        });
+        outcomes.push(...chunk.map((message: MailMessageSummary): BatchOutcome => ({ message, newId: message.id })));
+      } catch {
+        outcomes.push(...chunk.map((message: MailMessageSummary): BatchOutcome => ({ message, newId: undefined })));
+      }
+    }
+    return outcomes;
   }
 
   private async modify(

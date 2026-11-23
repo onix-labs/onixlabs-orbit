@@ -13,6 +13,7 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { outgoingHtml } from '@shared/mail/outgoing-html';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
+import { HttpMethod } from '../../net/http-method';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
@@ -39,7 +40,11 @@ import type { GraphClient } from './graph-client';
 import type { OlderPage } from '../providers/older-page';
 import { buildGraphSearch } from '../search/build-graph-search';
 import type { SearchHits } from '../providers/search-hits';
+import type { BatchOutcome } from '../providers/batch-outcome';
+import type { GraphBatchResponseItemDto } from './dto/graph-batch-response-item-dto';
+import type { GraphBatchRequest } from './graph-batch-request';
 import { GraphMessageMapper } from './graph-message-mapper';
+import { runGraphBatch } from './run-graph-batch';
 import type { GraphAttachmentUploader } from './graph-attachment-uploader';
 
 const messageSelect: string =
@@ -332,6 +337,31 @@ export class GraphMailProvider extends MailProvider {
     return this.messageId(moved.id);
   }
 
+  public override async moveMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.moveInBatches(messages, destination);
+  }
+
+  public override async archiveMany(messages: ReadonlyArray<MailMessageSummary>): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.moveInBatches(messages, 'archive');
+  }
+
+  public override async setReadMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isRead: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.patchInBatches(messages, { isRead });
+  }
+
+  public override async setFlaggedMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isFlagged: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.patchInBatches(messages, { flag: { flagStatus: isFlagged ? 'flagged' : 'notFlagged' } });
+  }
+
   public async archive(message: MailMessageSummary): Promise<MailMessageId> {
     const moved: GraphIdDto = await this.graph.post(
       `/me/messages/${encodeURIComponent(message.id)}/move`,
@@ -497,6 +527,48 @@ export class GraphMailProvider extends MailProvider {
       throw error;
     }
     return draftId;
+  }
+
+  // Moves twenty to a request; each moved message answers its new id.
+  private async moveInBatches(
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: string,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const answers: ReadonlyArray<GraphBatchResponseItemDto> = await runGraphBatch(
+      this.graph,
+      messages.map((message: MailMessageSummary): GraphBatchRequest => ({
+        method: HttpMethod.Post,
+        url: `/me/messages/${encodeURIComponent(message.id)}/move`,
+        body: { destinationId: destination },
+      })),
+    );
+    return messages.map((message: MailMessageSummary, index: number): BatchOutcome => {
+      const answer: GraphBatchResponseItemDto | undefined = answers[index];
+      const moved: unknown = answer?.body;
+      const id: unknown = typeof moved === 'object' && moved !== null && 'id' in moved ? moved.id : undefined;
+      return {
+        message,
+        newId: answer !== undefined && answer.status < 300 && isMailMessageId(id) ? id : undefined,
+      };
+    });
+  }
+
+  private async patchInBatches(
+    messages: ReadonlyArray<MailMessageSummary>,
+    change: unknown,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const answers: ReadonlyArray<GraphBatchResponseItemDto> = await runGraphBatch(
+      this.graph,
+      messages.map((message: MailMessageSummary): GraphBatchRequest => ({
+        method: HttpMethod.Patch,
+        url: `/me/messages/${encodeURIComponent(message.id)}`,
+        body: change,
+      })),
+    );
+    return messages.map((message: MailMessageSummary, index: number): BatchOutcome => ({
+      message,
+      newId: (answers[index]?.status ?? 0) < 300 && (answers[index]?.status ?? 0) >= 200 ? message.id : undefined,
+    }));
   }
 
   private async removeAttachments(draftId: MailMessageId): Promise<void> {

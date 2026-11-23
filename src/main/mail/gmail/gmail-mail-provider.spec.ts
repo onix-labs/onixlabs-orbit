@@ -20,6 +20,7 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { BatchOutcome } from '../providers/batch-outcome';
 import type { OlderPage } from '../providers/older-page';
 import type { SearchHits } from '../providers/search-hits';
 import { GmailClient } from './gmail-client';
@@ -527,5 +528,40 @@ describe('GmailMailProvider search', (): void => {
     const asked: URL = new URL(http.sent[0]?.url ?? '');
     expect(asked.searchParams.get('q')).toBe('"report" "OR" "x" is:unread');
     expect(hits.messages.map((message: MailMessageSummary): string => message.id)).toEqual(['m1']);
+  });
+});
+
+describe('GmailMailProvider batches', (): void => {
+  it('archives fifty messages in one request', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient();
+    const provider: GmailMailProvider = new GmailMailProvider(
+      new GmailClient(http, new FixedTokens(), account.id),
+      account,
+      (): number => 0,
+    );
+    http.reply({ method: HttpMethod.Post, url: /\/messages\/batchModify$/, status: 204, body: '' });
+    const fifty: ReadonlyArray<MailMessageSummary> = Array.from(
+      { length: 50 },
+      (_unused: unknown, index: number): MailMessageSummary => ({
+        accountId: account.id,
+        id: asMessageId(`m${String(index)}`),
+        folderId: asFolderId('INBOX'),
+        threadId: asThreadId(`t${String(index)}`),
+        from: { name: '', address: 'a@example.com' },
+        to: [],
+        subject: '',
+        preview: '',
+        receivedAt: '2026-11-20T08:00:00.000Z',
+        isRead: true,
+        isFlagged: false,
+        hasAttachments: false,
+      }),
+    );
+
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.archiveMany(fifty);
+
+    expect(http.sent).toHaveLength(1);
+    expect(JSON.parse(http.sent[0]?.body ?? '{}')).toMatchObject({ removeLabelIds: ['INBOX'] });
+    expect(outcomes.every((outcome: BatchOutcome): boolean => outcome.newId !== undefined)).toBe(true);
   });
 });

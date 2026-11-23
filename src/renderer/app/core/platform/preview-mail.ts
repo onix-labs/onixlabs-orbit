@@ -5,7 +5,11 @@ import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
+import { BulkAction } from '@shared/mail/bulk-action';
+import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
+import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
 import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { MovedMessage } from '@shared/mail/moved-message';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
 import type { DraftSaveResult } from '@shared/mail/draft-save-result';
@@ -123,6 +127,28 @@ export class PreviewMail implements MailApi {
   // The pretend inbox files each message in one folder, as Outlook does.
   public async setLabel(_request: SetLabelRequest): Promise<boolean> {
     return Promise.reject(new Error('The pretend inbox has no labels.'));
+  }
+
+  public async applyToMany(request: BulkMailRequest): Promise<BulkMailResult> {
+    const moved: Array<MovedMessage> = [];
+    let failed: number = 0;
+    for (const id of request.messageIds) {
+      const message: MailMessage | undefined = this.mailbox.message(id);
+      const target: MailFolderId | undefined = this.targetOf(request);
+      if (message === undefined) {
+        failed++;
+      } else if (request.action === BulkAction.MarkRead || request.action === BulkAction.MarkUnread) {
+        this.mailbox.setRead(id, request.action === BulkAction.MarkRead);
+      } else if (request.action === BulkAction.Flag || request.action === BulkAction.Unflag) {
+        this.mailbox.setFlagged(id, request.action === BulkAction.Flag);
+      } else if (target !== undefined && this.mailbox.move(id, target)) {
+        moved.push({ id, fromFolderId: message.folderId });
+      } else {
+        failed++;
+      }
+    }
+    await this.changed(true);
+    return { moved, failed };
   }
 
   public async delete(request: MessageRef): Promise<boolean> {
@@ -320,6 +346,21 @@ export class PreviewMail implements MailApi {
       .folders()
       .filter((folder: MailFolder): boolean => folder.role === MailFolderRole.Inbox)
       .reduce((total: number, folder: MailFolder): number => total + folder.unreadCount, 0);
+  }
+
+  private targetOf(request: BulkMailRequest): MailFolderId | undefined {
+    switch (request.action) {
+      case BulkAction.Archive:
+        return this.mailbox.folderFor(MailFolderRole.Archive);
+      case BulkAction.Delete:
+        return this.mailbox.folderFor(MailFolderRole.Trash);
+      case BulkAction.Junk:
+        return this.mailbox.folderFor(MailFolderRole.Junk);
+      case BulkAction.NotJunk:
+        return this.mailbox.folderFor(MailFolderRole.Inbox);
+      default:
+        return request.folderId;
+    }
   }
 
   private async changed(done: boolean): Promise<boolean> {

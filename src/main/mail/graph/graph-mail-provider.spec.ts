@@ -21,6 +21,7 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { BatchOutcome } from '../providers/batch-outcome';
 import type { OlderPage } from '../providers/older-page';
 import type { SearchHits } from '../providers/search-hits';
 import { GraphAttachmentUploader } from './graph-attachment-uploader';
@@ -425,4 +426,56 @@ describe('GraphMailProvider', (): void => {
     expect(asked.searchParams.get('$search')).toBe('"\\"budget\\""');
     expect(hits.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
   });
+
+  it('moves fifty messages in batches of twenty, noting the ones Graph refused', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Post,
+      url: /\/\$batch$/,
+      repeat: true,
+      body: {
+        responses: Array.from({ length: 20 }, (_unused: unknown, index: number): unknown => ({
+          id: String(index),
+          status: index === 3 ? 403 : 201,
+          body: { id: `moved-${String(index)}` },
+        })),
+      },
+    });
+    const fifty: ReadonlyArray<MailMessageSummary> = Array.from(
+      { length: 50 },
+      (_unused: unknown, index: number): MailMessageSummary => ({
+        ...summaryOf(message),
+        id: asMessageId(`AAMk-${String(index)}`),
+      }),
+    );
+
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.archiveMany(fifty);
+
+    expect(http.sentTo(/\$batch$/)).toHaveLength(3);
+    const first: unknown = JSON.parse(http.sent[0]?.body ?? '{}');
+    expect(first).toHaveProperty('requests.0', {
+      id: '0',
+      method: 'POST',
+      url: '/me/messages/AAMk-0/move',
+      body: { destinationId: 'archive' },
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(outcomes.filter((outcome: BatchOutcome): boolean => outcome.newId === undefined)).toHaveLength(3);
+  });
 });
+
+function summaryOf(dto: Readonly<Record<string, unknown>>): MailMessageSummary {
+  return {
+    accountId: account.id,
+    id: asMessageId(typeof dto['id'] === 'string' ? dto['id'] : 'x'),
+    folderId: asFolderId('inbox-id'),
+    threadId: asThreadId('conv-1'),
+    from: { name: 'Sam', address: 'sam@example.com' },
+    to: [],
+    subject: 'Hello',
+    preview: '',
+    receivedAt: '2026-11-20T08:00:00.000Z',
+    isRead: false,
+    isFlagged: false,
+    hasAttachments: false,
+  };
+}

@@ -11,6 +11,8 @@ import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
+import type { BatchOutcome } from './batch-outcome';
+import type { MessageChange } from './message-change';
 import type { OlderPage } from './older-page';
 import type { SearchHits } from './search-hits';
 import { MailFolderModel } from './mail-folder-model';
@@ -145,6 +147,66 @@ export abstract class MailProvider {
   public abstract archive(message: MailMessageSummary): Promise<MailMessageId>;
 
   public abstract setRead(message: MailMessageSummary, isRead: boolean): Promise<void>;
+
+  /**
+   * Moves many messages; providers that can batch override this.
+   * @param messages The messages.
+   * @param destination The folder.
+   * @param source The folder they are listed in, where messages can be in several.
+   * @returns Returns what happened to each.
+   */
+  public async moveMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: MailFolderId,
+    source?: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.eachOf(messages, async (message: MailMessageSummary): Promise<MailMessageId> =>
+      this.move(message, destination, source),
+    );
+  }
+
+  /** Archives many messages; providers that can batch override this. */
+  public async archiveMany(messages: ReadonlyArray<MailMessageSummary>): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.eachOf(messages, async (message: MailMessageSummary): Promise<MailMessageId> => this.archive(message));
+  }
+
+  /** Marks many messages read or unread; providers that can batch override this. */
+  public async setReadMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isRead: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.eachOf(messages, async (message: MailMessageSummary): Promise<MailMessageId> => {
+      await this.setRead(message, isRead);
+      return message.id;
+    });
+  }
+
+  /** Flags many messages or takes their flags off; providers that can batch override this. */
+  public async setFlaggedMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    isFlagged: boolean,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.eachOf(messages, async (message: MailMessageSummary): Promise<MailMessageId> => {
+      await this.setFlagged(message, isFlagged);
+      return message.id;
+    });
+  }
+
+  // One request per message, each failure kept to that message.
+  protected async eachOf(
+    messages: ReadonlyArray<MailMessageSummary>,
+    change: MessageChange,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const outcomes: Array<BatchOutcome> = [];
+    for (const message of messages) {
+      try {
+        outcomes.push({ message, newId: await change(message) });
+      } catch {
+        outcomes.push({ message, newId: undefined });
+      }
+    }
+    return outcomes;
+  }
 
   /**
    * Puts a label on a message, or takes it off, where messages carry labels.

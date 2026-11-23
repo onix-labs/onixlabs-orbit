@@ -2,6 +2,8 @@ import type { AddedInvitation } from '../mail/added-invitation';
 import type { AnswerInvitationRequest } from '../mail/answer-invitation-request';
 import type { AttachmentRequest } from '../mail/attachment-request';
 import type { ComposeSettings } from '../mail/compose-settings';
+import type { BulkMailRequest } from '../mail/bulk-mail-request';
+import type { BulkMailResult } from '../mail/bulk-mail-result';
 import type { CopiedMessage } from '../mail/copied-message';
 import type { DraftRef } from '../mail/draft-ref';
 import type { DraftSaveRequest } from '../mail/draft-save-request';
@@ -68,6 +70,8 @@ export interface MailApi {
   saveComposeSettings(settings: ComposeSettings): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
+  /** Does one thing to many messages of an account, in batches. */
+  applyToMany(request: BulkMailRequest): Promise<BulkMailResult>;
   /** Sends a message; a failed send answers why rather than throwing. */
   send(mail: OutgoingMail): Promise<MailSendResult>;
   saveDraft(mail: OutgoingMail): Promise<MailMessageId>;

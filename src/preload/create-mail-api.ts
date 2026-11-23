@@ -18,6 +18,7 @@ import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-atta
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
+import { applyToMailContract } from '@shared/ipc/contracts/apply-to-mail-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
@@ -37,6 +38,8 @@ import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
+import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
+import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
@@ -116,6 +119,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   );
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
+  const applyToMany: Invoker<BulkMailRequest, BulkMailResult> = createInvoker(port, applyToMailContract);
   const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
   const saveDraft: Invoker<OutgoingMail, MailMessageId> = createInvoker(port, saveMailDraftContract);
   const saveAttachment: Invoker<AttachmentRequest, SavedAttachment> = createInvoker(port, saveMailAttachmentContract);
@@ -155,6 +159,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     suggestAddresses: async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
       suggestAddresses(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
+    applyToMany: async (request: BulkMailRequest): Promise<BulkMailResult> => applyToMany(request),
     send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),
     saveAttachment: async (request: AttachmentRequest): Promise<SavedAttachment> => saveAttachment(request),

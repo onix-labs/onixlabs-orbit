@@ -24,6 +24,10 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import { BulkAction } from '@shared/mail/bulk-action';
+import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
+import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
+import type { MovedMessage } from '@shared/mail/moved-message';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
 import type { DraftSaveResult } from '@shared/mail/draft-save-result';
@@ -42,6 +46,9 @@ import type { AppLogger } from '../logging/app-logger';
 import type { AttachmentSaver } from './attachments/attachment-saver';
 import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
+import type { BatchOutcome } from './providers/batch-outcome';
+import type { SucceededOutcome } from './providers/succeeded-outcome';
+import { succeeded } from './providers/succeeded';
 import type { OlderState } from './cache/older-state';
 import type { OlderPage } from './providers/older-page';
 import type { SearchHits } from './providers/search-hits';
@@ -319,6 +326,28 @@ export class MailService {
   }
 
   /**
+   * Does one thing to many messages of an account, sent to its service in batches (Gmail's
+   * batchModify, Graph's JSON `$batch`) rather than one request each.
+   * @param request The messages and what to do.
+   * @returns Returns what was moved, for undoing it, and how many the service refused.
+   */
+  public async applyToMany(request: BulkMailRequest): Promise<BulkMailResult> {
+    const account: Account = await this.account(request.accountId);
+    const provider: MailProvider = this.provider(account);
+    const found: ReadonlyArray<MailMessageSummary | undefined> = await Promise.all(
+      request.messageIds.map(async (id: MailMessageId): Promise<MailMessageSummary | undefined> =>
+        this.cache.getSummary(account.id, id),
+      ),
+    );
+    const messages: ReadonlyArray<MailMessageSummary> = found.filter(
+      (message: MailMessageSummary | undefined): message is MailMessageSummary => message !== undefined,
+    );
+    const outcome: BulkMailResult = await this.applyAction(account, provider, messages, request);
+    await this.onChanged(account.id);
+    return { moved: outcome.moved, failed: outcome.failed + request.messageIds.length - messages.length };
+  }
+
+  /**
    * Puts a label on a message or takes it off, where messages carry labels (Gmail).
    * @param request The message, the label, and whether it should carry it.
    * @returns Returns `true`.
@@ -537,6 +566,149 @@ export class MailService {
   public async refresh(): Promise<boolean> {
     await this.syncNow();
     return true;
+  }
+
+  private async applyAction(
+    account: Account,
+    provider: MailProvider,
+    messages: ReadonlyArray<MailMessageSummary>,
+    request: BulkMailRequest,
+  ): Promise<BulkMailResult> {
+    switch (request.action) {
+      case BulkAction.MarkRead:
+      case BulkAction.MarkUnread: {
+        const isRead: boolean = request.action === BulkAction.MarkRead;
+        const outcomes: ReadonlyArray<BatchOutcome> = await provider.setReadMany(messages, isRead);
+        for (const done of succeeded(outcomes)) {
+          await this.cache.setRead(done.message, isRead);
+        }
+        return { moved: [], failed: outcomes.length - succeeded(outcomes).length };
+      }
+      case BulkAction.Flag:
+      case BulkAction.Unflag: {
+        const isFlagged: boolean = request.action === BulkAction.Flag;
+        const outcomes: ReadonlyArray<BatchOutcome> = await provider.setFlaggedMany(messages, isFlagged);
+        for (const done of succeeded(outcomes)) {
+          await this.cache.setFlagged(done.message, isFlagged);
+        }
+        return { moved: [], failed: outcomes.length - succeeded(outcomes).length };
+      }
+      case BulkAction.Archive:
+        return this.archiveAll(account, provider, messages);
+      case BulkAction.Delete:
+        return this.deleteAll(account, provider, messages, request.fromFolderId);
+      case BulkAction.Move:
+      case BulkAction.Junk:
+      case BulkAction.NotJunk: {
+        const destination: MailFolder = await this.destinationOf(account, request);
+        return this.moveAll(provider, messages, destination, request.fromFolderId);
+      }
+    }
+  }
+
+  private async destinationOf(account: Account, request: BulkMailRequest): Promise<MailFolder> {
+    if (request.action === BulkAction.Move && request.folderId !== undefined) {
+      return this.folderOf({ accountId: account.id, folderId: request.folderId });
+    }
+    const role: MailFolderRole = request.action === BulkAction.Junk ? MailFolderRole.Junk : MailFolderRole.Inbox;
+    const folder: MailFolder | undefined = await this.cache.folderByRole(account.id, role);
+    if (folder === undefined) {
+      throw new MailNotFoundError('The account has no such folder.');
+    }
+    return folder;
+  }
+
+  // Moves in one go, recording each message's folder before, as a single move does.
+  private async moveAll(
+    provider: MailProvider,
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: MailFolder,
+    source: MailFolderId | undefined,
+  ): Promise<BulkMailResult> {
+    const moving: ReadonlyArray<MailMessageSummary> = messages.filter(
+      (message: MailMessageSummary): boolean => (source ?? message.folderId) !== destination.id,
+    );
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.moveMany(moving, destination.id, source);
+    const isLabelled: boolean = provider.folderModel === MailFolderModel.Labels;
+    const moved: Array<MovedMessage> = [];
+    for (const done of succeeded(outcomes)) {
+      const from: MailFolderId = source ?? done.message.folderId;
+      const sourceFolder: MailFolder | undefined = await this.cache.folder({
+        accountId: done.message.accountId,
+        folderId: from,
+      });
+      await this.cache.move(done.message, done.newId, {
+        leavesAll: !isLabelled || destination.role === MailFolderRole.Trash,
+        leaves: sourceFolder?.role === MailFolderRole.All ? [] : [from],
+        joins: [destination.id],
+      });
+      moved.push({ id: done.newId, fromFolderId: from });
+    }
+    return { moved, failed: outcomes.length - moved.length };
+  }
+
+  private async archiveAll(
+    account: Account,
+    provider: MailProvider,
+    messages: ReadonlyArray<MailMessageSummary>,
+  ): Promise<BulkMailResult> {
+    if (provider.folderModel === MailFolderModel.OneFolder) {
+      const archive: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Archive);
+      if (archive === undefined) {
+        throw new MailNotFoundError('The account has no archive folder.');
+      }
+      return this.moveAll(provider, messages, archive, undefined);
+    }
+    const inbox: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Inbox);
+    const all: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.All);
+    if (inbox === undefined) {
+      return { moved: [], failed: 0 };
+    }
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.archiveMany(messages);
+    for (const done of succeeded(outcomes)) {
+      await this.cache.move(done.message, done.newId, {
+        leavesAll: false,
+        leaves: [inbox.id],
+        joins: all === undefined ? [] : [all.id],
+      });
+    }
+    return {
+      moved: succeeded(outcomes).map((done: SucceededOutcome): MovedMessage => ({
+        id: done.newId,
+        fromFolderId: inbox.id,
+      })),
+      failed: outcomes.length - succeeded(outcomes).length,
+    };
+  }
+
+  // Into the bin, or for good for messages already there (which can't be undone).
+  private async deleteAll(
+    account: Account,
+    provider: MailProvider,
+    messages: ReadonlyArray<MailMessageSummary>,
+    source: MailFolderId | undefined,
+  ): Promise<BulkMailResult> {
+    const trash: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Trash);
+    let failed: number = 0;
+    const binned: Array<MailMessageSummary> = [];
+    for (const message of messages) {
+      const folders: ReadonlyArray<MailFolderId> = await this.cache.foldersOf(account.id, message.id);
+      if (trash === undefined || folders.includes(trash.id)) {
+        try {
+          await provider.deletePermanently(message);
+          await this.cache.delete(message);
+        } catch {
+          failed++;
+        }
+      } else {
+        binned.push(message);
+      }
+    }
+    if (trash === undefined || binned.length === 0) {
+      return { moved: [], failed };
+    }
+    const result: BulkMailResult = await this.moveAll(provider, binned, trash, source);
+    return { moved: result.moved, failed: failed + result.failed };
   }
 
   // Gmail's archive takes the Inbox label off and nothing else; the message stays in All Mail.
