@@ -1,0 +1,51 @@
+<section class="notices" aria-labelledby="mail-notices-heading" data-testid="mail-notification-settings">
+  <h3 id="mail-notices-heading" class="notices__heading">New mail</h3>
+  <pebble-switch
+    data-testid="notify-new-mail"
+    [value]="settings().isEnabled"
+    (valueChange)="change({ isEnabled: $event })"
+  >
+    Notify me when new mail arrives
+  </pebble-switch>
+  @if (settings().isEnabled) {
+    <div class="notices__more">
+      <pebble-switch
+        data-testid="notify-every-folder"
+        [value]="!settings().isInboxOnly"
+        (valueChange)="change({ isInboxOnly: !$event })"
+      >
+        For my own folders too, not only the inbox
+      </pebble-switch>
+      <pebble-switch
+        data-testid="notify-preview"
+        [value]="settings().isPreviewShown"
+        (valueChange)="change({ isPreviewShown: $event })"
+      >
+        Show the subject and a line of the message
+      </pebble-switch>
+      <pebble-switch
+        data-testid="notify-sound"
+        [value]="!settings().isSilent"
+        (valueChange)="change({ isSilent: !$event })"
+      >
+        Play a sound
+      </pebble-switch>
+      @for (account of mailAccounts(); track account.id) {
+        <pebble-switch
+          [attr.data-testid]="'notify-account-' + account.provider"
+          [value]="!isMuted(account)"
+          (valueChange)="setMuted(account, $event)"
+        >
+          Mail to {{ account.email }}
+        </pebble-switch>
+      }
+    </div>
+  }
+  <pebble-switch
+    data-testid="dock-unread-count"
+    [value]="settings().isDockCountShown"
+    (valueChange)="change({ isDockCountShown: $event })"
+  >
+    Show the unread count on Orbit’s Dock icon
+  </pebble-switch>
+</section>

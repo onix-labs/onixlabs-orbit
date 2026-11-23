@@ -12,6 +12,7 @@ import type { Database } from '../storage/database';
 import type { WebSessions } from '../web/web-sessions';
 import type { AccountsSlot } from './accounts-slot';
 import type { AppWindows } from '../windows/app-windows';
+import type { AppBadgeTotals } from '../dock/app-badge-totals';
 
 /**
  * What every part's module is given when it starts. Parts talk to each other only through actions
@@ -37,5 +38,7 @@ export interface FeatureContext {
   /** Where parts add items to the application menu, which the browser owns. */
   readonly menu: AppMenuExtensions;
   readonly windows: AppWindows;
+  /** The badge on Orbit's icon; each part that counts something unread takes a share. */
+  readonly badges: AppBadgeTotals;
   readonly logger: AppLogger;
 }

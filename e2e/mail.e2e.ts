@@ -183,7 +183,9 @@ test('sends formatting, a picture in place and two attachments together', async 
     await editor.evaluate((element: HTMLElement): void => {
       const pixel: string =
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-      const bytes: Uint8Array = Uint8Array.from(atob(pixel), (character: string): number => character.charCodeAt(0));
+      const bytes: Uint8Array<ArrayBuffer> = Uint8Array.from(atob(pixel), (character: string): number =>
+        character.charCodeAt(0),
+      );
       const data: DataTransfer = new DataTransfer();
       data.items.add(new File([bytes], 'chart.png', { type: 'image/png' }));
       element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));

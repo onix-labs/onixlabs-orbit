@@ -11,6 +11,9 @@ import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { MovedMessage } from '@shared/mail/moved-message';
 import { FolderAction } from '@shared/mail/folder-action';
+import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
+import { mailNotificationDefaults } from '@shared/mail/mail-notification-defaults';
+import type { MessageRefListener } from '@shared/mail/message-ref-listener';
 import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
@@ -75,6 +78,8 @@ export class PreviewMail implements MailApi {
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
   private nextStaged: number = 1;
   private composeSettings: ComposeSettings = { isReplyBelowQuote: false };
+  private notificationSettings: MailNotificationSettings = mailNotificationDefaults;
+  private readonly openListeners: Set<MessageRefListener> = new Set<MessageRefListener>();
   private readonly unsent: Map<string, UnsentDraft> = new Map<string, UnsentDraft>();
   private readonly signatures: Map<string, MailSignature> = new Map<string, MailSignature>();
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
@@ -376,6 +381,32 @@ export class PreviewMail implements MailApi {
   public async saveToNotes(request: MessageRef): Promise<CopiedMessage> {
     this.handedOff.push(`note:${request.messageId}`);
     return Promise.resolve({ title: this.subjectOf(request) });
+  }
+
+  public onOpenRequested(listener: MessageRefListener): Unsubscribe {
+    this.openListeners.add(listener);
+    return (): void => {
+      this.openListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Asks to open a message, as clicking a new-mail notification does in the app.
+   * @param ref The message.
+   */
+  public requestOpen(ref: MessageRef): void {
+    for (const listener of this.openListeners) {
+      listener(ref);
+    }
+  }
+
+  public async getNotificationSettings(): Promise<MailNotificationSettings> {
+    return Promise.resolve(this.notificationSettings);
+  }
+
+  public async saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean> {
+    this.notificationSettings = settings;
+    return Promise.resolve(true);
   }
 
   public onChanged(listener: MailChangeListener): Unsubscribe {

@@ -11,6 +11,11 @@ import { getMailUnreadCountContract } from '@shared/ipc/contracts/get-mail-unrea
 import { listMailFoldersContract } from '@shared/ipc/contracts/list-mail-folders-contract';
 import { listMailMessagesContract } from '@shared/ipc/contracts/list-mail-messages-contract';
 import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
+import { mailOpenRequestedContract } from '@shared/ipc/contracts/mail-open-requested-contract';
+import { getMailNotificationSettingsContract } from '@shared/ipc/contracts/get-mail-notification-settings-contract';
+import { saveMailNotificationSettingsContract } from '@shared/ipc/contracts/save-mail-notification-settings-contract';
+import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
+import type { MessageRefListener } from '@shared/mail/message-ref-listener';
 import { markMailReadContract } from '@shared/ipc/contracts/mark-mail-read-contract';
 import { moveMailMessageContract } from '@shared/ipc/contracts/move-mail-message-contract';
 import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract';
@@ -153,6 +158,15 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const createTodo: Invoker<MessageRef, CopiedMessage> = createInvoker(port, createTodoFromMailContract);
   const saveToNotes: Invoker<MessageRef, CopiedMessage> = createInvoker(port, saveMailToNotesContract);
   const onChanged: Subscriber<MailChange> = createSubscriber(port, mailChangedContract);
+  const onOpenRequested: Subscriber<MessageRef> = createSubscriber(port, mailOpenRequestedContract);
+  const getNotificationSettings: Invoker<undefined, MailNotificationSettings> = createInvoker(
+    port,
+    getMailNotificationSettingsContract,
+  );
+  const saveNotificationSettings: Invoker<MailNotificationSettings, boolean> = createInvoker(
+    port,
+    saveMailNotificationSettingsContract,
+  );
   return {
     listFolders: async (): Promise<ReadonlyArray<MailFolder>> => listFolders(undefined),
     listMessages: async (request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>> =>
@@ -195,5 +209,9 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     createTodo: async (request: MessageRef): Promise<CopiedMessage> => createTodo(request),
     saveToNotes: async (request: MessageRef): Promise<CopiedMessage> => saveToNotes(request),
     onChanged: (listener: MailChangeListener): Unsubscribe => onChanged(listener),
+    onOpenRequested: (listener: MessageRefListener): Unsubscribe => onOpenRequested(listener),
+    getNotificationSettings: async (): Promise<MailNotificationSettings> => getNotificationSettings(undefined),
+    saveNotificationSettings: async (settings: MailNotificationSettings): Promise<boolean> =>
+      saveNotificationSettings(settings),
   };
 }

@@ -1,5 +1,8 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
+import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { accountsChangedContract } from '@shared/ipc/contracts/accounts-changed-contract';
 import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
@@ -57,6 +60,15 @@ import { MailProviderRegistry } from './providers/mail-provider-registry';
 import { MailSynchronizer } from './sync/mail-synchronizer';
 import { NodeSyncTimer } from './sync/node-sync-timer';
 import { SyncScheduler } from './sync/sync-scheduler';
+import { ElectronActivityWatch } from './sync/electron-activity-watch';
+import { MailSyncPace } from './sync/mail-sync-pace';
+import { ElectronMailNotifier } from './notifications/electron-mail-notifier';
+import { ElectronMailOpener } from './notifications/electron-mail-opener';
+import { MailNotificationHandlers } from './notifications/mail-notification-handlers';
+import { MailNotificationSettingsStore } from './notifications/mail-notification-settings-store';
+import { NewMailNotifications } from './notifications/new-mail-notifications';
+import type { AppBadge } from '../dock/app-badge';
+import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
 
 /** About every three minutes, give or take a fifth. */
 const syncIntervalMilliseconds: number = 3 * 60_000;
@@ -124,11 +136,26 @@ export class MailModule extends FeatureModule {
     const contacts: MailContactStore = new MailContactStore(context.database, now);
     const localDrafts: LocalDraftStore = new LocalDraftStore(context.database);
     const details: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
+    const notificationSettings: MailNotificationSettingsStore = new MailNotificationSettingsStore(context.database);
+    const badge: AppBadge = context.badges.share();
+    // The Dock count follows the inboxes' unread total, from here, so it is right with no window open.
+    const showBadge: (unreadCount: number) => Promise<void> = async (unreadCount: number): Promise<void> => {
+      const settings: MailNotificationSettings = await notificationSettings.read();
+      badge.show(settings.isDockCountShown ? unreadCount : 0, false);
+    };
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
     ): Promise<void> => {
-      context.events.publish(mailChangedContract, { accountId, unreadCount: await cache.unreadInboxCount() });
+      const unreadCount: number = await cache.unreadInboxCount();
+      context.events.publish(mailChangedContract, { accountId, unreadCount });
+      await showBadge(unreadCount);
     };
+    const notifications: NewMailNotifications = new NewMailNotifications(
+      async (): Promise<MailNotificationSettings> => notificationSettings.read(),
+      new ElectronMailNotifier(),
+      new ElectronMailOpener(context.windows, context.events, context.logger),
+      context.logger,
+    );
     const synchronizer: MailSynchronizer = new MailSynchronizer(
       accounts,
       cache,
@@ -138,6 +165,8 @@ export class MailModule extends FeatureModule {
       context.logger,
       now,
       contacts,
+      async (account: Account, folder: MailFolder, messages: ReadonlyArray<MailMessageSummary>): Promise<void> =>
+        notifications.arrived(account, folder, messages),
     );
     const scheduler: SyncScheduler = new SyncScheduler(
       new NodeSyncTimer(),
@@ -147,6 +176,7 @@ export class MailModule extends FeatureModule {
       context.logger,
     );
     this.scheduler = scheduler;
+    new ElectronActivityWatch().start(new MailSyncPace(scheduler, now));
     const service: MailService = new MailService(
       directory,
       cache,
@@ -183,6 +213,9 @@ export class MailModule extends FeatureModule {
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
+    new MailNotificationHandlers(notificationSettings, async (): Promise<void> => {
+      await showBadge(await cache.unreadInboxCount());
+    }).register(context.ipc);
     new MailSignatureHandlers(directory, signatures, new ComposeSettingsStore(context.database)).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.

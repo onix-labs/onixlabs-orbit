@@ -48,6 +48,8 @@ import type { LabelChange } from './label-change';
 import type { ListView } from './list-view';
 import type { UndoMove } from './undo-move';
 import { rowKey } from './row-key';
+import { isAccountId } from '@shared/accounts/is-account-id';
+import { isMailMessageId } from '@shared/mail/is-mail-message-id';
 import { chunksOf } from './chunks-of';
 import { FolderAction } from '@shared/mail/folder-action';
 import type { FolderActionResult } from '@shared/mail/folder-action-result';
@@ -374,7 +376,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    * Opens a message in the reading pane, and marks it read.
    * @param summary The message.
    */
-  public async open(summary: MailMessageSummary): Promise<void> {
+  public async open(summary: Pick<MailMessageSummary, 'accountId' | 'id'>): Promise<void> {
     this.opening.set(true);
     try {
       const message: MailMessage = await this.bridge.mail.getMessage({
@@ -391,6 +393,19 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     } finally {
       this.opening.set(false);
     }
+  }
+
+  /**
+   * Opens a message named from outside the list, as a clicked notification does. Ids that aren't
+   * a message's are turned away by the main process, so a made-up link opens nothing.
+   * @param accountId The account, as given.
+   * @param messageId The message, as given.
+   */
+  public async openById(accountId: string, messageId: string): Promise<void> {
+    if (!isAccountId(accountId) || !isMailMessageId(messageId)) {
+      return;
+    }
+    await this.open({ accountId, id: messageId });
   }
 
   public async openNext(): Promise<void> {

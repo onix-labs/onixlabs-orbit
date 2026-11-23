@@ -11,6 +11,8 @@ export class SyncScheduler {
   private running: Promise<void> | undefined = undefined;
   private again: boolean = false;
   private stopped: boolean = true;
+  /** When the next sync is due, for {@link setPace}. */
+  private nextAt: number | undefined = undefined;
 
   /**
    * @param timer Schedules the next run.
@@ -18,14 +20,29 @@ export class SyncScheduler {
    * @param intervalMilliseconds The usual time between syncs.
    * @param random A number in [0, 1), for the jitter.
    * @param logger Where a failed sync is noted.
+   * @param now The time, for knowing when the next sync is due.
    */
   public constructor(
     private readonly timer: SyncTimer,
     private readonly task: () => Promise<void>,
-    private readonly intervalMilliseconds: number,
+    private intervalMilliseconds: number,
     private readonly random: () => number,
     private readonly logger: AppLogger,
+    private readonly now: () => number = Date.now,
   ) {}
+
+  /**
+   * Changes the usual time between syncs. A shorter one brings the next sync forward when it is
+   * further off than the new time; a longer one waits for the sync already planned.
+   * @param milliseconds The new time between syncs.
+   */
+  public setPace(milliseconds: number): void {
+    this.intervalMilliseconds = milliseconds;
+    const due: number | undefined = this.nextAt;
+    if (!this.stopped && this.running === undefined && due !== undefined && due - this.now() > milliseconds) {
+      this.schedule(this.jittered());
+    }
+  }
 
   public start(firstDelayMilliseconds: number): void {
     this.stopped = false;
@@ -76,8 +93,12 @@ export class SyncScheduler {
       }
     } while (this.wasAskedAgain());
     if (!this.stopped) {
-      this.schedule(Math.round(this.intervalMilliseconds * (0.8 + this.random() * 0.4)));
+      this.schedule(this.jittered());
     }
+  }
+
+  private jittered(): number {
+    return Math.round(this.intervalMilliseconds * (0.8 + this.random() * 0.4));
   }
 
   // A method, not the field, because the field changes while the task is awaited.
@@ -87,6 +108,7 @@ export class SyncScheduler {
 
   private schedule(milliseconds: number): void {
     this.cancel?.();
+    this.nextAt = this.now() + milliseconds;
     this.cancel = this.timer.after(milliseconds, (): void => {
       void this.runNow();
     });

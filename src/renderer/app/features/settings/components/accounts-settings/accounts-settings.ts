@@ -41,6 +41,7 @@ import { firstValueFrom } from 'rxjs';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
 import { SignatureDialog } from '../signature-dialog/signature-dialog';
+import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
 import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
 import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
@@ -57,7 +58,20 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
  */
 @Component({
   selector: 'app-accounts-settings',
-  imports: [ReactiveFormsModule, Avatar, Badge, Button, Card, Icon, List, ListItem, Notice, Switch, TextField],
+  imports: [
+    ReactiveFormsModule,
+    Avatar,
+    Badge,
+    Button,
+    Card,
+    Icon,
+    List,
+    ListItem,
+    MailNotificationSettingsPanel,
+    Notice,
+    Switch,
+    TextField,
+  ],
   templateUrl: './accounts-settings.html',
   styleUrl: './accounts-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

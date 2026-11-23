@@ -239,6 +239,15 @@ describe('MailStore', (): void => {
     expect(store.heading()).toBe('All inboxes');
   });
 
+  it('opens a message by id, as a clicked notification asks, and ignores ids that aren’t ids', async (): Promise<void> => {
+    const dinner: MailMessageSummary = row('Dinner').latest;
+    await store.openById('../../etc', dinner.id);
+    expect(store.message()).toBeUndefined();
+
+    await store.openById(dinner.accountId, dinner.id);
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+  });
+
   it('opens the next unread message', async (): Promise<void> => {
     await store.openNextUnread();
     expect(store.message()).toBeDefined();

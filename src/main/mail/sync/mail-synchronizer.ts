@@ -39,6 +39,12 @@ export class MailSynchronizer {
     private readonly logger: AppLogger,
     private readonly now: () => number,
     private readonly contacts: MailContactStore,
+    /** Hears of unread mail first seen in an inbox or the user's own folder, for notifications. */
+    private readonly onArrived: (
+      account: Account,
+      folder: MailFolder,
+      messages: ReadonlyArray<MailMessageSummary>,
+    ) => Promise<void> = async (): Promise<void> => Promise.resolve(),
   ) {}
 
   public async syncAll(): Promise<void> {
@@ -96,17 +102,34 @@ export class MailSynchronizer {
         break;
       }
     }
-    if (caughtUp !== undefined && folder.role === MailFolderRole.Inbox) {
-      // A first sync can take several rounds to page through older mail, so only once the inbox has
+    const isWatched: boolean = folder.role === MailFolderRole.Inbox || folder.role === MailFolderRole.Other;
+    if (caughtUp !== undefined && isWatched) {
+      // A first sync can take several rounds to page through older mail, so only once the folder has
       // caught up is a message Orbit sees for the first time new, whatever date it carries.
       const unread: Array<MailMessageSummary> = arrivals.filter(
         (message: MailMessageSummary): boolean => !message.isRead,
       );
       if (unread.length > 0) {
-        await this.announcer.announce(account, unread);
+        if (folder.role === MailFolderRole.Inbox) {
+          await this.announcer.announce(account, unread);
+        }
+        await this.tellArrived(account, folder, unread);
       }
     }
     return changed;
+  }
+
+  // A notification that can't be shown never stops the sync.
+  private async tellArrived(
+    account: Account,
+    folder: MailFolder,
+    messages: ReadonlyArray<MailMessageSummary>,
+  ): Promise<void> {
+    try {
+      await this.onArrived(account, folder, messages);
+    } catch (error: unknown) {
+      this.logger.warn('mail', 'Could not tell the user of new mail.', error);
+    }
   }
 
   private noteFailure(account: Account, error: unknown): void {

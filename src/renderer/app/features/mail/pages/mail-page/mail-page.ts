@@ -257,8 +257,9 @@ export class MailPage implements OnInit {
     void this.startAndListen();
   }
 
-  // File › New Message (and anything else) brings the user here with `compose=new`; the query is
-  // cleared at once so the same menu item works again.
+  // File › New Message (and anything else) brings the user here with `compose=new`, and a clicked
+  // new-mail notification with `openAccount` and `openMessage`; the query is cleared at once so the
+  // same request works again.
   private async startAndListen(): Promise<void> {
     await this.store.start();
     this.unsent.set(await this.store.loadUnsent());
@@ -270,6 +271,16 @@ export class MailPage implements OnInit {
           replaceUrl: true,
         });
         void this.compose(ComposeMode.New);
+      }
+      const accountId: string | null = params.get('openAccount');
+      const messageId: string | null = params.get('openMessage');
+      if (accountId !== null && messageId !== null) {
+        void this.router.navigate([], {
+          queryParams: { openAccount: null, openMessage: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+        void this.store.openById(accountId, messageId);
       }
     });
   }

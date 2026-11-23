@@ -1,3 +1,5 @@
+import type { MailNotificationSettings } from '../mail/mail-notification-settings';
+import type { MessageRefListener } from '../mail/message-ref-listener';
 import type { FolderActionRequest } from '../mail/folder-action-request';
 import type { CreateFolderRequest } from '../mail/create-folder-request';
 import type { MailFolderRef } from '../mail/mail-folder-ref';
@@ -99,4 +101,8 @@ export interface MailApi {
   createTodo(request: MessageRef): Promise<CopiedMessage>;
   saveToNotes(request: MessageRef): Promise<CopiedMessage>;
   onChanged(listener: MailChangeListener): Unsubscribe;
+  /** A message to open, as when the user clicked a new-mail notification. */
+  onOpenRequested(listener: MessageRefListener): Unsubscribe;
+  getNotificationSettings(): Promise<MailNotificationSettings>;
+  saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;
 }

@@ -28,6 +28,14 @@ import type { InProcessDatabase } from '../storage/in-process-database';
 import { createMailTestDatabase } from './create-mail-test-database';
 import { createSilentLogger } from './create-silent-logger';
 import { MaskingEncryption } from './masking-encryption';
+import { RecordingMailNotifier } from './recording-mail-notifier';
+import { RecordingMailOpener } from './recording-mail-opener';
+import { NewMailNotifications } from '../mail/notifications/new-mail-notifications';
+import { mailNotificationDefaults } from '@shared/mail/mail-notification-defaults';
+import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
+import type { Account } from '@shared/accounts/account';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 
 class RecordingSaver extends AttachmentSaver {
   public readonly saved: Array<string> = [];
@@ -49,7 +57,15 @@ export class MailTestRig {
     public readonly events: ReadonlyArray<OrbitEvent>,
     public readonly changes: ReadonlyArray<AccountId | undefined>,
     public readonly saver: RecordingSaver,
+    public readonly notifier: RecordingMailNotifier,
+    public readonly opener: RecordingMailOpener,
+    private readonly notificationSettings: { current: MailNotificationSettings },
   ) {}
+
+  /** Changes how new mail is notified, as Settings would. */
+  public setNotificationSettings(settings: MailNotificationSettings): void {
+    this.notificationSettings.current = settings;
+  }
 
   /**
    * @param olderCount Older messages for the pretend inbox, for a long mailbox.
@@ -83,6 +99,15 @@ export class MailTestRig {
     const loader: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
     const changes: Array<AccountId | undefined> = [];
     const contacts: MailContactStore = new MailContactStore(database, now);
+    const notifier: RecordingMailNotifier = new RecordingMailNotifier();
+    const opener: RecordingMailOpener = new RecordingMailOpener();
+    const notificationSettings: { current: MailNotificationSettings } = { current: mailNotificationDefaults };
+    const notifications: NewMailNotifications = new NewMailNotifications(
+      async (): Promise<MailNotificationSettings> => Promise.resolve(notificationSettings.current),
+      notifier,
+      opener,
+      createSilentLogger(),
+    );
     const synchronizer: MailSynchronizer = new MailSynchronizer(
       accounts,
       cache,
@@ -95,6 +120,8 @@ export class MailTestRig {
       createSilentLogger(),
       now,
       contacts,
+      async (account: Account, folder: MailFolder, messages: ReadonlyArray<MailMessageSummary>): Promise<void> =>
+        notifications.arrived(account, folder, messages),
     );
     const saver: RecordingSaver = new RecordingSaver();
     const service: MailService = new MailService(
@@ -120,6 +147,16 @@ export class MailTestRig {
     events.listen(undefined, (event: OrbitEvent): void => {
       posted.push(event);
     });
-    return new MailTestRig(cache, synchronizer, service, posted, changes, saver);
+    return new MailTestRig(
+      cache,
+      synchronizer,
+      service,
+      posted,
+      changes,
+      saver,
+      notifier,
+      opener,
+      notificationSettings,
+    );
   }
 }
