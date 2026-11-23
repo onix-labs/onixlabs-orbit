@@ -45,6 +45,10 @@ import { MemoryAppLinkAnswers } from './app-links/memory-app-link-answers';
 import { UserActivations } from './app-links/user-activations';
 import { WindowAppLinkPrompter } from './app-links/window-app-link-prompter';
 import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
+import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
+import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
 import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
 import { PagePromptGuard } from './page-prompts/page-prompt-guard';
 import { PagePrompts } from './page-prompts/page-prompts';
@@ -357,6 +361,31 @@ export class BrowserModule extends FeatureModule {
     this.sharedMenus.provide(windowMenus);
     new WindowMenuHandlers(windowMenus).register(context.ipc);
     windows.start(await sessionStore.load());
+    // Links clicked in other apps, with Orbit as the default browser.
+    context.incomingLinks.handle(['http:', 'https:'], (url: string): void => {
+      if (!isAcceptableIncomingLink(url)) {
+        context.logger.warn('browser', `Refused a link from outside Orbit: ${url.slice(0, 200)}`);
+        return;
+      }
+      void windows.openIncomingLink(url).catch((error: unknown): void => {
+        context.logger.warn('browser', 'Could not open a link from outside Orbit.', error);
+      });
+    });
+    const defaultBrowserState: () => DefaultBrowserState = (): DefaultBrowserState => ({
+      isDefault: context.defaultApps.isDefaultFor('https') && context.defaultApps.isDefaultFor('http'),
+      canChange: context.appInfo.isPackaged,
+    });
+    context.ipc.handle(getDefaultBrowserContract, async (): Promise<DefaultBrowserState> =>
+      Promise.resolve(defaultBrowserState()),
+    );
+    context.ipc.handle(makeDefaultBrowserContract, async (): Promise<DefaultBrowserState> => {
+      // Only the installed app declares the schemes; an unpackaged run would register Electron itself.
+      if (context.appInfo.isPackaged) {
+        context.defaultApps.makeDefaultFor('http');
+        context.defaultApps.makeDefaultFor('https');
+      }
+      return Promise.resolve(defaultBrowserState());
+    });
     // The lists load on a thread of their own; until they have, nothing is blocked.
     this.filterLists = new FilterListUpdater(
       filterListSources,

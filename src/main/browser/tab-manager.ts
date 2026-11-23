@@ -61,6 +61,7 @@ export class TabManager extends PageReports {
   private readonly closed: Array<ClosedTab> = [];
   private pendingRestore: SavedTabs | undefined = undefined;
   private countTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private readonly pendingLinks: Array<string> = [];
 
   public constructor(private readonly dependencies: TabManagerDependencies) {
     super();
@@ -121,12 +122,33 @@ export class TabManager extends PageReports {
     }
     const saved: SavedTabs | undefined = this.pendingRestore;
     this.pendingRestore = undefined;
+    const links: ReadonlyArray<string> = this.pendingLinks.splice(0);
     if (saved !== undefined && saved.tabs.length > 0) {
       this.restore(saved);
-      return this.changed();
+    } else if (links.length === 0) {
+      this.open(this.dependencies.homePage(), { activate: true });
     }
-    this.open(this.dependencies.homePage(), { activate: true });
+    // A link another app handed over opens after what is restored, and shows.
+    for (const link of links) {
+      this.open(link, { activate: true });
+    }
     return this.changed();
+  }
+
+  /**
+   * Opens a web address in a new tab that shows, as a link another app hands over does: at once if
+   * the window has its tabs, else as soon as it asks for them.
+   * @param url The address; only web addresses open.
+   */
+  public openWhenReady(url: string): void {
+    if (!isWebUrl(url)) {
+      return;
+    }
+    if (this.order.length > 0) {
+      this.openUrl(url, false);
+    } else {
+      this.pendingLinks.push(url);
+    }
   }
 
   /**

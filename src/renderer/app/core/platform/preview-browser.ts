@@ -1,4 +1,5 @@
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import type { AnchorRequest } from '@shared/browser/anchor-request';
@@ -78,6 +79,7 @@ export class PreviewBrowser implements BrowserApi {
   public searchSettings: SearchSettings = defaultSearchSettings;
   public preferences: BrowserPreferences = defaultBrowserPreferences;
   public blockingExceptions: ReadonlyArray<string> = [];
+  public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
   public readonly neoImports: Array<NeoImportRequest> = [];
@@ -436,6 +438,15 @@ export class PreviewBrowser implements BrowserApi {
 
   public async showBlockingMenu(_request: AnchorRequest): Promise<void> {
     await Promise.resolve();
+  }
+
+  public async getDefaultBrowser(): Promise<DefaultBrowserState> {
+    return Promise.resolve(this.defaultBrowser);
+  }
+
+  public async makeDefaultBrowser(): Promise<DefaultBrowserState> {
+    this.defaultBrowser = { ...this.defaultBrowser, isDefault: this.defaultBrowser.canChange };
+    return Promise.resolve(this.defaultBrowser);
   }
 
   public async getPreferences(): Promise<BrowserPreferences> {

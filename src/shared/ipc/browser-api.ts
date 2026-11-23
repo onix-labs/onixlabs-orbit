@@ -22,6 +22,7 @@ import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
 import type { BrowserPreferences } from '../browser/browser-preferences';
+import type { DefaultBrowserState } from '../browser/default-browser-state';
 import type { BlockingExceptionRequest } from '../browser/blocking-exception-request';
 import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
@@ -96,6 +97,9 @@ export interface BrowserApi {
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
   /** The browser's own preferences, such as what PDF links do. */
   getPreferences(): Promise<BrowserPreferences>;
+  /** Whether Orbit is the computer's web browser, and making it so. */
+  getDefaultBrowser(): Promise<DefaultBrowserState>;
+  makeDefaultBrowser(): Promise<DefaultBrowserState>;
   /** The sites ad and tracker blocking is off for. */
   listBlockingExceptions(): Promise<ReadonlyArray<string>>;
   removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;

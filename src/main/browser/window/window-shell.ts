@@ -17,4 +17,7 @@ export abstract class WindowShell {
   public abstract placement(): WindowPlacement | undefined;
 
   public abstract close(): void;
+
+  /** Brings the window in front of the user's others, as a link from another app does. */
+  public abstract bringToFront(): void;
 }

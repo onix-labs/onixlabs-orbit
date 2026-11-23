@@ -338,6 +338,17 @@ describe('TabManager', (): void => {
       expect(events.states.at(-1)?.tabs[0]).toMatchObject({ title: 'Welcome', canGoBack: true, isAudible: true });
     });
 
+    it('opens a link from another app once the window has its tabs, in place of the home page', (): void => {
+      tabs.openWhenReady('https://link.example/');
+      tabs.openWhenReady('file:///etc/passwd');
+      expect(views.views).toHaveLength(0);
+      tabs.ensureTab();
+      expect(urls()).toEqual(['https://link.example/']);
+      tabs.openWhenReady('https://second.example/');
+      expect(urls()).toEqual(['https://link.example/', 'https://second.example/']);
+      expect(tabs.activeTab?.url).toBe('https://second.example/');
+    });
+
     it('keeps the address it is loading while the page has none yet', (): void => {
       tabs.ensureTab();
       views.at(0).report({ url: '', title: '', isLoading: true });

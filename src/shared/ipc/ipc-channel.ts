@@ -155,6 +155,8 @@ export enum IpcChannel {
   BrowserGetSearchSettings = 'browser:get-search-settings',
   BrowserUpdateSearchSettings = 'browser:update-search-settings',
   BrowserGetPreferences = 'browser:get-preferences',
+  BrowserGetDefaultBrowser = 'browser:get-default-browser',
+  BrowserMakeDefaultBrowser = 'browser:make-default-browser',
   BrowserListBlockingExceptions = 'browser:list-blocking-exceptions',
   BrowserRemoveBlockingException = 'browser:remove-blocking-exception',
   BrowserShowBlockingMenu = 'browser:show-blocking-menu',

@@ -36,6 +36,16 @@ export class ElectronWindowShell extends WindowShell {
     return { ...bounds, isMaximized: this.window.isMaximized() };
   }
 
+  public bringToFront(): void {
+    if (!this.window.isDestroyed()) {
+      if (this.window.isMinimized()) {
+        this.window.restore();
+      }
+      this.window.show();
+      this.window.focus();
+    }
+  }
+
   public close(): void {
     if (!this.window.isDestroyed()) {
       this.window.close();

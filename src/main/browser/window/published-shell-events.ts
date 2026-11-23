@@ -40,6 +40,10 @@ export class PublishedShellEvents extends ShellEvents {
   }
 
   // As File › New Message does, with the link to fill the message from; the window goes to mail.
+  public showBrowser(): void {
+    this.events.publishTo(menuCommandContract, this.contentsId, { command: MenuCommand.GoBrowser });
+  }
+
   public composeMail(mailto: string): void {
     this.events.publishTo(menuCommandContract, this.contentsId, { command: MenuCommand.NewMessage, mailto });
   }

@@ -1,0 +1,18 @@
+@if (state(); as current) {
+  <div class="default-browser" data-testid="default-browser">
+    @if (current.isDefault) {
+      <p class="default-browser__state" data-testid="default-browser-state">
+        <pebble-icon name="check" /> Orbit is your default browser.
+      </p>
+    } @else if (current.canChange) {
+      <p class="default-browser__state" data-testid="default-browser-state">Orbit isn’t your default browser.</p>
+      <button type="button" pebble-button data-testid="make-default-browser" (click)="makeDefault()">
+        Make Orbit Your Default Browser
+      </button>
+    } @else {
+      <p class="default-browser__state" data-testid="default-browser-state">
+        Only the installed Orbit can be your default browser.
+      </p>
+    }
+  </div>
+}

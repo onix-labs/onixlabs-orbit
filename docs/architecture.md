@@ -246,6 +246,15 @@ window reports.
   checked again before use. The page itself always loads. The shield by the address bar counts
   what was blocked and turns blocking off or on for the site (migration 112); Settings › Browser
   turns it off, or on for docked apps (off at first).
+- **Default browser**: the packaged app declares `http` and `https` (`electron-builder.yml`
+  `protocols`); Settings › Browser shows whether Orbit is the default and asks macOS to make it so
+  (only the installed app can). Links from other apps arrive through `IncomingLinks`
+  (`src/main/system/`, on `FeatureContext`): macOS's `open-url` (listened for before Orbit is
+  ready, held until its window opens) and a second launch's command line. Each part takes its
+  schemes (the browser `http:` and `https:`; mail can take `mailto:`, and `DefaultApps` makes Orbit
+  the default for any scheme); anything else is refused and logged. The browser opens a link
+  (web addresses only, no user name or password in it) as a tab of the ordinary window used last,
+  else any open window (taken to the browser), else a new one; never a private window.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

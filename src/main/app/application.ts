@@ -43,6 +43,8 @@ import { WebSessions } from '../web/web-sessions';
 import { AppWindows } from '../windows/app-windows';
 import { windowBackgroundFor } from '../windows/window-background-for';
 import { WindowFactory } from '../windows/window-factory';
+import { ElectronDefaultApps } from '../system/electron-default-apps';
+import { IncomingLinks } from '../system/incoming-links';
 import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
@@ -64,6 +66,7 @@ export class Application {
   /** Set once the parts have stopped, after which quitting goes ahead. */
   private hasStopped: boolean = false;
   private stopping: Promise<void> | undefined = undefined;
+  private readonly incomingLinks: IncomingLinks = new IncomingLinks(this.logger);
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
@@ -79,6 +82,7 @@ export class Application {
       return;
     }
     this.watchProcess();
+    this.listenForLinks();
     await app.whenReady();
 
     const database: Database = WorkerDatabase.open(
@@ -134,6 +138,8 @@ export class Application {
       webSessions: new WebSessions(),
       menu: new AppMenuExtensions(),
       windows,
+      incomingLinks: this.incomingLinks,
+      defaultApps: new ElectronDefaultApps(),
       logger: this.logger,
     };
     for (const module of this.modules) {
@@ -144,8 +150,12 @@ export class Application {
     this.addShellMenuItems(context.menu);
 
     await windows.open();
-    app.on('second-instance', (): void => {
-      void this.openWindow();
+    this.incomingLinks.ready();
+    // Started again: with a link (another app's, on Windows and Linux), open it; else a window.
+    app.on('second-instance', (_event: Electron.Event, argv: ReadonlyArray<string>): void => {
+      if (this.incomingLinks.receiveArguments(argv.slice(1)) === 0) {
+        void this.openWindow();
+      }
     });
     app.on('activate', (): void => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -169,6 +179,18 @@ export class Application {
         app.quit();
       });
     });
+  }
+
+  // Links can arrive before Orbit is ready (macOS sends the one that launched it at once), so they
+  // are listened for first and held until the parts can take them.
+  private listenForLinks(): void {
+    app.on('open-url', (event: Electron.Event, url: string): void => {
+      event.preventDefault();
+      this.incomingLinks.receive(url);
+    });
+    if (process.platform !== 'darwin') {
+      this.incomingLinks.receiveArguments(process.argv.slice(1));
+    }
   }
 
   private async openWindow(): Promise<void> {

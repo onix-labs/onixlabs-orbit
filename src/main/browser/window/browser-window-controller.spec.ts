@@ -198,6 +198,12 @@ class FakeShell extends WindowShell {
   public close(): void {
     this.isClosed = true;
   }
+
+  public broughtToFront: number = 0;
+
+  public bringToFront(): void {
+    this.broughtToFront++;
+  }
 }
 
 class RecordingShellEvents extends ShellEvents {
@@ -222,6 +228,12 @@ class RecordingShellEvents extends ShellEvents {
 
   public composeMail(mailto: string): void {
     this.composed.push(mailto);
+  }
+
+  public browserShown: number = 0;
+
+  public showBrowser(): void {
+    this.browserShown++;
   }
 }
 

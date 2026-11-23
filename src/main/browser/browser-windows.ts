@@ -89,6 +89,24 @@ export class BrowserWindows extends BrowserCommands {
     return this.create(window).controller;
   }
 
+  /**
+   * Opens a link another app handed Orbit, as a tab of the ordinary window used last: else of an
+   * ordinary window that is open (whatever part it shows), else of a new one. Never a private
+   * window's.
+   * @param url The link, already checked.
+   */
+  public async openIncomingLink(url: string): Promise<void> {
+    let controller: BrowserWindowController | undefined = this.lastUsedOrdinary();
+    if (controller === undefined) {
+      const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
+        (window: BrowserWindow): boolean =>
+          !window.isDestroyed() && window.getParentWindow() === null && !this.privateWindows.has(window.webContents.id),
+      );
+      controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
+    }
+    controller.openIncomingLink(url);
+  }
+
   /** Counts a request the blocker stopped for a tab's page. */
   public pageBlocked(contentsId: number): void {
     this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId);

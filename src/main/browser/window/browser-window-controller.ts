@@ -590,6 +590,17 @@ export class BrowserWindowController {
   }
 
   /**
+   * Opens a link another app handed Orbit as a new tab here, and brings the window to the front on
+   * the browser.
+   * @param url The link, already checked.
+   */
+  public openIncomingLink(url: string): void {
+    this.dependencies.tabs.openWhenReady(url);
+    this.dependencies.events.showBrowser();
+    this.dependencies.shell.bringToFront();
+  }
+
+  /**
    * Takes the window to a new message in Orbit's mail, filled from a `mailto:` link in a page.
    * @param mailto The link.
    */
