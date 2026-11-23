@@ -58,7 +58,11 @@ export class WindowFactory {
       roundedCorners: false,
       width: 1,
       height: 1,
-      webPreferences: this.hardened(this.popupPreloadPath, false),
+      // A pop-up lays itself out while hidden, and shows only once it has told its size. Left to
+      // pause hidden pages, Chromium could freeze one hidden again soon after it showed (in about one
+      // run in three of a test that opens a second menu at once), and no menu or prompt of its window
+      // would open after that.
+      webPreferences: { ...this.hardened(this.popupPreloadPath, false), backgroundThrottling: false },
     });
     if (ignoresPointer) {
       window.setIgnoreMouseEvents(true);
