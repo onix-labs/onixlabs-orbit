@@ -22,6 +22,7 @@ import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
 import type { BrowserPreferences } from '../browser/browser-preferences';
+import type { AddressMenuRequest } from '../browser/address-menu-request';
 import type { TabListing } from '../browser/tab-listing';
 import type { WindowTabRequest } from '../browser/window-tab-request';
 import type { DefaultBrowserState } from '../browser/default-browser-state';
@@ -68,6 +69,8 @@ export interface BrowserApi {
   reopenClosedTab(): Promise<BrowserState>;
   showTabMenu(request: TabRequest): Promise<void>;
   showBrowserMenu(request: AnchorRequest): Promise<void>;
+  /** Shows the address bar's right-click menu at the pointer. */
+  showAddressMenu(request: AddressMenuRequest): Promise<void>;
   showAllTabsMenu(request: AnchorRequest): Promise<void>;
   find(request: FindRequest): Promise<void>;
   stopFind(request: TabRequest): Promise<void>;

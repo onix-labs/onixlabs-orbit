@@ -1,3 +1,4 @@
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import type { Session } from 'electron';
 
 import type { EventPublisher } from '../ipc/event-publisher';
@@ -56,6 +57,8 @@ export interface BrowserWindowsDependencies {
   readonly blocking: BlockingControls;
   /** How long a tab goes unseen before it sleeps, in minutes, or 0 for never. */
   readonly sleepTabsAfterMinutes: () => number;
+  /** The search shortcuts typed in the address bar (`w cats`). */
+  readonly searchShortcuts: () => ReadonlyArray<SearchShortcut>;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;

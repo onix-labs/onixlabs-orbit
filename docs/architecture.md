@@ -265,6 +265,11 @@ window reports.
 - **Tab search** (⇧⌘A, Tab › Search Tabs…): a dialog in the window (the page steps aside) finds a
   tab by title or address among the window's own tabs and every ordinary window's (never another
   private window's), and shows it in its window.
+- **Address bar**: typing fills in the rest of a site the user has been to or bookmarked
+  (`inlineCompletion`; a private window completes from bookmarks only), selected so the next key
+  replaces it and Backspace removes it; a suggestion already open in another tab switches to it;
+  the field's right-click menu (drawn by the main process) has Paste and Go; and search shortcuts
+  (`w cats`, editable in Settings › Browser, kept with the browser's preferences) search one site.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

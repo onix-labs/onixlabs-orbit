@@ -48,6 +48,8 @@ import { BlockingControls } from '../blocking/blocking-controls';
 import { CertificateGate } from '../certificates/certificate-gate';
 import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
+import { FieldEdit } from './field-edit';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import { ClipboardWriter } from './clipboard-writer';
 import { DockedAppPages } from './docked-app-pages';
@@ -204,6 +206,12 @@ class FakeShell extends WindowShell {
   public bringToFront(): void {
     this.broughtToFront++;
   }
+
+  public readonly edits: Array<FieldEdit> = [];
+
+  public edit(edit: FieldEdit): void {
+    this.edits.push(edit);
+  }
 }
 
 class RecordingShellEvents extends ShellEvents {
@@ -302,6 +310,12 @@ class RecordingClipboard extends ClipboardWriter {
   public writeText(text: string): void {
     this.text = text;
   }
+
+  public clipboardText: string = '';
+
+  public async readText(): Promise<string> {
+    return Promise.resolve(this.clipboardText);
+  }
 }
 
 class NoPhrases extends SearchSuggestionSource {
@@ -368,6 +382,7 @@ describe('BrowserWindowController', (): void => {
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
       now: Date.now,
+      searchShortcuts: (): ReadonlyArray<never> => [],
     });
     dockedPages = new FakeDockedPages();
     controller = new BrowserWindowController({
@@ -405,6 +420,46 @@ describe('BrowserWindowController', (): void => {
     }
     return id;
   }
+
+  describe('the address bar', (): void => {
+    it('pastes and goes to what the clipboard holds, in the tab showing', async (): Promise<void> => {
+      clipboard.clipboardText = '  example.com  ';
+      popups.menuAnswer = 'paste-and-go';
+      await controller.showAddressMenu(false);
+      expect(views.at(0).loaded.at(-1)).toBe('https://example.com/');
+    });
+
+    it('offers only what makes sense, and edits the field as chosen', async (): Promise<void> => {
+      popups.menuAnswer = 'copy';
+      await controller.showAddressMenu(false);
+      const menu: ReadonlyArray<MenuEntry> = popups.menus[0] ?? [];
+      const disabled: ReadonlyArray<string> = menu
+        .filter((entry: MenuEntry): boolean => entry.disabled === true)
+        .map((entry: MenuEntry): string => entry.label);
+      expect(disabled).toEqual(['Cut', 'Copy', 'Paste', 'Paste and Go']);
+      expect(shell.edits).toEqual([FieldEdit.Copy]);
+    });
+
+    it('offers to switch to a suggested page already open in another tab', async (): Promise<void> => {
+      await bookmarks.add({ title: 'Open docs', url: 'https://docs.example/' });
+      tabs.newTab('https://docs.example/');
+      const first: TabId | undefined = tabs.state.tabs[0]?.id;
+      if (first !== undefined) {
+        tabs.activate(first);
+      }
+      const suggested: ReadonlyArray<Suggestion> = await controller.suggest(
+        'open docs',
+        { x: 0, y: 0, width: 0, height: 0 },
+        -1,
+      );
+      expect(
+        suggested.find((suggestion: Suggestion): boolean => suggestion.url === 'https://docs.example/'),
+      ).toMatchObject({
+        kind: SuggestionKind.Tab,
+        tabId: tabs.state.tabs[1]?.id,
+      });
+    });
+  });
 
   describe('the shield', (): void => {
     const anchor: PopupAnchor = { x: 1, y: 1, width: 1, height: 1 };

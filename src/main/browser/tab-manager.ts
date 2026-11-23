@@ -6,7 +6,7 @@ import type { PageBounds } from '@shared/browser/page-bounds';
 import type { PageError } from '@shared/browser/page-error';
 import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
-import { resolveAddress } from '@shared/browser/resolve-address';
+import { resolveInput } from '@shared/browser/resolve-input';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
@@ -414,7 +414,7 @@ export class TabManager extends PageReports {
       this.placeActive();
       return this.changed();
     }
-    this.loadInto(entry, resolveAddress(input, this.dependencies.searchUrl()));
+    this.loadInto(entry, resolveInput(input, this.dependencies.searchUrl(), this.dependencies.searchShortcuts()));
     return this.changed();
   }
 
@@ -555,7 +555,7 @@ export class TabManager extends PageReports {
   private openInput(input: string, activate: boolean): void {
     const page: InternalPage | undefined = parseInternalPage(input);
     if (page === undefined) {
-      this.open(resolveAddress(input, this.dependencies.searchUrl()), { activate });
+      this.open(resolveInput(input, this.dependencies.searchUrl(), this.dependencies.searchShortcuts()), { activate });
     } else {
       this.openInternal(page);
     }

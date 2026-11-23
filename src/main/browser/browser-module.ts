@@ -23,6 +23,7 @@ import { NewTabShows } from '@shared/models/new-tab-shows';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import type { SearchSettings } from '@shared/browser/search-settings';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import type { MenuCommand } from '@shared/menus/menu-command';
 import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
 import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
@@ -326,6 +327,7 @@ export class BrowserModule extends FeatureModule {
       certificates: new CertificateGate(hsts),
       hsts,
       sleepTabsAfterMinutes: (): number => preferences.preferences.sleepTabsAfterMinutes,
+      searchShortcuts: (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
       blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
       history,
       bookmarks,
@@ -341,6 +343,7 @@ export class BrowserModule extends FeatureModule {
           context.logger,
         ),
         (): SearchSettings => search.settings,
+        (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
       ),
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),

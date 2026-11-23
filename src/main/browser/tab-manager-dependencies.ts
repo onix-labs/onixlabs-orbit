@@ -1,3 +1,5 @@
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
+
 import type { CertificateGate } from './certificates/certificate-gate';
 import type { HistoryRecorder } from './history-recorder';
 import type { PageViewFactory } from './page-view-factory';
@@ -27,4 +29,6 @@ export interface TabManagerDependencies {
   readonly certificates: CertificateGate;
   /** The clock, for putting tabs not looked at to sleep. */
   readonly now: () => number;
+  /** The search shortcuts typed in the address bar (`w cats`); the user can change them at any time. */
+  readonly searchShortcuts: () => ReadonlyArray<SearchShortcut>;
 }

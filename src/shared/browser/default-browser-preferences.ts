@@ -1,4 +1,5 @@
 import type { BrowserPreferences } from './browser-preferences';
+import { defaultSearchShortcuts } from './default-search-shortcuts';
 import { PdfHandling } from './pdf-handling';
 
 /**
@@ -10,4 +11,5 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   blockAds: true,
   blockAdsInDockedApps: false,
   sleepTabsAfterMinutes: 60,
+  searchShortcuts: defaultSearchShortcuts,
 };

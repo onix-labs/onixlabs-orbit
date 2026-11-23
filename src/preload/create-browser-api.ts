@@ -40,6 +40,7 @@ import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-con
 import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
 import { showAllTabsMenuContract } from '@shared/ipc/contracts/show-all-tabs-menu-contract';
 import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
+import { showAddressMenuContract } from '@shared/ipc/contracts/show-address-menu-contract';
 import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
 import { signInWindowStateChangedContract } from '@shared/ipc/contracts/sign-in-window-state-changed-contract';
 import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
@@ -89,6 +90,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     reopenClosedTab: createEmptyInvoker(port, reopenClosedTabContract),
     showTabMenu: createInvoker(port, showTabMenuContract),
     showBrowserMenu: createInvoker(port, showBrowserMenuContract),
+    showAddressMenu: createInvoker(port, showAddressMenuContract),
     showAllTabsMenu: createInvoker(port, showAllTabsMenuContract),
     find: createInvoker(port, findContract),
     stopFind: createInvoker(port, stopFindContract),

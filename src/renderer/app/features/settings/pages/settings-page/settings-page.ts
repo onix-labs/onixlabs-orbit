@@ -32,6 +32,7 @@ import { BrowserSettings } from '../../components/browser-settings/browser-setti
 import { NeoImport } from '../../components/neo-import/neo-import';
 import { BlockingSettings } from '../../components/blocking-settings/blocking-settings';
 import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
+import { SearchShortcuts } from '../../components/search-shortcuts/search-shortcuts';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
 import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import type { AssistantLink } from './assistant-link';
@@ -63,6 +64,7 @@ import { SettingsSection } from './settings-section';
     BrowserSettings,
     NeoImport,
     PdfSettings,
+    SearchShortcuts,
     SiteCompatibility,
     SleepSettings,
   ],

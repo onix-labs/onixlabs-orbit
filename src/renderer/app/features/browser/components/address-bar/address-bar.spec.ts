@@ -107,6 +107,67 @@ describe('AddressBar', (): void => {
     expect(seen).toEqual(['https://orbit.example/']);
   });
 
+  it('fills in the rest of an address as the user types, and goes there on Return', async (): Promise<void> => {
+    const seen: Array<string> = [];
+    fixture.componentInstance.navigate.subscribe((value: string): void => {
+      seen.push(value);
+    });
+    bridge.browser.suggestions = [
+      {
+        kind: SuggestionKind.Address,
+        title: 'https://orbit.example/',
+        url: 'https://orbit.example/',
+        inline: 'orbit.example',
+      },
+    ];
+    address().dispatchEvent(new Event('focus'));
+    address().value = 'orb';
+    address().dispatchEvent(new InputEvent('input', { inputType: 'insertText' }));
+    await fixture.whenStable();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    expect(address().value).toBe('orbit.example');
+    expect([address().selectionStart, address().selectionEnd]).toEqual([3, 13]);
+    queryByTestId(fixture, 'address-bar')?.dispatchEvent(new Event('submit'));
+    expect(seen).toEqual(['https://orbit.example/']);
+  });
+
+  it('fills nothing in while the user deletes', async (): Promise<void> => {
+    bridge.browser.suggestions = [
+      {
+        kind: SuggestionKind.Address,
+        title: 'https://orbit.example/',
+        url: 'https://orbit.example/',
+        inline: 'orbit.example',
+      },
+    ];
+    address().dispatchEvent(new Event('focus'));
+    address().value = 'orb';
+    address().dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+    await fixture.whenStable();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    expect(address().value).toBe('orb');
+  });
+
+  it('switches to a tab a suggestion says is open, rather than opening it again', async (): Promise<void> => {
+    const seen: Array<string> = [];
+    fixture.componentInstance.navigate.subscribe((value: string): void => {
+      seen.push(value);
+    });
+    const open: TabState | undefined = (await bridge.browser.getState()).tabs[0];
+    bridge.browser.chooseSuggestion({
+      kind: SuggestionKind.Tab,
+      title: 'Open',
+      url: 'https://open.example/',
+      tabId: open?.id,
+    });
+    await fixture.whenStable();
+    expect(seen).toEqual([]);
+  });
+
   it('takes the keyboard when the menu asks for the address bar', async (): Promise<void> => {
     bridge.browser.sendShellCommand({ command: ShellCommand.FocusAddress });
     await fixture.whenStable();

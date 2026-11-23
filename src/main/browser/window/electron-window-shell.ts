@@ -1,6 +1,7 @@
 import type { BrowserWindow, Rectangle } from 'electron';
 
 import type { WindowPlacement } from '../session/window-placement';
+import { FieldEdit } from './field-edit';
 import { WindowShell } from './window-shell';
 
 /**
@@ -34,6 +35,27 @@ export class ElectronWindowShell extends WindowShell {
     }
     const bounds: Rectangle = this.window.getNormalBounds();
     return { ...bounds, isMaximized: this.window.isMaximized() };
+  }
+
+  public edit(edit: FieldEdit): void {
+    if (this.window.isDestroyed()) {
+      return;
+    }
+    const contents: Electron.WebContents = this.window.webContents;
+    switch (edit) {
+      case FieldEdit.Cut:
+        contents.cut();
+        return;
+      case FieldEdit.Copy:
+        contents.copy();
+        return;
+      case FieldEdit.Paste:
+        contents.paste();
+        return;
+      case FieldEdit.SelectAll:
+        contents.selectAll();
+        return;
+    }
   }
 
   public bringToFront(): void {

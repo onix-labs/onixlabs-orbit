@@ -2,6 +2,8 @@ import { z, type ZodType } from 'zod';
 
 import type { BrowserPreferences } from './browser-preferences';
 import { PdfHandling } from './pdf-handling';
+import type { SearchShortcut } from './search-shortcut';
+import { searchShortcutSchema } from './search-shortcut-schema';
 
 /**
  * Checks {@link BrowserPreferences}.
@@ -15,4 +17,12 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
     .int()
     .min(0)
     .max(24 * 60),
+  searchShortcuts: z
+    .array(searchShortcutSchema)
+    .max(50)
+    .refine(
+      (shortcuts: ReadonlyArray<SearchShortcut>): boolean =>
+        new Set(shortcuts.map((shortcut: SearchShortcut): string => shortcut.keyword)).size === shortcuts.length,
+      { message: 'Each search shortcut needs its own word.' },
+    ),
 });

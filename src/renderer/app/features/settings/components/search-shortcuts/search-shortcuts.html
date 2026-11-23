@@ -1,0 +1,39 @@
+<pebble-card>
+  <h2 class="shortcuts__heading">Search shortcuts</h2>
+  <p class="shortcuts__muted">Type a word, a space and what to search for in the address bar: <code>w cats</code>.</p>
+  <ul class="shortcuts__list" data-testid="search-shortcuts">
+    @for (shortcut of shortcuts(); track shortcut.keyword) {
+      <li class="shortcuts__item">
+        <code class="shortcuts__keyword">{{ shortcut.keyword }}</code>
+        <span class="shortcuts__name">{{ shortcut.name }}</span>
+        <span class="shortcuts__url">{{ shortcut.url }}</span>
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          [attr.aria-label]="'Remove the ' + shortcut.keyword + ' shortcut'"
+          [attr.data-testid]="'remove-shortcut-' + shortcut.keyword"
+          (click)="remove(shortcut.keyword)"
+        >
+          <pebble-icon name="x" />
+        </button>
+      </li>
+    }
+  </ul>
+  <form class="shortcuts__add" [formGroup]="form" (ngSubmit)="add()">
+    <pebble-text-field label="Word" formControlName="keyword" data-testid="shortcut-keyword" />
+    <pebble-text-field label="Site" formControlName="name" data-testid="shortcut-name" />
+    <pebble-text-field
+      class="shortcuts__address"
+      label="Search address"
+      placeholder="https://site.example/search?q=%s"
+      formControlName="url"
+      data-testid="shortcut-url"
+    />
+    <button type="submit" pebble-button data-testid="add-shortcut">Add</button>
+  </form>
+  @if (error(); as message) {
+    <p class="shortcuts__error" role="alert" data-testid="shortcut-error">{{ message }}</p>
+  }
+</pebble-card>

@@ -1,4 +1,5 @@
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { AddressMenuRequest } from '@shared/browser/address-menu-request';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
@@ -81,6 +82,8 @@ export class PreviewBrowser implements BrowserApi {
   public searchSettings: SearchSettings = defaultSearchSettings;
   public preferences: BrowserPreferences = defaultBrowserPreferences;
   public blockingExceptions: ReadonlyArray<string> = [];
+  /** What `suggest` answers, when set; else a search for what was typed. */
+  public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
   public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
@@ -242,6 +245,10 @@ export class PreviewBrowser implements BrowserApi {
     await Promise.resolve();
   }
 
+  public async showAddressMenu(_request: AddressMenuRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
   public async showBrowserMenu(_request: AnchorRequest): Promise<void> {
     this.shownMenus.push('browser');
     await Promise.resolve();
@@ -277,6 +284,9 @@ export class PreviewBrowser implements BrowserApi {
 
   public async suggest(request: SuggestRequest): Promise<ReadonlyArray<Suggestion>> {
     const text: string = request.input.trim();
+    if (this.suggestions !== undefined) {
+      return Promise.resolve(this.suggestions);
+    }
     return Promise.resolve(
       text === ''
         ? []

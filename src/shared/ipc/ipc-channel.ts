@@ -125,6 +125,7 @@ export enum IpcChannel {
   BrowserReopenClosedTab = 'browser:reopen-closed-tab',
   BrowserShowTabMenu = 'browser:show-tab-menu',
   BrowserShowBrowserMenu = 'browser:show-browser-menu',
+  BrowserShowAddressMenu = 'browser:show-address-menu',
   BrowserShowAllTabsMenu = 'browser:show-all-tabs-menu',
   BrowserFind = 'browser:find',
   BrowserStopFind = 'browser:stop-find',

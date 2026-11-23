@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CertificateGate } from './certificates/certificate-gate';
 import type { TabHistory } from './tab-history';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import { HstsHosts } from './certificates/hsts-hosts';
 import { MemoryZoomLevels } from './memory-zoom-levels';
 import type { PageBounds } from '@shared/browser/page-bounds';
@@ -54,6 +55,9 @@ describe('TabManager', (): void => {
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
       now: (): number => time,
+      searchShortcuts: (): ReadonlyArray<SearchShortcut> => [
+        { keyword: 'w', name: 'Wikipedia', url: 'https://en.wikipedia.org/w/index.php?search=%s' },
+      ],
     });
   });
 

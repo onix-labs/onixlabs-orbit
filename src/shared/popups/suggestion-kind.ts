@@ -8,4 +8,6 @@ export enum SuggestionKind {
   Search = 'search',
   History = 'history',
   Bookmark = 'bookmark',
+  /** An address already open in a tab of the window: switch to it rather than open it again. */
+  Tab = 'tab',
 }

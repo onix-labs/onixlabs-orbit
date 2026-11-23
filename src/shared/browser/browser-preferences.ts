@@ -1,4 +1,5 @@
 import type { PdfHandling } from './pdf-handling';
+import type { SearchShortcut } from './search-shortcut';
 
 /**
  * The browser's own preferences that aren't about searching or the window's layout.
@@ -12,4 +13,6 @@ export interface BrowserPreferences {
   readonly blockAdsInDockedApps: boolean;
   /** How long a tab goes unseen before it sleeps (its page put away until shown), or 0 for never. */
   readonly sleepTabsAfterMinutes: number;
+  /** Short words that search one site from the address bar (`w cats`). */
+  readonly searchShortcuts: ReadonlyArray<SearchShortcut>;
 }

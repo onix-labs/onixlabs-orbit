@@ -377,6 +377,7 @@ export class BrowserWindows extends BrowserCommands {
       isPrivate,
       certificates,
       now: Date.now,
+      searchShortcuts: this.dependencies.searchShortcuts,
     });
     const controller: BrowserWindowController = new BrowserWindowController({
       shell,

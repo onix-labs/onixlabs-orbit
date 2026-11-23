@@ -19,9 +19,13 @@ import type { DialogResult } from '@shared/popups/dialog-result';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { PopupPlacement } from '@shared/popups/popup-placement';
 import type { Suggestion } from '@shared/popups/suggestion';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
 
 import type { AppLinkAnswer } from '../app-links/app-link-answer';
 import type { BlockingControls } from '../blocking/blocking-controls';
+import { AddressMenuCommand } from '../menus/address-menu-command';
+import { buildAddressMenu } from '../menus/build-address-menu';
+import { FieldEdit } from './field-edit';
 import { BlockingMenuCommand } from '../menus/blocking-menu-command';
 import { MenuEntries } from '../menus/menu-entries';
 import type { PromptOutcome } from '../page-prompts/prompt-outcome';
@@ -58,6 +62,8 @@ const fullScreenSettleMs: number = 800;
 const statusInset: number = 4;
 // Enough of a link to see where it goes; the rest is the page's to pad.
 const appLinkShown: number = 160;
+// As much of the clipboard as Paste and Go takes.
+const pastedLength: number = 2048;
 
 /**
  * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
@@ -250,7 +256,7 @@ export class BrowserWindowController {
     const suggestions: ReadonlyArray<Suggestion> =
       input === this.lastInput
         ? this.lastSuggestions
-        : await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate);
+        : this.withOpenTabs(await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate));
     this.lastInput = input;
     this.lastSuggestions = suggestions;
     this.dependencies.popups.showSuggestions(anchor, suggestions, selectedIndex, (index: number): void => {
@@ -261,6 +267,55 @@ export class BrowserWindowController {
       }
     });
     return suggestions;
+  }
+
+  /**
+   * Shows the address bar's right-click menu at the pointer, and carries out what is chosen: the
+   * editing commands on the field, or Paste and Go, which goes to what the clipboard holds (or
+   * searches for it) in the tab showing.
+   * @param hasSelection Whether text is selected in the field.
+   */
+  public async showAddressMenu(hasSelection: boolean): Promise<void> {
+    const clipboardText: string = await this.dependencies.clipboard.readText();
+    const choice: string | undefined = await this.dependencies.popups.showMenuAtPointer(
+      'Address',
+      buildAddressMenu(hasSelection, clipboardText, this.dependencies.platform),
+    );
+    switch (choice) {
+      case AddressMenuCommand.Cut:
+        this.dependencies.shell.edit(FieldEdit.Cut);
+        return;
+      case AddressMenuCommand.Copy:
+        this.dependencies.shell.edit(FieldEdit.Copy);
+        return;
+      case AddressMenuCommand.Paste:
+        this.dependencies.shell.edit(FieldEdit.Paste);
+        return;
+      case AddressMenuCommand.SelectAll:
+        this.dependencies.shell.edit(FieldEdit.SelectAll);
+        return;
+      case AddressMenuCommand.PasteAndGo:
+        this.pasteAndGo(clipboardText);
+        return;
+      default:
+        return;
+    }
+  }
+
+  // A suggested address already open in another of the window's tabs offers to switch to it.
+  // What was typed itself (the first line) still goes where it says.
+  private withOpenTabs(suggestions: ReadonlyArray<Suggestion>): ReadonlyArray<Suggestion> {
+    const tabs: ReadonlyArray<TabState> = this.state.tabs;
+    const active: TabId | undefined = this.state.activeTabId;
+    return suggestions.map((suggestion: Suggestion, index: number): Suggestion => {
+      const open: TabState | undefined =
+        index === 0 || suggestion.kind === SuggestionKind.Search
+          ? undefined
+          : tabs.find((tab: TabState): boolean => tab.id !== active && tab.url === suggestion.url);
+      return open === undefined
+        ? suggestion
+        : { kind: SuggestionKind.Tab, title: open.title, url: suggestion.url, tabId: open.id };
+    });
   }
 
   public hideSuggestions(): void {
@@ -1116,6 +1171,21 @@ export class BrowserWindowController {
         return;
       default:
         return;
+    }
+  }
+
+  // What was copied, cut to an address's length, goes where the address bar would take it.
+  private pasteAndGo(text: string): void {
+    const input: string = text.trim().replace(/\s+/g, ' ').slice(0, pastedLength);
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const active: TabId | undefined = tabs.state.activeTabId;
+    if (input === '') {
+      return;
+    }
+    if (active === undefined) {
+      tabs.newTab(input);
+    } else {
+      tabs.navigate(active, input);
     }
   }
 
