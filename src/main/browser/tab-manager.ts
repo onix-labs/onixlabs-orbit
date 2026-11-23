@@ -1047,6 +1047,11 @@ export class TabManager extends PageReports {
   }
 
   public pageNavigated(entry: TabEntry, url: string): void {
+    // What the page before sent while this one loaded isn't this page's to count. Nothing of this
+    // page's is lost: it can only ask for something once it is in place, which is now.
+    if (entry.state.blockedCount !== 0) {
+      entry.state = { ...entry.state, blockedCount: 0 };
+    }
     if (entry.state.internalPage === undefined) {
       this.applyZoom(entry, url);
     }

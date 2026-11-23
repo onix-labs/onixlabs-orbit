@@ -534,6 +534,17 @@ describe('TabManager', (): void => {
       tabs.dispose();
     });
 
+    it('doesn’t count for a page what the one before it sent while it loaded', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      tabs.pageBlocked(views.at(0).contentsId);
+      views.at(0).observer?.navigated('https://next.example/');
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(0);
+      tabs.pageBlocked(views.at(0).contentsId);
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(1);
+      tabs.dispose();
+    });
+
     it('hands a tab, its running page and all, to another window', (): void => {
       tabs.ensureTab();
       tabs.newTab('b.example');

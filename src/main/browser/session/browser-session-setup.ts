@@ -17,6 +17,7 @@ import type { ScreenShareGate } from '../permissions/screen-share-gate';
 import type { ScreenSource } from '../permissions/screen-source';
 import { withIdentity } from '../with-identity';
 import type { PagePreloads } from './page-preloads';
+import { requestPage, type RequestPage } from './request-page';
 
 /**
  * Sets up a browser session, ordinary or private, the same way: Orbit's identity on every request
@@ -53,15 +54,14 @@ export class BrowserSessionSetup {
         callback: (response: Electron.BeforeSendResponse) => void,
       ): void => {
         // A page's requests carry the identity of the page, not of each server it talks to.
-        const pageUrl: string =
-          details.resourceType === 'mainFrame' ? details.url : (details.webContents?.getURL() ?? details.url);
+        const page: RequestPage = requestPage(details);
         const headers: Record<string, string> = withIdentity(
           details.url,
           details.requestHeaders,
-          this.userAgents.identityFor(pageUrl),
+          this.userAgents.identityFor(page.url),
         );
         callback({
-          requestHeaders: this.cookies.blocks(details.url, pageUrl, details.resourceType)
+          requestHeaders: this.blocksCookies(details.url, page, details.resourceType)
             ? withoutCookies(headers)
             : headers,
         });
@@ -151,15 +151,13 @@ export class BrowserSessionSetup {
           callback({ redirectURL: secure });
           return;
         }
+        const page: RequestPage = requestPage(details);
         const block: boolean =
           isOn() &&
-          this.blocker.shouldBlock({
-            url: details.url,
-            pageUrl: details.webContents?.getURL() ?? '',
-            resourceType: details.resourceType,
-          });
+          this.blocker.shouldBlock({ url: details.url, pageUrl: page.url, resourceType: details.resourceType });
         callback({ cancel: block });
-        if (block && details.webContentsId !== undefined) {
+        // What the page before sends as it is left is blocked too, but isn't this page's to count.
+        if (block && page.isShowing && details.webContentsId !== undefined) {
           this.onBlocked(details.webContentsId);
         }
       },
@@ -180,11 +178,9 @@ export class BrowserSessionSetup {
           details.resourceType,
           details.responseHeaders,
         );
-        const pageUrl: string =
-          details.resourceType === 'mainFrame' ? details.url : (details.webContents?.getURL() ?? details.url);
-        const headers: Record<string, Array<string>> | undefined = this.cookies.blocks(
+        const headers: Record<string, Array<string>> | undefined = this.blocksCookies(
           details.url,
-          pageUrl,
+          requestPage(details),
           details.resourceType,
         )
           ? (withoutSetCookies(pdf ?? details.responseHeaders) ?? pdf)
@@ -200,6 +196,12 @@ export class BrowserSessionSetup {
         });
       },
     );
+  }
+
+  // A request sent as its page is left must pass for that page and for the one now in the tab, so
+  // leaving a page never lets cookies through that either page would hold back.
+  private blocksCookies(url: string, page: RequestPage, resourceType: string): boolean {
+    return this.cookies.blocks(url, page.url, resourceType) || this.cookies.blocks(url, page.tabUrl, resourceType);
   }
 
   private async permitScreenShare(
