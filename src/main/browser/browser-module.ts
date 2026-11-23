@@ -28,6 +28,10 @@ import type { MenuCommand } from '@shared/menus/menu-command';
 import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
 import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
 import { CertificateGate } from './certificates/certificate-gate';
+import { MemoryPopupSites } from './popup-blocking/memory-popup-sites';
+import { PopupBlocker } from './popup-blocking/popup-blocker';
+import { PopupSiteStore } from './popup-blocking/popup-site-store';
+import { WindowPopupNotifier } from './popup-blocking/window-popup-notifier';
 import { BlockingExceptionStore } from './blocking/blocking-exception-store';
 import { ContentBlocker } from './blocking/content-blocker';
 import { ElectronFilterListFetcher } from './blocking/electron-filter-list-fetcher';
@@ -163,6 +167,7 @@ export class BrowserModule extends FeatureModule {
     const hsts: HstsHostStore = new HstsHostStore(context.database);
     const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
     const blockingExceptions: BlockingExceptionStore = new BlockingExceptionStore(context.database);
+    const popupSites: PopupSiteStore = new PopupSiteStore(context.database);
     const blocker: ContentBlocker = new ContentBlocker((host: string): boolean => blockingExceptions.has(host));
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
@@ -182,6 +187,7 @@ export class BrowserModule extends FeatureModule {
       hsts.load(),
       preferences.load(),
       blockingExceptions.load(),
+      popupSites.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -258,6 +264,9 @@ export class BrowserModule extends FeatureModule {
       context.logger,
     );
     this.sharedAppLinks.provide(appLinks);
+    const popupNotifier: WindowPopupNotifier = new WindowPopupNotifier(
+      (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+    );
     const pagePrompts: PagePrompts = new PagePrompts(
       new WindowPagePrompter(
         (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
@@ -326,6 +335,9 @@ export class BrowserModule extends FeatureModule {
       prompts: pagePrompts,
       certificates: new CertificateGate(hsts),
       hsts,
+      popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
+      privatePopups: (): PopupBlocker =>
+        new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
       sleepTabsAfterMinutes: (): number => preferences.preferences.sleepTabsAfterMinutes,
       searchShortcuts: (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
       blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
@@ -352,6 +364,7 @@ export class BrowserModule extends FeatureModule {
         history,
         permissions,
         appLinkAnswers,
+        popupSites,
         hsts,
         zoom,
         siteIcons,

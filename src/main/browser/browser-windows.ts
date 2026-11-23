@@ -363,6 +363,7 @@ export class BrowserWindows extends BrowserCommands {
           appLinks: isPrivate ? this.dependencies.privateAppLinks() : this.dependencies.appLinks,
           prompts: this.dependencies.prompts,
           certificates,
+          popups: isPrivate ? this.dependencies.privatePopups() : this.dependencies.popupBlocker,
         },
         this.dependencies.logger,
       ),

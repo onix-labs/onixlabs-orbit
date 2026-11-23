@@ -2,6 +2,7 @@ import type { Session } from 'electron';
 
 import type { AppLogger } from '../../logging/app-logger';
 import type { AppLinkAnswers } from '../app-links/app-link-answers';
+import type { PopupSites } from '../popup-blocking/popup-sites';
 import type { HstsHosts } from '../certificates/hsts-hosts';
 import type { HistoryStore } from '../history/history-store';
 import type { SitePermissionStore } from '../permissions/site-permission-store';
@@ -20,6 +21,7 @@ export class BrowsingDataCleaner {
     private readonly history: HistoryStore,
     private readonly permissions: SitePermissionStore,
     private readonly appLinks: AppLinkAnswers,
+    private readonly popupSites: PopupSites,
     private readonly hsts: HstsHosts,
     private readonly zoom: StoredZoomLevels,
     private readonly siteIcons: SiteIcons,
@@ -39,7 +41,7 @@ export class BrowsingDataCleaner {
       work.push(this.session.clearCache(), this.siteIcons.clear());
     }
     if (choice.permissions) {
-      work.push(this.permissions.clear(), this.appLinks.clear());
+      work.push(this.permissions.clear(), this.appLinks.clear(), this.popupSites.clear());
     }
     if (choice.zoom) {
       work.push(this.zoom.clear());

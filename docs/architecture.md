@@ -270,6 +270,10 @@ window reports.
   replaces it and Backspace removes it; a suggestion already open in another tab switches to it;
   the field's right-click menu (drawn by the main process) has Paste and Go; and search shortcuts
   (`w cats`, editable in Settings › Browser, kept with the browser's preferences) search one site.
+- **Pop-up blocking**: a new window or tab opens only after a key or pointer press in the page (a
+  link with a target, a sign-in button) or on a site the user allowed (migration 113; a private
+  window's are in memory); otherwise a notice says so, with "Always Allow", which opens it. Docked
+  apps aren't blocked.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

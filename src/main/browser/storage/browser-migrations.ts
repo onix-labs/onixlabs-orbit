@@ -89,4 +89,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The sites the user turned ad and tracker blocking off for',
     statements: ['CREATE TABLE browser_blocking_exceptions (host TEXT PRIMARY KEY)'],
   },
+  {
+    version: 113,
+    description: 'The sites allowed to open pop-ups without a click',
+    statements: ['CREATE TABLE browser_popup_sites (host TEXT PRIMARY KEY)'],
+  },
 ];

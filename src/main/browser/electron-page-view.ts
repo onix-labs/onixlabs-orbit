@@ -450,7 +450,14 @@ export class ElectronPageView extends PageView {
         this.followAppLink(details.url, isWebUrl(details.referrer.url) ? details.referrer.url : this.contents.getURL());
         return { action: 'deny' };
       }
-      switch (chooseWindowOpening(details.url, details.disposition)) {
+      const opening: WindowOpening = chooseWindowOpening(details.url, details.disposition);
+      if (
+        opening !== WindowOpening.Refuse &&
+        this.delegates.popups?.mayOpen(this.contentsId, this.contents.getURL(), details.url) === false
+      ) {
+        return { action: 'deny' };
+      }
+      switch (opening) {
         case WindowOpening.SignInWindow:
           return this.allowSignInWindow(details.url);
         case WindowOpening.Tab:

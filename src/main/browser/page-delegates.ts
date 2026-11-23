@@ -1,5 +1,6 @@
 import type { AppLinkHandler } from './app-links/app-link-handler';
 import type { CertificateGate } from './certificates/certificate-gate';
+import type { PopupBlocker } from './popup-blocking/popup-blocker';
 import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 
 /**
@@ -14,4 +15,6 @@ export interface PageDelegates {
    * certificate is refused.
    */
   readonly certificates?: CertificateGate | undefined;
+  /** Blocks the pop-ups a page opens without a click. Without it (docked apps), pop-ups aren't blocked. */
+  readonly popups?: PopupBlocker | undefined;
 }

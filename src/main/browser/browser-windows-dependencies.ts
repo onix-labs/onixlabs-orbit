@@ -12,6 +12,7 @@ import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 import type { CertificateGate } from './certificates/certificate-gate';
 import type { HstsHosts } from './certificates/hsts-hosts';
 import type { BlockingControls } from './blocking/blocking-controls';
+import type { PopupBlocker } from './popup-blocking/popup-blocker';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -55,6 +56,10 @@ export interface BrowserWindowsDependencies {
   readonly hsts: HstsHosts;
   /** Ad and tracker blocking, as each window's shield menu changes it. */
   readonly blocking: BlockingControls;
+  /** Blocks ordinary windows' pop-ups without a click. */
+  readonly popupBlocker: PopupBlocker;
+  /** Makes the same for a private window, remembering its allowed sites in memory only. */
+  readonly privatePopups: () => PopupBlocker;
   /** How long a tab goes unseen before it sleeps, in minutes, or 0 for never. */
   readonly sleepTabsAfterMinutes: () => number;
   /** The search shortcuts typed in the address bar (`w cats`). */

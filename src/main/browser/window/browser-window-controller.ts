@@ -58,6 +58,7 @@ const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
 const keptNoticeMs: number = 4000;
 const fullScreenNoticeMs: number = 3000;
+const blockedPopupNoticeMs: number = 8000;
 const fullScreenSettleMs: number = 800;
 const statusInset: number = 4;
 // Enough of a link to see where it goes; the rest is the page's to pad.
@@ -76,6 +77,8 @@ export class BrowserWindowController {
   // The arrow keys move through the same suggestions, so they are not fetched again for them.
   private lastInput: string | undefined = undefined;
   private lastSuggestions: ReadonlyArray<Suggestion> = [];
+  // Counts the times the suggestions were put away, so ones that arrive afterwards stay away.
+  private suggestionsHidden: number = 0;
 
   public constructor(private readonly dependencies: BrowserWindowDependencies) {
     this.lock = dependencies.tabs.state.lock;
@@ -253,10 +256,15 @@ export class BrowserWindowController {
   }
 
   public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {
+    const hidden: number = this.suggestionsHidden;
     const suggestions: ReadonlyArray<Suggestion> =
       input === this.lastInput
         ? this.lastSuggestions
         : this.withOpenTabs(await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate));
+    // The user went somewhere (or left the field) while these were on their way: show nothing.
+    if (hidden !== this.suggestionsHidden) {
+      return suggestions;
+    }
     this.lastInput = input;
     this.lastSuggestions = suggestions;
     this.dependencies.popups.showSuggestions(anchor, suggestions, selectedIndex, (index: number): void => {
@@ -319,6 +327,7 @@ export class BrowserWindowController {
   }
 
   public hideSuggestions(): void {
+    this.suggestionsHidden++;
     this.lastInput = undefined;
     this.dependencies.popups.hideSuggestions();
   }
@@ -675,6 +684,26 @@ export class BrowserWindowController {
    */
   public composeMail(mailto: string): void {
     this.dependencies.events.composeMail(mailto);
+  }
+
+  /**
+   * Tells, over the page, that it tried to open a pop-up without a click.
+   * @param site The site.
+   * @returns Returns `true` when the user chose to always allow the site's pop-ups.
+   */
+  public async explainBlockedPopup(site: string): Promise<boolean> {
+    const choice: string | undefined = await this.dependencies.popups.showNotice(
+      this.pageTopRight(),
+      PopupPlacement.BelowEnd,
+      {
+        title: 'Pop-up blocked',
+        icon: 'app-window',
+        message: `${site} tried to open a window without a click.`,
+        buttons: [{ id: 'allow', label: `Always Allow on ${site}`, role: DialogButtonRole.Secondary }],
+        durationMs: blockedPopupNoticeMs,
+      },
+    );
+    return choice === 'allow';
   }
 
   /** Says, over the page gone full screen, how to come back. */

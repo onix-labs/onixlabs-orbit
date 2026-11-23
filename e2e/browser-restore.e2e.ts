@@ -125,3 +125,24 @@ test('finds a tab in another window by its title, and shows it there; never a pr
     await site.stop();
   }
 });
+
+test('blocks a pop-up a page opens without a click, and opens it once the site is allowed', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/popup-unasked'));
+    const notice: Page = await ui.passivePopup();
+    await expect(notice.getByText('Pop-up blocked')).toBeVisible();
+    await expect(orbit.window.locator('[data-testid^="tab-tab-"]')).toHaveCount(1);
+    await notice.getByTestId('notice-allow').dispatchEvent('click');
+    await expect(tab(orbit, 'Page B')).toHaveCount(1);
+    // Allowed from now on: the next one opens straight away.
+    await tab(orbit, 'Pushy').locator('button.tab__select').click();
+    await ui.chooseMenuItem('View', 'Reload');
+    await expect(tab(orbit, 'Page B')).toHaveCount(2);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});

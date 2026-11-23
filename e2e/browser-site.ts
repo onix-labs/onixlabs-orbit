@@ -163,6 +163,11 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
        </script>`,
     ),
   ],
+  [
+    '/popup-unasked',
+    // Opens a window as soon as it loads, with no click.
+    page('Pushy', `<h1>Pushy</h1><script>setTimeout(() => window.open('/b', '_blank'), 1500);</script>`),
+  ],
   ['/form', page('A form', '<h1>A form</h1><p><input id="field" value="hello there" spellcheck="false"></p>')],
   [
     '/share',

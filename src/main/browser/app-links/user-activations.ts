@@ -20,6 +20,16 @@ export class UserActivations {
   }
 
   /**
+   * Whether the user pressed a key or the pointer in a page just now, leaving the press for what
+   * follows (a pop-up a click opens doesn't use it up).
+   * @param contentsId The page.
+   */
+  public wasRecent(contentsId: number): boolean {
+    const pressed: number | undefined = this.lastPressed.get(contentsId);
+    return pressed !== undefined && this.now() - pressed <= activationMs;
+  }
+
+  /**
    * Uses up a page's latest press, if it was recent.
    * @param contentsId The page.
    * @returns Returns whether there was one.
