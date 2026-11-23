@@ -49,6 +49,10 @@ import type { FindQuery } from '../../components/find-bar/find-query';
 import { HistoryPage } from '../../components/history-page/history-page';
 import { NewTabPage } from '../../components/new-tab-page/new-tab-page';
 import { ImportOffer } from '../../components/import-offer/import-offer';
+import { ReaderView } from '../../components/reader-view/reader-view';
+import type { PageArticle } from '@shared/web/page-article';
+import type { ReaderStyle } from '@shared/browser/reader-style';
+import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import { PageArea } from '../../components/page-area/page-area';
 import { PermissionsPage } from '../../components/permissions-page/permissions-page';
 import { SidePanel } from '../../components/side-panel/side-panel';
@@ -81,6 +85,7 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
     HistoryPage,
     NewTabPage,
     ImportOffer,
+    ReaderView,
     PageArea,
     PermissionsPage,
     SidePanel,
@@ -108,6 +113,17 @@ export class BrowserPage implements OnInit {
   protected readonly narrowestPanel: number = SidePanelWidths.Narrowest;
   protected readonly widestPanel: number = SidePanelWidths.Widest;
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly readerStyle: WritableSignal<ReaderStyle> = signal<ReaderStyle>(defaultBrowserPreferences.reader);
+  /** The article reader view shows, for the tab and address it was read from. */
+  private readonly reader: WritableSignal<ReaderArticle | undefined> = signal<ReaderArticle | undefined>(undefined);
+  /** Reader view, while its tab is the one showing and still at the article's address. */
+  protected readonly readerShown: Signal<ReaderArticle | undefined> = computed<ReaderArticle | undefined>(
+    (): ReaderArticle | undefined => {
+      const reading: ReaderArticle | undefined = this.reader();
+      const tab: TabState | undefined = this.activeTab();
+      return reading !== undefined && tab?.id === reading.tabId && tab.url === reading.url ? reading : undefined;
+    },
+  );
   private readonly titleTabs: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTabs');
   private readonly findBar: Signal<FindBar | undefined> = viewChild(FindBar);
   private lastBounds: PageBounds | undefined = undefined;
@@ -150,6 +166,13 @@ export class BrowserPage implements OnInit {
       }
       // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
       void store.placePage(hiddenBounds);
+    });
+    effect((): void => {
+      // Leaving the article (another tab, another page) puts the page back.
+      this.readerShown();
+      untracked((): void => {
+        this.showPage(this.overlays.isOpen());
+      });
     });
     effect((): void => {
       const isCovered: boolean = overlays.isOpen();
@@ -311,9 +334,39 @@ export class BrowserPage implements OnInit {
     }
   }
 
+  /** Reader view on for the active tab's article, or off again. */
+  protected async toggleReader(): Promise<void> {
+    if (this.readerShown() !== undefined) {
+      this.closeReader();
+      return;
+    }
+    const tab: TabState | undefined = this.activeTab();
+    if (tab === undefined) {
+      return;
+    }
+    const [article, style] = await Promise.all([this.store.readArticle(tab.id), this.store.readerStyle()]);
+    this.readerStyle.set(style);
+    if (article !== null) {
+      this.reader.set({ tabId: tab.id, url: tab.url, host: hostOf(tab.url), article });
+      this.showPage(this.overlays.isOpen());
+    }
+  }
+
+  protected closeReader(): void {
+    this.reader.set(undefined);
+    this.showPage(this.overlays.isOpen());
+  }
+
+  protected async setReaderStyle(style: ReaderStyle): Promise<void> {
+    this.readerStyle.set(style);
+    await this.store.saveReaderStyle(style);
+  }
+
   private showPage(isCovered: boolean): void {
     if (this.lastBounds !== undefined) {
-      void this.store.placePage(isCovered ? hiddenBounds : this.lastBounds);
+      // Reader view draws the article in the page's place.
+      const isReading: boolean = this.readerShown() !== undefined;
+      void this.store.placePage(isCovered || isReading ? hiddenBounds : this.lastBounds);
     }
   }
 
@@ -340,5 +393,22 @@ export class BrowserPage implements OnInit {
       case ShellCommand.FocusAddress:
         return;
     }
+  }
+}
+
+/** An article shown in reader view, and where it came from. */
+interface ReaderArticle {
+  readonly tabId: TabId;
+  readonly url: string;
+  readonly host: string;
+  readonly article: PageArticle;
+}
+
+// The site's name for the article's header.
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
   }
 }

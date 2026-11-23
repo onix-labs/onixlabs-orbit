@@ -20,6 +20,8 @@
     [tab]="tab"
     [isBookmarked]="isBookmarked()"
     [isSidePanelOpen]="isSidePanelOpen()"
+    [isReaderOpen]="readerShown() !== undefined"
+    (toggleReader)="toggleReader()"
     (navigate)="navigate($event)"
     (runCommand)="run($event)"
     (openMenu)="openMenu($event)"
@@ -72,7 +74,16 @@
   @let shown = activeTab();
   <div class="browser__page">
     <app-page-area class="browser__area" (boundsChange)="placePage($event)" />
-    @if (shown?.error; as error) {
+    @if (readerShown(); as reading) {
+      <app-reader-view
+        class="browser__own"
+        [article]="reading.article"
+        [style]="readerStyle()"
+        [host]="reading.host"
+        (styleChange)="setReaderStyle($event)"
+        (closed)="closeReader()"
+      />
+    } @else if (shown?.error; as error) {
       <app-error-page
         class="browser__own"
         [error]="error"

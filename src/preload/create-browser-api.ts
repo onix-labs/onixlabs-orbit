@@ -55,6 +55,7 @@ import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-block
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
 import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
+import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
 import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
 import {
   changeSavedLoginContract,
@@ -149,6 +150,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     removeSavedLogin: createInvoker(port, removeSavedLoginContract),
     importPasswords: createEmptyInvoker(port, importPasswordsContract),
     listOtherBrowsers: createEmptyInvoker(port, listOtherBrowsersContract),
+    readArticle: createInvoker(port, readArticleContract),
     importOtherBrowser: createInvoker(port, importOtherBrowserContract),
     listCookieSites: createEmptyInvoker(port, listCookieSitesContract),
     clearCookieSite: createInvoker(port, clearCookieSiteContract),

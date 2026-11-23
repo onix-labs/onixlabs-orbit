@@ -27,6 +27,12 @@ export enum PageChannel {
   SignInFocused = 'page:sign-in-focused',
   /** Main process to page: put the saved sign-in the user chose into the field they are in. */
   FillSignIn = 'page:fill-sign-in',
+  /** Main process to page: pull the article out of the page, quoting the token. */
+  ReadArticle = 'page:read-article',
+  /** Page to main process: the article, with the token it was asked with. */
+  Article = 'page:article',
+  /** Page to main process: whether the page looks like an article. */
+  Readerable = 'page:readerable',
   /** Docked app's page to main process: the site showed a notification. */
   DockPageNotification = 'dock-page:notification',
   /** Docked app's page to main process: the site set or cleared its app badge. */

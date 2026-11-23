@@ -971,9 +971,27 @@ export class TabManager extends PageReports {
     }, countDelayMs);
   }
 
+  /**
+   * Notes whether a tab's page looks like an article, as its preload says once it has loaded, for
+   * the address bar's reader view button.
+   * @param contentsId The page.
+   */
+  public pageReaderable(contentsId: number, isReaderable: boolean): void {
+    const id: TabId | undefined = this.tabForContents(contentsId);
+    const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
+    if (entry === undefined || entry.state.isReaderable === isReaderable || entry.state.internalPage !== undefined) {
+      return;
+    }
+    entry.state = { ...entry.state, isReaderable };
+    this.changed();
+  }
+
   public pageNavigationStarted(entry: TabEntry, url: string): void {
     // A new page's count starts again, and it holds nothing typed yet.
     entry.isBusy = false;
+    if (entry.state.isReaderable === true) {
+      entry.state = { ...entry.state, isReaderable: false };
+    }
     if (entry.state.blockedCount !== 0) {
       entry.state = { ...entry.state, blockedCount: 0 };
     }

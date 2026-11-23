@@ -46,6 +46,22 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   ['/welcome', page('Welcome', '<h1>Welcome back</h1>')],
   [
+    '/article',
+    page(
+      'Comets, explained',
+      `<nav><a href="/a">Home</a> <a href="/b">News</a> <button>Subscribe</button></nav>
+       <article>
+         <h1>Comets, explained</h1>
+         <p>${'Comets are icy bodies that release gas when they pass close to the Sun, which makes a visible atmosphere and sometimes a tail. '.repeat(4)}</p>
+         <h2>Where they come from</h2>
+         <p>${'They come from the outer solar system, from the Kuiper belt and the far Oort cloud, and travel on long orbits. '.repeat(4)}</p>
+         <p>&lt;script&gt;window.readerHacked = true&lt;/script&gt; is how this article writes code.</p>
+         <script>document.title = 'Comets, explained';</script>
+       </article>
+       <footer>Copyright the test site</footer>`,
+    ),
+  ],
+  [
     '/framed-login',
     page('Framed sign-in', '<h1>Framed sign-in</h1><iframe src="/login" width="600" height="300"></iframe>'),
   ],

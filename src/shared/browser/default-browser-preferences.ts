@@ -1,6 +1,7 @@
 import type { BrowserPreferences } from './browser-preferences';
 import { defaultSearchShortcuts } from './default-search-shortcuts';
 import { PdfHandling } from './pdf-handling';
+import { ReaderFont, ReaderTheme } from './reader-style';
 
 /**
  * The browser's preferences before the user changes any: PDFs open in the tab, as in other browsers,
@@ -15,4 +16,5 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   blockThirdPartyCookies: false,
   httpsFirst: false,
   importOffered: false,
+  reader: { font: ReaderFont.Serif, size: 3, theme: ReaderTheme.Auto },
 };

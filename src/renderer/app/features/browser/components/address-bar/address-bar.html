@@ -107,6 +107,21 @@
       <span class="address__short" aria-hidden="true" data-testid="address-short">{{ short }}</span>
     }
   </label>
+  @if (isWebPage() && (current?.isReaderable === true || isReaderOpen())) {
+    <button
+      type="button"
+      pebble-button
+      class="address__button"
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-label]="isReaderOpen() ? 'Close reader view' : 'Show in reader view'"
+      [attr.aria-pressed]="isReaderOpen()"
+      data-testid="reader-toggle"
+      (click)="toggleReader.emit()"
+    >
+      <pebble-icon name="book-open" [filled]="isReaderOpen()" />
+    </button>
+  }
   @if (isWebPage()) {
     <button
       type="button"

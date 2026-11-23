@@ -21,6 +21,7 @@ export const tabStateSchema: ZodType<TabState> = z.object({
   isMuted: z.boolean(),
   zoomFactor: z.number().min(0.1).max(10),
   blockedCount: z.number().int().min(0),
+  isReaderable: z.boolean().optional(),
   internalPage: z.union([z.enum(InternalPage), z.undefined()]),
   error: z.union([pageErrorSchema, z.undefined()]),
 });

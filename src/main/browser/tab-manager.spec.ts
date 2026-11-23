@@ -534,6 +534,15 @@ describe('TabManager', (): void => {
       tabs.dispose();
     });
 
+    it('offers reader view while the page looks like an article, until the next page', (): void => {
+      tabs.ensureTab();
+      tabs.pageReaderable(views.at(0).contentsId, true);
+      tabs.pageReaderable(4242, true);
+      expect(tabs.state.tabs[0]?.isReaderable).toBe(true);
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      expect(tabs.state.tabs[0]?.isReaderable).toBe(false);
+    });
+
     it('says how to leave full screen only for the tab showing', (): void => {
       tabs.ensureTab();
       tabs.newTab('b.example');

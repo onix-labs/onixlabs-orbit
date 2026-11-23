@@ -1,5 +1,8 @@
 import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { ReaderStyle } from '@shared/browser/reader-style';
+import type { PageArticle } from '@shared/web/page-article';
 import type { FindResult } from '@shared/browser/find-result';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
@@ -166,6 +169,21 @@ export class BrowserStore implements OnDestroy {
 
   public async showSiteMenu(anchor: PopupAnchor): Promise<void> {
     await this.bridge.browser.showSiteMenu({ anchor });
+  }
+
+  /** A tab's article, for reader view, or `null` when its page has none. */
+  public async readArticle(tabId: TabId): Promise<PageArticle | null> {
+    return this.bridge.browser.readArticle({ tabId });
+  }
+
+  /** How reader view shows articles. */
+  public async readerStyle(): Promise<ReaderStyle> {
+    return (await this.bridge.browser.getPreferences()).reader;
+  }
+
+  public async saveReaderStyle(style: ReaderStyle): Promise<void> {
+    const preferences: BrowserPreferences = await this.bridge.browser.getPreferences();
+    await this.bridge.browser.updatePreferences({ ...preferences, reader: style });
   }
 
   public async showBrowserMenu(anchor: PopupAnchor): Promise<void> {

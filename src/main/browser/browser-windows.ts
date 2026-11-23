@@ -175,6 +175,11 @@ export class BrowserWindows extends BrowserCommands {
     this.controllerForPage(contentsId)?.tabs.pageBusy(contentsId);
   }
 
+  /** Notes whether a tab's page looks like an article. */
+  public pageReaderable(contentsId: number, isReaderable: boolean): void {
+    this.controllerForPage(contentsId)?.tabs.pageReaderable(contentsId, isReaderable);
+  }
+
   /** Counts a request the blocker stopped for a tab's page. */
   public pageBlocked(contentsId: number): void {
     this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId);

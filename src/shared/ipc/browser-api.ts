@@ -5,6 +5,7 @@ import type { BrowserLayout } from '../browser/browser-layout';
 import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { CookieSite } from '../browser/cookie-site';
+import type { PageArticle } from '../web/page-article';
 import type { PasswordImportResult } from '../browser/password-import-result';
 import type {
   OtherBrowserImportRequest,
@@ -139,6 +140,8 @@ export interface BrowserApi {
   importPasswords(): Promise<PasswordImportResult>;
   /** The other browsers' profiles on this computer, and importing bookmarks and history from one. */
   listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>>;
+  /** A tab's article, for reader view, or `null` when its page has none. */
+  readArticle(request: TabRequest): Promise<PageArticle | null>;
   importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;
   /** The sites other sites' cookies are let through on. */
   listCookieExceptions(): Promise<ReadonlyArray<string>>;

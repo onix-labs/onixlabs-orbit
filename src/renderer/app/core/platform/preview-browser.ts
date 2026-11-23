@@ -29,6 +29,7 @@ import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-fold
 import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { CookieSite } from '@shared/browser/cookie-site';
+import type { PageArticle } from '@shared/web/page-article';
 import type { PasswordImportResult } from '@shared/browser/password-import-result';
 import type {
   OtherBrowserImportRequest,
@@ -98,6 +99,7 @@ export class PreviewBrowser implements BrowserApi {
   public cookieExceptions: ReadonlyArray<string> = [];
   public savedLogins: ReadonlyArray<SavedLogin> = [];
   public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
+  public article: PageArticle | null = null;
   public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
   public readonly savedPasswords: Map<string, string> = new Map<string, string>();
   /** What `suggest` answers, when set; else a search for what was typed. */
@@ -519,6 +521,10 @@ export class PreviewBrowser implements BrowserApi {
 
   public async importPasswords(): Promise<PasswordImportResult> {
     return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
+  }
+
+  public async readArticle(_request: TabRequest): Promise<PageArticle | null> {
+    return Promise.resolve(this.article);
   }
 
   public async listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>> {

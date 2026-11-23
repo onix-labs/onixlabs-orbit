@@ -1,4 +1,5 @@
 import type { PdfHandling } from './pdf-handling';
+import type { ReaderStyle } from './reader-style';
 import type { SearchShortcut } from './search-shortcut';
 
 /**
@@ -21,4 +22,6 @@ export interface BrowserPreferences {
   readonly httpsFirst: boolean;
   /** Whether the new tab page has offered to import from another browser (it offers once). */
   readonly importOffered: boolean;
+  /** How reader view shows articles. */
+  readonly reader: ReaderStyle;
 }

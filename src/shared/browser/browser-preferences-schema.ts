@@ -2,6 +2,7 @@ import { z, type ZodType } from 'zod';
 
 import type { BrowserPreferences } from './browser-preferences';
 import { PdfHandling } from './pdf-handling';
+import { ReaderFont, ReaderTheme } from './reader-style';
 import type { SearchShortcut } from './search-shortcut';
 import { searchShortcutSchema } from './search-shortcut-schema';
 
@@ -28,4 +29,9 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   blockThirdPartyCookies: z.boolean(),
   httpsFirst: z.boolean(),
   importOffered: z.boolean(),
+  reader: z.strictObject({
+    font: z.enum(ReaderFont),
+    size: z.number().int().min(1).max(5),
+    theme: z.enum(ReaderTheme),
+  }),
 });

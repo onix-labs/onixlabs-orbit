@@ -36,6 +36,14 @@ import { CookiePolicy } from './cookies/cookie-policy';
 import type { SiteControls } from './cookies/site-controls';
 import { SessionSiteControls } from './cookies/session-site-controls';
 import { SiteDataHandlers } from './cookies/site-data-handlers';
+import { PageArticleReader } from '../web/page-article/page-article-reader';
+import { ElectronPageArticleSender } from '../web/page-article/electron-page-article-sender';
+import { pageArticleContract, pageReaderableContract } from '@shared/ipc/contracts/page-article-contracts';
+import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import type { PageArticle } from '@shared/web/page-article';
+import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
+import type { TabRequest } from '@shared/browser/tab-request';
+import type { IpcInvocation } from '../ipc/ipc-invocation';
 import { OtherBrowserImporter } from './browser-import/other-browser-importer';
 import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
 import type {
@@ -546,6 +554,23 @@ export class BrowserModule extends FeatureModule {
     ).register(context.ipc);
     signInWindows.register(context.ipc);
 
+    // Reader view: a tab's article, read by its preload, and whether its page looks like one.
+    const articles: PageArticleReader = new PageArticleReader(new ElectronPageArticleSender());
+    context.ipc.listenToPages(pageArticleContract, (answer: PageArticleAnswer, message: PageMessage): void => {
+      articles.receive(answer, message);
+    });
+    context.ipc.listenToPages(pageReaderableContract, (answer: PageReaderable, message: PageMessage): void => {
+      if (message.isTopFrame) {
+        windows.pageReaderable(message.senderId, answer.isReaderable);
+      }
+    });
+    context.ipc.handle(
+      readArticleContract,
+      async (request: TabRequest, sender: IpcInvocation): Promise<PageArticle | null> => {
+        const contentsId: number | undefined = windows.forSender(sender.senderId).tabs.view(request.tabId)?.contentsId;
+        return contentsId === undefined ? null : ((await articles.read(contentsId)) ?? null);
+      },
+    );
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());
     context.ipc.listenToPages(pageTextContract, (text: PageText, message: PageMessage): void => {
       reader.receive(text, message);

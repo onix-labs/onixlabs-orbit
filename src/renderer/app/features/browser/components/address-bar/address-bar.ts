@@ -49,6 +49,10 @@ export class AddressBar {
   public readonly tab: InputSignal<TabState | undefined> = input<TabState | undefined>(undefined);
   public readonly isBookmarked: InputSignal<boolean> = input<boolean>(false);
   public readonly isSidePanelOpen: InputSignal<boolean> = input<boolean>(false);
+  /** Whether reader view is showing the tab's article. */
+  public readonly isReaderOpen: InputSignal<boolean> = input<boolean>(false);
+  /** Reader view on or off, for a page that looks like an article. */
+  public readonly toggleReader: OutputEmitterRef<void> = output();
   public readonly navigate: OutputEmitterRef<string> = output<string>();
   public readonly runCommand: OutputEmitterRef<TabCommand> = output<TabCommand>();
   public readonly openMenu: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();

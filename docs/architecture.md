@@ -312,6 +312,17 @@ window reports.
   macOS, so it is listed with how to export instead; passwords come from a CSV file (Passwords ›
   Import); cookies aren't imported (Chrome's are locked with a Keychain key macOS would ask for).
   Test profiles are in `browser-import/fixtures/`, as SQL and JSON.
+- **Reader view** (address bar's book button, `src/preload/page-article/`, `src/main/web/page-article/`):
+  once a tab's page has loaded, its preload asks Mozilla's Readability (Apache-2.0) whether it looks
+  like an article, and the button shows if so. Opening it asks the preload (token-checked, top
+  document only, like page text) to pull the article out of a copy of the document and turn it into
+  plain-text blocks (headings, paragraphs, quotes, list items, code); no HTML, links, pictures or
+  styles leave the page, and Orbit's window shows the blocks as text in the page's place, in the
+  font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
+  `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
+  article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
+  it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
+  text untrusted), which needs the assistant page to take a prepared question.
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.
