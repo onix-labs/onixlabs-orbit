@@ -642,6 +642,32 @@ describe('TabManager', (): void => {
   });
 
   describe('history', (): void => {
+    it('keeps a page left before it finished loading, with the title it had by then', (): void => {
+      tabs.ensureTab();
+      const slow: string = 'https://slow.example/';
+      const next: string = 'https://next.example/';
+      views.at(0).observer?.navigationStarted(slow);
+      views.at(0).report({ url: slow, title: '', isLoading: true });
+      expect(history.visits).toEqual([]);
+      views.at(0).observer?.navigated(slow);
+      views.at(0).report({ url: slow, title: 'Slow', isLoading: true });
+      views.at(0).observer?.navigationStarted(next);
+      views.at(0).observer?.navigated(next);
+      views.at(0).observer?.navigated(next);
+      expect(history.visits).toEqual([`${slow} ${slow}`, `${next} ${next}`]);
+      expect(history.titles).toEqual([`${slow} Slow`]);
+    });
+
+    it('keeps nothing of an address that never arrives', (): void => {
+      tabs.ensureTab();
+      const lost: string = 'https://lost.example/';
+      views.at(0).observer?.navigationStarted(lost);
+      views.at(0).report({ url: lost, title: '', isLoading: true });
+      views.at(0).observer?.loadFailed({ code: -105, description: 'ERR_NAME_NOT_RESOLVED', url: lost });
+      views.at(0).report({ url: lost, title: '' });
+      expect(history.visits).toEqual([]);
+    });
+
     it('records each visit once, and its title when it arrives', (): void => {
       tabs.ensureTab();
       views.at(0).report({ url: home, title: home, isLoading: true });

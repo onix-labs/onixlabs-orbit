@@ -1054,6 +1054,12 @@ export class TabManager extends PageReports {
     }
     if (entry.state.internalPage === undefined) {
       this.applyZoom(entry, url);
+      // Kept in the history now, not once it has loaded: the user may leave a slow page before that.
+      // Its title isn't known yet, and follows.
+      if (isWebUrl(url) && entry.recordedUrl !== url) {
+        entry.recordedUrl = url;
+        this.dependencies.history.visited(url, url);
+      }
     }
   }
 
@@ -1074,14 +1080,15 @@ export class TabManager extends PageReports {
   }
 
   private record(entry: TabEntry, state: PageViewState): void {
-    if (state.isLoading || !isWebUrl(state.url) || entry.state.error !== undefined) {
+    if (!isWebUrl(state.url) || entry.state.error !== undefined) {
       return;
     }
-    if (entry.recordedUrl !== state.url) {
+    if (entry.recordedUrl === state.url) {
+      this.dependencies.history.titled(state.url, state.title);
+    } else if (!state.isLoading) {
+      // An address changed within the page. While loading, it may be one that never arrives.
       entry.recordedUrl = state.url;
       this.dependencies.history.visited(state.url, state.title);
-    } else {
-      this.dependencies.history.titled(state.url, state.title);
     }
   }
 

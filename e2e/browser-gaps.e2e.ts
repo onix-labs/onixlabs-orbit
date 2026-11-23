@@ -15,11 +15,15 @@ test('saves a page as a PDF from its menu, and shows the pages visited most on a
   const orbit: OrbitApp = await OrbitApp.launch();
   const ui: OrbitUi = new OrbitUi(orbit);
   try {
-    await ui.go(site.url('/a'));
-    await ui.go(site.url('/b'));
-    await ui.go(site.url('/a'));
+    for (const [path, heading] of [
+      ['/a', 'Page A'],
+      ['/b', 'Page B'],
+      ['/a', 'Page A'],
+    ] as const) {
+      await ui.go(site.url(path));
+      await expect((await ui.webPage(path)).locator('h1')).toHaveText(heading);
+    }
     const page: Page = await ui.webPage('/a');
-    await expect(page.locator('h1')).toHaveText('Page A');
 
     const pdf: string = join(folder, 'Page A.pdf');
     await ui.chooseInFileDialogs(pdf);
