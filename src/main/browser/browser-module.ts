@@ -31,6 +31,12 @@ import { CertificateGate } from './certificates/certificate-gate';
 import { MemoryPopupSites } from './popup-blocking/memory-popup-sites';
 import { PopupBlocker } from './popup-blocking/popup-blocker';
 import { PopupSiteStore } from './popup-blocking/popup-site-store';
+import { CookieExceptionStore } from './cookies/cookie-exception-store';
+import { CookiePolicy } from './cookies/cookie-policy';
+import type { SiteControls } from './cookies/site-controls';
+import { SessionSiteControls } from './cookies/session-site-controls';
+import { SiteDataHandlers } from './cookies/site-data-handlers';
+import { HttpsUpgrades } from './https-first/https-upgrades';
 import { WindowPopupNotifier } from './popup-blocking/window-popup-notifier';
 import { BlockingExceptionStore } from './blocking/blocking-exception-store';
 import { ContentBlocker } from './blocking/content-blocker';
@@ -168,6 +174,7 @@ export class BrowserModule extends FeatureModule {
     const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
     const blockingExceptions: BlockingExceptionStore = new BlockingExceptionStore(context.database);
     const popupSites: PopupSiteStore = new PopupSiteStore(context.database);
+    const cookieExceptions: CookieExceptionStore = new CookieExceptionStore(context.database);
     const blocker: ContentBlocker = new ContentBlocker((host: string): boolean => blockingExceptions.has(host));
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
@@ -188,6 +195,7 @@ export class BrowserModule extends FeatureModule {
       preferences.load(),
       blockingExceptions.load(),
       popupSites.load(),
+      cookieExceptions.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -247,7 +255,12 @@ export class BrowserModule extends FeatureModule {
       (contentsId: number): void => {
         this.windows?.pageBusy(contentsId);
       },
+      new CookiePolicy(
+        (): boolean => preferences.preferences.blockThirdPartyCookies,
+        (host: string): boolean => cookieExceptions.has(host),
+      ),
     );
+    const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
     // Links to other apps follow only a key or pointer press the page preload saw.
     const activations: UserActivations = new UserActivations();
@@ -300,7 +313,7 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageTypedContract, (_payload: undefined, message: PageMessage): void => {
       this.windows?.pageBusy(message.senderId);
     });
-    sessionSetup.apply(browserSession, gate, hsts);
+    sessionSetup.apply(browserSession, gate, httpsUpgrades, hsts);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
     // window showing them, and share the browser's remembered answers for their sites.
@@ -335,6 +348,14 @@ export class BrowserModule extends FeatureModule {
       prompts: pagePrompts,
       certificates: new CertificateGate(hsts),
       hsts,
+      httpsUpgrades,
+      siteControls: (session: Session, isPrivate: boolean): SiteControls =>
+        new SessionSiteControls(
+          session,
+          (): BrowserPreferences => preferences.preferences,
+          cookieExceptions,
+          !isPrivate,
+        ),
       popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
       privatePopups: (): PopupBlocker =>
         new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
@@ -439,6 +460,16 @@ export class BrowserModule extends FeatureModule {
       neo,
       preferences,
       blockingExceptions,
+    ).register(context.ipc);
+    new SiteDataHandlers(
+      browserSession,
+      new SessionSiteControls(
+        browserSession,
+        (): BrowserPreferences => preferences.preferences,
+        cookieExceptions,
+        true,
+      ),
+      cookieExceptions,
     ).register(context.ipc);
     signInWindows.register(context.ipc);
 

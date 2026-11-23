@@ -303,6 +303,12 @@ export class TabManager extends PageReports {
   public proceedPastCertificate(id: TabId): BrowserState {
     const entry: TabEntry | undefined = this.tabs.get(id);
     const error: PageError | undefined = entry?.state.error;
+    if (entry !== undefined && error?.kind === PageErrorKind.NotSecure) {
+      // A site with no secure connection, opened over plain `http:` as the user chose.
+      this.dependencies.upgrades.allowPlain(error.url);
+      this.loadInto(entry, error.url);
+      return this.changed();
+    }
     if (entry === undefined || error?.certificate?.canProceed !== true) {
       return this.state;
     }
@@ -828,6 +834,19 @@ export class TabManager extends PageReports {
 
   public pageLoadFailed(entry: TabEntry, failure: LoadFailure): void {
     if (failure.code === abortedCode || entry.state.internalPage !== undefined) {
+      return;
+    }
+    // A secure try of a plain address that failed: the user is told, and may carry on over `http:`.
+    const plain: string | undefined = this.dependencies.upgrades.failedUpgrade(failure.url);
+    if (plain !== undefined) {
+      entry.state = {
+        ...entry.state,
+        url: plain,
+        isLoading: false,
+        error: { kind: PageErrorKind.NotSecure, code: failure.code, description: failure.description, url: plain },
+      };
+      this.placeActive();
+      this.changed();
       return;
     }
     entry.state = {

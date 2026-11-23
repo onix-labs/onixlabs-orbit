@@ -69,7 +69,21 @@
   }
   <label class="address__field">
     <span class="address__label">Address</span>
-    <pebble-icon class="address__site" [name]="siteIcon()" />
+    @if (isWebPage()) {
+      <button
+        type="button"
+        class="address__site address__padlock"
+        [attr.aria-label]="
+          isSecure() ? 'Connection is secure: about this site' : 'Connection is not secure: about this site'
+        "
+        data-testid="padlock"
+        (click)="padlock($event)"
+      >
+        <pebble-icon [name]="siteIcon()" />
+      </button>
+    } @else {
+      <pebble-icon class="address__site" [name]="siteIcon()" />
+    }
     <input
       #field
       class="address__input"

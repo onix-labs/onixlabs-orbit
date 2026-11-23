@@ -15,4 +15,8 @@ export interface BrowserPreferences {
   readonly sleepTabsAfterMinutes: number;
   /** Short words that search one site from the address bar (`w cats`). */
   readonly searchShortcuts: ReadonlyArray<SearchShortcut>;
+  /** Whether other sites' cookies (a picture's, script's or frame's from elsewhere) are held back. */
+  readonly blockThirdPartyCookies: boolean;
+  /** "Always use secure connections": plain `http:` pages are tried over `https:` first. */
+  readonly httpsFirst: boolean;
 }

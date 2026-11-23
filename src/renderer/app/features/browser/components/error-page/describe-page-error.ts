@@ -44,6 +44,14 @@ export function describePageError(kind: PageErrorKind, host: string): PageErrorT
         heading: 'This page stopped working',
         advice: `Something went wrong while ${host} was showing. Reload it to try again.`,
       };
+    case PageErrorKind.NotSecure:
+      return {
+        icon: 'lock-open',
+        heading: `${host} doesn’t offer a secure connection`,
+        advice:
+          'Orbit tried to open it securely, as you asked, and couldn’t. Anyone on your network could see or ' +
+          'change what you send it, and what it shows you.',
+      };
     case PageErrorKind.Other:
       return { icon: 'alert-triangle', heading: 'This page didn’t load', advice: 'Something went wrong. Try again.' };
   }

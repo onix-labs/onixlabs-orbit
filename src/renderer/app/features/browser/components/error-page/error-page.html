@@ -8,6 +8,20 @@
       {{ retryLabel() }}
     </button>
   }
+  @if (isNotSecure()) {
+    <div class="error__actions">
+      <button
+        type="button"
+        pebble-button
+        [variant]="danger"
+        data-testid="error-proceed-insecure"
+        (click)="proceed.emit()"
+      >
+        Continue to {{ host() }} (not secure)
+      </button>
+    </div>
+    <p class="error__advice">Orbit opens this site without a secure connection until you quit.</p>
+  }
   @if (error().certificate; as certificate) {
     <div class="error__actions">
       <button

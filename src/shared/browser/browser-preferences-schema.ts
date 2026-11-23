@@ -25,4 +25,6 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
         new Set(shortcuts.map((shortcut: SearchShortcut): string => shortcut.keyword)).size === shortcuts.length,
       { message: 'Each search shortcut needs its own word.' },
     ),
+  blockThirdPartyCookies: z.boolean(),
+  httpsFirst: z.boolean(),
 });

@@ -54,6 +54,11 @@ import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-b
 import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
+import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
+import { listCookieSitesContract } from '@shared/ipc/contracts/list-cookie-sites-contract';
+import { clearCookieSiteContract } from '@shared/ipc/contracts/clear-cookie-site-contract';
+import { listCookieExceptionsContract } from '@shared/ipc/contracts/list-cookie-exceptions-contract';
+import { removeCookieExceptionContract } from '@shared/ipc/contracts/remove-cookie-exception-contract';
 import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
 import { getBrowserLayoutContract } from '@shared/ipc/contracts/get-browser-layout-contract';
 import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
@@ -129,6 +134,11 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     listBlockingExceptions: createEmptyInvoker(port, listBlockingExceptionsContract),
     removeBlockingException: createInvoker(port, removeBlockingExceptionContract),
     showBlockingMenu: createInvoker(port, showBlockingMenuContract),
+    showSiteMenu: createInvoker(port, showSiteMenuContract),
+    listCookieSites: createEmptyInvoker(port, listCookieSitesContract),
+    clearCookieSite: createInvoker(port, clearCookieSiteContract),
+    listCookieExceptions: createEmptyInvoker(port, listCookieExceptionsContract),
+    removeCookieException: createInvoker(port, removeCookieExceptionContract),
     updatePreferences: createInvoker(port, updateBrowserPreferencesContract),
     getLayout: createEmptyInvoker(port, getBrowserLayoutContract),
     updateLayout: createInvoker(port, updateBrowserLayoutContract),

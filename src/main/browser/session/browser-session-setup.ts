@@ -5,6 +5,9 @@ import type { HstsHostStore } from '../certificates/hsts-host-store';
 import { strictTransportSecurity } from '../certificates/strict-transport-security';
 import { pdfDownloadHeaders } from '../preferences/pdf-download-headers';
 import type { ContentBlocker } from '../blocking/content-blocker';
+import type { CookiePolicy } from '../cookies/cookie-policy';
+import { withoutCookies, withoutSetCookies } from '../cookies/third-party-cookie-headers';
+import type { HttpsUpgrades } from '../https-first/https-upgrades';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
@@ -30,6 +33,7 @@ export class BrowserSessionSetup {
     private readonly blocker: ContentBlocker,
     private readonly onBlocked: (contentsId: number) => void,
     private readonly onDevicesInUse: (contentsId: number) => void,
+    private readonly cookies: CookiePolicy,
   ) {}
 
   /**
@@ -38,7 +42,7 @@ export class BrowserSessionSetup {
    * @param hsts Where the sites asking for secure connections only are kept; private windows' sessions
    * keep nothing.
    */
-  public apply(session: Session, gate: PermissionGate, hsts?: HstsHostStore): void {
+  public apply(session: Session, gate: PermissionGate, upgrades: HttpsUpgrades, hsts?: HstsHostStore): void {
     session.setUserAgent(this.userAgents.default.userAgent);
     session.webRequest.onBeforeSendHeaders(
       (
@@ -48,14 +52,21 @@ export class BrowserSessionSetup {
         // A page's requests carry the identity of the page, not of each server it talks to.
         const pageUrl: string =
           details.resourceType === 'mainFrame' ? details.url : (details.webContents?.getURL() ?? details.url);
+        const headers: Record<string, string> = withIdentity(
+          details.url,
+          details.requestHeaders,
+          this.userAgents.identityFor(pageUrl),
+        );
         callback({
-          requestHeaders: withIdentity(details.url, details.requestHeaders, this.userAgents.identityFor(pageUrl)),
+          requestHeaders: this.cookies.blocks(details.url, pageUrl, details.resourceType)
+            ? withoutCookies(headers)
+            : headers,
         });
       },
     );
     this.applyPermissions(session, gate);
     this.watchResponses(session, hsts);
-    this.applyBlocking(session, (): boolean => this.preferences().blockAds);
+    this.applyBlocking(session, (): boolean => this.preferences().blockAds, upgrades);
     session.registerPreloadScript({ type: 'frame', filePath: this.preloads.page });
     if (!this.passkeys.isAvailable) {
       session.registerPreloadScript({ type: 'frame', filePath: this.preloads.passkeyGuard });
@@ -122,12 +133,21 @@ export class BrowserSessionSetup {
    * @param session The session.
    * @param isOn Whether blocking is on for it, read at every request.
    */
-  public applyBlocking(session: Session, isOn: () => boolean): void {
+  public applyBlocking(session: Session, isOn: () => boolean, upgrades?: HttpsUpgrades): void {
     session.webRequest.onBeforeRequest(
       (
         details: Electron.OnBeforeRequestListenerDetails,
         callback: (response: Electron.CallbackResponse) => void,
       ): void => {
+        // "Always use secure connections": the tab's own plain page is tried securely first.
+        const secure: string | undefined =
+          upgrades !== undefined && details.resourceType === 'mainFrame' && this.preferences().httpsFirst
+            ? upgrades.upgrade(details.url)
+            : undefined;
+        if (secure !== undefined) {
+          callback({ redirectURL: secure });
+          return;
+        }
         const block: boolean =
           isOn() &&
           this.blocker.shouldBlock({
@@ -152,11 +172,20 @@ export class BrowserSessionSetup {
         details: Electron.OnHeadersReceivedListenerDetails,
         callback: (response: Electron.HeadersReceivedResponse) => void,
       ): void => {
-        const headers: Record<string, Array<string>> | undefined = pdfDownloadHeaders(
+        const pdf: Record<string, Array<string>> | undefined = pdfDownloadHeaders(
           this.preferences().pdfs,
           details.resourceType,
           details.responseHeaders,
         );
+        const pageUrl: string =
+          details.resourceType === 'mainFrame' ? details.url : (details.webContents?.getURL() ?? details.url);
+        const headers: Record<string, Array<string>> | undefined = this.cookies.blocks(
+          details.url,
+          pageUrl,
+          details.resourceType,
+        )
+          ? (withoutSetCookies(pdf ?? details.responseHeaders) ?? pdf)
+          : pdf;
         callback(headers === undefined ? {} : { responseHeaders: headers });
         const header: string | undefined = strictTransportSecurity(details.responseHeaders);
         if (hsts === undefined || header === undefined || !details.url.startsWith('https:')) {

@@ -62,6 +62,17 @@
   pointer-events: none;
 }
 
+.address__padlock {
+  z-index: 1;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
 .address__input {
   @include pebble.field;
 

@@ -33,7 +33,10 @@ import type { PageErrorText } from './page-error-text';
 export class ErrorPage {
   public readonly error: InputSignal<PageError> = input.required<PageError>();
   public readonly retry: OutputEmitterRef<void> = output();
-  /** The user chose to carry on past a certificate error the page allows passing. */
+  /**
+   * The user chose to carry on past a certificate error the page allows passing, or to a site with
+   * no secure connection.
+   */
   public readonly proceed: OutputEmitterRef<void> = output();
 
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
@@ -49,6 +52,9 @@ export class ErrorPage {
   );
   protected readonly canRetry: Signal<boolean> = computed<boolean>(
     (): boolean => this.error().kind !== PageErrorKind.Certificate,
+  );
+  protected readonly isNotSecure: Signal<boolean> = computed<boolean>(
+    (): boolean => this.error().kind === PageErrorKind.NotSecure,
   );
 
   protected toggleCertificate(): void {

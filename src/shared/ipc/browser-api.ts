@@ -4,6 +4,8 @@ import type { Bookmarks } from '../browser/bookmarks';
 import type { BrowserLayout } from '../browser/browser-layout';
 import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
+import type { CookieSite } from '../browser/cookie-site';
+import type { CookieSiteRequest } from '../browser/cookie-site-request';
 import type { BrowserStateListener } from '../browser/browser-state-listener';
 import type { FindRequest } from '../browser/find-request';
 import type { FindResultListener } from '../browser/find-result-listener';
@@ -113,6 +115,14 @@ export interface BrowserApi {
   removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;
   /** Shows the shield's menu under its button. */
   showBlockingMenu(request: AnchorRequest): Promise<void>;
+  /** Shows the padlock's menu under it: the connection and the site's cookies. */
+  showSiteMenu(request: AnchorRequest): Promise<void>;
+  /** The sites the browser keeps cookies for, and clearing one's cookies and stored data. */
+  listCookieSites(): Promise<ReadonlyArray<CookieSite>>;
+  clearCookieSite(request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>>;
+  /** The sites other sites' cookies are let through on. */
+  listCookieExceptions(): Promise<ReadonlyArray<string>>;
+  removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;
   updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences>;
   getLayout(): Promise<BrowserLayout>;
   updateLayout(layout: BrowserLayout): Promise<BrowserLayout>;

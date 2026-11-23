@@ -30,6 +30,25 @@ describe('ErrorPage', (): void => {
     expect(queryByTestId(fixture, 'error-retry')?.textContent.trim()).toBe('Reload');
   });
 
+  it('says a site has no secure connection, and carries on over plain http only when asked', async (): Promise<void> => {
+    const fixture: ComponentFixture<ErrorPage> = await render(PageErrorKind.NotSecure);
+    expect(queryByTestId(fixture, 'error-page')?.textContent).toContain(
+      'nowhere.example doesn’t offer a secure connection',
+    );
+    let proceeded: number = 0;
+    fixture.componentInstance.proceed.subscribe((): void => {
+      proceeded++;
+    });
+    expect(proceeded).toBe(0);
+    queryByTestId(fixture, 'error-proceed-insecure')?.click();
+    expect(proceeded).toBe(1);
+  });
+
+  it('offers no way to plain http for other errors', async (): Promise<void> => {
+    const fixture: ComponentFixture<ErrorPage> = await render(PageErrorKind.Unreachable);
+    expect(queryByTestId(fixture, 'error-proceed-insecure')).toBeUndefined();
+  });
+
   describe('a certificate error', (): void => {
     async function renderCertificate(canProceed: boolean): Promise<ComponentFixture<ErrorPage>> {
       const fixture: ComponentFixture<ErrorPage> = TestBed.createComponent(ErrorPage);

@@ -44,8 +44,11 @@ import { FakePageViewFactory } from '../testing/fake-page-view-factory';
 import { RecordingHistory } from '../testing/recording-history';
 import { RecordingTabEvents } from '../testing/recording-tab-events';
 import { BrowserCommands } from './browser-commands';
+import { InternalPage } from '@shared/browser/internal-page';
 import { BlockingControls } from '../blocking/blocking-controls';
+import { SiteControls } from '../cookies/site-controls';
 import { CertificateGate } from '../certificates/certificate-gate';
+import { HttpsUpgrades } from '../https-first/https-upgrades';
 import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
@@ -245,6 +248,42 @@ class RecordingShellEvents extends ShellEvents {
   }
 }
 
+class FakeSite extends SiteControls {
+  public isBlocking: boolean = true;
+  public canChangeExceptions: boolean = true;
+  public readonly allowed: Set<string> = new Set<string>();
+  public readonly cleared: Array<{ readonly site: string; readonly origins: ReadonlyArray<string> }> = [];
+  public cookies: number = 2;
+  public readonly counted: Array<string> = [];
+
+  public isBlockingThirdPartyCookies(): boolean {
+    return this.isBlocking;
+  }
+
+  public allowsThirdPartyCookies(host: string): boolean {
+    return this.allowed.has(host);
+  }
+
+  public async setAllowsThirdPartyCookies(host: string, isAllowed: boolean): Promise<void> {
+    if (isAllowed) {
+      this.allowed.add(host);
+    } else {
+      this.allowed.delete(host);
+    }
+    await Promise.resolve();
+  }
+
+  public async countCookies(site: string): Promise<number> {
+    this.counted.push(site);
+    return Promise.resolve(this.cookies);
+  }
+
+  public async clearSite(site: string, origins: ReadonlyArray<string>): Promise<void> {
+    this.cleared.push({ site, origins });
+    await Promise.resolve();
+  }
+}
+
 class FakeBlocking extends BlockingControls {
   public isOn: boolean = true;
   public readonly allowed: Set<string> = new Set<string>();
@@ -356,9 +395,11 @@ describe('BrowserWindowController', (): void => {
   let controller: BrowserWindowController;
   let dockedPages: FakeDockedPages;
   let blocking: FakeBlocking;
+  let site: FakeSite;
 
   beforeEach(async (): Promise<void> => {
     blocking = new FakeBlocking();
+    site = new FakeSite();
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     bookmarks = new BookmarkStore(database);
@@ -381,6 +422,7 @@ describe('BrowserWindowController', (): void => {
       siteIcons: new NoSiteIconRecorder(),
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
+      upgrades: new HttpsUpgrades(),
       now: Date.now,
       searchShortcuts: (): ReadonlyArray<never> => [],
     });
@@ -389,6 +431,7 @@ describe('BrowserWindowController', (): void => {
       shell,
       dockedPages,
       blocking,
+      site,
       tabs,
       popups,
       events,
@@ -492,6 +535,60 @@ describe('BrowserWindowController', (): void => {
       expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
         'Ad and tracker blocking is off in Settings',
       ]);
+    });
+  });
+
+  describe('the padlock', (): void => {
+    const anchor: PopupAnchor = { x: 1, y: 1, width: 1, height: 1 };
+
+    it('says whether the connection is secure and how many cookies the site keeps', async (): Promise<void> => {
+      tabs.navigate(active(), 'http://www.news.example.co.uk/story');
+      await controller.showSiteMenu(anchor);
+      expect(site.counted).toEqual(['example.co.uk']);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        'Connection is not secure',
+        '2 cookies from example.co.uk',
+        'Allow Cookies from Other Sites on www.news.example.co.uk',
+        'Clear Cookies and Site Data for example.co.uk…',
+        'Site Permissions',
+      ]);
+    });
+
+    it('lets other sites’ cookies through on the site, and reloads it', async (): Promise<void> => {
+      popups.menuAnswer = 'toggle-third-party-cookies';
+      await controller.showSiteMenu(anchor);
+      expect(site.allowed.has('home.example')).toBe(true);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('offers no exception in a private window, or while other sites’ cookies are allowed', async (): Promise<void> => {
+      site.canChangeExceptions = false;
+      await controller.showSiteMenu(anchor);
+      site.canChangeExceptions = true;
+      site.isBlocking = false;
+      await controller.showSiteMenu(anchor);
+      for (const menu of popups.menus) {
+        expect(menu.map((entry: MenuEntry): string => entry.label)).not.toContain(
+          'Allow Cookies from Other Sites on home.example',
+        );
+      }
+    });
+
+    it('clears the site’s data only once the user confirms, then reloads', async (): Promise<void> => {
+      popups.menuAnswer = 'clear-site-data';
+      popups.dialogAnswer = { buttonId: 'cancel', values: {} };
+      await controller.showSiteMenu(anchor);
+      expect(site.cleared).toEqual([]);
+      popups.dialogAnswer = { buttonId: 'clear', values: {} };
+      await controller.showSiteMenu(anchor);
+      expect(site.cleared).toEqual([{ site: 'home.example', origins: ['https://home.example'] }]);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('shows nothing for Orbit’s own pages', async (): Promise<void> => {
+      tabs.showInternal(InternalPage.History);
+      await controller.showSiteMenu(anchor);
+      expect(popups.menus).toEqual([]);
     });
   });
 
@@ -698,6 +795,25 @@ describe('BrowserWindowController', (): void => {
     };
     await controller.clearBrowsingData();
     expect(commands.cleared).toEqual({ history: true, siteData: false, cache: true, permissions: false, zoom: false });
+  });
+
+  it('clears history from the time range chosen', async (): Promise<void> => {
+    popups.dialogAnswer = {
+      buttonId: 'clear',
+      values: {
+        range: 'hour',
+        history: 'true',
+        siteData: 'false',
+        cache: 'false',
+        permissions: 'false',
+        zoom: 'false',
+      },
+    };
+    const before: number = Date.now();
+    await controller.clearBrowsingData();
+    const since: number = commands.cleared?.historySince ?? 0;
+    expect(since).toBeGreaterThanOrEqual(before - 60 * 60 * 1000);
+    expect(since).toBeLessThanOrEqual(Date.now() - 60 * 60 * 1000);
   });
 
   it('carries out keyboard shortcuts', async (): Promise<void> => {

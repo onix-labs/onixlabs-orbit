@@ -94,4 +94,9 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The sites allowed to open pop-ups without a click',
     statements: ['CREATE TABLE browser_popup_sites (host TEXT PRIMARY KEY)'],
   },
+  {
+    version: 114,
+    description: 'The sites where other sites’ cookies are let through while they are blocked',
+    statements: ['CREATE TABLE browser_cookie_exceptions (host TEXT PRIMARY KEY)'],
+  },
 ];

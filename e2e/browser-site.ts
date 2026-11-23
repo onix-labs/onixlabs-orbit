@@ -216,6 +216,9 @@ function tinyPdf(): Buffer {
 }
 
 // Answers each request the browser's end-to-end tests make, over HTTP or HTTPS.
+/** The `Cookie` header of each request for the tracking pixel, in order (empty when none was sent). */
+export const trackerCookies: Array<string> = [];
+
 function answer(request: IncomingMessage, response: ServerResponse): void {
   const url: URL = new URL(request.url ?? '/', 'http://127.0.0.1');
   const known: string | undefined = pages.get(url.pathname);
@@ -239,6 +242,27 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
     response.end(
       page('Framed', `<h1>Framed</h1><iframe src="http://localhost:${port}/prompt" width="600" height="300"></iframe>`),
     );
+  } else if (url.pathname === '/set-tracker-cookie') {
+    // Visited on localhost itself, so localhost has a cookie it would send from other sites' pages.
+    response.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Set-Cookie': 'tracker=followed; SameSite=None; Secure; Path=/',
+    });
+    response.end(page('Tracker home', '<h1>Tracker home</h1>'));
+  } else if (url.pathname === '/embeds-tracker') {
+    // A page on 127.0.0.1 with a picture from another site (localhost), as a tracking pixel is.
+    const port: string = (request.headers.host ?? '').split(':')[1] ?? '';
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(
+      page(
+        'Embeds a tracker',
+        `<h1>Embeds a tracker</h1><img id="pixel" src="http://localhost:${port}/emblem.gif?${String(Date.now())}">`,
+      ),
+    );
+  } else if (url.pathname === '/emblem.gif') {
+    trackerCookies.push(request.headers.cookie ?? '');
+    response.writeHead(200, { 'Content-Type': 'image/gif', 'Set-Cookie': 'pixel=seen; SameSite=None; Secure; Path=/' });
+    response.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
   } else if (url.pathname === '/ads/banners/top.gif') {
     response.writeHead(200, { 'Content-Type': 'image/gif' });
     response.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));

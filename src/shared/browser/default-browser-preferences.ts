@@ -12,4 +12,6 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   blockAdsInDockedApps: false,
   sleepTabsAfterMinutes: 60,
   searchShortcuts: defaultSearchShortcuts,
+  blockThirdPartyCookies: false,
+  httpsFirst: false,
 };

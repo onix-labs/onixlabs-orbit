@@ -274,6 +274,22 @@ window reports.
   link with a target, a sign-in button) or on a site the user allowed (migration 113; a private
   window's are in memory); otherwise a notice says so, with "Always Allow", which opens it. Docked
   apps aren't blocked.
+- **Privacy** (`cookies/`, `https-first/`, Settings › Browser › Privacy, both off by default):
+  "Block cookies from other sites" drops the `Cookie` header from, and `Set-Cookie` from the answer
+  to, every request whose site (registrable domain, by `tldts-experimental` with private suffixes)
+  isn't the tab's, except on sites the user allows from the padlock (migration 114; a private
+  window can't add one). Only HTTP cookies are held back: Electron has no switch for a frame's
+  `document.cookie`, so a third-party frame's script can still use its own. "Always use secure
+  connections" redirects a tab's plain `http:` page to `https:` (never this computer's own
+  addresses); a failed try shows "doesn't offer a secure connection" with "Continue (not secure)",
+  which allows the host over `http:` until Orbit quits (a private window keeps its own). The padlock
+  menu says whether the connection is secure, counts the site's cookies, and clears its cookies and
+  stored data (after asking); Settings lists every site keeping cookies, each clearable. Clear
+  Browsing Data can clear history from the last hour, day, week or four weeks; Electron can't clear
+  cookies, cache or storage by time, so those are cleared in full and the dialog says so.
+- **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
+  address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
+  filter lists and certificate checks instead. A user decision if wanted later.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).

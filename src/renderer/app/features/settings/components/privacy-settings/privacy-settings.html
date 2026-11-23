@@ -1,0 +1,73 @@
+<pebble-card>
+  <h2 class="privacy__heading">Privacy</h2>
+  <pebble-switch
+    data-testid="block-third-party-cookies"
+    [value]="preferences().blockThirdPartyCookies"
+    (valueChange)="setBlockThirdPartyCookies($event)"
+  >
+    Block cookies from other sites
+    <span class="privacy__muted">(a picture, script or frame from elsewhere can’t follow you between sites)</span>
+  </pebble-switch>
+  <pebble-switch data-testid="https-first" [value]="preferences().httpsFirst" (valueChange)="setHttpsFirst($event)">
+    Always use secure connections
+    <span class="privacy__muted">(Orbit asks before opening a site that has none)</span>
+  </pebble-switch>
+  <h3 class="privacy__subheading">Sites that may use other sites’ cookies</h3>
+  @if (exceptions().length === 0) {
+    <p class="privacy__muted" data-testid="cookie-exceptions-empty">
+      None. Allow them on a site from the padlock in the address bar.
+    </p>
+  } @else {
+    <ul class="privacy__sites" data-testid="cookie-exceptions">
+      @for (host of exceptions(); track host) {
+        <li class="privacy__site">
+          <span>{{ host }}</span>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Block other sites’ cookies on ' + host + ' again'"
+            [attr.data-testid]="'block-cookies-again-' + host"
+            (click)="blockAgain(host)"
+          >
+            <pebble-icon name="x" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  <h3 class="privacy__subheading">Site data</h3>
+  @if (sites().length === 0) {
+    <p class="privacy__muted" data-testid="cookie-sites-empty">No site keeps cookies in the browser.</p>
+  } @else {
+    <input
+      class="privacy__filter"
+      type="search"
+      placeholder="Find a site"
+      aria-label="Find a site"
+      data-testid="cookie-sites-filter"
+      (input)="onFilter($event)"
+    />
+    <ul class="privacy__sites" data-testid="cookie-sites">
+      @for (each of shownSites(); track each.site) {
+        <li class="privacy__site">
+          <span>
+            {{ each.site }} <span class="privacy__muted">{{ describeCount(each.cookies) }}</span>
+          </span>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Clear cookies and site data for ' + each.site"
+            [attr.data-testid]="'clear-site-' + each.site"
+            (click)="clearSite(each.site)"
+          >
+            <pebble-icon name="trash" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</pebble-card>

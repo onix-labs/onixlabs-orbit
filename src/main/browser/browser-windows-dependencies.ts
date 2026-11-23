@@ -11,6 +11,8 @@ import type { AppLinkHandler } from './app-links/app-link-handler';
 import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 import type { CertificateGate } from './certificates/certificate-gate';
 import type { HstsHosts } from './certificates/hsts-hosts';
+import type { SiteControls } from './cookies/site-controls';
+import type { HttpsUpgrades } from './https-first/https-upgrades';
 import type { BlockingControls } from './blocking/blocking-controls';
 import type { PopupBlocker } from './popup-blocking/popup-blocker';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
@@ -54,6 +56,10 @@ export interface BrowserWindowsDependencies {
   readonly certificates: CertificateGate;
   /** The sites that asked for secure connections only, which private windows consult too. */
   readonly hsts: HstsHosts;
+  /** "Always use secure connections" in ordinary windows: the sites opened over plain `http:` anyway. */
+  readonly httpsUpgrades: HttpsUpgrades;
+  /** What a window's padlock menu shows and changes about a site, in the window's session. */
+  readonly siteControls: (session: Session, isPrivate: boolean) => SiteControls;
   /** Ad and tracker blocking, as each window's shield menu changes it. */
   readonly blocking: BlockingControls;
   /** Blocks ordinary windows' pop-ups without a click. */

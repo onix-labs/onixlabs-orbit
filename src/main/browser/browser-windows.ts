@@ -30,6 +30,7 @@ import { ElectronWindowShell } from './window/electron-window-shell';
 import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
 import { CertificateGate } from './certificates/certificate-gate';
+import { HttpsUpgrades } from './https-first/https-upgrades';
 import type { WindowRequest } from './window-request';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
@@ -335,8 +336,8 @@ export class BrowserWindows extends BrowserCommands {
     const id: number = window.webContents.id;
     const request: WindowRequest = this.requests.take(id);
     const isPrivate: boolean = this.privateWindows.has(id);
-    const privateSession: Session | undefined = isPrivate ? this.makePrivateSession() : undefined;
-    const session: Session = privateSession ?? this.dependencies.session;
+    const privateSession: PrivateSession | undefined = isPrivate ? this.makePrivateSession() : undefined;
+    const session: Session = privateSession?.session ?? this.dependencies.session;
     const shellEvents: PublishedShellEvents = new PublishedShellEvents(this.dependencies.events, id);
     const shell: ElectronWindowShell = new ElectronWindowShell(window);
     const popups: PopupHost = new PopupHost(
@@ -353,6 +354,7 @@ export class BrowserWindows extends BrowserCommands {
     const certificates: CertificateGate = isPrivate
       ? new CertificateGate(this.dependencies.hsts)
       : this.dependencies.certificates;
+    const upgrades: HttpsUpgrades = privateSession?.upgrades ?? this.dependencies.httpsUpgrades;
     const tabs: TabManager = new TabManager({
       views: new ElectronPageViewFactory(
         window,
@@ -377,6 +379,7 @@ export class BrowserWindows extends BrowserCommands {
       siteIcons: isPrivate ? new NoSiteIconRecorder() : this.dependencies.siteIcons,
       isPrivate,
       certificates,
+      upgrades,
       now: Date.now,
       searchShortcuts: this.dependencies.searchShortcuts,
     });
@@ -391,13 +394,14 @@ export class BrowserWindows extends BrowserCommands {
       commands: this,
       dockedPages: this.dependencies.dockedPages,
       blocking: this.dependencies.blocking,
+      site: this.dependencies.siteControls(session, isPrivate),
       searchUrl: this.dependencies.searchUrl,
       isPrivate,
       isPackaged: this.dependencies.isPackaged,
       platform: this.dependencies.platform,
     });
     tabEvents.controller = controller;
-    const entry: BrowserWindowEntry = { window, controller, popups, privateSession };
+    const entry: BrowserWindowEntry = { window, controller, popups, privateSession: privateSession?.session };
     this.entries.set(id, entry);
     this.lastFocusedId = id;
     const { saved, url } = request;
@@ -460,14 +464,17 @@ export class BrowserWindows extends BrowserCommands {
 
   // A private window's session lives in memory only (no `persist:` prefix), and is cleared when the
   // window closes in case Chromium keeps anything until the app quits.
-  private makePrivateSession(): Session {
+  private makePrivateSession(): PrivateSession {
     const session: Session = sessions.fromPartition(`orbit-private-${randomUUID()}`);
+    // Its choice to open a site over plain `http:` goes with it.
+    const upgrades: HttpsUpgrades = new HttpsUpgrades();
     this.dependencies.sessionSetup.apply(
       session,
       new PermissionGate(new MemorySitePermissionAnswers(), this.dependencies.prompter),
+      upgrades,
     );
     this.dependencies.webSessions.register({ session, kind: WebSessionKind.Private, label: 'Private window' });
-    return session;
+    return { session, upgrades };
   }
 
   private async forget(session: Session): Promise<void> {
@@ -477,4 +484,10 @@ export class BrowserWindows extends BrowserCommands {
       this.dependencies.logger.warn('browser', 'Could not clear a private window’s data.', error);
     }
   }
+}
+
+/** A private window's own session, and its own record of sites opened over plain `http:`. */
+interface PrivateSession {
+  readonly session: Session;
+  readonly upgrades: HttpsUpgrades;
 }

@@ -53,6 +53,9 @@ import type { PageView } from '../page-view';
 import type { ScreenSource } from '../permissions/screen-source';
 import type { SavedTabs } from '../saved-tabs';
 import type { BrowserWindowDependencies } from './browser-window-dependencies';
+import type { SiteControls } from '../cookies/site-controls';
+import { siteOf } from '../cookies/site-of';
+import { SiteMenuCommand } from '../menus/site-menu-command';
 
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
@@ -181,6 +184,57 @@ export class BrowserWindowController {
     if (choice === BlockingMenuCommand.Toggle) {
       await blocking.setAllowedSite(host, !isAllowed);
       this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+    }
+  }
+
+  /**
+   * Shows the padlock's menu: whether the connection is secure, the site's cookies (and clearing
+   * them with its stored data, which reloads it), other sites' cookies let through on it or not,
+   * and Site Permissions.
+   * @param anchor The padlock.
+   */
+  public async showSiteMenu(anchor: PopupAnchor): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.activeTab;
+    const host: string | undefined = tab === undefined || tab.internalPage !== undefined ? undefined : hostOf(tab.url);
+    const site: string | undefined = tab === undefined ? undefined : siteOf(tab.url);
+    if (tab === undefined || host === undefined || site === undefined) {
+      return;
+    }
+    const controls: SiteControls = this.dependencies.site;
+    const cookies: number = await controls.countCookies(site);
+    const isAllowed: boolean = controls.allowsThirdPartyCookies(host);
+    const entries: MenuEntries = new MenuEntries()
+      .heading(tab.url.startsWith('https:') ? 'Connection is secure' : 'Connection is not secure')
+      .heading(cookies === 1 ? `1 cookie from ${site}` : `${String(cookies)} cookies from ${site}`);
+    if (controls.isBlockingThirdPartyCookies() && controls.canChangeExceptions) {
+      entries.item(
+        SiteMenuCommand.ToggleCookies,
+        isAllowed ? `Block Cookies from Other Sites on ${host}` : `Allow Cookies from Other Sites on ${host}`,
+        { icon: 'cookie' },
+      );
+    }
+    entries
+      .item(SiteMenuCommand.ClearSiteData, `Clear Cookies and Site Data for ${site}…`, { icon: 'trash' })
+      .item(SiteMenuCommand.Permissions, 'Site Permissions', { icon: 'adjustments' });
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowStart,
+      `About ${host}`,
+      entries.build(),
+    );
+    switch (choice) {
+      case SiteMenuCommand.ToggleCookies:
+        await controls.setAllowsThirdPartyCookies(host, !isAllowed);
+        this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+        return;
+      case SiteMenuCommand.ClearSiteData:
+        await this.clearSiteData(tab, site);
+        return;
+      case SiteMenuCommand.Permissions:
+        this.dependencies.tabs.showInternal(InternalPage.Permissions);
+        return;
+      default:
+        return;
     }
   }
 
@@ -733,6 +787,30 @@ export class BrowserWindowController {
     });
   }
 
+  // Asks, then clears a site's cookies (its subdomains' too) and what its page stored, and reloads it.
+  private async clearSiteData(tab: TabState, site: string): Promise<void> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Clear data for ${site}?`,
+        icon: 'trash',
+        message: 'Its cookies and what its pages stored on this computer are removed. This signs you out of it.',
+        fields: [],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'clear', label: 'Clear', role: DialogButtonRole.Destructive },
+        ],
+      },
+    );
+    if (result?.buttonId !== 'clear') {
+      return;
+    }
+    const origin: string = new URL(tab.url).origin;
+    await this.dependencies.site.clearSite(site, [origin]);
+    this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+  }
+
   public async clearBrowsingData(): Promise<void> {
     if (this.dependencies.isPrivate) {
       return;
@@ -743,8 +821,17 @@ export class BrowserWindowController {
       {
         title: 'Clear browsing data',
         icon: 'trash',
-        message: 'This clears it from every window. Bookmarks and passwords saved by sites are kept.',
+        message:
+          'This clears it from every window. Bookmarks and passwords saved by sites are kept. Only history ' +
+          'can be cleared by time; the rest is cleared in full.',
         fields: [
+          {
+            id: 'range',
+            kind: DialogFieldKind.Select,
+            label: 'History from',
+            value: 'all',
+            options: clearRanges.map((range: ClearRange): DialogOption => ({ value: range.id, label: range.label })),
+          },
           { id: 'history', kind: DialogFieldKind.Checkbox, label: 'Browsing history', value: 'true' },
           {
             id: 'siteData',
@@ -766,7 +853,11 @@ export class BrowserWindowController {
       return;
     }
     const isChosen: (id: string) => boolean = (id: string): boolean => result.values[id] === 'true';
+    const range: ClearRange | undefined = clearRanges.find(
+      (each: ClearRange): boolean => each.id === result.values['range'],
+    );
     await this.dependencies.commands.clearBrowsingData({
+      historySince: range?.ms === undefined ? undefined : Date.now() - range.ms,
       history: isChosen('history'),
       siteData: isChosen('siteData'),
       cache: isChosen('cache'),
@@ -1244,6 +1335,23 @@ export class BrowserWindowController {
     return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
   }
 }
+
+/** How far back Clear Browsing Data clears history. */
+interface ClearRange {
+  readonly id: string;
+  readonly label: string;
+  /** How far back, or `undefined` for all of it. */
+  readonly ms: number | undefined;
+}
+
+const hourMs: number = 60 * 60 * 1000;
+const clearRanges: ReadonlyArray<ClearRange> = [
+  { id: 'hour', label: 'The last hour', ms: hourMs },
+  { id: 'day', label: 'The last 24 hours', ms: 24 * hourMs },
+  { id: 'week', label: 'The last 7 days', ms: 7 * 24 * hourMs },
+  { id: 'month', label: 'The last 4 weeks', ms: 28 * 24 * hourMs },
+  { id: 'all', label: 'All time', ms: undefined },
+];
 
 function describeBlocked(count: number): string {
   if (count === 0) {

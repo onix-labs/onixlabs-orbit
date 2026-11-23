@@ -28,6 +28,8 @@ import type { NavigateRequest } from '@shared/browser/navigate-request';
 import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-folder-request';
 import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
+import type { CookieSite } from '@shared/browser/cookie-site';
+import type { CookieSiteRequest } from '@shared/browser/cookie-site-request';
 import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
@@ -82,6 +84,8 @@ export class PreviewBrowser implements BrowserApi {
   public searchSettings: SearchSettings = defaultSearchSettings;
   public preferences: BrowserPreferences = defaultBrowserPreferences;
   public blockingExceptions: ReadonlyArray<string> = [];
+  public cookieSites: ReadonlyArray<CookieSite> = [];
+  public cookieExceptions: ReadonlyArray<string> = [];
   /** What `suggest` answers, when set; else a search for what was typed. */
   public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
   public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
@@ -469,6 +473,28 @@ export class PreviewBrowser implements BrowserApi {
 
   public async showBlockingMenu(_request: AnchorRequest): Promise<void> {
     await Promise.resolve();
+  }
+
+  public async showSiteMenu(_request: AnchorRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async listCookieSites(): Promise<ReadonlyArray<CookieSite>> {
+    return Promise.resolve(this.cookieSites);
+  }
+
+  public async clearCookieSite(request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>> {
+    this.cookieSites = this.cookieSites.filter((each: CookieSite): boolean => each.site !== request.site);
+    return Promise.resolve(this.cookieSites);
+  }
+
+  public async listCookieExceptions(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(this.cookieExceptions);
+  }
+
+  public async removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> {
+    this.cookieExceptions = this.cookieExceptions.filter((host: string): boolean => host !== request.host);
+    return Promise.resolve(this.cookieExceptions);
   }
 
   public async getDefaultBrowser(): Promise<DefaultBrowserState> {

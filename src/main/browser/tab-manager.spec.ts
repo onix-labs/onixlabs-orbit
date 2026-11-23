@@ -9,6 +9,7 @@ import { unlockedWindow } from '@shared/browser/unlocked-window';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CertificateGate } from './certificates/certificate-gate';
+import { HttpsUpgrades } from './https-first/https-upgrades';
 import type { TabHistory } from './tab-history';
 import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import { HstsHosts } from './certificates/hsts-hosts';
@@ -33,8 +34,10 @@ describe('TabManager', (): void => {
   let tabs: TabManager;
   let newTabUrl: string | undefined;
   let time: number;
+  let upgrades: HttpsUpgrades;
 
   beforeEach((): void => {
+    upgrades = new HttpsUpgrades();
     views = new FakePageViewFactory();
     events = new RecordingTabEvents();
     history = new RecordingHistory();
@@ -54,6 +57,7 @@ describe('TabManager', (): void => {
       siteIcons,
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
+      upgrades,
       now: (): number => time,
       searchShortcuts: (): ReadonlyArray<SearchShortcut> => [
         { keyword: 'w', name: 'Wikipedia', url: 'https://en.wikipedia.org/w/index.php?search=%s' },
@@ -489,6 +493,34 @@ describe('TabManager', (): void => {
       tabs.proceedPastCertificate(id(0));
       expect(views.at(0).loaded).toEqual([home, 'https://router.home/']);
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
+    });
+
+    it('says when a plain page’s secure try failed, and carries on over http only when asked', (): void => {
+      tabs.ensureTab();
+      const secure: string | undefined = upgrades.upgrade('http://old.example/page');
+      expect(secure).toBe('https://old.example/page');
+      views.at(0).observer?.loadFailed({ code: -102, description: 'ERR_CONNECTION_REFUSED', url: secure ?? '' });
+      expect(tabs.state.tabs[0]?.error).toMatchObject({
+        kind: PageErrorKind.NotSecure,
+        url: 'http://old.example/page',
+      });
+      expect(tabs.state.tabs[0]?.url).toBe('http://old.example/page');
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded.at(-1)).toBe('http://old.example/page');
+      expect(upgrades.upgrade('http://old.example/other')).toBeUndefined();
+    });
+
+    it('fails an ordinary secure page as itself, never offering plain http', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.loadFailed({
+        code: -102,
+        description: 'ERR_CONNECTION_REFUSED',
+        url: 'https://bank.example/',
+      });
+      expect(tabs.state.tabs[0]?.error?.kind).toBe(PageErrorKind.Unreachable);
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home]);
+      expect(upgrades.upgrade('http://bank.example/')).toBe('https://bank.example/');
     });
 
     it('counts what was blocked on a page, and starts again on the next', (): void => {

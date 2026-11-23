@@ -94,6 +94,7 @@ import type { BlockingExceptionRequest } from '@shared/browser/blocking-exceptio
 import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
+import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
 import { showAddressMenuContract } from '@shared/ipc/contracts/show-address-menu-contract';
 import type { AddressMenuRequest } from '@shared/browser/address-menu-request';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
@@ -226,6 +227,10 @@ export class BrowserHandlers {
         return undefined;
       },
     );
+    registry.handle(showSiteMenuContract, async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+      await this.window(sender).showSiteMenu(request.anchor);
+      return undefined;
+    });
     registry.handle(
       showBrowserMenuContract,
       async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {

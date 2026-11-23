@@ -31,7 +31,7 @@ export class BrowsingDataCleaner {
   public async clear(choice: BrowsingDataChoice): Promise<void> {
     const work: Array<Promise<void>> = [];
     if (choice.history) {
-      work.push(this.history.clear());
+      work.push(this.history.clear(choice.historySince));
     }
     if (choice.siteData) {
       // As Chrome does, the sites' requests for secure connections only go with their data.
