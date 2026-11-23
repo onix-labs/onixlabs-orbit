@@ -56,6 +56,9 @@ import type { BrowserWindowDependencies } from './browser-window-dependencies';
 import type { SiteControls } from '../cookies/site-controls';
 import { siteOf } from '../cookies/site-of';
 import { SiteMenuCommand } from '../menus/site-menu-command';
+import type { SavedLogin } from '@shared/browser/saved-login';
+import type { SignInFieldBox } from '@shared/browser/sign-in-form-messages';
+import { SaveLoginChoice, type SaveLoginQuestion } from '../passwords/password-prompter';
 
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
@@ -215,7 +218,7 @@ export class BrowserWindowController {
     }
     entries
       .item(SiteMenuCommand.ClearSiteData, `Clear Cookies and Site Data for ${site}…`, { icon: 'trash' })
-      .item(SiteMenuCommand.Permissions, 'Site Permissions', { icon: 'adjustments' });
+      .item(SiteMenuCommand.Permissions, 'Site Permissions', { icon: 'adjustments-horizontal' });
     const choice: string | undefined = await this.dependencies.popups.showMenu(
       anchor,
       PopupPlacement.BelowStart,
@@ -705,6 +708,68 @@ export class BrowserWindowController {
       },
     );
     return result?.buttonId === UnresponsiveChoice.Stop ? UnresponsiveChoice.Stop : UnresponsiveChoice.Wait;
+  }
+
+  /**
+   * Asks, over the page, whether to save (or update) the sign-in the user just sent.
+   * @returns Returns the choice, or `undefined` for Not Now.
+   */
+  public async askSaveLogin(question: SaveLoginQuestion): Promise<SaveLoginChoice | undefined> {
+    const site: string = hostOf(question.origin) ?? question.origin;
+    const who: string = question.username === '' ? 'this site' : question.username;
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTopRight(),
+      PopupPlacement.BelowEnd,
+      {
+        title: question.isUpdate ? 'Update the saved password?' : 'Save password?',
+        icon: 'key',
+        message:
+          `For ${who} on ${site}. Orbit keeps it on this computer, encrypted with the system keychain, and ` +
+          'offers it on this site only.',
+        fields: [],
+        buttons: [
+          { id: 'never', label: 'Never for This Site', role: DialogButtonRole.Secondary },
+          { id: 'not-now', label: 'Not Now', role: DialogButtonRole.Cancel },
+          { id: 'save', label: question.isUpdate ? 'Update' : 'Save', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    switch (result?.buttonId) {
+      case 'save':
+        return SaveLoginChoice.Save;
+      case 'never':
+        return SaveLoginChoice.Never;
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * Shows the site's saved sign-ins under the field the user moved into, in this window's tab.
+   * @param box Where the field sits in the page.
+   * @returns Returns the id of the sign-in chosen.
+   */
+  public async chooseLogin(box: SignInFieldBox, logins: ReadonlyArray<SavedLogin>): Promise<string | undefined> {
+    if (!this.pageBounds.isVisible) {
+      return undefined;
+    }
+    const entries: MenuEntries = new MenuEntries().heading('Saved sign-ins');
+    for (const login of logins.slice(0, 20)) {
+      entries.item(login.id, login.username === '' ? '(no username)' : login.username, { icon: 'key' });
+    }
+    const anchor: PopupAnchor = {
+      x: this.pageBounds.x + Math.max(0, box.x),
+      y: this.pageBounds.y + Math.max(0, box.y),
+      width: box.width,
+      height: box.height,
+    };
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowStart,
+      'Saved sign-ins',
+      entries.build(),
+    );
+    return logins.some((login: SavedLogin): boolean => login.id === choice) ? choice : undefined;
   }
 
   /**

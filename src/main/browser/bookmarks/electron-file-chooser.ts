@@ -6,11 +6,15 @@ import { FileChooser } from './file-chooser';
  * {@link FileChooser} over Electron's file dialogs, attached to the window in use.
  */
 export class ElectronFileChooser extends FileChooser {
-  public async chooseToOpen(title: string, extensions: ReadonlyArray<string>): Promise<string | undefined> {
+  public async chooseToOpen(
+    title: string,
+    extensions: ReadonlyArray<string>,
+    kind: string = 'Bookmarks',
+  ): Promise<string | undefined> {
     const options: Electron.OpenDialogOptions = {
       title,
       properties: ['openFile'],
-      filters: [{ name: 'Bookmarks', extensions: [...extensions] }],
+      filters: [{ name: kind, extensions: [...extensions] }],
     };
     const window: BrowserWindow | null = BrowserWindow.getFocusedWindow();
     const result: OpenDialogReturnValue =

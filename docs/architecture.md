@@ -287,6 +287,20 @@ window reports.
   stored data (after asking); Settings lists every site keeping cookies, each clearable. Clear
   Browsing Data can clear history from the last hour, day, week or four weeks; Electron can't clear
   cookies, cache or storage by time, so those are cleared in full and the dialog says so.
+- **Passwords** (`passwords/`, `src/preload/page-passwords/`, Settings › Browser › Passwords): Orbit's
+  own store, not the Keychain's item list: usernames and exact origins in SQLite (migration 115),
+  each password a secret in `src/main/secrets/` (encrypted by `safeStorage` with the system keychain's
+  key). The page preload, in the isolated world of the top document only, reports a sign-in form the
+  user sent (counted only after a real key or pointer press, `UserActivations`) and a sign-in field
+  the user clicked or tabbed into (empty, visible, one password field in its form). Main checks
+  Electron's address for the page, never the page's word: the frame and the tab must show the same
+  origin. "Save password?" comes once the page moves on (a navigation, or the form going away), with
+  Never for This Site; private windows never save. Saved sign-ins are offered by the field only on
+  their exact origin (scheme, host, port); nothing is filled until the user picks one, and then only
+  into the field still focused and the visible fields of its form. Settings shows a password after
+  Touch ID (Electron can't ask for the Mac's password instead, so without Touch ID passwords can be
+  changed or deleted but not shown), and imports Chrome, Safari, 1Password, Bitwarden and Firefox CSV
+  files. Frames, sign-in windows' fields and docked apps get no offers (no preload, or no anchor).
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

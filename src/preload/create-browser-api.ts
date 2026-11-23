@@ -55,6 +55,13 @@ import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-block
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
 import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
+import {
+  changeSavedLoginContract,
+  importPasswordsContract,
+  listSavedLoginsContract,
+  removeSavedLoginContract,
+  revealSavedLoginContract,
+} from '@shared/ipc/contracts/saved-login-contracts';
 import { listCookieSitesContract } from '@shared/ipc/contracts/list-cookie-sites-contract';
 import { clearCookieSiteContract } from '@shared/ipc/contracts/clear-cookie-site-contract';
 import { listCookieExceptionsContract } from '@shared/ipc/contracts/list-cookie-exceptions-contract';
@@ -135,6 +142,11 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     removeBlockingException: createInvoker(port, removeBlockingExceptionContract),
     showBlockingMenu: createInvoker(port, showBlockingMenuContract),
     showSiteMenu: createInvoker(port, showSiteMenuContract),
+    listSavedLogins: createEmptyInvoker(port, listSavedLoginsContract),
+    revealSavedLogin: createInvoker(port, revealSavedLoginContract),
+    changeSavedLogin: createInvoker(port, changeSavedLoginContract),
+    removeSavedLogin: createInvoker(port, removeSavedLoginContract),
+    importPasswords: createEmptyInvoker(port, importPasswordsContract),
     listCookieSites: createEmptyInvoker(port, listCookieSitesContract),
     clearCookieSite: createInvoker(port, clearCookieSiteContract),
     listCookieExceptions: createEmptyInvoker(port, listCookieExceptionsContract),

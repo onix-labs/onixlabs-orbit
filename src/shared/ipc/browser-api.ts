@@ -5,6 +5,11 @@ import type { BrowserLayout } from '../browser/browser-layout';
 import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { CookieSite } from '../browser/cookie-site';
+import type { PasswordImportResult } from '../browser/password-import-result';
+import type { PasswordReveal } from '../browser/password-reveal';
+import type { SavedLogin } from '../browser/saved-login';
+import type { SavedLoginChange } from '../browser/saved-login-change';
+import type { SavedLoginRequest } from '../browser/saved-login-request';
 import type { CookieSiteRequest } from '../browser/cookie-site-request';
 import type { BrowserStateListener } from '../browser/browser-state-listener';
 import type { FindRequest } from '../browser/find-request';
@@ -120,6 +125,13 @@ export interface BrowserApi {
   /** The sites the browser keeps cookies for, and clearing one's cookies and stored data. */
   listCookieSites(): Promise<ReadonlyArray<CookieSite>>;
   clearCookieSite(request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>>;
+  /** The saved sign-ins (never their passwords), showing one after Touch ID, changing and deleting. */
+  listSavedLogins(): Promise<ReadonlyArray<SavedLogin>>;
+  revealSavedLogin(request: SavedLoginRequest): Promise<PasswordReveal>;
+  changeSavedLogin(change: SavedLoginChange): Promise<ReadonlyArray<SavedLogin>>;
+  removeSavedLogin(request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>>;
+  /** Asks for a passwords file and imports it. */
+  importPasswords(): Promise<PasswordImportResult>;
   /** The sites other sites' cookies are let through on. */
   listCookieExceptions(): Promise<ReadonlyArray<string>>;
   removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;

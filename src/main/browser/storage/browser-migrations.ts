@@ -99,4 +99,14 @@ export const browserMigrations: ReadonlyArray<Migration> = [
     description: 'The sites where other sites’ cookies are let through while they are blocked',
     statements: ['CREATE TABLE browser_cookie_exceptions (host TEXT PRIMARY KEY)'],
   },
+  {
+    version: 115,
+    description: 'Saved sign-ins for sites (their passwords are secrets), and the sites never to save one for',
+    statements: [
+      'CREATE TABLE browser_logins (id TEXT PRIMARY KEY, origin TEXT NOT NULL, username TEXT NOT NULL, ' +
+        'created_at INTEGER NOT NULL, last_used_at INTEGER, UNIQUE (origin, username))',
+      'CREATE INDEX browser_logins_origin ON browser_logins (origin)',
+      'CREATE TABLE browser_login_never_sites (origin TEXT PRIMARY KEY)',
+    ],
+  },
 ];

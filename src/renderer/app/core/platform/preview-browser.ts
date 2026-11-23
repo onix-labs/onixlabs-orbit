@@ -29,6 +29,11 @@ import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-fold
 import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { CookieSite } from '@shared/browser/cookie-site';
+import type { PasswordImportResult } from '@shared/browser/password-import-result';
+import type { PasswordReveal } from '@shared/browser/password-reveal';
+import type { SavedLogin } from '@shared/browser/saved-login';
+import type { SavedLoginChange } from '@shared/browser/saved-login-change';
+import type { SavedLoginRequest } from '@shared/browser/saved-login-request';
 import type { CookieSiteRequest } from '@shared/browser/cookie-site-request';
 import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
@@ -86,6 +91,8 @@ export class PreviewBrowser implements BrowserApi {
   public blockingExceptions: ReadonlyArray<string> = [];
   public cookieSites: ReadonlyArray<CookieSite> = [];
   public cookieExceptions: ReadonlyArray<string> = [];
+  public savedLogins: ReadonlyArray<SavedLogin> = [];
+  public readonly savedPasswords: Map<string, string> = new Map<string, string>();
   /** What `suggest` answers, when set; else a search for what was typed. */
   public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
   public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
@@ -477,6 +484,34 @@ export class PreviewBrowser implements BrowserApi {
 
   public async showSiteMenu(_request: AnchorRequest): Promise<void> {
     await Promise.resolve();
+  }
+
+  public async listSavedLogins(): Promise<ReadonlyArray<SavedLogin>> {
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async revealSavedLogin(request: SavedLoginRequest): Promise<PasswordReveal> {
+    const password: string | undefined = this.savedPasswords.get(request.id);
+    return Promise.resolve(password === undefined ? { refusal: 'Not saved.' } : { password });
+  }
+
+  public async changeSavedLogin(change: SavedLoginChange): Promise<ReadonlyArray<SavedLogin>> {
+    this.savedLogins = this.savedLogins.map((login: SavedLogin): SavedLogin =>
+      login.id === change.id ? { ...login, username: change.username } : login,
+    );
+    if (change.password !== undefined) {
+      this.savedPasswords.set(change.id, change.password);
+    }
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async removeSavedLogin(request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>> {
+    this.savedLogins = this.savedLogins.filter((login: SavedLogin): boolean => login.id !== request.id);
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async importPasswords(): Promise<PasswordImportResult> {
+    return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
   }
 
   public async listCookieSites(): Promise<ReadonlyArray<CookieSite>> {

@@ -36,6 +36,7 @@ import { SearchShortcuts } from '../../components/search-shortcuts/search-shortc
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
 import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
+import { PasswordSettings } from '../../components/password-settings/password-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -69,6 +70,7 @@ import { SettingsSection } from './settings-section';
     SiteCompatibility,
     SleepSettings,
     PrivacySettings,
+    PasswordSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

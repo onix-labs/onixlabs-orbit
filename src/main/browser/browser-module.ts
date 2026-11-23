@@ -36,6 +36,18 @@ import { CookiePolicy } from './cookies/cookie-policy';
 import type { SiteControls } from './cookies/site-controls';
 import { SessionSiteControls } from './cookies/session-site-controls';
 import { SiteDataHandlers } from './cookies/site-data-handlers';
+import { LoginStore } from './passwords/login-store';
+import { PasswordManager } from './passwords/password-manager';
+import { WindowPasswordPrompter } from './passwords/window-password-prompter';
+import { ElectronLoginPages } from './passwords/electron-login-pages';
+import { PasswordHandlers } from './passwords/password-handlers';
+import { TestUserCheck, TouchIdUserCheck } from './passwords/user-check';
+import {
+  pageSignInFocusedContract,
+  pageSignInSettledContract,
+  pageSignInSubmittedContract,
+} from '@shared/ipc/contracts/page-sign-in-contracts';
+import type { SignInFieldBox, SignInSubmission } from '@shared/browser/sign-in-form-messages';
 import { HttpsUpgrades } from './https-first/https-upgrades';
 import { WindowPopupNotifier } from './popup-blocking/window-popup-notifier';
 import { BlockingExceptionStore } from './blocking/blocking-exception-store';
@@ -313,6 +325,44 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageTypedContract, (_payload: undefined, message: PageMessage): void => {
       this.windows?.pageBusy(message.senderId);
     });
+    // Sites' sign-ins: saved when the user sends one, filled when the user picks one by its field.
+    const logins: LoginStore = new LoginStore(context.database, context.secrets);
+    const passwords: PasswordManager = new PasswordManager(
+      logins,
+      new WindowPasswordPrompter(
+        (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+        (contentsId: number): BrowserWindowController | undefined => this.windows?.controllerForPage(contentsId),
+      ),
+      new ElectronLoginPages(
+        // A page in no known window counts as private: nothing of it is saved.
+        (contentsId: number): boolean => this.windowOf(contentsId, signInWindows)?.isPrivate ?? true,
+      ),
+      activations,
+      context.logger,
+    );
+    context.ipc.listenToPages(
+      pageSignInSubmittedContract,
+      (submission: SignInSubmission, message: PageMessage): void => {
+        passwords.submitted(message, submission);
+      },
+    );
+    context.ipc.listenToPages(pageSignInSettledContract, (_payload: undefined, message: PageMessage): void => {
+      passwords.settled(message);
+    });
+    context.ipc.listenToPages(pageSignInFocusedContract, (box: SignInFieldBox, message: PageMessage): void => {
+      void passwords.focused(message, box).catch((error: unknown): void => {
+        context.logger.warn('browser', 'Could not offer saved sign-ins.', error);
+      });
+    });
+    new PasswordHandlers(
+      logins,
+      // Only an unpackaged app run by the end-to-end tests may skip Touch ID.
+      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_USER_CHECK'] === '1'
+        ? new TestUserCheck()
+        : new TouchIdUserCheck(),
+      new ElectronFileChooser(),
+      context.logger,
+    ).register(context.ipc);
     sessionSetup.apply(browserSession, gate, httpsUpgrades, hsts);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the

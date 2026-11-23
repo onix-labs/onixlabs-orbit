@@ -32,6 +32,24 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
     ),
   ],
   [
+    '/login',
+    page(
+      'Sign in',
+      `<h1>Sign in</h1>
+       <form id="sign-in" method="post" action="/welcome">
+         <input id="email" name="email" type="email" autocomplete="username">
+         <input id="password" name="password" type="password" autocomplete="current-password">
+         <button id="go" type="submit">Sign in</button>
+       </form>
+       <form id="trap" style="display: none"><input id="trap-user" type="email"><input id="trap-password" type="password"></form>`,
+    ),
+  ],
+  ['/welcome', page('Welcome', '<h1>Welcome back</h1>')],
+  [
+    '/framed-login',
+    page('Framed sign-in', '<h1>Framed sign-in</h1><iframe src="/login" width="600" height="300"></iframe>'),
+  ],
+  [
     '/icon',
     // A one-pixel PNG given inline, as some sites give their icon.
     `<!doctype html><html><head><meta charset="utf-8"><title>Inline icon</title>

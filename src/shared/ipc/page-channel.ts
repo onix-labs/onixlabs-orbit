@@ -19,6 +19,14 @@ export enum PageChannel {
   Prompt = 'page:prompt',
   /** Page to main process: a passkey request was declined because Orbit can't use passkeys yet. */
   PasskeyDeclined = 'page:passkey-declined',
+  /** Page to main process: the user sent a sign-in form, with what it held. */
+  SignInSubmitted = 'page:sign-in-submitted',
+  /** Page to main process: the sign-in form sent went away without a new page loading. */
+  SignInSettled = 'page:sign-in-settled',
+  /** Page to main process: the user moved into a sign-in field. */
+  SignInFocused = 'page:sign-in-focused',
+  /** Main process to page: put the saved sign-in the user chose into the field they are in. */
+  FillSignIn = 'page:fill-sign-in',
   /** Docked app's page to main process: the site showed a notification. */
   DockPageNotification = 'dock-page:notification',
   /** Docked app's page to main process: the site set or cleared its app badge. */
