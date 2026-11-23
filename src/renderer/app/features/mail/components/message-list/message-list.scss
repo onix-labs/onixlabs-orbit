@@ -100,6 +100,16 @@
   background: var(--pebble-primary);
 }
 
+.row__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--pebble-primary);
+  font-size: 1.5rem;
+}
+
 .row__flag {
   color: var(--pebble-danger);
 }

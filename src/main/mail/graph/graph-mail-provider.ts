@@ -74,8 +74,12 @@ const roleOrder: ReadonlyArray<MailFolderRole> = [
 /** How far back the first sync of a folder reaches: the cache holds recent mail, not all of it. */
 const firstSyncDays: number = 30;
 
-/** At most this many folders have their subfolders listed. */
-const maximumParents: number = 20;
+/** At most this many folders have their subfolders listed, at every level together. */
+const maximumParents: number = 200;
+/** At most this many folders are listed from one mailbox. */
+const maximumFolders: number = 1000;
+/** Where a folder moved to the top level goes: Graph's name for the root of the mailbox. */
+const mailboxRoot: string = 'msgfolderroot';
 
 /** At most this many pages of folders are read from one list. */
 const maximumFolderPages: number = 10;
@@ -109,16 +113,27 @@ export class GraphMailProvider extends MailProvider {
       `/me/mailFolders?$top=100&$select=${folderSelect}`,
     );
     const folders: Array<MailFolder> = [];
+    // Every level, breadth first: the list grows as it is walked, so subfolders are walked in turn.
+    const queue: Array<readonly [GraphFolderDto, MailFolderId | undefined]> = top.map(
+      (dto: GraphFolderDto): readonly [GraphFolderDto, MailFolderId | undefined] => [dto, undefined],
+    );
     let parents: number = 0;
-    for (const folder of top) {
-      folders.push(...this.toFolder(folder, roles, undefined));
-      if ((folder.childFolderCount ?? 0) > 0 && parents++ < maximumParents) {
+    for (const [dto, parentId] of queue) {
+      const shown: ReadonlyArray<MailFolder> = this.toFolder(dto, roles, parentId);
+      folders.push(...shown);
+      const id: MailFolderId | undefined = shown[0]?.id;
+      if (
+        id !== undefined &&
+        (dto.childFolderCount ?? 0) > 0 &&
+        parents++ < maximumParents &&
+        queue.length < maximumFolders
+      ) {
         const children: ReadonlyArray<GraphFolderDto> = await this.folderPages(
-          `/me/mailFolders/${encodeURIComponent(folder.id)}/childFolders?$top=100&$select=${folderSelect}`,
+          `/me/mailFolders/${encodeURIComponent(dto.id)}/childFolders?$top=100&$select=${folderSelect}`,
         );
-        for (const child of children) {
-          folders.push(...this.toFolder(child, roles, folder.displayName ?? undefined));
-        }
+        queue.push(
+          ...children.map((child: GraphFolderDto): readonly [GraphFolderDto, MailFolderId | undefined] => [child, id]),
+        );
       }
     }
     return folders
@@ -441,22 +456,45 @@ export class GraphMailProvider extends MailProvider {
   private toFolder(
     dto: GraphFolderDto,
     roles: ReadonlyMap<string, MailFolderRole>,
-    parentName: string | undefined,
+    parentId: MailFolderId | undefined,
   ): ReadonlyArray<MailFolder> {
     if (!isMailFolderId(dto.id)) {
       return [];
     }
-    const name: string = dto.displayName ?? 'Folder';
     return [
       {
         accountId: this.account.id,
         id: dto.id,
-        name: parentName === undefined ? name : `${parentName} / ${name}`,
+        name: dto.displayName ?? 'Folder',
         role: roles.get(dto.id) ?? MailFolderRole.Other,
         unreadCount: Math.max(0, dto.unreadItemCount ?? 0),
         totalCount: Math.max(0, dto.totalItemCount ?? 0),
+        ...(parentId === undefined ? {} : { parentId }),
       },
     ];
+  }
+
+  public override async createFolder(name: string, parent: MailFolder | undefined): Promise<void> {
+    const path: string =
+      parent === undefined ? '/me/mailFolders' : `/me/mailFolders/${encodeURIComponent(parent.id)}/childFolders`;
+    await this.graph.post(path, { displayName: name }, graphIdSchema);
+  }
+
+  public override async renameFolder(folder: MailFolder, name: string): Promise<void> {
+    await this.graph.patch(`/me/mailFolders/${encodeURIComponent(folder.id)}`, { displayName: name });
+  }
+
+  public override async moveFolder(folder: MailFolder, parent: MailFolder | undefined): Promise<void> {
+    await this.graph.post(
+      `/me/mailFolders/${encodeURIComponent(folder.id)}/move`,
+      { destinationId: parent?.id ?? mailboxRoot },
+      graphIdSchema,
+    );
+  }
+
+  // Exchange deletes the folders inside with it, and keeps the lot in Deleted Items for a while.
+  public override async deleteFolder(folder: MailFolder): Promise<void> {
+    await this.graph.delete(`/me/mailFolders/${encodeURIComponent(folder.id)}`);
   }
 
   private async fetchSummary(id: string, folder: MailFolderId): Promise<MailMessageSummary | undefined> {

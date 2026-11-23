@@ -19,6 +19,17 @@ import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-con
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
 import { applyToMailContract } from '@shared/ipc/contracts/apply-to-mail-contract';
+import { applyToMailFolderContract } from '@shared/ipc/contracts/apply-to-mail-folder-contract';
+import { createMailFolderContract } from '@shared/ipc/contracts/create-mail-folder-contract';
+import { deleteMailFolderContract } from '@shared/ipc/contracts/delete-mail-folder-contract';
+import { moveMailFolderContract } from '@shared/ipc/contracts/move-mail-folder-contract';
+import { renameMailFolderContract } from '@shared/ipc/contracts/rename-mail-folder-contract';
+import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
+import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
+import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
+import type { RenameFolderRequest } from '@shared/mail/rename-folder-request';
+import type { FolderActionRequest } from '@shared/mail/folder-action-request';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
@@ -120,6 +131,14 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const archive: Invoker<MessageRef, MailMessageId> = createInvoker(port, archiveMailMessageContract);
   const remove: Invoker<MessageRef, boolean> = createInvoker(port, deleteMailMessageContract);
   const applyToMany: Invoker<BulkMailRequest, BulkMailResult> = createInvoker(port, applyToMailContract);
+  const createFolder: Invoker<CreateFolderRequest, boolean> = createInvoker(port, createMailFolderContract);
+  const renameFolder: Invoker<RenameFolderRequest, boolean> = createInvoker(port, renameMailFolderContract);
+  const moveFolder: Invoker<MoveFolderRequest, boolean> = createInvoker(port, moveMailFolderContract);
+  const deleteFolder: Invoker<MailFolderRef, boolean> = createInvoker(port, deleteMailFolderContract);
+  const applyToFolder: Invoker<FolderActionRequest, FolderActionResult> = createInvoker(
+    port,
+    applyToMailFolderContract,
+  );
   const send: Invoker<OutgoingMail, MailSendResult> = createInvoker(port, sendMailContract);
   const saveDraft: Invoker<OutgoingMail, MailMessageId> = createInvoker(port, saveMailDraftContract);
   const saveAttachment: Invoker<AttachmentRequest, SavedAttachment> = createInvoker(port, saveMailAttachmentContract);
@@ -160,6 +179,11 @@ export function createMailApi(port: IpcRendererPort): MailApi {
       suggestAddresses(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),
     applyToMany: async (request: BulkMailRequest): Promise<BulkMailResult> => applyToMany(request),
+    applyToFolder: async (request: FolderActionRequest): Promise<FolderActionResult> => applyToFolder(request),
+    createFolder: async (request: CreateFolderRequest): Promise<boolean> => createFolder(request),
+    renameFolder: async (request: RenameFolderRequest): Promise<boolean> => renameFolder(request),
+    moveFolder: async (request: MoveFolderRequest): Promise<boolean> => moveFolder(request),
+    deleteFolder: async (folder: MailFolderRef): Promise<boolean> => deleteFolder(folder),
     send: async (mail: OutgoingMail): Promise<MailSendResult> => send(mail),
     saveDraft: async (mail: OutgoingMail): Promise<MailMessageId> => saveDraft(mail),
     saveAttachment: async (request: AttachmentRequest): Promise<SavedAttachment> => saveAttachment(request),

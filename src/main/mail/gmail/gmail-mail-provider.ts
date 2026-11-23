@@ -89,7 +89,10 @@ const largestJsonMessage: number = 4 * 1024 * 1024;
 
 const metadata: string = 'format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject';
 const firstSyncSize: number = 50;
-const maximumLabels: number = 40;
+/** Labels whose counts are fetched; any beyond are listed without them. */
+const maximumCountedLabels: number = 200;
+/** Gmail's separator for nested labels. */
+const nesting: string = '/';
 const maximumHistoryPages: number = 5;
 
 function changedIds(changes: ReadonlyArray<GmailHistoryChangeDto> | undefined): ReadonlyArray<string> {
@@ -119,14 +122,22 @@ export class GmailMailProvider extends MailProvider {
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
     const list: GmailLabelListDto = await this.gmail.get('/labels', gmailLabelListSchema);
-    const kept: Array<GmailLabelDto> = (list.labels ?? [])
-      .filter((label: GmailLabelDto): boolean => systemLabels.has(label.id) || label.type === 'user')
-      .slice(0, maximumLabels);
-    const detailed: ReadonlyArray<GmailLabelDto> = await mapWithConcurrency(
-      kept,
+    const kept: Array<GmailLabelDto> = (list.labels ?? []).filter(
+      (label: GmailLabelDto): boolean => systemLabels.has(label.id) || label.type === 'user',
+    );
+    const counted: ReadonlyArray<GmailLabelDto> = await mapWithConcurrency(
+      kept.slice(0, maximumCountedLabels),
       5,
-      async (label: GmailLabelDto): Promise<GmailLabelDto> =>
-        this.gmail.get(`/labels/${encodeURIComponent(label.id)}`, gmailLabelSchema),
+      // Only the counts are taken from the details; the label is as the list named it.
+      async (label: GmailLabelDto): Promise<GmailLabelDto> => {
+        const detail: GmailLabelDto = await this.gmail.get(`/labels/${encodeURIComponent(label.id)}`, gmailLabelSchema);
+        return { ...label, messagesUnread: detail.messagesUnread, messagesTotal: detail.messagesTotal };
+      },
+    );
+    const detailed: ReadonlyArray<GmailLabelDto> = [...counted, ...kept.slice(maximumCountedLabels)];
+    // A nested label is named with its parents ("Projects/Orbit"); it shows under its parent's folder.
+    const byPath: ReadonlyMap<string, string> = new Map<string, string>(
+      kept.map((label: GmailLabelDto): readonly [string, string] => [label.name, label.id]),
     );
     const order: Array<string> = ['INBOX', 'DRAFT', 'SENT', allMail, 'SPAM', 'TRASH'];
     const all: ReadonlyArray<MailFolder> = isMailFolderId(allMail)
@@ -148,14 +159,19 @@ export class GmailMailProvider extends MailProvider {
           return [];
         }
         const system: readonly [MailFolderRole, string] | undefined = systemLabels.get(label.id);
+        const cut: number = label.name.lastIndexOf(nesting);
+        const parent: string | undefined =
+          system === undefined && cut > 0 ? byPath.get(label.name.slice(0, cut)) : undefined;
+        const parentId: MailFolderId | undefined = parent !== undefined && isMailFolderId(parent) ? parent : undefined;
         return [
           {
             accountId: this.account.id,
             id: label.id,
-            name: system?.[1] ?? label.name,
+            name: system?.[1] ?? (parentId === undefined ? label.name : label.name.slice(cut + 1)),
             role: system?.[0] ?? MailFolderRole.Other,
             unreadCount: Math.max(0, label.messagesUnread ?? 0),
             totalCount: Math.max(0, label.messagesTotal ?? 0),
+            ...(parentId === undefined ? {} : { parentId }),
           },
         ];
       }),
@@ -164,6 +180,41 @@ export class GmailMailProvider extends MailProvider {
       const bi: number = order.indexOf(b.id);
       return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi) || a.name.localeCompare(b.name);
     });
+  }
+
+  public override async createFolder(name: string, parent: MailFolder | undefined): Promise<void> {
+    const path: string = parent === undefined ? name : `${await this.pathOf(parent)}${nesting}${name}`;
+    await this.gmail.post(
+      '/labels',
+      { name: path, labelListVisibility: 'labelShow', messageListVisibility: 'show' },
+      gmailLabelSchema,
+    );
+  }
+
+  public override async renameFolder(folder: MailFolder, name: string): Promise<void> {
+    const old: string = await this.pathOf(folder);
+    const cut: number = old.lastIndexOf(nesting);
+    await this.relabel(old, cut < 0 ? name : `${old.slice(0, cut + 1)}${name}`);
+  }
+
+  public override async moveFolder(folder: MailFolder, parent: MailFolder | undefined): Promise<void> {
+    const old: string = await this.pathOf(folder);
+    const leaf: string = old.slice(old.lastIndexOf(nesting) + 1);
+    await this.relabel(old, parent === undefined ? leaf : `${await this.pathOf(parent)}${nesting}${leaf}`);
+  }
+
+  // Deleting a label leaves its messages where else they are, in All Mail at least.
+  public override async deleteFolder(folder: MailFolder): Promise<void> {
+    const old: string = await this.pathOf(folder);
+    const family: ReadonlyArray<GmailLabelDto> = (await this.userLabels()).filter(
+      (label: GmailLabelDto): boolean => label.name === old || label.name.startsWith(`${old}${nesting}`),
+    );
+    // The deepest first, so a parent never goes while its labels are still being deleted.
+    for (const label of [...family].sort(
+      (a: GmailLabelDto, b: GmailLabelDto): number => b.name.length - a.name.length,
+    )) {
+      await this.gmail.delete(`/labels/${encodeURIComponent(label.id)}`);
+    }
   }
 
   public async syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage> {
@@ -565,6 +616,35 @@ export class GmailMailProvider extends MailProvider {
 
   // Answers `undefined` when the message is gone or no longer in the folder, and notes every folder
   // it is in, so a message with two labels shows under both.
+  private async userLabels(): Promise<ReadonlyArray<GmailLabelDto>> {
+    const list: GmailLabelListDto = await this.gmail.get('/labels', gmailLabelListSchema);
+    return (list.labels ?? []).filter((label: GmailLabelDto): boolean => label.type === 'user');
+  }
+
+  // A label's full name, with its parents: what Gmail nests by.
+  private async pathOf(folder: MailFolder): Promise<string> {
+    const label: GmailLabelDto | undefined = (await this.userLabels()).find(
+      (candidate: GmailLabelDto): boolean => candidate.id === folder.id,
+    );
+    if (label === undefined) {
+      throw new MailNotFoundError('There is no such label.');
+    }
+    return label.name;
+  }
+
+  // Renames a label and every label inside it, which Gmail keeps as separate labels.
+  private async relabel(old: string, renamed: string): Promise<void> {
+    for (const label of await this.userLabels()) {
+      if (label.name === old || label.name.startsWith(`${old}${nesting}`)) {
+        await this.gmail.patch(
+          `/labels/${encodeURIComponent(label.id)}`,
+          { name: `${renamed}${label.name.slice(old.length)}` },
+          gmailLabelSchema,
+        );
+      }
+    }
+  }
+
   private async fetchSummary(
     id: string,
     folder: MailFolder,

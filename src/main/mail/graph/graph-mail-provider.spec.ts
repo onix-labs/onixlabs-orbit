@@ -111,8 +111,9 @@ describe('GraphMailProvider', (): void => {
     expect(folders.map((folder: MailFolder): string => `${folder.role}:${folder.name}`)).toEqual([
       'inbox:Inbox',
       'sent:Sent Items',
-      'other:Inbox / Receipts',
+      'other:Receipts',
     ]);
+    expect(folders[2]?.parentId).toBe('inbox-id');
     expect(http.sent[0]?.headers['authorization']).toBe('Bearer graph-token');
   });
 
@@ -460,6 +461,67 @@ describe('GraphMailProvider', (): void => {
       headers: { 'Content-Type': 'application/json' },
     });
     expect(outcomes.filter((outcome: BatchOutcome): boolean => outcome.newId === undefined)).toHaveLength(3);
+  });
+
+  it('lists folders at every level, each under its parent', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /mailFolders\/[a-z]+\?\$select=id$/, status: 404, repeat: true })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\?\$top/,
+        body: { value: [{ id: 'projects-id', displayName: 'Projects', childFolderCount: 1 }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /projects-id\/childFolders/,
+        body: { value: [{ id: 'orbit-id', displayName: 'Orbit', childFolderCount: 1 }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /orbit-id\/childFolders/,
+        body: { value: [{ id: 'releases-id', displayName: 'Releases', childFolderCount: 0 }] },
+      });
+
+    const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
+
+    expect(folders.map((folder: MailFolder): string => `${folder.name}<${folder.parentId ?? ''}`)).toEqual([
+      'Projects<',
+      'Orbit<projects-id',
+      'Releases<orbit-id',
+    ]);
+  });
+
+  it('makes, renames, moves and deletes folders', async (): Promise<void> => {
+    const projects: MailFolder = {
+      ...inbox(),
+      id: asFolderId('projects-id'),
+      name: 'Projects',
+      role: MailFolderRole.Other,
+    };
+    http
+      .reply({ method: HttpMethod.Post, url: /projects-id\/childFolders$/, body: { id: 'new-id' } })
+      .reply({ method: HttpMethod.Patch, url: /mailFolders\/projects-id$/, status: 200, body: {} })
+      .reply({ method: HttpMethod.Post, url: /projects-id\/move$/, body: { id: 'projects-id' } })
+      .reply({ method: HttpMethod.Delete, url: /mailFolders\/projects-id$/, status: 204, body: '' });
+
+    await provider.createFolder('Orbit', projects);
+    await provider.renameFolder(projects, 'Work');
+    await provider.moveFolder(projects, undefined);
+    await provider.deleteFolder(projects);
+
+    expect(JSON.parse(http.sent[0]?.body ?? '{}')).toEqual({ displayName: 'Orbit' });
+    expect(JSON.parse(http.sent[1]?.body ?? '{}')).toEqual({ displayName: 'Work' });
+    expect(JSON.parse(http.sent[2]?.body ?? '{}')).toEqual({ destinationId: 'msgfolderroot' });
+    expect(http.sent[3]?.method).toBe(HttpMethod.Delete);
+  });
+
+  it('puts a folder id in a path only escaped', async (): Promise<void> => {
+    const odd: MailFolder = { ...inbox(), id: asFolderId('a/../b?x=1'), role: MailFolderRole.Other };
+    http.reply({ method: HttpMethod.Patch, url: /mailFolders\/a%2F\.\.%2Fb%3Fx%3D1$/, status: 200, body: {} });
+
+    await provider.renameFolder(odd, 'Safe');
+
+    expect(http.sent[0]?.url).toContain('/mailFolders/a%2F..%2Fb%3Fx%3D1');
   });
 });
 

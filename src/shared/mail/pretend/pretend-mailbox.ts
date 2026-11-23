@@ -99,6 +99,9 @@ export class PretendMailbox {
   private readonly arrivals: Array<PretendSeedMessage> = [...pretendArrivals];
   private nextKey: number = 1;
   private nextAttachment: number = 1;
+  /** Folders the user made, after the built-in ones. */
+  private made: Array<{ readonly id: MailFolderId; name: string; parentId: MailFolderId | undefined }> = [];
+  private nextFolder: number = 1;
 
   /**
    * @param account The account the mailbox belongs to.
@@ -116,20 +119,109 @@ export class PretendMailbox {
   }
 
   public folders(): ReadonlyArray<MailFolder> {
-    return [...folderNames.entries()].map(([key, name]: [PretendFolderKey, string]): MailFolder => {
-      const id: MailFolderId = folderId(key);
-      const inFolder: Array<PretendEntry> = this.entries.filter(
-        (entry: PretendEntry): boolean => entry.message.folderId === id,
-      );
-      return {
-        accountId: this.account.id,
-        id,
-        name,
-        role: folderRoles.get(key) ?? MailFolderRole.Other,
-        unreadCount: inFolder.filter((entry: PretendEntry): boolean => !entry.message.isRead).length,
-        totalCount: inFolder.length,
-      };
-    });
+    const builtIn: ReadonlyArray<MailFolder> = [...folderNames.entries()].map(
+      ([key, name]: [PretendFolderKey, string]): MailFolder =>
+        this.folderOf(folderId(key), name, folderRoles.get(key) ?? MailFolderRole.Other, undefined),
+    );
+    return [
+      ...builtIn,
+      ...this.made.map(
+        (made: { readonly id: MailFolderId; name: string; parentId: MailFolderId | undefined }): MailFolder =>
+          this.folderOf(made.id, made.name, MailFolderRole.Other, made.parentId),
+      ),
+    ];
+  }
+
+  /**
+   * Makes a folder of the user's own.
+   * @param name Its name.
+   * @param parentId The folder it goes inside, if any.
+   * @returns Returns its id, or `undefined` when there is no such parent.
+   */
+  public createFolder(name: string, parentId: MailFolderId | undefined): MailFolderId | undefined {
+    if (parentId !== undefined && !this.folders().some((folder: MailFolder): boolean => folder.id === parentId)) {
+      return undefined;
+    }
+    const id: string = `pretend-folder-made-${String(this.nextFolder++)}`;
+    if (!isMailFolderId(id)) {
+      return undefined;
+    }
+    this.made.push({ id, name, parentId });
+    return id;
+  }
+
+  public renameFolder(id: MailFolderId, name: string): boolean {
+    const made: { readonly id: MailFolderId; name: string; parentId: MailFolderId | undefined } | undefined =
+      this.made.find((candidate: { readonly id: MailFolderId }): boolean => candidate.id === id);
+    if (made === undefined) {
+      return false;
+    }
+    made.name = name;
+    return true;
+  }
+
+  public moveFolder(id: MailFolderId, parentId: MailFolderId | undefined): boolean {
+    const made: { readonly id: MailFolderId; name: string; parentId: MailFolderId | undefined } | undefined =
+      this.made.find((candidate: { readonly id: MailFolderId }): boolean => candidate.id === id);
+    if (made === undefined || (parentId !== undefined && this.familyOf(id).includes(parentId))) {
+      return false;
+    }
+    made.parentId = parentId;
+    return true;
+  }
+
+  /**
+   * Deletes a folder of the user's own with the folders inside it; their messages go to Deleted.
+   * @param id The folder.
+   * @returns Returns `false` when there is no such folder of the user's.
+   */
+  public deleteFolder(id: MailFolderId): boolean {
+    if (!this.made.some((candidate: { readonly id: MailFolderId }): boolean => candidate.id === id)) {
+      return false;
+    }
+    const gone: ReadonlyArray<MailFolderId> = this.familyOf(id);
+    const trash: MailFolderId = folderId(PretendFolderKey.Trash);
+    for (const entry of this.entries) {
+      if (gone.includes(entry.message.folderId)) {
+        this.update(entry.message.id, (message: MailMessage): MailMessage => ({ ...message, folderId: trash }));
+      }
+    }
+    this.made = this.made.filter((candidate: { readonly id: MailFolderId }): boolean => !gone.includes(candidate.id));
+    return true;
+  }
+
+  // A folder and every folder inside it, at any depth.
+  private familyOf(id: MailFolderId): ReadonlyArray<MailFolderId> {
+    const family: Array<MailFolderId> = [id];
+    // The list grows as it is walked, so folders found inside are walked in turn.
+    for (const member of family) {
+      for (const made of this.made) {
+        if (made.parentId === member && !family.includes(made.id)) {
+          family.push(made.id);
+        }
+      }
+    }
+    return family;
+  }
+
+  private folderOf(
+    id: MailFolderId,
+    name: string,
+    role: MailFolderRole,
+    parentId: MailFolderId | undefined,
+  ): MailFolder {
+    const inFolder: Array<PretendEntry> = this.entries.filter(
+      (entry: PretendEntry): boolean => entry.message.folderId === id,
+    );
+    return {
+      accountId: this.account.id,
+      id,
+      name,
+      role,
+      unreadCount: inFolder.filter((entry: PretendEntry): boolean => !entry.message.isRead).length,
+      totalCount: inFolder.length,
+      ...(parentId === undefined ? {} : { parentId }),
+    };
   }
 
   public folderFor(role: MailFolderRole): MailFolderId | undefined {
@@ -165,6 +257,17 @@ export class PretendMailbox {
       return false;
     }
     return this.update(id, (message: MailMessage): MailMessage => ({ ...message, folderId: folder }));
+  }
+
+  /**
+   * Deletes a message for good, wherever it is, as emptying Deleted or Junk does.
+   * @param id The message.
+   * @returns Returns `false` when there is no such message.
+   */
+  public deleteForGood(id: MailMessageId): boolean {
+    const entry: PretendEntry | undefined = this.find(id);
+    this.entries = this.entries.filter((candidate: PretendEntry): boolean => candidate !== entry);
+    return entry !== undefined;
   }
 
   /**

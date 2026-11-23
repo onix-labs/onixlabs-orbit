@@ -10,6 +10,13 @@ import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
 import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { MovedMessage } from '@shared/mail/moved-message';
+import { FolderAction } from '@shared/mail/folder-action';
+import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
+import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
+import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
+import type { RenameFolderRequest } from '@shared/mail/rename-folder-request';
+import type { FolderActionRequest } from '@shared/mail/folder-action-request';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
 import type { DraftSaveResult } from '@shared/mail/draft-save-result';
@@ -149,6 +156,47 @@ export class PreviewMail implements MailApi {
     }
     await this.changed(true);
     return { moved, failed };
+  }
+
+  public async applyToFolder(request: FolderActionRequest): Promise<FolderActionResult> {
+    const folder: MailFolder | undefined = this.mailbox
+      .folders()
+      .find((candidate: MailFolder): boolean => candidate.id === request.folder.folderId);
+    const isEmptying: boolean = request.action === FolderAction.Empty;
+    if (
+      folder === undefined ||
+      (isEmptying && folder.role !== MailFolderRole.Trash && folder.role !== MailFolderRole.Junk)
+    ) {
+      return Promise.reject(new Error('Only Deleted Items and Junk can be emptied.'));
+    }
+    let done: number = 0;
+    for (const message of this.mailbox.messages(folder.id)) {
+      if (isEmptying) {
+        this.mailbox.deleteForGood(message.id);
+        done++;
+      } else if (!message.isRead) {
+        this.mailbox.setRead(message.id, true);
+        done++;
+      }
+    }
+    await this.changed(true);
+    return { done, failed: 0 };
+  }
+
+  public async createFolder(request: CreateFolderRequest): Promise<boolean> {
+    return this.changed(this.mailbox.createFolder(request.name, request.parentId) !== undefined);
+  }
+
+  public async renameFolder(request: RenameFolderRequest): Promise<boolean> {
+    return this.changed(this.mailbox.renameFolder(request.folder.folderId, request.name));
+  }
+
+  public async moveFolder(request: MoveFolderRequest): Promise<boolean> {
+    return this.changed(this.mailbox.moveFolder(request.folder.folderId, request.parentId));
+  }
+
+  public async deleteFolder(folder: MailFolderRef): Promise<boolean> {
+    return this.changed(this.mailbox.deleteFolder(folder.folderId));
   }
 
   public async delete(request: MessageRef): Promise<boolean> {

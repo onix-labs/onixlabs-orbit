@@ -1,5 +1,7 @@
 import { BulkAction } from '@shared/mail/bulk-action';
 import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
+import { FolderAction } from '@shared/mail/folder-action';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -92,5 +94,43 @@ describe('MailService acting on many messages', (): void => {
     await rig.service.applyToMany({ accountId: pretendAccount.id, messageIds: two, action: BulkAction.NotJunk });
 
     expect(await idsIn(inbox)).toEqual(expect.arrayContaining([...two]));
+  });
+
+  it('marks a whole folder read', async (): Promise<void> => {
+    const result: FolderActionResult = await rig.service.applyToFolder({
+      folder: inbox,
+      action: FolderAction.MarkAllRead,
+    });
+
+    expect(result.done).toBeGreaterThan(0);
+    expect(result.failed).toBe(0);
+    expect(await rig.service.unreadCount()).toBe(0);
+  });
+
+  it('empties Deleted Items for good', async (): Promise<void> => {
+    const three: ReadonlyArray<MailMessageId> = (await idsIn(inbox)).slice(0, 3);
+    await rig.service.applyToMany({ accountId: pretendAccount.id, messageIds: three, action: BulkAction.Delete });
+    const trash: MailFolder | undefined = (await rig.service.listFolders()).find(
+      (folder: MailFolder): boolean => folder.role === MailFolderRole.Trash,
+    );
+    if (trash === undefined) {
+      throw new Error('No trash.');
+    }
+    const ref: MailFolderRef = { accountId: trash.accountId, folderId: trash.id };
+
+    const result: FolderActionResult = await rig.service.applyToFolder({ folder: ref, action: FolderAction.Empty });
+
+    expect(result.done).toBeGreaterThanOrEqual(3);
+    expect(await idsIn(ref)).toEqual([]);
+  });
+
+  it('refuses to empty any folder but Deleted Items and Junk, whatever the window asks', async (): Promise<void> => {
+    const before: number = (await idsIn(inbox)).length;
+
+    await expect(rig.service.applyToFolder({ folder: inbox, action: FolderAction.Empty })).rejects.toThrow(
+      'Only Deleted Items and Junk can be emptied.',
+    );
+    await expect(rig.service.applyToFolder({ folder: archive, action: FolderAction.Empty })).rejects.toThrow();
+    expect(await idsIn(inbox)).toHaveLength(before);
   });
 });

@@ -1,3 +1,9 @@
+import type { FolderActionRequest } from '../mail/folder-action-request';
+import type { CreateFolderRequest } from '../mail/create-folder-request';
+import type { MailFolderRef } from '../mail/mail-folder-ref';
+import type { RenameFolderRequest } from '../mail/rename-folder-request';
+import type { MoveFolderRequest } from '../mail/move-folder-request';
+import type { FolderActionResult } from '../mail/folder-action-result';
 import type { AddedInvitation } from '../mail/added-invitation';
 import type { AnswerInvitationRequest } from '../mail/answer-invitation-request';
 import type { AttachmentRequest } from '../mail/attachment-request';
@@ -72,6 +78,13 @@ export interface MailApi {
   delete(request: MessageRef): Promise<boolean>;
   /** Does one thing to many messages of an account, in batches. */
   applyToMany(request: BulkMailRequest): Promise<BulkMailResult>;
+  /** Marks a whole folder read, or empties Deleted Items or Junk. */
+  applyToFolder(request: FolderActionRequest): Promise<FolderActionResult>;
+  createFolder(request: CreateFolderRequest): Promise<boolean>;
+  renameFolder(request: RenameFolderRequest): Promise<boolean>;
+  moveFolder(request: MoveFolderRequest): Promise<boolean>;
+  /** Deletes one of the user's own folders, with the folders inside it. */
+  deleteFolder(folder: MailFolderRef): Promise<boolean>;
   /** Sends a message; a failed send answers why rather than throwing. */
   send(mail: OutgoingMail): Promise<MailSendResult>;
   saveDraft(mail: OutgoingMail): Promise<MailMessageId>;

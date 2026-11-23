@@ -1,0 +1,11 @@
+<pebble-dialog heading="Keyboard shortcuts" data-testid="shortcut-help">
+  <dl class="help">
+    @for (entry of entries; track entry.does) {
+      <div class="help__row">
+        <dt class="help__keys"><pebble-kbd [keys]="entry.keys" /></dt>
+        <dd class="help__does">{{ entry.does }}</dd>
+      </div>
+    }
+  </dl>
+  <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="close()">Done</button>
+</pebble-dialog>

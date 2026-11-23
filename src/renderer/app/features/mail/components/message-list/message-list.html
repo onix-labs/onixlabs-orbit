@@ -11,10 +11,18 @@
         class="list__row"
         interactive
         data-testid="message-row"
-        [selected]="isSelected(row)"
-        (activated)="open.emit(row.latest)"
+        draggable="true"
+        [class.list__row--checked]="isChecked(row)"
+        [attr.data-checked]="isChecked(row) ? '' : null"
+        [selected]="isSelected(row) || isChecked(row)"
+        (click)="onClick($event, row)"
+        (dragstart)="onDragStart($event, row)"
       >
-        <pebble-avatar pebbleListLeading [name]="senderOf(row)" />
+        @if (isChecked(row)) {
+          <pebble-icon pebbleListLeading class="row__check" name="check-circle" filled label="Selected" />
+        } @else {
+          <pebble-avatar pebbleListLeading [name]="senderOf(row)" />
+        }
         <span class="row" [class.row--unread]="row.unreadCount > 0">
           <span class="row__top">
             <span class="row__sender">{{ senderOf(row) }}</span>

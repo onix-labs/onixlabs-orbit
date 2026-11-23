@@ -1,0 +1,26 @@
+:host {
+  display: block;
+}
+
+.help {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pebble-space-2) var(--pebble-space-4);
+  margin: 0;
+}
+
+.help__row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+}
+
+.help__keys {
+  flex: 0 0 5.5rem;
+}
+
+.help__does {
+  margin: 0;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+}

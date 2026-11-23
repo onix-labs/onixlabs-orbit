@@ -222,6 +222,42 @@ export abstract class MailProvider {
   public abstract setFlagged(message: MailMessageSummary, isFlagged: boolean): Promise<void>;
 
   /**
+   * Makes a folder.
+   * @param _name Its name, already checked.
+   * @param _parent The folder it goes inside, or `undefined` for the top level.
+   * @throws MailUnsupportedError for providers whose folders can't be changed.
+   */
+  public async createFolder(_name: string, _parent: MailFolder | undefined): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account’s folders can’t be changed from Orbit.'));
+  }
+
+  /**
+   * Renames one of the user's own folders.
+   * @param _folder The folder.
+   * @param _name Its new name, already checked.
+   */
+  public async renameFolder(_folder: MailFolder, _name: string): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account’s folders can’t be changed from Orbit.'));
+  }
+
+  /**
+   * Moves one of the user's own folders inside another, or to the top level.
+   * @param _folder The folder.
+   * @param _parent Where it goes, or `undefined` for the top level.
+   */
+  public async moveFolder(_folder: MailFolder, _parent: MailFolder | undefined): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account’s folders can’t be changed from Orbit.'));
+  }
+
+  /**
+   * Deletes one of the user's own folders, with the folders inside it.
+   * @param _folder The folder.
+   */
+  public async deleteFolder(_folder: MailFolder): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account’s folders can’t be changed from Orbit.'));
+  }
+
+  /**
    * Deletes a message for good. Moving to the Deleted folder is a `move`.
    * @param message The message.
    */

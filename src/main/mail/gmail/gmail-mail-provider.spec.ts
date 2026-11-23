@@ -105,6 +105,69 @@ describe('GmailMailProvider', (): void => {
     ).toEqual(['inbox:Inbox:2', 'all:All Mail:0', 'other:Receipts:0']);
   });
 
+  it('shows nested labels under their parents, with every label listed', async (): Promise<void> => {
+    const many: ReadonlyArray<unknown> = Array.from({ length: 60 }, (_unused: unknown, index: number): unknown => ({
+      id: `Label_${String(index + 10)}`,
+      name: `Extra ${String(index)}`,
+      type: 'user',
+    }));
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/labels$/,
+        body: {
+          labels: [
+            { id: 'Label_1', name: 'Projects', type: 'user' },
+            { id: 'Label_2', name: 'Projects/Orbit', type: 'user' },
+            { id: 'Label_3', name: 'Projects/Orbit/Releases', type: 'user' },
+            ...many,
+          ],
+        },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /labels\/Label_\d+$/,
+        repeat: true,
+        body: { id: 'Label_x', name: 'x' },
+      });
+
+    const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
+
+    expect(folders.filter((folder: MailFolder): boolean => folder.role === MailFolderRole.Other)).toHaveLength(63);
+    expect(folders.find((folder: MailFolder): boolean => folder.id === 'Label_3')).toMatchObject({
+      name: 'Releases',
+      parentId: 'Label_2',
+    });
+  });
+
+  it('renames a label with the labels inside it', async (): Promise<void> => {
+    const labels: unknown = {
+      labels: [
+        { id: 'Label_1', name: 'Projects', type: 'user' },
+        { id: 'Label_2', name: 'Projects/Orbit', type: 'user' },
+        { id: 'Label_9', name: 'Projectsish', type: 'user' },
+      ],
+    };
+    http
+      .reply({ method: HttpMethod.Get, url: /\/labels$/, repeat: true, body: labels })
+      .reply({ method: HttpMethod.Patch, url: /labels\/Label_\d$/, repeat: true, body: { id: 'Label_1', name: 'x' } });
+    const projects: MailFolder = {
+      accountId: account.id,
+      id: asFolderId('Label_1'),
+      name: 'Projects',
+      role: MailFolderRole.Other,
+      unreadCount: 0,
+      totalCount: 0,
+    };
+
+    await provider.renameFolder(projects, 'Work');
+
+    const renamed: ReadonlyArray<unknown> = http.sent
+      .filter((request: HttpRequest): boolean => request.method === HttpMethod.Patch)
+      .map((request: HttpRequest): unknown => JSON.parse(request.body ?? '{}'));
+    expect(renamed).toEqual([{ name: 'Work' }, { name: 'Work/Orbit' }]);
+  });
+
   it('lists a folder first, then reads only its history', async (): Promise<void> => {
     http
       .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } })

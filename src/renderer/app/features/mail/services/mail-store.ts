@@ -23,6 +23,9 @@ import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import { BulkAction } from '@shared/mail/bulk-action';
+import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { ServerSearchResult } from '@shared/mail/server-search-result';
@@ -42,6 +45,14 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ComposeOutbox } from './compose-outbox';
 import type { LabelChange } from './label-change';
+import type { ListView } from './list-view';
+import type { UndoMove } from './undo-move';
+import { rowKey } from './row-key';
+import { chunksOf } from './chunks-of';
+import { FolderAction } from '@shared/mail/folder-action';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
+import type { MoveChange } from './move-change';
+import { MailActionRefusedError } from './mail-action-refused-error';
 import type { SearchOptions } from './search-options';
 import { SearchScope } from './search-scope';
 import { hasFilters } from './has-filters';
@@ -49,6 +60,25 @@ import { readFileBytes } from './read-file-bytes';
 import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
 import { singleConversations } from './single-conversations';
+
+const bulkVerbs: ReadonlyMap<BulkAction, string> = new Map<BulkAction, string>([
+  [BulkAction.Archive, 'Archived'],
+  [BulkAction.Delete, 'Deleted'],
+  [BulkAction.Move, 'Moved'],
+  [BulkAction.MarkRead, 'Marked as read'],
+  [BulkAction.MarkUnread, 'Marked as unread'],
+  [BulkAction.Flag, 'Flagged'],
+  [BulkAction.Unflag, 'Took the flag off'],
+  [BulkAction.Junk, 'Moved to Junk'],
+  [BulkAction.NotJunk, 'Moved to the inbox'],
+]);
+
+/** The most messages the service takes in one request. */
+const batchLimit: number = 1000;
+
+function plural(count: number): string {
+  return count === 1 ? '1 message' : `${String(count)} messages`;
+}
 
 /** Rows listed at first, and added each time the user scrolls to the end. */
 const pageSize: number = 200;
@@ -84,9 +114,19 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.mailAccounts().filter((account: ConnectedAccount): boolean => account.needsSignIn),
   );
   public readonly rows: Signal<ReadonlyArray<MailConversation>> = computed<ReadonlyArray<MailConversation>>(
-    (): ReadonlyArray<MailConversation> =>
-      this.isConversationView() ? groupConversations(this.listed()) : singleConversations(this.listed()),
+    (): ReadonlyArray<MailConversation> => {
+      const rows: ReadonlyArray<MailConversation> = this.isConversationView()
+        ? groupConversations(this.viewed())
+        : singleConversations(this.viewed());
+      // Grouping puts the newest first, so the order is turned round after it.
+      return this.listView().isOldestFirst ? [...rows].reverse() : rows;
+    },
   );
+  /** The rows chosen for acting on together, by their newest message. */
+  public readonly selectedRows: Signal<ReadonlySet<string>>;
+  public readonly selectionCount: Signal<number> = computed<number>((): number => this.selectedMessages().length);
+  /** How the list is narrowed and ordered on screen. */
+  public readonly view: Signal<ListView>;
   public readonly selectedConversation: Signal<MailConversation | undefined> = computed<MailConversation | undefined>(
     (): MailConversation | undefined => {
       const open: MailMessage | undefined = this.openMessage();
@@ -139,6 +179,29 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly shownImages: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
   private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
+  private readonly selected: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
+  private selectionAnchor: string | undefined = undefined;
+  /** The moves the last Undo offered would put back, for Z. */
+  private lastMoves: ReadonlyArray<UndoMove> = [];
+  private readonly listView: WritableSignal<ListView> = signal<ListView>({
+    isUnreadOnly: false,
+    isFlaggedOnly: false,
+    isWithAttachmentsOnly: false,
+    isOldestFirst: false,
+  });
+  /** The listed messages, narrowed as the view asks. */
+  private readonly viewed: Signal<ReadonlyArray<MailMessageSummary>> = computed<ReadonlyArray<MailMessageSummary>>(
+    (): ReadonlyArray<MailMessageSummary> => {
+      const view: ListView = this.listView();
+      const kept: ReadonlyArray<MailMessageSummary> = this.listed().filter(
+        (message: MailMessageSummary): boolean =>
+          (!view.isUnreadOnly || !message.isRead) &&
+          (!view.isFlaggedOnly || message.isFlagged) &&
+          (!view.isWithAttachmentsOnly || message.hasAttachments),
+      );
+      return kept;
+    },
+  );
   private readonly searchFilters: WritableSignal<MailSearchFilters | undefined> = signal<MailSearchFilters | undefined>(
     undefined,
   );
@@ -196,6 +259,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.error = this.failure.asReadonly();
     this.conversationView = this.isConversationView.asReadonly();
     this.imagesShown = this.shownImages.asReadonly();
+    this.selectedRows = this.selected.asReadonly();
+    this.view = this.listView.asReadonly();
   }
 
   public async start(): Promise<void> {
@@ -368,9 +433,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     if (message !== undefined) {
       await this.leave(
         message,
-        async (): Promise<void> => {
-          await this.bridge.mail.archive({ accountId: message.accountId, messageId: message.id });
-        },
+        async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.Archive),
         'Archived',
         'Orbit could not archive that message, so it stays here. Check your connection, then try again.',
       );
@@ -382,9 +445,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     if (message !== undefined) {
       await this.leave(
         message,
-        async (): Promise<void> => {
-          await this.bridge.mail.delete({ accountId: message.accountId, messageId: message.id });
-        },
+        async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.Delete),
         'Deleted',
         'Orbit could not delete that message, so it stays here. Check your connection, then try again.',
       );
@@ -422,6 +483,252 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    */
   public foldersOf(accountId: AccountId): ReadonlyArray<MailFolder> {
     return this.folderList().filter((folder: MailFolder): boolean => folder.accountId === accountId);
+  }
+
+  public setView(view: ListView): void {
+    this.listView.set(view);
+  }
+
+  /**
+   * Adds a row to the selection, or takes it out (⌘-click).
+   * @param row The row.
+   */
+  public toggleSelected(row: MailConversation): void {
+    const key: string = rowKey(row);
+    const next: Set<string> = new Set<string>(this.selected());
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+    this.selectionAnchor = key;
+    this.selected.set(next);
+  }
+
+  /**
+   * Selects every row from the last one chosen to this one (⇧-click).
+   * @param row The row.
+   */
+  public selectThrough(row: MailConversation): void {
+    const rows: ReadonlyArray<MailConversation> = this.rows();
+    const to: number = rows.indexOf(row);
+    const from: number = rows.findIndex(
+      (candidate: MailConversation): boolean => rowKey(candidate) === this.selectionAnchor,
+    );
+    const [start, end]: [number, number] = from < 0 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
+    const next: Set<string> = new Set<string>(this.selected());
+    for (const candidate of rows.slice(start, end + 1)) {
+      next.add(rowKey(candidate));
+    }
+    this.selected.set(next);
+  }
+
+  /** Selects every row listed (⌘A). */
+  public selectAll(): void {
+    this.selected.set(new Set<string>(this.rows().map(rowKey)));
+  }
+
+  public clearSelection(): void {
+    this.selected.set(new Set<string>());
+    this.selectionAnchor = undefined;
+  }
+
+  /** The messages of the selected rows, every message of a conversation included. */
+  public selectedMessages(): ReadonlyArray<MailMessageSummary> {
+    const keys: ReadonlySet<string> = this.selected();
+    return this.rows()
+      .filter((row: MailConversation): boolean => keys.has(rowKey(row)))
+      .flatMap((row: MailConversation): ReadonlyArray<MailMessageSummary> => row.messages);
+  }
+
+  /**
+   * Does one thing to the selected messages, or to the given ones, and offers to undo a move.
+   * @param action What to do.
+   * @param messages The messages; the selection when left out.
+   * @param folderId Where to, for a move.
+   */
+  public async applyTo(
+    action: BulkAction,
+    messages: ReadonlyArray<MailMessageSummary> = this.selectedMessages(),
+    folderId?: MailFolderId,
+  ): Promise<void> {
+    if (messages.length === 0) {
+      return;
+    }
+    const byAccount: Map<AccountId, Array<MailMessageSummary>> = new Map<AccountId, Array<MailMessageSummary>>();
+    for (const message of messages) {
+      byAccount.set(message.accountId, [...(byAccount.get(message.accountId) ?? []), message]);
+    }
+    const undo: Array<UndoMove> = [];
+    let failed: number = 0;
+    const fromFolderId: MailFolderId | undefined = this.chosen().folder?.folderId;
+    for (const [accountId, mine] of byAccount) {
+      for (const batch of chunksOf(mine, batchLimit)) {
+        try {
+          const result: BulkMailResult = await this.bridge.mail.applyToMany({
+            accountId,
+            messageIds: batch.map((message: MailMessageSummary): MailMessageId => message.id),
+            action,
+            ...(folderId === undefined ? {} : { folderId }),
+            ...(fromFolderId === undefined ? {} : { fromFolderId }),
+          });
+          failed += result.failed;
+          if (result.moved.length > 0) {
+            undo.push({ accountId, moved: result.moved, landedIn: folderId });
+          }
+        } catch {
+          failed += batch.length;
+        }
+      }
+    }
+    this.clearSelection();
+    const done: number = messages.length - failed;
+    if (failed > 0) {
+      this.toasts.show(
+        `${String(failed)} of ${String(messages.length)} could not be changed. Check your connection, then try again.`,
+        Intent.Warning,
+      );
+    } else if (undo.length > 0) {
+      this.offerUndo(`${bulkVerbs.get(action) ?? 'Changed'} ${plural(done)}`, undo);
+    } else {
+      this.toasts.show(`${bulkVerbs.get(action) ?? 'Changed'} ${plural(done)}`, Intent.Neutral);
+    }
+    if (
+      this.openMessage() !== undefined &&
+      messages.some((message: MailMessageSummary): boolean => message.id === this.openMessage()?.id) &&
+      undo.length > 0
+    ) {
+      this.openMessage.set(undefined);
+    }
+    await this.reload();
+  }
+
+  /**
+   * Moves the selection, or else the open message, into a folder; only messages of the folder's
+   * account can go there.
+   * @param folder The folder.
+   */
+  public async moveTo(folder: MailFolder): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (this.selected().size === 0 && message?.accountId === folder.accountId) {
+      await this.leave(
+        message,
+        async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.Move, folder.id),
+        `Moved to ${folder.name}`,
+        'Orbit could not move that message, so it stays here. Check your connection, then try again.',
+      );
+      return;
+    }
+    const mine: ReadonlyArray<MailMessageSummary> = this.selectedMessages().filter(
+      (candidate: MailMessageSummary): boolean => candidate.accountId === folder.accountId,
+    );
+    await this.applyTo(BulkAction.Move, mine, folder.id);
+  }
+
+  /** Moves the selection, or else the open message, to Junk. */
+  public async junk(): Promise<void> {
+    await this.moveByRole(BulkAction.Junk, 'Moved to Junk');
+  }
+
+  /** Moves the selection, or else the open message, out of Junk to the inbox. */
+  public async notJunk(): Promise<void> {
+    await this.moveByRole(BulkAction.NotJunk, 'Moved to the inbox');
+  }
+
+  /**
+   * Makes a folder in an account, at the top level or inside another.
+   * @param accountId The account.
+   * @param name Its name.
+   * @param parentId The folder it goes inside, if any.
+   */
+  public async createFolder(accountId: AccountId, name: string, parentId?: MailFolderId): Promise<void> {
+    await this.changeFolders(
+      async (): Promise<boolean> =>
+        this.bridge.mail.createFolder({ accountId, name, ...(parentId === undefined ? {} : { parentId }) }),
+      `Made ${name}`,
+    );
+  }
+
+  public async renameFolder(folder: MailFolder, name: string): Promise<void> {
+    await this.changeFolders(
+      async (): Promise<boolean> =>
+        this.bridge.mail.renameFolder({ folder: { accountId: folder.accountId, folderId: folder.id }, name }),
+      `Renamed to ${name}`,
+    );
+  }
+
+  /**
+   * Moves a folder inside another of its account, or to the top level.
+   * @param folder The folder.
+   * @param parent Where it goes; `undefined` for the top level.
+   */
+  public async moveFolder(folder: MailFolder, parent: MailFolder | undefined): Promise<void> {
+    await this.changeFolders(
+      async (): Promise<boolean> =>
+        this.bridge.mail.moveFolder({
+          folder: { accountId: folder.accountId, folderId: folder.id },
+          ...(parent === undefined ? {} : { parentId: parent.id }),
+        }),
+      parent === undefined ? `Moved ${folder.name} to the top` : `Moved ${folder.name} into ${parent.name}`,
+    );
+  }
+
+  public async deleteFolder(folder: MailFolder): Promise<void> {
+    const wasOpen: boolean = this.chosen().folder?.folderId === folder.id;
+    await this.changeFolders(
+      async (): Promise<boolean> => this.bridge.mail.deleteFolder({ accountId: folder.accountId, folderId: folder.id }),
+      `Deleted ${folder.name}`,
+    );
+    if (wasOpen && !this.folderList().some((candidate: MailFolder): boolean => candidate.id === folder.id)) {
+      await this.selectUnified();
+    }
+  }
+
+  /** Puts back what the last Undo offered would (Z). */
+  public async undoLast(): Promise<void> {
+    const moves: ReadonlyArray<UndoMove> = this.lastMoves;
+    if (moves.length > 0) {
+      this.lastMoves = [];
+      await this.undoMoves(moves);
+    }
+  }
+
+  /** Opens the next unread conversation below the open one, or the first. */
+  public async openNextUnread(): Promise<void> {
+    const rows: ReadonlyArray<MailConversation> = this.rows();
+    const current: MailConversation | undefined = this.selectedConversation();
+    const from: number = current === undefined ? -1 : rows.indexOf(current);
+    const next: MailConversation | undefined = rows
+      .slice(from + 1)
+      .find((row: MailConversation): boolean => row.unreadCount > 0);
+    if (next !== undefined) {
+      await this.open(next.latest);
+    }
+  }
+
+  /**
+   * Marks the whole folder read, or empties Deleted Items or Junk for good (the page asks first).
+   * @param action What to do.
+   */
+  public async applyToFolder(action: FolderAction): Promise<void> {
+    const folder: MailFolderRef | undefined = this.chosen().folder;
+    if (folder === undefined) {
+      return;
+    }
+    try {
+      const result: FolderActionResult = await this.bridge.mail.applyToFolder({ folder, action });
+      if (result.failed > 0) {
+        this.toasts.show(
+          `${String(result.failed)} could not be changed. Check your connection, then try again.`,
+          Intent.Warning,
+        );
+      } else {
+        this.toasts.show(action === FolderAction.Empty ? 'Emptied' : 'Marked all as read', Intent.Neutral);
+      }
+    } catch {
+      this.toasts.show('That did not work. Check your connection, then try again.', Intent.Danger);
+    }
+    this.openMessage.set(undefined);
+    this.clearSelection();
+    await this.reload();
   }
 
   /** Shows the open message's pictures this once. */
@@ -720,6 +1027,90 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.searchingServer.set(false);
   }
 
+  // Archives, deletes or moves one message as a batch of one, so it can be undone; a refusal throws.
+  private async moveOne(
+    message: MailMessageSummary,
+    action: BulkAction,
+    folderId?: MailFolderId,
+  ): Promise<UndoMove | undefined> {
+    const fromFolderId: MailFolderId | undefined = this.chosen().folder?.folderId;
+    const result: BulkMailResult = await this.bridge.mail.applyToMany({
+      accountId: message.accountId,
+      messageIds: [message.id],
+      action,
+      ...(folderId === undefined ? {} : { folderId }),
+      ...(fromFolderId === undefined ? {} : { fromFolderId }),
+    });
+    if (result.failed > 0) {
+      throw new MailActionRefusedError();
+    }
+    return result.moved.length === 0
+      ? undefined
+      : { accountId: message.accountId, moved: result.moved, landedIn: folderId };
+  }
+
+  private async changeFolders(change: () => Promise<boolean>, done: string): Promise<void> {
+    try {
+      await change();
+      this.toasts.show(done, Intent.Neutral);
+    } catch {
+      this.toasts.show('Orbit could not change that folder. Check your connection, then try again.', Intent.Danger);
+    }
+    await this.reload();
+  }
+
+  private async moveByRole(action: BulkAction, done: string): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (this.selected().size > 0 || message === undefined) {
+      await this.applyTo(action);
+      return;
+    }
+    await this.leave(
+      message,
+      async (): Promise<UndoMove | undefined> => this.moveOne(message, action),
+      done,
+      'Orbit could not move that message, so it stays here. Check your connection, then try again.',
+    );
+  }
+
+  // A toast with Undo; Z does the same while it is the latest.
+  private offerUndo(done: string, moves: ReadonlyArray<UndoMove>): void {
+    this.lastMoves = moves;
+    this.toasts.show(done, Intent.Neutral, {
+      label: 'Undo',
+      run: (): void => {
+        void this.undoLast();
+      },
+    });
+  }
+
+  // Puts moved messages back where they were, a batch per folder they came from.
+  private async undoMoves(moves: ReadonlyArray<UndoMove>): Promise<void> {
+    try {
+      for (const move of moves) {
+        const byFolder: Map<MailFolderId, Array<MailMessageId>> = new Map<MailFolderId, Array<MailMessageId>>();
+        for (const moved of move.moved) {
+          byFolder.set(moved.fromFolderId, [...(byFolder.get(moved.fromFolderId) ?? []), moved.id]);
+        }
+        for (const [folderId, ids] of byFolder) {
+          for (const batch of chunksOf(ids, batchLimit)) {
+            await this.bridge.mail.applyToMany({
+              accountId: move.accountId,
+              messageIds: batch,
+              action: BulkAction.Move,
+              folderId,
+              ...(move.landedIn === undefined ? {} : { fromFolderId: move.landedIn }),
+            });
+          }
+        }
+      }
+      this.toasts.show('Undone', Intent.Neutral);
+    } catch {
+      this.toasts.show('Orbit could not undo that. Check your connection, then try again.', Intent.Danger);
+    }
+    await this.reload();
+  }
+
   private restartPaging(): void {
     this.limit.set(pageSize);
     this.atEnd.set(false);
@@ -746,17 +1137,22 @@ export class MailStore implements OnDestroy, ComposeOutbox {
 
   // Archiving or deleting moves on to the next message, as mail apps do. The row goes only once the
   // change worked, so a failure leaves the message where it was, open, with the reason.
-  private async leave(message: MailMessage, change: () => Promise<void>, done: string, failed: string): Promise<void> {
+  private async leave(message: MailMessage, change: MoveChange, done: string, failed: string): Promise<void> {
     const rows: ReadonlyArray<MailConversation> = this.rows();
     const current: MailConversation | undefined = this.selectedConversation();
     const after: MailConversation | undefined = current === undefined ? undefined : rows[rows.indexOf(current) + 1];
+    let undo: UndoMove | undefined;
     try {
-      await change();
+      undo = await change();
     } catch {
       this.toasts.show(failed, Intent.Danger);
       return;
     }
-    this.toasts.show(done, Intent.Neutral);
+    if (undo === undefined) {
+      this.toasts.show(done, Intent.Neutral);
+    } else {
+      this.offerUndo(done, [undo]);
+    }
     this.openMessage.set(undefined);
     this.messageList.set(
       this.messageList().filter((summary: MailMessageSummary): boolean => summary.id !== message.id),

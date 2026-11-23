@@ -30,7 +30,7 @@ import { messageColumns } from './message-columns';
 import { MessageRowMapper } from './message-row-mapper';
 
 const folderColumns: string =
-  'account_id AS accountId, id, name, role, unread_count AS unreadCount, total_count AS totalCount';
+  'account_id AS accountId, id, name, role, unread_count AS unreadCount, total_count AS totalCount, parent_id AS parentId';
 
 /** The same columns, with the folder a message is listed under rather than its first folder. */
 const listedColumns: string = messageColumns.replace('m.folder_id AS folderId', 'l.folder_id AS folderId');
@@ -122,11 +122,21 @@ export class MailCacheStore {
     const keep: string = ids.length === 0 ? '' : ` AND id NOT IN (${placeholders})`;
     const keepMessages: string = ids.length === 0 ? '' : ` AND folder_id NOT IN (${placeholders})`;
     const statements: Array<SqliteStatement> = folders.map((folder: MailFolder, position: number): SqliteStatement => ({
-      sql: `INSERT INTO mail_folders (account_id, id, name, role, unread_count, total_count, position)
-              VALUES (?, ?, ?, ?, ?, ?, ?)
+      sql: `INSERT INTO mail_folders (account_id, id, name, role, unread_count, total_count, position, parent_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT (account_id, id) DO UPDATE SET name = excluded.name, role = excluded.role,
-                unread_count = excluded.unread_count, total_count = excluded.total_count, position = excluded.position`,
-      parameters: [accountId, folder.id, folder.name, folder.role, folder.unreadCount, folder.totalCount, position],
+                unread_count = excluded.unread_count, total_count = excluded.total_count, position = excluded.position,
+                parent_id = excluded.parent_id`,
+      parameters: [
+        accountId,
+        folder.id,
+        folder.name,
+        folder.role,
+        folder.unreadCount,
+        folder.totalCount,
+        position,
+        folder.parentId ?? null,
+      ],
     }));
     statements.push(
       { sql: `DELETE FROM mail_message_folders WHERE account_id = ?${keepMessages}`, parameters: [accountId, ...ids] },
@@ -816,7 +826,10 @@ export class MailCacheStore {
     if (!checked.success) {
       return [];
     }
-    const folder: ZodSafeParseResult<MailFolder> = mailFolderSchema.safeParse(checked.data);
+    const { parentId, ...rest }: FolderRow = checked.data;
+    const folder: ZodSafeParseResult<MailFolder> = mailFolderSchema.safeParse(
+      parentId === null ? rest : { ...rest, parentId },
+    );
     return folder.success ? [folder.data] : [];
   }
 }

@@ -40,6 +40,10 @@ export class GmailClient {
     return parseJsonBody(await this.request(HttpMethod.Put, path, body), schema, 'Gmail response');
   }
 
+  public async patch<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
+    return parseJsonBody(await this.request(HttpMethod.Patch, path, body), schema, 'Gmail response');
+  }
+
   public async postWithoutAnswer(path: string, body: unknown): Promise<void> {
     await this.request(HttpMethod.Post, path, body);
   }

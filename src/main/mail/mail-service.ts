@@ -28,6 +28,12 @@ import { BulkAction } from '@shared/mail/bulk-action';
 import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
 import type { BulkMailResult } from '@shared/mail/bulk-mail-result';
 import type { MovedMessage } from '@shared/mail/moved-message';
+import { FolderAction } from '@shared/mail/folder-action';
+import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
+import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
+import type { RenameFolderRequest } from '@shared/mail/rename-folder-request';
+import type { FolderActionRequest } from '@shared/mail/folder-action-request';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
 import type { DraftSaveResult } from '@shared/mail/draft-save-result';
@@ -71,6 +77,10 @@ import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
+/** Folders are followed this far up when checking where one sits. */
+const maximumFolderDepth: number = 64;
+/** Messages of a folder-wide action sent to the service at once. */
+const folderActionBatch: number = 1000;
 /** The most messages kept for one account; beyond it, the oldest are let go. */
 const maximumKeptMessages: number = 20_000;
 
@@ -345,6 +355,124 @@ export class MailService {
     const outcome: BulkMailResult = await this.applyAction(account, provider, messages, request);
     await this.onChanged(account.id);
     return { moved: outcome.moved, failed: outcome.failed + request.messageIds.length - messages.length };
+  }
+
+  /**
+   * Makes a folder, at the top level or inside one of the user's own (or, where folders hold
+   * messages one at a time, inside the inbox).
+   * @param request The account, the name and where it goes.
+   * @returns Returns `true`.
+   */
+  public async createFolder(request: CreateFolderRequest): Promise<boolean> {
+    const account: Account = await this.account(request.accountId);
+    const provider: MailProvider = this.provider(account);
+    const parent: MailFolder | undefined =
+      request.parentId === undefined
+        ? undefined
+        : await this.parentFolder(provider, { accountId: account.id, folderId: request.parentId });
+    await provider.createFolder(request.name, parent);
+    await this.refreshFolders(account, provider);
+    return true;
+  }
+
+  /**
+   * Renames one of the user's own folders; the inbox and the other folders with a role keep theirs.
+   * @param request The folder and its new name.
+   * @returns Returns `true`.
+   */
+  public async renameFolder(request: RenameFolderRequest): Promise<boolean> {
+    const folder: MailFolder = await this.ownFolder(request.folder);
+    const account: Account = await this.account(folder.accountId);
+    const provider: MailProvider = this.provider(account);
+    await provider.renameFolder(folder, request.name);
+    await this.refreshFolders(account, provider);
+    return true;
+  }
+
+  /**
+   * Moves one of the user's own folders inside another of the same account, or to the top level.
+   * A folder can't go inside itself or one of its own folders.
+   * @param request The folder and where it goes.
+   * @returns Returns `true`.
+   */
+  public async moveFolder(request: MoveFolderRequest): Promise<boolean> {
+    const folder: MailFolder = await this.ownFolder(request.folder);
+    const account: Account = await this.account(folder.accountId);
+    const provider: MailProvider = this.provider(account);
+    const parent: MailFolder | undefined =
+      request.parentId === undefined
+        ? undefined
+        : await this.parentFolder(provider, { accountId: account.id, folderId: request.parentId });
+    if (parent !== undefined && (await this.isWithin(parent, folder))) {
+      throw new MailUnsupportedError('A folder can’t go inside itself.');
+    }
+    await provider.moveFolder(folder, parent);
+    await this.refreshFolders(account, provider);
+    return true;
+  }
+
+  /**
+   * Deletes one of the user's own folders, with the folders inside it. The inbox and the other
+   * folders with a role can't be deleted, whatever the window asks.
+   * @param ref The folder.
+   * @returns Returns `true`.
+   */
+  public async deleteFolder(ref: MailFolderRef): Promise<boolean> {
+    const folder: MailFolder = await this.ownFolder(ref);
+    const account: Account = await this.account(folder.accountId);
+    const provider: MailProvider = this.provider(account);
+    await provider.deleteFolder(folder);
+    await this.refreshFolders(account, provider);
+    return true;
+  }
+
+  /**
+   * Does one thing to every message kept of a folder, a thousand at a time: marks them all read, or
+   * empties Deleted Items or Junk for good. No other folder can be emptied, whatever the window asks.
+   * @param request The folder and what to do.
+   * @returns Returns how many were done and how many failed.
+   */
+  public async applyToFolder(request: FolderActionRequest): Promise<FolderActionResult> {
+    const folder: MailFolder = await this.folderOf(request.folder);
+    const isEmptying: boolean = request.action === FolderAction.Empty;
+    if (isEmptying && folder.role !== MailFolderRole.Trash && folder.role !== MailFolderRole.Junk) {
+      throw new MailUnsupportedError('Only Deleted Items and Junk can be emptied.');
+    }
+    const account: Account = await this.account(folder.accountId);
+    const provider: MailProvider = this.provider(account);
+    const listed: ReadonlyArray<MailMessageSummary> = await this.cache.listMessages(
+      request.folder,
+      maximumKeptMessages,
+    );
+    const messages: ReadonlyArray<MailMessageSummary> = isEmptying
+      ? listed
+      : listed.filter((message: MailMessageSummary): boolean => !message.isRead);
+    let done: number = 0;
+    let failed: number = 0;
+    for (let start: number = 0; start < messages.length; start += folderActionBatch) {
+      const batch: ReadonlyArray<MailMessageSummary> = messages.slice(start, start + folderActionBatch);
+      if (isEmptying) {
+        for (const message of batch) {
+          try {
+            await provider.deletePermanently(message);
+            await this.cache.delete(message);
+            done++;
+          } catch {
+            failed++;
+          }
+        }
+      } else {
+        const result: BulkMailResult = await this.applyAction(account, provider, batch, {
+          accountId: account.id,
+          messageIds: batch.map((message: MailMessageSummary): MailMessageId => message.id),
+          action: BulkAction.MarkRead,
+        });
+        done += batch.length - result.failed;
+        failed += result.failed;
+      }
+    }
+    await this.onChanged(account.id);
+    return { done, failed };
   }
 
   /**
@@ -847,5 +975,44 @@ export class MailService {
 
   private provider(account: Account): MailProvider {
     return this.providers.for(account);
+  }
+
+  // Only the user's own folders can be renamed, moved or deleted.
+  private async ownFolder(ref: MailFolderRef): Promise<MailFolder> {
+    const folder: MailFolder = await this.folderOf(ref);
+    if (folder.role !== MailFolderRole.Other) {
+      throw new MailUnsupportedError('Only your own folders can be changed.');
+    }
+    return folder;
+  }
+
+  // New folders go inside the user's own, or the inbox where folders hold messages one at a time.
+  private async parentFolder(provider: MailProvider, ref: MailFolderRef): Promise<MailFolder> {
+    const parent: MailFolder = await this.folderOf(ref);
+    const isInbox: boolean = parent.role === MailFolderRole.Inbox && provider.folderModel === MailFolderModel.OneFolder;
+    if (parent.role !== MailFolderRole.Other && !isInbox) {
+      throw new MailUnsupportedError('Folders go inside your own folders.');
+    }
+    return parent;
+  }
+
+  // Whether a folder is the other, or somewhere inside it.
+  private async isWithin(folder: MailFolder, ancestor: MailFolder): Promise<boolean> {
+    let current: MailFolder | undefined = folder;
+    for (let depth: number = 0; current !== undefined && depth < maximumFolderDepth; depth++) {
+      if (current.id === ancestor.id) {
+        return true;
+      }
+      current =
+        current.parentId === undefined
+          ? undefined
+          : await this.cache.folder({ accountId: folder.accountId, folderId: current.parentId });
+    }
+    return false;
+  }
+
+  private async refreshFolders(account: Account, provider: MailProvider): Promise<void> {
+    await this.cache.saveFolders(account.id, await provider.listFolders());
+    await this.onChanged(account.id);
   }
 }

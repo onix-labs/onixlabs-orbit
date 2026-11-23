@@ -14,6 +14,17 @@ import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-con
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
 import { applyToMailContract } from '@shared/ipc/contracts/apply-to-mail-contract';
+import { applyToMailFolderContract } from '@shared/ipc/contracts/apply-to-mail-folder-contract';
+import { createMailFolderContract } from '@shared/ipc/contracts/create-mail-folder-contract';
+import { deleteMailFolderContract } from '@shared/ipc/contracts/delete-mail-folder-contract';
+import { moveMailFolderContract } from '@shared/ipc/contracts/move-mail-folder-contract';
+import { renameMailFolderContract } from '@shared/ipc/contracts/rename-mail-folder-contract';
+import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
+import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
+import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
+import type { RenameFolderRequest } from '@shared/mail/rename-folder-request';
+import type { FolderActionRequest } from '@shared/mail/folder-action-request';
+import type { FolderActionResult } from '@shared/mail/folder-action-result';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
@@ -123,6 +134,21 @@ export class MailHandlers {
     );
     registry.handle(applyToMailContract, async (request: BulkMailRequest): Promise<BulkMailResult> =>
       this.mail.applyToMany(request),
+    );
+    registry.handle(applyToMailFolderContract, async (request: FolderActionRequest): Promise<FolderActionResult> =>
+      this.mail.applyToFolder(request),
+    );
+    registry.handle(createMailFolderContract, async (request: CreateFolderRequest): Promise<boolean> =>
+      this.mail.createFolder(request),
+    );
+    registry.handle(renameMailFolderContract, async (request: RenameFolderRequest): Promise<boolean> =>
+      this.mail.renameFolder(request),
+    );
+    registry.handle(moveMailFolderContract, async (request: MoveFolderRequest): Promise<boolean> =>
+      this.mail.moveFolder(request),
+    );
+    registry.handle(deleteMailFolderContract, async (folder: MailFolderRef): Promise<boolean> =>
+      this.mail.deleteFolder(folder),
     );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),

@@ -12,4 +12,5 @@ export const folderRowSchema: ZodType<FolderRow> = z.object({
   role: z.string(),
   unreadCount: z.number(),
   totalCount: z.number(),
+  parentId: z.string().nullable(),
 });

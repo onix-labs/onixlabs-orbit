@@ -31,6 +31,12 @@ import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
+import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import { BulkAction } from '@shared/mail/bulk-action';
+import { FolderAction } from '@shared/mail/folder-action';
+import type { AccountId } from '@shared/accounts/account-id';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
@@ -58,6 +64,16 @@ import type { ListViewport } from '../../components/message-list/list-viewport';
 import { messageRowHeight } from '../../components/message-list/message-row-height';
 import { MessageList } from '../../components/message-list/message-list';
 import { ReadingPane } from '../../components/reading-pane/reading-pane';
+import { MovePicker } from '../../components/move-picker/move-picker';
+import type { MovePickerData } from '../../components/move-picker/move-picker-data';
+import type { FolderChoice } from '../../components/move-picker/folder-choice';
+import { FolderNameDialog } from '../../components/folder-name-dialog/folder-name-dialog';
+import type { FolderNameDialogData } from '../../components/folder-name-dialog/folder-name-dialog-data';
+import type { FolderNode } from '../../services/folder-node';
+import { folderTree } from '../../services/folder-tree';
+import { ShortcutHelp } from '../../components/shortcut-help/shortcut-help';
+import type { ListView } from '../../services/list-view';
+import { rowKey } from '../../services/row-key';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import type { ComposeAction } from '../../services/compose-action';
@@ -148,6 +164,28 @@ export class MailPage implements OnInit {
   /** The part of the message list on screen. */
   protected readonly viewport: WritableSignal<ListViewport | undefined> = signal<ListViewport | undefined>(undefined);
   protected readonly listFooter: Signal<string | undefined>;
+  protected readonly bulk: typeof BulkAction = BulkAction;
+  protected readonly showOptions: ReadonlyArray<SelectOption> = [
+    { value: 'all', label: 'All messages' },
+    { value: 'unread', label: 'Unread' },
+    { value: 'flagged', label: 'Flagged' },
+    { value: 'attachments', label: 'With attachments' },
+  ];
+  protected readonly sortOptions: ReadonlyArray<SelectOption> = [
+    { value: 'newest', label: 'Newest first' },
+    { value: 'oldest', label: 'Oldest first' },
+  ];
+  /** Which messages the list shows, as the Show control names it. */
+  protected readonly shown: Signal<string>;
+  protected readonly sortOrder: Signal<string>;
+  /** In Junk, "Not junk" takes the place of "Junk". */
+  protected readonly isInJunk: Signal<boolean>;
+  /** Deleted Items and Junk can be emptied. */
+  protected readonly canEmpty: Signal<boolean>;
+  /** The open folder is one of the user's own, so it can be renamed, moved or deleted. */
+  protected readonly isOwnFolder: Signal<boolean>;
+  /** The messages a dragged row carries. */
+  private dragged: ReadonlyArray<MailMessageSummary> = [];
   private composeRef: DialogRef<ComposeAction, ComposeDialog> | undefined = undefined;
   private readonly rowsArea: Signal<ElementRef<HTMLElement> | undefined> = viewChild('rowsArea', {
     read: ElementRef<HTMLElement>,
@@ -164,8 +202,30 @@ export class MailPage implements OnInit {
     private readonly router: Router,
     private readonly destroyRef: DestroyRef,
     protected readonly recentSearches: RecentSearches,
+    private readonly dialogs: PebbleDialog,
+    private readonly confirm: PebbleConfirm,
+    private readonly toasts: PebbleToasts,
     formBuilder: NonNullableFormBuilder,
   ) {
+    this.shown = computed<string>((): string => {
+      const view: ListView = store.view();
+      if (view.isUnreadOnly) {
+        return 'unread';
+      }
+      if (view.isFlaggedOnly) {
+        return 'flagged';
+      }
+      return view.isWithAttachmentsOnly ? 'attachments' : 'all';
+    });
+    this.sortOrder = computed<string>((): string => (store.view().isOldestFirst ? 'oldest' : 'newest'));
+    this.isInJunk = computed<boolean>((): boolean => store.selectedFolder()?.role === MailFolderRole.Junk);
+    this.isOwnFolder = computed<boolean>(
+      (): boolean => !store.isSearchActive() && store.selectedFolder()?.role === MailFolderRole.Other,
+    );
+    this.canEmpty = computed<boolean>((): boolean => {
+      const role: MailFolderRole | undefined = store.selectedFolder()?.role;
+      return !store.isSearchActive() && (role === MailFolderRole.Trash || role === MailFolderRole.Junk);
+    });
     this.searchForm = formBuilder.group<SearchFormControls>({
       query: formBuilder.control<string>(''),
       scope: formBuilder.control<string>(SearchScope.Everywhere),
@@ -411,6 +471,189 @@ export class MailPage implements OnInit {
     return config;
   }
 
+  protected setShown(value: string): void {
+    this.store.setView({
+      ...this.store.view(),
+      isUnreadOnly: value === 'unread',
+      isFlaggedOnly: value === 'flagged',
+      isWithAttachmentsOnly: value === 'attachments',
+    });
+  }
+
+  protected setSortOrder(value: string): void {
+    this.store.setView({ ...this.store.view(), isOldestFirst: value === 'oldest' });
+  }
+
+  protected async markAllRead(): Promise<void> {
+    await this.store.applyToFolder(FolderAction.MarkAllRead);
+  }
+
+  protected async empty(): Promise<void> {
+    const name: string = this.store.selectedFolder()?.name ?? 'this folder';
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Empty ${name}?`,
+      message: `Everything in ${name} will be deleted for good. This can’t be undone.`,
+      confirmLabel: 'Empty',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.store.applyToFolder(FolderAction.Empty);
+    }
+  }
+
+  // A dragged row carries the selection when it is part of it, or else just itself.
+  protected onRowDrag(row: MailConversation): void {
+    this.dragged = this.store.selectedRows().has(rowKey(row)) ? this.store.selectedMessages() : row.messages;
+  }
+
+  protected async dropOnFolder(folder: MailFolder): Promise<void> {
+    const mine: ReadonlyArray<MailMessageSummary> = this.dragged.filter(
+      (message: MailMessageSummary): boolean => message.accountId === folder.accountId,
+    );
+    this.dragged = [];
+    await this.store.applyTo(BulkAction.Move, mine, folder.id);
+  }
+
+  /** Asks which folder the selection (or the open message) goes to, then moves it there. */
+  protected async chooseFolder(): Promise<void> {
+    const accountId: AccountId | undefined = this.movingAccount();
+    if (accountId === undefined) {
+      if (this.store.selectionCount() > 0) {
+        this.toasts.show('Choose messages from one account to move them together.', Intent.Neutral);
+      }
+      return;
+    }
+    const current: MailFolder | undefined = this.store.selectedFolder();
+    const choices: ReadonlyArray<FolderChoice> = folderTree(this.store.foldersOf(accountId))
+      .filter(
+        (node: FolderNode): boolean =>
+          node.folder.role !== MailFolderRole.Drafts &&
+          node.folder.role !== MailFolderRole.All &&
+          !(node.folder.id === current?.id && node.folder.accountId === current.accountId),
+      )
+      .map((node: FolderNode): FolderChoice => ({ folder: node.folder, path: node.path }));
+    const chosen: FolderChoice | undefined = await this.pick('Move to', choices);
+    if (chosen?.folder !== undefined) {
+      await this.store.moveTo(chosen.folder);
+    }
+  }
+
+  /** Makes a folder inside the open one when it is the user's own, or else at the top of its account. */
+  protected async newFolder(): Promise<void> {
+    const open: MailFolder | undefined = this.store.selectedFolder();
+    const accountId: AccountId | undefined = open?.accountId ?? this.writableAccounts()[0]?.id;
+    if (accountId === undefined) {
+      return;
+    }
+    const parent: MailFolder | undefined = this.isOwnFolder() ? open : undefined;
+    const name: string | undefined = await this.askName(
+      parent === undefined ? 'New folder' : `New folder in ${parent.name}`,
+      '',
+      'Make',
+    );
+    if (name !== undefined) {
+      await this.store.createFolder(accountId, name, parent?.id);
+    }
+  }
+
+  protected async renameFolder(): Promise<void> {
+    const folder: MailFolder | undefined = this.store.selectedFolder();
+    if (folder === undefined || !this.isOwnFolder()) {
+      return;
+    }
+    const name: string | undefined = await this.askName(`Rename ${folder.name}`, folder.name, 'Rename');
+    if (name !== undefined && name !== folder.name) {
+      await this.store.renameFolder(folder, name);
+    }
+  }
+
+  /** Moves the open folder inside another of the user's own, or to the top; never inside itself. */
+  protected async moveFolder(): Promise<void> {
+    const folder: MailFolder | undefined = this.store.selectedFolder();
+    if (folder === undefined || !this.isOwnFolder()) {
+      return;
+    }
+    const nodes: ReadonlyArray<FolderNode> = folderTree(this.store.foldersOf(folder.accountId));
+    const own: FolderNode | undefined = nodes.find((node: FolderNode): boolean => node.folder.id === folder.id);
+    const choices: ReadonlyArray<FolderChoice> = [
+      { folder: undefined, path: 'Top level' },
+      ...nodes
+        .filter(
+          (node: FolderNode): boolean =>
+            node.folder.role === MailFolderRole.Other &&
+            node.folder.id !== folder.parentId &&
+            own !== undefined &&
+            node.path !== own.path &&
+            !node.path.startsWith(`${own.path} / `),
+        )
+        .map((node: FolderNode): FolderChoice => ({ folder: node.folder, path: node.path })),
+    ];
+    const chosen: FolderChoice | undefined = await this.pick(`Move ${folder.name} to`, choices);
+    if (chosen !== undefined) {
+      await this.store.moveFolder(folder, chosen.folder);
+    }
+  }
+
+  protected async deleteFolder(): Promise<void> {
+    const folder: MailFolder | undefined = this.store.selectedFolder();
+    if (folder === undefined || !this.isOwnFolder()) {
+      return;
+    }
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Delete ${folder.name}?`,
+      message: 'The folders inside it are deleted too. Its mail goes to Deleted Items, or keeps its other labels.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.store.deleteFolder(folder);
+    }
+  }
+
+  private async askName(heading: string, name: string, confirmLabel: string): Promise<string | undefined> {
+    const ref: DialogRef<string | undefined, FolderNameDialog> = this.dialogs.open<
+      string | undefined,
+      FolderNameDialogData,
+      FolderNameDialog
+    >(FolderNameDialog, { data: { heading, name, confirmLabel }, label: heading, width: '24rem' });
+    return firstValueFrom(ref.closed);
+  }
+
+  private async pick(heading: string, choices: ReadonlyArray<FolderChoice>): Promise<FolderChoice | undefined> {
+    const ref: DialogRef<FolderChoice | undefined, MovePicker> = this.dialogs.open<
+      FolderChoice | undefined,
+      MovePickerData,
+      MovePicker
+    >(MovePicker, { data: { heading, choices }, label: heading, width: '26rem' });
+    return firstValueFrom(ref.closed);
+  }
+
+  protected showShortcuts(): void {
+    this.dialogs.open<undefined, undefined, ShortcutHelp>(ShortcutHelp, {
+      label: 'Keyboard shortcuts',
+      width: '40rem',
+    });
+  }
+
+  // Messages move within one account, so a selection across two can't go to one folder.
+  private movingAccount(): AccountId | undefined {
+    const selected: ReadonlyArray<MailMessageSummary> = this.store.selectedMessages();
+    if (selected.length === 0) {
+      return this.store.message()?.accountId;
+    }
+    const accounts: ReadonlySet<AccountId> = new Set<AccountId>(
+      selected.map((message: MailMessageSummary): AccountId => message.accountId),
+    );
+    return accounts.size === 1 ? selected[0]?.accountId : undefined;
+  }
+
+  private toggleOpenSelected(): void {
+    const row: MailConversation | undefined = this.store.selectedConversation();
+    if (row !== undefined) {
+      this.store.toggleSelected(row);
+    }
+  }
+
   protected onRowsScroll(): void {
     const area: HTMLElement | undefined = this.rowsArea()?.nativeElement;
     if (area === undefined) {
@@ -418,7 +661,7 @@ export class MailPage implements OnInit {
     }
     this.viewport.set({ top: area.scrollTop, height: area.clientHeight });
     const first: MailConversation | undefined = this.store.rows()[Math.floor(area.scrollTop / messageRowHeight)];
-    this.anchor = area.scrollTop > 0 && first !== undefined ? this.keyOf(first) : undefined;
+    this.anchor = area.scrollTop > 0 && first !== undefined ? rowKey(first) : undefined;
     // Near the end, more of the mailbox is listed (and fetched, once what is kept runs out).
     if (area.scrollTop + area.clientHeight > area.scrollHeight - nearEndPixels) {
       void this.store.showMore();
@@ -432,15 +675,11 @@ export class MailPage implements OnInit {
     if (area === undefined || anchor === undefined) {
       return;
     }
-    const index: number = rows.findIndex((row: MailConversation): boolean => this.keyOf(row) === anchor);
+    const index: number = rows.findIndex((row: MailConversation): boolean => rowKey(row) === anchor);
     const shownAt: number = Math.floor(area.scrollTop / messageRowHeight);
     if (index > shownAt) {
       area.scrollTop += (index - shownAt) * messageRowHeight;
     }
-  }
-
-  private keyOf(row: MailConversation): string {
-    return `${row.latest.accountId}/${row.latest.id}`;
   }
 
   protected async openLink(url: string): Promise<void> {
@@ -471,6 +710,10 @@ export class MailPage implements OnInit {
       return;
     }
     const shortcut: MailShortcut | undefined = mailShortcutForKey(event);
+    // Escape is only the selection's while there is one; otherwise it belongs to whatever else.
+    if (shortcut === MailShortcut.ClearSelection && this.store.selectionCount() === 0) {
+      return;
+    }
     if (shortcut !== undefined) {
       event.preventDefault();
       void this.run(shortcut);
@@ -494,14 +737,38 @@ export class MailPage implements OnInit {
       case MailShortcut.Forward:
         await this.compose(ComposeMode.Forward);
         return;
+      case MailShortcut.NextUnread:
+        await this.store.openNextUnread();
+        return;
       case MailShortcut.Archive:
-        await this.store.archive();
+        await (this.store.selectionCount() > 0 ? this.store.applyTo(BulkAction.Archive) : this.store.archive());
         return;
       case MailShortcut.Delete:
-        await this.store.remove();
+        await (this.store.selectionCount() > 0 ? this.store.applyTo(BulkAction.Delete) : this.store.remove());
+        return;
+      case MailShortcut.Move:
+        await this.chooseFolder();
+        return;
+      case MailShortcut.Junk:
+        await (this.isInJunk() ? this.store.notJunk() : this.store.junk());
+        return;
+      case MailShortcut.ToggleSelected:
+        this.toggleOpenSelected();
+        return;
+      case MailShortcut.SelectAll:
+        this.store.selectAll();
+        return;
+      case MailShortcut.ClearSelection:
+        this.store.clearSelection();
+        return;
+      case MailShortcut.Undo:
+        await this.store.undoLast();
         return;
       case MailShortcut.Compose:
         await this.compose(ComposeMode.New);
+        return;
+      case MailShortcut.Help:
+        this.showShortcuts();
         return;
     }
   }

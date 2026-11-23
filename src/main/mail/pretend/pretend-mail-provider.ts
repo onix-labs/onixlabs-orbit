@@ -43,6 +43,34 @@ export class PretendMailProvider extends MailProvider {
     return Promise.resolve(this.mailbox.folders());
   }
 
+  public override async createFolder(name: string, parent: MailFolder | undefined): Promise<void> {
+    if (this.mailbox.createFolder(name, parent?.id) === undefined) {
+      throw new MailNotFoundError('There is no such folder.');
+    }
+    return Promise.resolve();
+  }
+
+  public override async renameFolder(folder: MailFolder, name: string): Promise<void> {
+    if (!this.mailbox.renameFolder(folder.id, name)) {
+      throw new MailNotFoundError('There is no such folder.');
+    }
+    return Promise.resolve();
+  }
+
+  public override async moveFolder(folder: MailFolder, parent: MailFolder | undefined): Promise<void> {
+    if (!this.mailbox.moveFolder(folder.id, parent?.id)) {
+      throw new MailNotFoundError('There is no such folder.');
+    }
+    return Promise.resolve();
+  }
+
+  public override async deleteFolder(folder: MailFolder): Promise<void> {
+    if (!this.mailbox.deleteFolder(folder.id)) {
+      throw new MailNotFoundError('There is no such folder.');
+    }
+    return Promise.resolve();
+  }
+
   public async syncFolder(folder: MailFolder, _cursor: string | undefined): Promise<FolderSyncPage> {
     if (folder.role === MailFolderRole.Inbox && this.inboxSyncs++ > 0) {
       this.mailbox.deliverNext(new Date(this.now()));

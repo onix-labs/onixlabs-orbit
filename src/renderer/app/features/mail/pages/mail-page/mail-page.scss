@@ -66,6 +66,41 @@
   white-space: nowrap;
 }
 
+.mail__view,
+.mail__folder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.mail__folder-actions:empty {
+  display: none;
+}
+
+.mail__view-select {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.mail__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin: 0 var(--pebble-space-3) var(--pebble-space-2);
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border-radius: var(--pebble-radius-md);
+  background: color-mix(in srgb, var(--pebble-primary) 10%, transparent);
+}
+
+.mail__bulk-count {
+  flex: 1;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}
+
 .mail__notice {
   margin: 0 var(--pebble-space-3) var(--pebble-space-2);
 }

@@ -121,4 +121,9 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       'ALTER TABLE mail_folders ADD COLUMN older_done INTEGER NOT NULL DEFAULT 0',
     ],
   },
+  {
+    version: 206,
+    description: 'The folder each folder sits in',
+    statements: ['ALTER TABLE mail_folders ADD COLUMN parent_id TEXT'],
+  },
 ];
