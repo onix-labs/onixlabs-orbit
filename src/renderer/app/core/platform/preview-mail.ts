@@ -4,6 +4,7 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
@@ -53,6 +54,7 @@ export class PreviewMail implements MailApi {
   private readonly trustedSenders: Set<string> = new Set<string>();
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
   private nextStaged: number = 1;
+  private composeSettings: ComposeSettings = { isReplyBelowQuote: false };
   private readonly signatures: Map<string, MailSignature> = new Map<string, MailSignature>();
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
 
@@ -178,6 +180,15 @@ export class PreviewMail implements MailApi {
       }
     }
     return Promise.resolve([...seen.values()].slice(0, request.limit));
+  }
+
+  public async getComposeSettings(): Promise<ComposeSettings> {
+    return Promise.resolve(this.composeSettings);
+  }
+
+  public async saveComposeSettings(settings: ComposeSettings): Promise<boolean> {
+    this.composeSettings = settings;
+    return Promise.resolve(true);
   }
 
   public async listSignatures(): Promise<ReadonlyArray<MailSignature>> {

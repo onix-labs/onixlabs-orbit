@@ -196,6 +196,8 @@ export enum IpcChannel {
   MailListSignatures = 'mail:list-signatures',
   MailSaveSignature = 'mail:save-signature',
   MailSuggestAddresses = 'mail:suggest-addresses',
+  MailGetComposeSettings = 'mail:get-compose-settings',
+  MailSaveComposeSettings = 'mail:save-compose-settings',
   CalendarListCalendars = 'calendar:list-calendars',
   CalendarListOccurrences = 'calendar:list-occurrences',
   CalendarListInvitations = 'calendar:list-invitations',

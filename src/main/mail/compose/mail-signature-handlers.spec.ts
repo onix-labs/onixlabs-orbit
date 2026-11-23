@@ -24,6 +24,7 @@ import type { InProcessDatabase } from '../../storage/in-process-database';
 import { createMailTestDatabase } from '../../testing/create-mail-test-database';
 import { createSilentLogger } from '../../testing/create-silent-logger';
 import { MaskingEncryption } from '../../testing/masking-encryption';
+import { ComposeSettingsStore } from './compose-settings-store';
 import { MailSignatureHandlers } from './mail-signature-handlers';
 import { MailSignatureStore } from './mail-signature-store';
 
@@ -65,7 +66,9 @@ describe('MailSignatureHandlers', (): void => {
     );
     port = new MemoryIpcMainPort();
     const registry: IpcRegistry = new IpcRegistry(port, new TrustedSenderPolicy(['app://orbit']), createSilentLogger());
-    new MailSignatureHandlers(directory, new MailSignatureStore(database)).register(registry);
+    new MailSignatureHandlers(directory, new MailSignatureStore(database), new ComposeSettingsStore(database)).register(
+      registry,
+    );
   });
 
   it('keeps a signature and lists it', async (): Promise<void> => {

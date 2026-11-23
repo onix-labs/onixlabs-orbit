@@ -6,10 +6,9 @@ import { safeFileName } from '../attachments/safe-file-name';
 import { MailAttachmentsTooLargeError } from '../errors/mail-attachments-too-large-error';
 import { StagedAttachmentMissingError } from '../errors/staged-attachment-missing-error';
 import type { OutgoingAttachment } from './outgoing-attachment';
+import { safeContentType } from './safe-content-type';
 import type { StagedFile } from './staged-file';
 
-/** A plain `type/subtype` (RFC 6838 names), with nothing a header could be made of. */
-const contentTypePattern: RegExp = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
 /** Files added and never sent are let go after a day. */
 const keepMilliseconds: number = 24 * 60 * 60_000;
 /** All the files waiting at once; beyond this, the user is asked to send or remove some first. */
@@ -36,9 +35,7 @@ export class AttachmentStaging {
     const id: StagedAttachmentId = this.createId();
     const file: StagedFile = {
       name: safeFileName(request.name),
-      contentType: contentTypePattern.test(request.contentType)
-        ? request.contentType.toLowerCase()
-        : 'application/octet-stream',
+      contentType: safeContentType(request.contentType),
       // A copy, so nothing that holds the request's buffer can change what is sent.
       bytes: new Uint8Array(request.bytes),
       stagedAt: this.now(),

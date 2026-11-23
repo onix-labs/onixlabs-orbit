@@ -10,6 +10,7 @@ import type { SignInResult } from '@shared/accounts/sign-in-result';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import { groupConversations } from '@shared/mail/group-conversations';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
@@ -452,6 +453,15 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       return await this.bridge.mail.suggestAddresses({ query: query.slice(0, 320), limit: 8 });
     } catch {
       return [];
+    }
+  }
+
+  /** How the user likes to write mail; the defaults when it can't be read. */
+  public async loadComposeSettings(): Promise<ComposeSettings> {
+    try {
+      return await this.bridge.mail.getComposeSettings();
+    } catch {
+      return { isReplyBelowQuote: false };
     }
   }
 

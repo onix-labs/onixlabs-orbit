@@ -2,11 +2,9 @@ import { randomBytes } from 'node:crypto';
 
 import type { Account } from '@shared/accounts/account';
 import { ComposeMode } from '@shared/mail/compose-mode';
-import { htmlToText } from '@shared/mail/html-to-text';
 import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
 import { isMailMessageId } from '@shared/mail/is-mail-message-id';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
-import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -458,8 +456,9 @@ export class GmailMailProvider extends MailProvider {
     original: MailMessageSummary | undefined,
     attachments: ReadonlyArray<OutgoingAttachment>,
   ): Promise<GmailOutgoing> {
-    let text: string = outgoingText(mail);
-    let html: string = outgoingHtml(mail);
+    // The compose window shows the quoted or forwarded original, so what is sent is what was seen.
+    const text: string = outgoingText(mail);
+    const html: string = outgoingHtml(mail);
     let inReplyTo: string | undefined;
     let references: string | undefined;
     if (original !== undefined && mail.mode !== ComposeMode.New) {
@@ -471,14 +470,6 @@ export class GmailMailProvider extends MailProvider {
       if (mail.mode !== ComposeMode.Forward && messageId !== '') {
         inReplyTo = messageId;
         references = `${this.mapper.header(full, 'References')} ${messageId}`.trim();
-      }
-      if (mail.mode === ComposeMode.Forward) {
-        const fetched: FetchedMessage = this.mapper.toFetched(original, full);
-        const quoted: string =
-          fetched.body.kind === MailBodyKind.Html ? htmlToText(fetched.body.content) : fetched.body.content;
-        const heading: string = `---------- Forwarded message ----------\nFrom: ${original.from.name} <${original.from.address}>\nSubject: ${original.subject}\n\n`;
-        text = `${text}\n\n${heading}${quoted}`;
-        html = `${html}<br><blockquote>${renderMailMarkdown(`${heading}${quoted}`)}</blockquote>`;
       }
     }
     const raw: string = buildMimeMessage({

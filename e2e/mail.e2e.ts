@@ -206,6 +206,27 @@ test('sends formatting, a picture in place and two attachments together', async 
   }
 });
 
+test('forwards a message with its attachment, which the user could remove', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Invoice').first().click();
+    await orbit.window.getByTestId('forward').click();
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog.getByTestId('compose-forwarded-file')).toContainText('INV-2026-1042.pdf');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('Forwarded message');
+    await dialog.getByLabel('To', { exact: true }).fill('books@example.com');
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Fwd:').first().click();
+    await expect(orbit.window.getByTestId('attachment')).toContainText('INV-2026-1042.pdf');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps the compose window open while other mail is read', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
@@ -271,6 +292,8 @@ test('replies with the original sender and subject filled in', async (): Promise
     const dialog: Locator = orbit.window.getByTestId('compose-dialog');
     await expect(dialog.getByTestId('address-chip')).toHaveText(['Sam Rivera <sam.rivera@fastmail.example>']);
     await expect(dialog.getByLabel('Subject')).toHaveValue('Re: Dinner on Saturday?');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('Sam Rivera');
+    await expect(dialog.getByTestId('mail-editor').locator('blockquote')).toContainText('Saturday');
     await dialog.getByTestId('compose-discard').click();
     await expect(dialog).toHaveCount(0);
   } finally {

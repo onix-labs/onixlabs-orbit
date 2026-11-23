@@ -417,7 +417,7 @@ describe('ComposeDialog forwarding', (): void => {
     });
     const fixture: ComponentFixture<ComposeDialog> = TestBed.createComponent(ComposeDialog);
     await fixture.whenStable();
-    expect(hostElement(fixture).textContent).toContain('The forwarded message goes below what you write.');
+    expect(hostElement(fixture).querySelector('[data-testid="mail-editor"]')).not.toBeNull();
   });
 });
 

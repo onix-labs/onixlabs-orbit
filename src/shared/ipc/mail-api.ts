@@ -1,6 +1,7 @@
 import type { AddedInvitation } from '../mail/added-invitation';
 import type { AnswerInvitationRequest } from '../mail/answer-invitation-request';
 import type { AttachmentRequest } from '../mail/attachment-request';
+import type { ComposeSettings } from '../mail/compose-settings';
 import type { CopiedMessage } from '../mail/copied-message';
 import type { InvitationAnswer } from '../mail/invitation-answer';
 import type { FlagMessageRequest } from '../mail/flag-message-request';
@@ -48,6 +49,8 @@ export interface MailApi {
   /** People the user has written to or heard from, for what they typed in an address field. */
   suggestAddresses(request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>>;
   saveSignature(signature: MailSignature): Promise<boolean>;
+  getComposeSettings(): Promise<ComposeSettings>;
+  saveComposeSettings(settings: ComposeSettings): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;
   /** Sends a message; a failed send answers why rather than throwing. */

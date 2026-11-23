@@ -23,12 +23,15 @@ import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-at
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
 import { listMailSignaturesContract } from '@shared/ipc/contracts/list-mail-signatures-contract';
 import { saveMailSignatureContract } from '@shared/ipc/contracts/save-mail-signature-contract';
+import { getComposeSettingsContract } from '@shared/ipc/contracts/get-compose-settings-contract';
+import { saveComposeSettingsContract } from '@shared/ipc/contracts/save-compose-settings-contract';
 import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
@@ -88,6 +91,8 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     listMailSignaturesContract,
   );
   const saveSignature: Invoker<MailSignature, boolean> = createInvoker(port, saveMailSignatureContract);
+  const getComposeSettings: Invoker<undefined, ComposeSettings> = createInvoker(port, getComposeSettingsContract);
+  const saveComposeSettings: Invoker<ComposeSettings, boolean> = createInvoker(port, saveComposeSettingsContract);
   const suggestAddresses: Invoker<SuggestAddressesRequest, ReadonlyArray<MailAddress>> = createInvoker(
     port,
     suggestMailAddressesContract,
@@ -123,6 +128,8 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     discardAttachment: async (request: StagedAttachmentRef): Promise<boolean> => discardAttachment(request),
     listSignatures: async (): Promise<ReadonlyArray<MailSignature>> => listSignatures(undefined),
     saveSignature: async (signature: MailSignature): Promise<boolean> => saveSignature(signature),
+    getComposeSettings: async (): Promise<ComposeSettings> => getComposeSettings(undefined),
+    saveComposeSettings: async (settings: ComposeSettings): Promise<boolean> => saveComposeSettings(settings),
     suggestAddresses: async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
       suggestAddresses(request),
     delete: async (request: MessageRef): Promise<boolean> => remove(request),

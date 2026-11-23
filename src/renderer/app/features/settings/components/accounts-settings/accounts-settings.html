@@ -51,6 +51,15 @@
     }
   </pebble-list>
 
+  <pebble-switch
+    class="accounts__reply-below"
+    data-testid="reply-below-quote"
+    [value]="replyBelowQuote()"
+    (valueChange)="setReplyBelowQuote($event)"
+  >
+    Write mail replies below the quoted message
+  </pebble-switch>
+
   @if (signingIn(); as provider) {
     <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">
       {{ signingInText(provider) }}

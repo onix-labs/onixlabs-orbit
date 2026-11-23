@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MailTestRig } from '../testing/mail-test-rig';
 import { MailAttachmentsTooLargeError } from './errors/mail-attachments-too-large-error';
+import { MailNotFoundError } from './errors/mail-not-found-error';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import { StagedAttachmentMissingError } from './errors/staged-attachment-missing-error';
 
@@ -201,6 +202,53 @@ describe('MailService', (): void => {
     expect(message.body.content).toContain(`src="cid:${png.id}@orbit"`);
     expect(message.attachments).toMatchObject([{ name: 'chart.png', isInline: true }]);
     expect(message.hasAttachments).toBe(false);
+  });
+
+  it('forwards the original’s files the user kept, and only files the original has', async (): Promise<void> => {
+    const invoice: MailMessageSummary = await inboxMessage('Invoice');
+    const original: MailMessage = await rig.service.getMessage({ accountId: invoice.accountId, messageId: invoice.id });
+    const pdf: MailAttachmentId | undefined = original.attachments[0]?.id;
+    if (pdf === undefined) {
+      throw new Error('No attachment.');
+    }
+    const forward: OutgoingMail = {
+      accountId: pretendAccount.id,
+      mode: ComposeMode.Forward,
+      original: invoice.id,
+      to: [{ name: '', address: 'accounts@example.com' }],
+      cc: [],
+      bcc: [],
+      subject: 'Fwd: Invoice',
+      body: 'For the books.',
+      forwardedAttachments: [pdf],
+    };
+    const other: MailMessageSummary = await inboxMessage('Design sync');
+    const invite: MailMessage = await rig.service.getMessage({ accountId: other.accountId, messageId: other.id });
+    const ics: MailAttachmentId | undefined = invite.attachments[0]?.id;
+    if (ics === undefined) {
+      throw new Error('No invitation.');
+    }
+
+    await expect(rig.service.send({ ...forward, forwardedAttachments: [ics] })).rejects.toBeInstanceOf(
+      MailNotFoundError,
+    );
+    await expect(rig.service.send({ ...forward, mode: ComposeMode.Reply })).rejects.toBeInstanceOf(
+      MailUnsupportedError,
+    );
+    await rig.service.send(forward);
+    await rig.synchronizer.syncAll();
+
+    const sent: MailFolder = await folder(MailFolderRole.Sent);
+    const found: MailMessageSummary | undefined = (
+      await rig.service.listMessages({ folder: { accountId: sent.accountId, folderId: sent.id }, limit: 50 })
+    ).find((message: MailMessageSummary): boolean => message.subject === 'Fwd: Invoice');
+    if (found === undefined) {
+      throw new Error('Not sent.');
+    }
+    const message: MailMessage = await rig.service.getMessage({ accountId: found.accountId, messageId: found.id });
+    expect(message.attachments.map((attachment: MailAttachment): string => attachment.name)).toEqual([
+      'INV-2026-1042.pdf',
+    ]);
   });
 
   it('refuses files that add up to more than the account takes, sending nothing', async (): Promise<void> => {

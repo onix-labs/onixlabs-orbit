@@ -6,6 +6,7 @@ import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
@@ -34,6 +35,8 @@ import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
 import type { MailContactStore } from './contacts/mail-contact-store';
 import type { AttachmentStaging } from './compose/attachment-staging';
+import { safeContentType } from './compose/safe-content-type';
+import { safeFileName } from './attachments/safe-file-name';
 import type { OutgoingAttachment } from './compose/outgoing-attachment';
 import type { MailMessageDetail } from './cache/mail-message-detail';
 import type { CalendarReply } from './cross-part/calendar-reply';
@@ -280,7 +283,7 @@ export class MailService {
    */
   public async send(mail: OutgoingMail): Promise<boolean> {
     const account: Account = await this.account(mail.accountId);
-    const attachments: ReadonlyArray<OutgoingAttachment> = this.attachmentsOf(mail, account);
+    const attachments: ReadonlyArray<OutgoingAttachment> = await this.attachmentsOf(mail, account);
     await this.provider(account).send(mail, await this.original(mail), attachments);
     this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
@@ -307,7 +310,7 @@ export class MailService {
     const id: MailMessageId = await this.provider(account).saveDraft(
       mail,
       await this.original(mail),
-      this.attachmentsOf(mail, account),
+      await this.attachmentsOf(mail, account),
     );
     const drafts: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Drafts);
     if (drafts !== undefined) {
@@ -406,7 +409,7 @@ export class MailService {
 
   // The files a message names, refused before anything is sent when they add up to more than the
   // account's service takes.
-  private attachmentsOf(mail: OutgoingMail, account: Account): ReadonlyArray<OutgoingAttachment> {
+  private async attachmentsOf(mail: OutgoingMail, account: Account): Promise<ReadonlyArray<OutgoingAttachment>> {
     const inline: ReadonlyArray<OutgoingAttachment> = this.staging
       .resolve(mail.inlineImages ?? [])
       .map((picture: OutgoingAttachment, index: number): OutgoingAttachment => {
@@ -416,7 +419,11 @@ export class MailService {
         }
         return { ...picture, contentId: inlineImageContentId(mail.inlineImages?.[index] ?? '') };
       });
-    const attachments: ReadonlyArray<OutgoingAttachment> = [...this.staging.resolve(mail.attachments ?? []), ...inline];
+    const attachments: ReadonlyArray<OutgoingAttachment> = [
+      ...this.staging.resolve(mail.attachments ?? []),
+      ...inline,
+      ...(await this.forwardedOf(mail, account)),
+    ];
     const total: number = attachments.reduce(
       (sum: number, attachment: OutgoingAttachment): number => sum + attachment.bytes.byteLength,
       0,
@@ -425,6 +432,36 @@ export class MailService {
       throw new MailAttachmentsTooLargeError('The attachments are larger than the account takes.');
     }
     return attachments;
+  }
+
+  // A forward's files come from its original, and only files the original has: a window names
+  // them by the original's own attachment ids, never anything else.
+  private async forwardedOf(mail: OutgoingMail, account: Account): Promise<ReadonlyArray<OutgoingAttachment>> {
+    const ids: ReadonlyArray<MailAttachmentId> = mail.forwardedAttachments ?? [];
+    if (ids.length === 0) {
+      return [];
+    }
+    if (mail.mode !== ComposeMode.Forward || mail.original === undefined) {
+      throw new MailUnsupportedError('Only a forward carries its original’s files.');
+    }
+    const original: MailMessageSummary = await this.summary({ accountId: mail.accountId, messageId: mail.original });
+    const detail: MailMessageDetail = await this.details.load(account, original);
+    const forwarded: Array<OutgoingAttachment> = [];
+    for (const id of ids) {
+      const attachment: MailAttachment | undefined = detail.attachments.find(
+        (candidate: MailAttachment): boolean => candidate.id === id,
+      );
+      if (attachment === undefined) {
+        throw new MailNotFoundError('The forwarded message has no such attachment.');
+      }
+      const content: AttachmentContent = await this.provider(account).getAttachment(original.id, id);
+      forwarded.push({
+        name: safeFileName(attachment.name),
+        contentType: safeContentType(attachment.contentType),
+        bytes: content.bytes,
+      });
+    }
+    return forwarded;
   }
 
   private async original(mail: OutgoingMail): Promise<MailMessageSummary | undefined> {

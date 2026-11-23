@@ -30,6 +30,8 @@ import { htmlToText } from '@shared/mail/html-to-text';
 import { isEmailAddress } from '@shared/mail/is-email-address';
 import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import type { MailAddress } from '@shared/mail/mail-address';
+import type { MailAttachment } from '@shared/mail/mail-attachment';
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
@@ -54,8 +56,6 @@ import { AddressField } from '../address-field/address-field';
 import { MailEditor } from '../mail-editor/mail-editor';
 import type { ComposeFormControls } from './compose-form-controls';
 import { ComposeStatus } from './compose-status';
-
-const forwardHint: string = 'The forwarded message goes below what you write.';
 
 const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>([
   [ComposeMode.New, 'New message'],
@@ -95,7 +95,6 @@ export class ComposeDialog {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly form: FormGroup<ComposeFormControls>;
   protected readonly heading: string;
-  protected readonly bodyHint: string | undefined;
   protected readonly accountOptions: ReadonlyArray<SelectOption>;
   protected readonly toError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly ccError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
@@ -113,6 +112,8 @@ export class ComposeDialog {
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly warning: Intent = Intent.Warning;
   protected readonly attachments: ComposeAttachments;
+  /** A forward's original files still going with it. */
+  protected readonly forwarded: WritableSignal<ReadonlyArray<MailAttachment>>;
   protected readonly book: AddressBook;
   protected readonly pictureStager: InlineImageStager;
   private previousAccountId: string;
@@ -126,11 +127,11 @@ export class ComposeDialog {
   ) {
     const draft: ComposeDraft = data.draft;
     this.attachments = new ComposeAttachments(data.outbox);
+    this.forwarded = signal<ReadonlyArray<MailAttachment>>(data.draft.forwardable ?? []);
     this.book = data.outbox;
     this.pictureStager = data.outbox;
     this.heading = headings.get(draft.mode) ?? 'New message';
     // The mail service adds the forwarded message itself, so the box starts empty; say so.
-    this.bodyHint = draft.mode === ComposeMode.Forward ? forwardHint : undefined;
     this.accountOptions = data.accounts.map((account: ConnectedAccount): SelectOption => ({
       value: account.id,
       label: `${account.displayName} <${account.email}>`,
@@ -263,7 +264,9 @@ export class ComposeDialog {
     const account: ConnectedAccount | undefined = this.data.accounts.find(
       (candidate: ConnectedAccount): boolean => candidate.id === this.form.controls.accountId.value,
     );
-    const total: number = this.attachments.totalBytes();
+    const total: number =
+      this.attachments.totalBytes() +
+      this.forwarded().reduce((sum: number, attachment: MailAttachment): number => sum + attachment.size, 0);
     if (account === undefined || total <= attachmentLimitFor(account.provider)) {
       return undefined;
     }
@@ -300,6 +303,14 @@ export class ComposeDialog {
       event.preventDefault();
       await this.attachments.add(files);
     }
+  }
+
+  protected removeForwarded(attachment: MailAttachment): void {
+    this.forwarded.set(this.forwarded().filter((candidate: MailAttachment): boolean => candidate.id !== attachment.id));
+  }
+
+  protected forwardedSize(attachment: MailAttachment): string {
+    return formatFileSize(attachment.size);
   }
 
   protected async removeFile(file: StagedAttachment): Promise<void> {
@@ -356,6 +367,11 @@ export class ComposeDialog {
       ...(this.form.controls.isPlainText.value ? { isPlainText: true } : {}),
       ...(this.attachments.files().length === 0 ? {} : { attachments: this.attachments.ids() }),
       ...this.inlineImagesOf(this.form.controls.body.value),
+      ...(isOwnAccount && this.data.draft.mode === ComposeMode.Forward && this.forwarded().length > 0
+        ? {
+            forwardedAttachments: this.forwarded().map((attachment: MailAttachment): MailAttachmentId => attachment.id),
+          }
+        : {}),
     };
   }
 

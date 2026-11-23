@@ -3,11 +3,13 @@ import type { AccountId } from '@shared/accounts/account-id';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import { formatAddressList } from '@shared/mail/format-address-list';
 import type { MailAddress } from '@shared/mail/mail-address';
+import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import { prefixSubject } from '@shared/mail/prefix-subject';
 
 import type { ComposeDraft } from './compose-draft';
+import { quotedOriginal } from './quoted-original';
 import { signatureBlock } from './signature-block';
 
 function without(addresses: ReadonlyArray<MailAddress>, own: string): ReadonlyArray<MailAddress> {
@@ -29,6 +31,11 @@ function signatureFor(
   return signatures.find((signature: MailSignature): boolean => signature.accountId === accountId);
 }
 
+// Room to write, the signature, and the original: above the quote, or below it when asked.
+function answerBody(quote: string, signature: string, isBelowQuote: boolean): string {
+  return isBelowQuote ? `${quote}\n\n${signature}` : `\n\n${signature.trimStart()}\n\n${quote}`;
+}
+
 /**
  * Starts a new message, a reply, a reply to everyone or a forward, filled in as a mail app would.
  * @param mode What to write.
@@ -37,6 +44,7 @@ function signatureFor(
  * @param fallbackAccountId The account for a new message when none is given.
  * @param signatures Each account's signature: new messages end with it, and replies and forwards
  * when the user asked.
+ * @param isReplyBelowQuote Whether a reply is written below the quoted original, not above it.
  * @returns Returns the draft.
  */
 export function createComposeDraft(
@@ -45,6 +53,7 @@ export function createComposeDraft(
   account: Account | undefined,
   fallbackAccountId: AccountId | undefined,
   signatures: ReadonlyArray<MailSignature> = [],
+  isReplyBelowQuote: boolean = false,
 ): ComposeDraft {
   if (mode === ComposeMode.New || message === undefined) {
     const accountId: AccountId | undefined = account?.id ?? fallbackAccountId;
@@ -67,7 +76,11 @@ export function createComposeDraft(
     accountId: message.accountId,
     original: message.id,
     bcc: '',
-    body: signature?.isOnReplies === true ? signatureBlock(signature) : '',
+    body: answerBody(
+      quotedOriginal(message, mode),
+      signature?.isOnReplies === true ? signatureBlock(signature) : '',
+      isReplyBelowQuote && mode !== ComposeMode.Forward,
+    ),
   };
   switch (mode) {
     case ComposeMode.Reply:
@@ -86,6 +99,12 @@ export function createComposeDraft(
       };
     }
     case ComposeMode.Forward:
-      return { ...base, to: '', cc: '', subject: prefixSubject('Fwd', message.subject) };
+      return {
+        ...base,
+        to: '',
+        cc: '',
+        subject: prefixSubject('Fwd', message.subject),
+        forwardable: message.attachments.filter((attachment: MailAttachment): boolean => !attachment.isInline),
+      };
   }
 }

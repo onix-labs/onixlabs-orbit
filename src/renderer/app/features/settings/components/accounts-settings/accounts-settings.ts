@@ -19,6 +19,7 @@ import { Icon } from '@pebble/components/icon/icon';
 import { List } from '@pebble/components/list/list';
 import { ListItem } from '@pebble/components/list-item/list-item';
 import { Notice } from '@pebble/components/notice/notice';
+import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
@@ -56,7 +57,7 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
  */
 @Component({
   selector: 'app-accounts-settings',
-  imports: [ReactiveFormsModule, Avatar, Badge, Button, Card, Icon, List, ListItem, Notice, TextField],
+  imports: [ReactiveFormsModule, Avatar, Badge, Button, Card, Icon, List, ListItem, Notice, Switch, TextField],
   templateUrl: './accounts-settings.html',
   styleUrl: './accounts-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -78,6 +79,8 @@ export class AccountsSettings implements OnInit {
     undefined,
   );
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Mail replies go below the quoted original rather than above it. */
+  protected readonly replyBelowQuote: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly microsoftError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly googleError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly form: FormGroup<SignInSetupControls>;
@@ -246,6 +249,21 @@ export class AccountsSettings implements OnInit {
   private async load(): Promise<void> {
     this.accounts.set(await this.bridge.accounts.list());
     this.show(await this.bridge.accounts.getSignInSettings());
+    try {
+      this.replyBelowQuote.set((await this.bridge.mail.getComposeSettings()).isReplyBelowQuote);
+    } catch {
+      // The switch shows the default; changing it tries again.
+    }
+  }
+
+  protected async setReplyBelowQuote(isReplyBelowQuote: boolean): Promise<void> {
+    this.replyBelowQuote.set(isReplyBelowQuote);
+    try {
+      await this.bridge.mail.saveComposeSettings({ isReplyBelowQuote });
+    } catch {
+      this.replyBelowQuote.set(!isReplyBelowQuote);
+      this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
+    }
   }
 
   private show(settings: SignInSettings): void {

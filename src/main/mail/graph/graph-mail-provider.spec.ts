@@ -271,8 +271,11 @@ describe('GraphMailProvider', (): void => {
           body: { contentType: 'html', content: '<html><body><div>Quoted original</div></body></html>' },
         },
       })
-      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} });
+      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} })
+      .reply({ method: HttpMethod.Get, url: /messages\/draft-1\/attachments/, body: { value: copied } });
   }
+
+  let copied: ReadonlyArray<Readonly<Record<string, string>>> = [];
 
   function patched(): unknown {
     const request: HttpRequest | undefined = http.sent.find(
@@ -292,6 +295,7 @@ describe('GraphMailProvider', (): void => {
     ).toEqual([
       'POST /v1.0/me/messages/AAMk-1/createReplyAll',
       'PATCH /v1.0/me/messages/draft-1',
+      'GET /v1.0/me/messages/draft-1/attachments',
       'POST /v1.0/me/messages/draft-1/send',
     ]);
     expect(JSON.parse(http.sent[0]?.body ?? '')).toEqual({});
@@ -303,8 +307,8 @@ describe('GraphMailProvider', (): void => {
     const html: string = JSON.stringify(patched());
     expect(html).toContain('<strong>Sam</strong>');
     expect(html).toContain('href=\\"https://example.com/plan\\"');
-    expect(html.indexOf('<strong>Sam</strong>')).toBeLessThan(html.indexOf('Quoted original'));
-    expect(html.split('Quoted original')).toHaveLength(2);
+    // The compose window quoted the original; Microsoft's own quote would be a second one.
+    expect(html).not.toContain('Quoted original');
     expect(html).not.toContain('comment');
   });
 
@@ -316,6 +320,25 @@ describe('GraphMailProvider', (): void => {
 
     expect(patched()).toMatchObject({ subject: 'Fwd: Hello' });
     expect(http.sentTo(/draft-1\/send$/)).toHaveLength(1);
+  });
+
+  it('forwards only the files the user kept, in place of the ones Microsoft copied', async (): Promise<void> => {
+    copied = [{ id: 'copied-1' }];
+    draftReplies('createForward');
+    http
+      .reply({ method: HttpMethod.Delete, url: /draft-1\/attachments\/copied-1$/, status: 204, body: '' })
+      .reply({ method: HttpMethod.Post, url: /draft-1\/attachments$/, status: 201, body: {} })
+      .reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.Forward, 'Fwd: Hello'), original, [
+      { name: 'kept.pdf', contentType: 'application/pdf', bytes: new Uint8Array([1]) },
+    ]);
+
+    expect(http.sentTo(/attachments\/copied-1$/)).toHaveLength(1);
+    expect(http.sentTo(/draft-1\/attachments$/).map((request: HttpRequest): string => request.method)).toEqual([
+      HttpMethod.Post,
+    ]);
+    copied = [];
   });
 
   it('deletes the draft when sending it fails, so no stray draft is left behind', async (): Promise<void> => {

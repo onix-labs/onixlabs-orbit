@@ -29,6 +29,7 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
@@ -181,8 +182,18 @@ export class MailPage implements OnInit {
       writable.find(
         (candidate: ConnectedAccount): boolean => candidate.id === this.store.selection().folder?.accountId,
       );
-    const signatures: ReadonlyArray<MailSignature> = await this.store.loadSignatures();
-    const draft: ComposeDraft = createComposeDraft(mode, message, account, writable[0]?.id, signatures);
+    const [signatures, settings]: [ReadonlyArray<MailSignature>, ComposeSettings] = await Promise.all([
+      this.store.loadSignatures(),
+      this.store.loadComposeSettings(),
+    ]);
+    const draft: ComposeDraft = createComposeDraft(
+      mode,
+      message,
+      account,
+      writable[0]?.id,
+      signatures,
+      settings.isReplyBelowQuote,
+    );
     const data: ComposeDialogData = {
       draft: link === undefined ? draft : { ...draft, ...link, body: `${link.body}${draft.body}` },
       accounts: writable,

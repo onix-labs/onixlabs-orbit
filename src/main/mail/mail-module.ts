@@ -37,6 +37,7 @@ import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
 import { MailContactStore } from './contacts/mail-contact-store';
 import { AttachmentStaging } from './compose/attachment-staging';
+import { ComposeSettingsStore } from './compose/compose-settings-store';
 import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
 import { MailSignatureHandlers } from './compose/mail-signature-handlers';
 import { MailSignatureStore } from './compose/mail-signature-store';
@@ -171,7 +172,7 @@ export class MailModule extends FeatureModule {
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
-    new MailSignatureHandlers(directory, signatures).register(context.ipc);
+    new MailSignatureHandlers(directory, signatures, new ComposeSettingsStore(context.database)).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.
     new MailCrossPartHandlers(

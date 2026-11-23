@@ -1,6 +1,7 @@
 import type { AccountId } from '../accounts/account-id';
 import type { ComposeMode } from './compose-mode';
 import type { MailAddress } from './mail-address';
+import type { MailAttachmentId } from './mail-attachment-id';
 import type { MailMessageId } from './mail-message-id';
 import type { StagedAttachmentId } from './staged-attachment-id';
 
@@ -24,4 +25,6 @@ export interface OutgoingMail {
   readonly attachments?: ReadonlyArray<StagedAttachmentId> | undefined;
   /** Pictures shown inside the body (`![name](cid:<id>)`), staged like files; PNG, JPEG, GIF or WebP. */
   readonly inlineImages?: ReadonlyArray<StagedAttachmentId> | undefined;
+  /** The forwarded original's files the user kept; a forward's only. */
+  readonly forwardedAttachments?: ReadonlyArray<MailAttachmentId> | undefined;
 }

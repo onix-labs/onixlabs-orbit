@@ -28,8 +28,8 @@ import type { GraphFolderPageDto } from './dto/graph-folder-page-dto';
 import { graphFolderPageSchema } from './dto/graph-folder-page-schema';
 import type { GraphIdDto } from './dto/graph-id-dto';
 import { graphIdSchema } from './dto/graph-id-schema';
-import type { GraphDraftDto } from './dto/graph-draft-dto';
-import { graphDraftSchema } from './dto/graph-draft-schema';
+import type { GraphIdPageDto } from './dto/graph-id-page-dto';
+import { graphIdPageSchema } from './dto/graph-id-page-schema';
 import type { GraphMessageDto } from './dto/graph-message-dto';
 import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
 import { graphMessagePageSchema } from './dto/graph-message-page-schema';
@@ -37,7 +37,6 @@ import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
 import { GraphMessageMapper } from './graph-message-mapper';
 import type { GraphAttachmentUploader } from './graph-attachment-uploader';
-import { putBeforeQuote } from './put-before-quote';
 
 const messageSelect: string =
   'id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments,parentFolderId';
@@ -399,17 +398,25 @@ export class GraphMailProvider extends MailProvider {
     original: MailMessageSummary,
     html: string,
   ): Promise<MailMessageId> {
-    const draft: GraphDraftDto = await this.graph.post(
+    const draft: GraphIdDto = await this.graph.post(
       `/me/messages/${encodeURIComponent(original.id)}/${this.draftAction(mail.mode)}`,
       {},
-      graphDraftSchema,
+      graphIdSchema,
     );
     const draftId: MailMessageId = this.messageId(draft.id);
     try {
-      await this.graph.patch(
-        `/me/messages/${encodeURIComponent(draftId)}`,
-        this.draftBody(mail, putBeforeQuote(html, draft.body?.content ?? undefined)),
+      // The body is what the compose window showed, the original quoted in it; Microsoft's own
+      // quote, and the files it copied onto a forward, give way to it and to the files kept.
+      await this.graph.patch(`/me/messages/${encodeURIComponent(draftId)}`, this.draftBody(mail, html));
+      const copied: GraphIdPageDto = await this.graph.get(
+        `/me/messages/${encodeURIComponent(draftId)}/attachments?$select=id`,
+        graphIdPageSchema,
       );
+      for (const attachment of copied.value) {
+        await this.graph.delete(
+          `/me/messages/${encodeURIComponent(draftId)}/attachments/${encodeURIComponent(attachment.id)}`,
+        );
+      }
     } catch (error: unknown) {
       await this.discardDraft(draftId);
       throw error;
