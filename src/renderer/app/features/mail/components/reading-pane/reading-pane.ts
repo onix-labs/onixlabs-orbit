@@ -119,6 +119,10 @@ export class ReadingPane {
   public readonly savePdf: OutputEmitterRef<string> = output<string>();
   public readonly viewSource: OutputEmitterRef<void> = output();
   public readonly unsubscribe: OutputEmitterRef<void> = output();
+  public readonly snooze: OutputEmitterRef<void> = output();
+  public readonly togglePin: OutputEmitterRef<void> = output();
+  /** Whether the message is pinned to the top of the list. */
+  public readonly isPinned: InputSignal<boolean> = input<boolean>(false);
 
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;

@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MailTestRig } from '../../testing/mail-test-rig';
 import { MailOutboxStore } from './mail-outbox-store';
 import { SendOutcome } from './send-outcome';
+import type { SendReceipt } from './send-receipt';
 
 describe('mail offline', (): void => {
   let rig: MailTestRig;
@@ -44,7 +45,7 @@ describe('mail offline', (): void => {
     rig.offline.setOffline(true);
     const three: ReadonlyArray<MailMessageId> = (await idsIn(inbox)).slice(0, 3);
 
-    const outcome: SendOutcome = await rig.service.send({
+    const { outcome }: SendReceipt = await rig.service.send({
       accountId: pretendAccount.id,
       mode: ComposeMode.New,
       to: [{ name: '', address: 'ada@example.com' }],

@@ -1,3 +1,14 @@
+import { cancelHeldMailContract } from '@shared/ipc/contracts/cancel-held-mail-contract';
+import { listScheduledMailContract } from '@shared/ipc/contracts/list-scheduled-mail-contract';
+import { cancelScheduledMailContract } from '@shared/ipc/contracts/cancel-scheduled-mail-contract';
+import { snoozeMailContract } from '@shared/ipc/contracts/snooze-mail-contract';
+import { listSnoozedMailContract } from '@shared/ipc/contracts/list-snoozed-mail-contract';
+import { unsnoozeMailContract } from '@shared/ipc/contracts/unsnooze-mail-contract';
+import type { HeldSendRef } from '@shared/mail/held-send-ref';
+import type { ScheduledMail } from '@shared/mail/scheduled-mail';
+import type { CancelScheduledRequest } from '@shared/mail/cancel-scheduled-request';
+import type { SnoozeRequest } from '@shared/mail/snooze-request';
+import type { SnoozedMail } from '@shared/mail/snoozed-mail';
 import { getMailStorageContract } from '@shared/ipc/contracts/get-mail-storage-contract';
 import { setMailStorageLimitContract } from '@shared/ipc/contracts/set-mail-storage-limit-contract';
 import { clearMailDownloadsContract } from '@shared/ipc/contracts/clear-mail-downloads-contract';
@@ -213,6 +224,18 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const setStorageLimit: Invoker<StorageLimitRequest, boolean> = createInvoker(port, setMailStorageLimitContract);
   const clearDownloads: Invoker<undefined, boolean> = createInvoker(port, clearMailDownloadsContract);
   const onOutboxRefused: Subscriber<OutboxNotice> = createSubscriber(port, mailOutboxRefusedContract);
+  const cancelHeld: Invoker<HeldSendRef, boolean> = createInvoker(port, cancelHeldMailContract);
+  const listScheduled: Invoker<undefined, ReadonlyArray<ScheduledMail>> = createInvoker(
+    port,
+    listScheduledMailContract,
+  );
+  const cancelScheduled: Invoker<CancelScheduledRequest, UnsentDraft | null> = createInvoker(
+    port,
+    cancelScheduledMailContract,
+  );
+  const snooze: Invoker<SnoozeRequest, boolean> = createInvoker(port, snoozeMailContract);
+  const listSnoozed: Invoker<undefined, ReadonlyArray<SnoozedMail>> = createInvoker(port, listSnoozedMailContract);
+  const unsnooze: Invoker<MessageRef, boolean> = createInvoker(port, unsnoozeMailContract);
   const onAttachmentProgress: Subscriber<AttachmentProgress> = createSubscriber(port, mailAttachmentProgressContract);
   const print: Invoker<PrintRequest, boolean> = createInvoker(port, printMailContract);
   const savePdf: Invoker<PrintRequest, SavedAttachment> = createInvoker(port, saveMailPdfContract);
@@ -290,6 +313,12 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     setStorageLimit: async (request: StorageLimitRequest): Promise<boolean> => setStorageLimit(request),
     clearDownloads: async (): Promise<boolean> => clearDownloads(undefined),
     onOutboxRefused: (listener: OutboxNoticeListener): Unsubscribe => onOutboxRefused(listener),
+    cancelHeld: async (ref: HeldSendRef): Promise<boolean> => cancelHeld(ref),
+    listScheduled: async (): Promise<ReadonlyArray<ScheduledMail>> => listScheduled(undefined),
+    cancelScheduled: async (request: CancelScheduledRequest): Promise<UnsentDraft | null> => cancelScheduled(request),
+    snooze: async (request: SnoozeRequest): Promise<boolean> => snooze(request),
+    listSnoozed: async (): Promise<ReadonlyArray<SnoozedMail>> => listSnoozed(undefined),
+    unsnooze: async (ref: MessageRef): Promise<boolean> => unsnooze(ref),
     onAttachmentProgress: (listener: AttachmentProgressListener): Unsubscribe => onAttachmentProgress(listener),
     print: async (request: PrintRequest): Promise<boolean> => print(request),
     savePdf: async (request: PrintRequest): Promise<SavedAttachment> => savePdf(request),

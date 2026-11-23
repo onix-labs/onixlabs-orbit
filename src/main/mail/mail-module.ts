@@ -1,3 +1,6 @@
+import { MailScheduledStore } from './outbox/mail-scheduled-store';
+import { MailSnoozeStore } from './outbox/mail-snooze-store';
+import { MailLaterHandlers } from './outbox/mail-later-handlers';
 import { ConnectionState } from './outbox/connection-state';
 import { MailOutboxStore } from './outbox/mail-outbox-store';
 import { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
@@ -159,6 +162,9 @@ export class MailModule extends FeatureModule {
       badge.show(settings.isDockCountShown ? unreadCount : 0, false);
     };
     const connection: ConnectionState = new ConnectionState();
+    const scheduledStore: MailScheduledStore = new MailScheduledStore(context.database);
+    const snoozeStore: MailSnoozeStore = new MailSnoozeStore(context.database);
+    const composeSettings: ComposeSettingsStore = new ComposeSettingsStore(context.database);
     const outboxStore: MailOutboxStore = new MailOutboxStore(context.database, now);
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
@@ -168,7 +174,7 @@ export class MailModule extends FeatureModule {
         accountId,
         unreadCount,
         isOffline: connection.isOffline,
-        waiting: await outboxStore.count(),
+        waiting: await outboxStore.countWaiting(now()),
       });
       await showBadge(unreadCount);
     };
@@ -200,6 +206,7 @@ export class MailModule extends FeatureModule {
       // What waited offline goes first, so a sync never undoes it on screen.
       async (): Promise<void> => {
         await service.runOutbox();
+        await service.wakeSnoozed();
         await synchronizer.syncAll();
         await service.trimDownloads();
       },
@@ -240,6 +247,11 @@ export class MailModule extends FeatureModule {
         refused: (text: string): void => {
           context.events.publish(mailOutboxRefusedContract, { text });
         },
+        wakeIn: (milliseconds: number): void => {
+          scheduler.wakeIn(milliseconds);
+        },
+        scheduled: scheduledStore,
+        snoozes: snoozeStore,
       },
       new MailStorageSettingsStore(context.database),
     );
@@ -250,6 +262,8 @@ export class MailModule extends FeatureModule {
       await signatures.forget(accountId);
       await localDrafts.forgetAccount(accountId);
       await outboxStore.forgetAccount(accountId);
+      await scheduledStore.forgetAccount(accountId);
+      await snoozeStore.forgetAccount(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -258,7 +272,12 @@ export class MailModule extends FeatureModule {
       scheduler.requestSoon();
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
-    new MailHandlers(service, context.logger).register(context.ipc);
+    new MailHandlers(
+      service,
+      context.logger,
+      async (): Promise<number> => (await composeSettings.read()).undoSendSeconds,
+    ).register(context.ipc);
+    new MailLaterHandlers(service).register(context.ipc);
     new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
     new MailStorageHandlers(service).register(context.ipc);
     new MailAttachmentHandlers(
@@ -271,7 +290,7 @@ export class MailModule extends FeatureModule {
     new MailNotificationHandlers(notificationSettings, async (): Promise<void> => {
       await showBadge(await cache.unreadInboxCount());
     }).register(context.ipc);
-    new MailSignatureHandlers(directory, signatures, new ComposeSettingsStore(context.database)).register(context.ipc);
+    new MailSignatureHandlers(directory, signatures, composeSettings).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.
     new MailCrossPartHandlers(

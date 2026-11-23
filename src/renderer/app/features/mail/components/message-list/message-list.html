@@ -41,6 +41,9 @@
             @if (row.unreadCount > 0) {
               <span class="row__unread" role="img" aria-label="Unread"></span>
             }
+            @if (isPinned(row)) {
+              <pebble-icon class="row__pin" name="push-pin" filled label="Pinned" />
+            }
             @if (row.isFlagged) {
               <pebble-icon class="row__flag" name="flag" label="Flagged" />
             }

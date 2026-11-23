@@ -28,6 +28,7 @@ export const outgoingMailSchema: ZodType<OutgoingMail> = z
     body: z.string().max(1024 * 1024),
     isPlainText: z.boolean().optional(),
     attachments: z.array(stagedAttachmentIdSchema).max(100).optional(),
+    sendAt: z.iso.datetime({ offset: true }).optional(),
     inlineImages: z.array(stagedAttachmentIdSchema).max(50).optional(),
     forwardedAttachments: z.array(mailAttachmentIdSchema).max(100).optional(),
     draftLocalId: localDraftIdSchema.optional(),

@@ -9,4 +9,10 @@ export interface MailSendResult {
   readonly failure?: MailSendFailure | undefined;
   /** Sent with no connection: it waits in the outbox and goes when the connection is back. */
   readonly isQueued?: boolean | undefined;
+  /** Held for Undo: its id in the outbox, and when it goes (ISO 8601). */
+  readonly heldId?: number | undefined;
+  readonly heldUntil?: string | undefined;
+  /** Sent later: when it goes (ISO 8601), and whether Orbit (rather than the service) holds it. */
+  readonly scheduledFor?: string | undefined;
+  readonly isHeldByOrbit?: boolean | undefined;
 }

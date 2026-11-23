@@ -1,3 +1,14 @@
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { WhenDialog } from '../../components/when-dialog/when-dialog';
+import type { WhenDialogData } from '../../components/when-dialog/when-dialog-data';
+import { LaterListDialog } from '../../components/later-list-dialog/later-list-dialog';
+import type { LaterLine } from '../../components/later-list-dialog/later-list-dialog-data';
+import type { LaterListDialogData } from '../../components/later-list-dialog/later-list-dialog-options';
+import type { LaterListChoice } from '../../components/later-list-dialog/later-list-choice';
+import { laterChoices } from '../../services/later-choices';
+import { formatWhen } from '../../services/format-when';
+import type { ScheduledMail } from '@shared/mail/scheduled-mail';
+import type { SnoozedMail } from '@shared/mail/snoozed-mail';
 import type { AttachmentPreview } from '@shared/mail/attachment-preview';
 import { AttachmentPreviewKind } from '@shared/mail/attachment-preview-kind';
 import { AttachmentPreviewDialog } from '../../components/attachment-preview-dialog/attachment-preview-dialog';
@@ -213,6 +224,7 @@ export class MailPage implements OnInit {
     private readonly dialogs: PebbleDialog,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
+    private readonly bridge: OrbitBridge,
     formBuilder: NonNullableFormBuilder,
   ) {
     this.shown = computed<string>((): string => {
@@ -797,6 +809,90 @@ export class MailPage implements OnInit {
       label: preview.name,
       width: '48rem',
     });
+  }
+
+  /** Asks until when, then snoozes the open message. */
+  protected async snooze(): Promise<void> {
+    const ref: DialogRef<string | undefined, WhenDialog> = this.dialogs.open<
+      string | undefined,
+      WhenDialogData,
+      WhenDialog
+    >(WhenDialog, {
+      data: { heading: 'Snooze until', confirmLabel: 'Snooze', choices: laterChoices(new Date()) },
+      label: 'Snooze until',
+      width: '24rem',
+    });
+    const until: string | undefined = await firstValueFrom(ref.closed);
+    if (until !== undefined) {
+      await this.store.snooze(until);
+    }
+  }
+
+  /** Messages set to send later: each can be edited (taken back to compose) or cancelled. */
+  protected async showScheduled(): Promise<void> {
+    const scheduled: ReadonlyArray<ScheduledMail> = await this.bridge.mail.listScheduled();
+    const chosen: LaterListChoice | undefined = await this.pickLater({
+      heading: 'Scheduled',
+      lines: scheduled.map((item: ScheduledMail): LaterLine => ({
+        id: item.id,
+        title: item.subject || '(no subject)',
+        detail: `To ${item.to}${item.isHeldByOrbit ? ' · Orbit sends it, so leave it running' : ''}`,
+        when: formatWhen(item.sendAt),
+      })),
+      actions: [
+        { action: 'edit', label: 'Edit' },
+        { action: 'cancel', label: 'Cancel' },
+      ],
+      empty: 'No messages are set to send later.',
+    });
+    if (chosen === undefined) {
+      return;
+    }
+    try {
+      const kept: UnsentDraft | null = await this.bridge.mail.cancelScheduled({
+        id: chosen.id,
+        keepAsDraft: chosen.action === 'edit',
+      });
+      if (kept !== null) {
+        await this.carryOn(kept);
+      } else {
+        this.toasts.show('Cancelled. It won’t be sent.', Intent.Neutral);
+      }
+    } catch {
+      this.toasts.show('That message already went.', Intent.Neutral);
+    }
+  }
+
+  /** Messages snoozed: each can be brought back now. */
+  protected async showSnoozed(): Promise<void> {
+    const snoozed: ReadonlyArray<SnoozedMail> = await this.bridge.mail.listSnoozed();
+    const chosen: LaterListChoice | undefined = await this.pickLater({
+      heading: 'Snoozed',
+      lines: snoozed.map((item: SnoozedMail): LaterLine => ({
+        id: `${item.accountId} ${item.messageId}`,
+        title: item.subject || '(no subject)',
+        detail: item.from,
+        when: formatWhen(item.until),
+      })),
+      actions: [{ action: 'unsnooze', label: 'Bring back now' }],
+      empty: 'No messages are snoozed.',
+    });
+    const item: SnoozedMail | undefined = snoozed.find(
+      (candidate: SnoozedMail): boolean => `${candidate.accountId} ${candidate.messageId}` === chosen?.id,
+    );
+    if (item !== undefined) {
+      await this.bridge.mail.unsnooze({ accountId: item.accountId, messageId: item.messageId });
+      await this.store.reload();
+    }
+  }
+
+  private async pickLater(data: LaterListDialogData): Promise<LaterListChoice | undefined> {
+    const ref: DialogRef<LaterListChoice | undefined, LaterListDialog> = this.dialogs.open<
+      LaterListChoice | undefined,
+      LaterListDialogData,
+      LaterListDialog
+    >(LaterListDialog, { data, label: data.heading, width: '36rem' });
+    return firstValueFrom(ref.closed);
   }
 
   protected async saveAttachment(attachment: MailAttachment): Promise<void> {

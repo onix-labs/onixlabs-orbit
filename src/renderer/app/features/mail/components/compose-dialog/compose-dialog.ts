@@ -1,3 +1,9 @@
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import { firstValueFrom } from 'rxjs';
+import { WhenDialog } from '../when-dialog/when-dialog';
+import type { WhenDialogData } from '../when-dialog/when-dialog-data';
+import { laterChoices } from '../../services/later-choices';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import {
   ChangeDetectionStrategy,
@@ -140,6 +146,8 @@ export class ComposeDialog {
     @Inject(DIALOG_DATA) private readonly data: ComposeDialogData,
     private readonly dialogRef: DialogRef<ComposeAction>,
     private readonly confirm: PebbleConfirm,
+    private readonly toasts: PebbleToasts,
+    private readonly dialogs: PebbleDialog,
     destroyRef: DestroyRef,
   ) {
     const draft: ComposeDraft = data.draft;
@@ -187,7 +195,7 @@ export class ComposeDialog {
       });
   }
 
-  protected async send(): Promise<void> {
+  protected async send(sendAt?: string): Promise<void> {
     const mail: OutgoingMail | undefined = this.collect(true);
     if (mail === undefined || this.isBusy()) {
       return;
@@ -208,16 +216,76 @@ export class ComposeDialog {
     const named: OutgoingMail = this.collect(true) ?? mail;
     let result: MailSendResult;
     try {
-      result = await this.data.outbox.send(named);
+      result = await this.data.outbox.send(sendAt === undefined ? named : { ...named, sendAt });
     } catch {
       result = { isSent: false };
     }
     this.status.set(ComposeStatus.Editing);
-    if (result.isSent) {
+    if (result.isSent && result.heldId !== undefined && result.scheduledFor === undefined) {
+      this.holdForUndo(result.heldId, result.heldUntil);
+    } else if (result.isSent) {
       this.dialogRef.close(ComposeAction.Send);
     } else {
       this.failure.set(describeSendFailure(result.failure));
     }
+  }
+
+  /** Asks when to send the message, then sends it to go then. */
+  protected async sendLater(): Promise<void> {
+    if (this.collect(true) === undefined || this.isBusy()) {
+      return;
+    }
+    const ref: DialogRef<string | undefined, WhenDialog> = this.dialogs.open<
+      string | undefined,
+      WhenDialogData,
+      WhenDialog
+    >(WhenDialog, {
+      data: { heading: 'Send later', confirmLabel: 'Schedule', choices: laterChoices(new Date()) },
+      label: 'Send later',
+      width: '24rem',
+    });
+    const at: string | undefined = await firstValueFrom(ref.closed);
+    if (at !== undefined) {
+      await this.send(at);
+    }
+  }
+
+  // The window steps aside while the message is held, and comes back if Undo is pressed in time;
+  // otherwise it closes once the message goes.
+  private holdForUndo(heldId: number, until: string | undefined): void {
+    const wait: number = Math.max(1000, (until === undefined ? Date.now() : Date.parse(until)) - Date.now());
+    const host: HTMLElement = this.dialogRef.overlayRef.hostElement;
+    host.style.visibility = 'hidden';
+    let isUndone: boolean = false;
+    const toast: number = this.toasts.show(
+      'Sending…',
+      Intent.Neutral,
+      {
+        label: 'Undo',
+        run: (): void => {
+          isUndone = true;
+          void this.undoSend(heldId, host);
+        },
+      },
+      wait,
+    );
+    setTimeout((): void => {
+      if (!isUndone) {
+        this.toasts.dismiss(toast);
+        this.toasts.show('Message sent', Intent.Success);
+        this.dialogRef.close(ComposeAction.Send);
+      }
+    }, wait);
+  }
+
+  private async undoSend(heldId: number, host: HTMLElement): Promise<void> {
+    if (await this.data.outbox.cancelHeld(heldId)) {
+      host.style.visibility = '';
+      this.toasts.show('Not sent. Carry on writing.', Intent.Neutral);
+      return;
+    }
+    this.toasts.show('It had already gone.', Intent.Neutral);
+    this.dialogRef.close(ComposeAction.Send);
   }
 
   protected async saveDraft(): Promise<void> {

@@ -13,6 +13,8 @@ export class SyncScheduler {
   private stopped: boolean = true;
   /** When the next sync is due, for {@link setPace}. */
   private nextAt: number | undefined = undefined;
+  /** The soonest something asked to be looked at, for {@link wakeIn}. */
+  private wakeAt: number | undefined = undefined;
 
   /**
    * @param timer Schedules the next run.
@@ -58,6 +60,18 @@ export class SyncScheduler {
     await this.running;
   }
 
+  /**
+   * Makes sure a sync runs by a time, as when a message held for Undo is due.
+   * @param milliseconds How long from now.
+   */
+  public wakeIn(milliseconds: number): void {
+    const at: number = this.now() + Math.max(0, milliseconds);
+    this.wakeAt = this.wakeAt === undefined ? at : Math.min(this.wakeAt, at);
+    if (!this.stopped && this.running === undefined && (this.nextAt === undefined || this.nextAt > at)) {
+      this.schedule(Math.max(0, milliseconds));
+    }
+  }
+
   /** Brings the next sync forward to about a second from now. */
   public requestSoon(): void {
     if (!this.stopped) {
@@ -93,7 +107,9 @@ export class SyncScheduler {
       }
     } while (this.wasAskedAgain());
     if (!this.stopped) {
-      this.schedule(this.jittered());
+      const wake: number | undefined = this.wakeAt === undefined ? undefined : this.wakeAt - this.now();
+      this.wakeAt = undefined;
+      this.schedule(wake !== undefined && wake > 0 ? Math.min(wake, this.jittered()) : this.jittered());
     }
   }
 

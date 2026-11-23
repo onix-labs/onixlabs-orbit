@@ -77,6 +77,34 @@ export abstract class MailProvider {
 
   public abstract getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent>;
 
+  /** Whether the service itself can hold a message to send later, so it goes with Orbit closed. */
+  public readonly canScheduleSend: boolean = false;
+
+  /**
+   * Sends a message later: the service holds it until the time. Only where `canScheduleSend`.
+   * @param _mail The message, with `sendAt`.
+   * @param _original The message it answers, if any.
+   * @param _attachments Its files.
+   * @param _scheduleId Orbit's id for it, to find it again to cancel.
+   */
+  public async scheduleSend(
+    _mail: OutgoingMail,
+    _original: MailMessageSummary | undefined,
+    _attachments: ReadonlyArray<OutgoingAttachment>,
+    _scheduleId: string,
+  ): Promise<void> {
+    await Promise.reject(new MailUnsupportedError('This account’s service can’t send later.'));
+  }
+
+  /**
+   * Takes back a message the service holds to send later.
+   * @param _scheduleId Orbit's id for it.
+   * @returns Returns `false` when it already went.
+   */
+  public async cancelScheduledSend(_scheduleId: string): Promise<boolean> {
+    return Promise.reject(new MailUnsupportedError('This account’s service can’t send later.'));
+  }
+
   /**
    * Fetches an attachment's content a piece at a time, handing each piece on as it comes, so a
    * large file is never held whole. By default the content comes whole from `getAttachment` (the

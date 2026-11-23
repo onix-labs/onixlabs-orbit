@@ -88,6 +88,31 @@
       type="button"
       pebble-button
       pebbleToolbarEnd
+      data-testid="snooze"
+      title="Snooze: hide it until later"
+      [size]="small"
+      [variant]="ghost"
+      (click)="snooze.emit()"
+    >
+      <pebble-icon name="clock" label="Snooze" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="pin"
+      [attr.aria-pressed]="isPinned()"
+      [title]="isPinned() ? 'Unpin' : 'Pin to the top'"
+      [size]="small"
+      [variant]="ghost"
+      (click)="togglePin.emit()"
+    >
+      <pebble-icon name="push-pin" [filled]="isPinned()" [label]="isPinned() ? 'Unpin' : 'Pin to the top'" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
       data-testid="mark-unread"
       title="Mark as unread"
       [size]="small"

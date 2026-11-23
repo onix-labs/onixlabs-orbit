@@ -141,6 +141,18 @@
       Save draft
     </button>
     <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      title="Send later"
+      data-testid="compose-send-later"
+      [variant]="ghost"
+      [disabled]="isBusy()"
+      (click)="sendLater()"
+    >
+      <pebble-icon name="clock" label="Send later" />
+    </button>
+    <button
       type="submit"
       pebble-button
       pebbleDialogActions

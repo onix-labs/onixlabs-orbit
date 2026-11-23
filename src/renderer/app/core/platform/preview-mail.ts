@@ -1,3 +1,8 @@
+import type { HeldSendRef } from '@shared/mail/held-send-ref';
+import type { ScheduledMail } from '@shared/mail/scheduled-mail';
+import type { CancelScheduledRequest } from '@shared/mail/cancel-scheduled-request';
+import type { SnoozeRequest } from '@shared/mail/snooze-request';
+import type { SnoozedMail } from '@shared/mail/snoozed-mail';
 import type { MailStorage } from '@shared/mail/mail-storage';
 import type { StorageLimitRequest } from '@shared/mail/storage-limit-request';
 import type { OutboxNoticeListener } from '@shared/mail/outbox-notice-listener';
@@ -94,7 +99,7 @@ export class PreviewMail implements MailApi {
   private readonly trustedSenders: Set<string> = new Set<string>();
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
   private nextStaged: number = 1;
-  private composeSettings: ComposeSettings = { isReplyBelowQuote: false };
+  private composeSettings: ComposeSettings = { isReplyBelowQuote: false, undoSendSeconds: 0 };
   private notificationSettings: MailNotificationSettings = mailNotificationDefaults;
   private readonly openListeners: Set<MessageRefListener> = new Set<MessageRefListener>();
   private readonly unsent: Map<string, UnsentDraft> = new Map<string, UnsentDraft>();
@@ -226,6 +231,10 @@ export class PreviewMail implements MailApi {
   }
 
   public async send(mail: OutgoingMail): Promise<MailSendResult> {
+    if (mail.sendAt !== undefined && Date.parse(mail.sendAt) > Date.now() + 60_000) {
+      this.scheduledMail.push({ id: this.nextScheduled++, mail });
+      return { isSent: true, scheduledFor: mail.sendAt, isHeldByOrbit: true };
+    }
     const failure: MailSendFailure | undefined = this.nextSendFailure;
     if (failure !== undefined) {
       this.nextSendFailure = undefined;
@@ -456,6 +465,74 @@ export class PreviewMail implements MailApi {
     for (const listener of this.refusedListeners) {
       listener({ text });
     }
+  }
+
+  private readonly scheduledMail: Array<{ readonly id: number; readonly mail: OutgoingMail }> = [];
+  private readonly snoozedMail: Array<SnoozedMail> = [];
+  private nextScheduled: number = 1;
+
+  public async cancelHeld(_ref: HeldSendRef): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  public async listScheduled(): Promise<ReadonlyArray<ScheduledMail>> {
+    return Promise.resolve(
+      this.scheduledMail.map((item: { readonly id: number; readonly mail: OutgoingMail }): ScheduledMail => ({
+        id: `local:${String(item.id)}`,
+        accountId: item.mail.accountId,
+        subject: item.mail.subject,
+        to: item.mail.to.map((recipient: { readonly address: string }): string => recipient.address).join(', '),
+        sendAt: item.mail.sendAt ?? new Date().toISOString(),
+        isHeldByOrbit: true,
+      })),
+    );
+  }
+
+  public async cancelScheduled(request: CancelScheduledRequest): Promise<UnsentDraft | null> {
+    const index: number = this.scheduledMail.findIndex(
+      (item: { readonly id: number }): boolean => `local:${String(item.id)}` === request.id,
+    );
+    const [item]: Array<{ readonly id: number; readonly mail: OutgoingMail }> = this.scheduledMail.splice(index, 1);
+    if (item === undefined || !request.keepAsDraft) {
+      return Promise.resolve(null);
+    }
+    return Promise.resolve({
+      localId: localDraftIdSchema.parse(`local-${'0'.repeat(30)}${String(item.id).padStart(2, '0')}`),
+      mail: { ...item.mail, sendAt: undefined },
+      savedAt: new Date().toISOString(),
+    });
+  }
+
+  public async snooze(request: SnoozeRequest): Promise<boolean> {
+    const message: MailMessage | undefined = this.mailbox.message(request.messageId);
+    const archive: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Archive);
+    if (message === undefined || archive === undefined) {
+      return Promise.reject(new Error('There is no such message.'));
+    }
+    this.mailbox.move(message.id, archive);
+    this.snoozedMail.push({
+      accountId: message.accountId,
+      messageId: message.id,
+      subject: message.subject,
+      from: message.from.name,
+      until: request.until,
+    });
+    return this.changed(true);
+  }
+
+  public async listSnoozed(): Promise<ReadonlyArray<SnoozedMail>> {
+    return Promise.resolve([...this.snoozedMail]);
+  }
+
+  public async unsnooze(ref: MessageRef): Promise<boolean> {
+    const inbox: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Inbox);
+    const index: number = this.snoozedMail.findIndex((item: SnoozedMail): boolean => item.messageId === ref.messageId);
+    if (index >= 0 && inbox !== undefined) {
+      this.snoozedMail.splice(index, 1);
+      this.mailbox.move(ref.messageId, inbox);
+      this.mailbox.setRead(ref.messageId, false);
+    }
+    return this.changed(true);
   }
 
   public async cancelAttachment(_transfer: TransferRef): Promise<boolean> {

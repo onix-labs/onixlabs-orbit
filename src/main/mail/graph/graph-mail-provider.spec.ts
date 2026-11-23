@@ -554,6 +554,42 @@ describe('GraphMailProvider', (): void => {
     expect(fetched.unsubscribe).toEqual({ web: 'https://news.example/u', isOneClick: true });
   });
 
+  it('has Exchange hold a message sent later, and finds it in the Outbox to cancel', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Post, url: /\/me\/messages$/, body: { id: 'draft-1' } })
+      .reply({ method: HttpMethod.Patch, url: /\/me\/messages\/draft-1$/, status: 200, body: {} })
+      .reply({ method: HttpMethod.Post, url: /draft-1\/send$/, status: 202, body: '' })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\/outbox\/messages\?\$filter=/,
+        body: { value: [{ id: 'out-1' }] },
+      })
+      .reply({ method: HttpMethod.Delete, url: /\/me\/messages\/out-1$/, status: 204, body: '' });
+
+    await provider.scheduleSend(
+      {
+        accountId: account.id,
+        mode: ComposeMode.New,
+        to: [{ name: '', address: 'ada@example.com' }],
+        cc: [],
+        bcc: [],
+        subject: 'Later',
+        body: 'Hi',
+        sendAt: '2026-11-21T08:00:00.000Z',
+      },
+      undefined,
+      [],
+      '6f1c2d3e-0000-4000-8000-000000000001',
+    );
+    const cancelled: boolean = await provider.cancelScheduledSend('6f1c2d3e-0000-4000-8000-000000000001');
+
+    const patched: string = http.sent[1]?.body ?? '';
+    expect(patched).toContain('"id":"SystemTime 0x3FEF","value":"2026-11-21T08:00:00.000Z"');
+    expect(patched).toContain('OrbitScheduleId","value":"6f1c2d3e-0000-4000-8000-000000000001"');
+    expect(decodeURIComponent(http.sent[3]?.url ?? '')).toContain("ep/value eq '6f1c2d3e-0000-4000-8000-000000000001'");
+    expect(cancelled).toBe(true);
+  });
+
   it('puts a folder id in a path only escaped', async (): Promise<void> => {
     const odd: MailFolder = { ...inbox(), id: asFolderId('a/../b?x=1'), role: MailFolderRole.Other };
     http.reply({ method: HttpMethod.Patch, url: /mailFolders\/a%2F\.\.%2Fb%3Fx%3D1$/, status: 200, body: {} });

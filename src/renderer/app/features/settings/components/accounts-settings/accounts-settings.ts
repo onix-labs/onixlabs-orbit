@@ -1,3 +1,6 @@
+import { Select } from '@pebble/components/select/select';
+import type { SelectOption } from '@pebble/components/select/select-option';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { DialogRef } from '@angular/cdk/dialog';
 import {
   ChangeDetectionStrategy,
@@ -70,6 +73,7 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
     ListItem,
     MailNotificationSettingsPanel,
     MailStorageSettingsPanel,
+    Select,
     Notice,
     Switch,
     TextField,
@@ -97,6 +101,15 @@ export class AccountsSettings implements OnInit {
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   /** Mail replies go below the quoted original rather than above it. */
   protected readonly replyBelowQuote: WritableSignal<boolean> = signal<boolean>(false);
+  /** How long a sent message is held for Undo, in seconds, as the select names it. */
+  protected readonly undoSend: WritableSignal<string> = signal<string>('0');
+  protected readonly undoSendOptions: ReadonlyArray<SelectOption> = [
+    { value: '0', label: 'Off' },
+    { value: '5', label: '5 seconds' },
+    { value: '10', label: '10 seconds' },
+    { value: '20', label: '20 seconds' },
+    { value: '30', label: '30 seconds' },
+  ];
   protected readonly microsoftError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly googleError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly form: FormGroup<SignInSetupControls>;
@@ -266,7 +279,9 @@ export class AccountsSettings implements OnInit {
     this.accounts.set(await this.bridge.accounts.list());
     this.show(await this.bridge.accounts.getSignInSettings());
     try {
-      this.replyBelowQuote.set((await this.bridge.mail.getComposeSettings()).isReplyBelowQuote);
+      const settings: ComposeSettings = await this.bridge.mail.getComposeSettings();
+      this.replyBelowQuote.set(settings.isReplyBelowQuote);
+      this.undoSend.set(String(settings.undoSendSeconds));
     } catch {
       // The switch shows the default; changing it tries again.
     }
@@ -275,9 +290,23 @@ export class AccountsSettings implements OnInit {
   protected async setReplyBelowQuote(isReplyBelowQuote: boolean): Promise<void> {
     this.replyBelowQuote.set(isReplyBelowQuote);
     try {
-      await this.bridge.mail.saveComposeSettings({ isReplyBelowQuote });
+      await this.bridge.mail.saveComposeSettings({ isReplyBelowQuote, undoSendSeconds: Number(this.undoSend()) });
     } catch {
       this.replyBelowQuote.set(!isReplyBelowQuote);
+      this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
+    }
+  }
+
+  protected async setUndoSend(seconds: string): Promise<void> {
+    const before: string = this.undoSend();
+    this.undoSend.set(seconds);
+    try {
+      await this.bridge.mail.saveComposeSettings({
+        isReplyBelowQuote: this.replyBelowQuote(),
+        undoSendSeconds: Number(seconds),
+      });
+    } catch {
+      this.undoSend.set(before);
       this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
     }
   }

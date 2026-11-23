@@ -60,6 +60,15 @@
     Write mail replies below the quoted message
   </pebble-switch>
 
+  <pebble-select
+    class="accounts__undo-send"
+    label="Undo Send: hold each message for"
+    data-testid="undo-send"
+    [options]="undoSendOptions"
+    [value]="undoSend()"
+    (valueChange)="setUndoSend($event)"
+  />
+
   <app-mail-notification-settings [accounts]="accounts()" />
   <app-mail-storage-settings />
 

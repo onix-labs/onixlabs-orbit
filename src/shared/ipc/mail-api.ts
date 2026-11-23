@@ -1,3 +1,8 @@
+import type { HeldSendRef } from '../mail/held-send-ref';
+import type { ScheduledMail } from '../mail/scheduled-mail';
+import type { CancelScheduledRequest } from '../mail/cancel-scheduled-request';
+import type { SnoozeRequest } from '../mail/snooze-request';
+import type { SnoozedMail } from '../mail/snoozed-mail';
 import type { MailStorage } from '../mail/mail-storage';
 import type { StorageLimitRequest } from '../mail/storage-limit-request';
 import type { OutboxNoticeListener } from '../mail/outbox-notice-listener';
@@ -136,6 +141,13 @@ export interface MailApi {
   getStorage(): Promise<MailStorage>;
   setStorageLimit(request: StorageLimitRequest): Promise<boolean>;
   clearDownloads(): Promise<boolean>;
+  /** Takes back a message held for Undo; `false` when it already went. */
+  cancelHeld(ref: HeldSendRef): Promise<boolean>;
+  listScheduled(): Promise<ReadonlyArray<ScheduledMail>>;
+  cancelScheduled(request: CancelScheduledRequest): Promise<UnsentDraft | null>;
+  snooze(request: SnoozeRequest): Promise<boolean>;
+  listSnoozed(): Promise<ReadonlyArray<SnoozedMail>>;
+  unsnooze(ref: MessageRef): Promise<boolean>;
   /** A change made offline couldn't be made, and was put back. */
   onOutboxRefused(listener: OutboxNoticeListener): Unsubscribe;
   /** How far attachments this window asked for have got. */

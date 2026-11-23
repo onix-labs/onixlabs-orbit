@@ -1,3 +1,4 @@
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
@@ -32,6 +33,8 @@ import { ComposeDialog } from './compose-dialog';
 class ClosingRef {
   public result: ComposeAction | undefined = undefined;
   public closed: boolean = false;
+  /** The pane the window sits in, which steps aside while a send is held for Undo. */
+  public readonly overlayRef: { readonly hostElement: HTMLElement } = { hostElement: document.createElement('div') };
 
   public close(result?: ComposeAction): void {
     this.closed = true;
@@ -56,6 +59,13 @@ class ScriptedOutbox implements ComposeOutbox {
 
   public async saveDraft(mail: OutgoingMail): Promise<boolean> {
     this.drafts.push(mail);
+    return Promise.resolve(true);
+  }
+
+  public readonly cancelledHolds: Array<number> = [];
+
+  public async cancelHeld(heldId: number): Promise<boolean> {
+    this.cancelledHolds.push(heldId);
     return Promise.resolve(true);
   }
 
@@ -184,6 +194,52 @@ describe('ComposeDialog', (): void => {
     type(fixture, 'Subject', 'Hello');
     type(fixture, 'Message', 'Hi <b>Ada</b>');
   }
+
+  it('steps aside while a send is held, and comes back with what was written when Undo is pressed', async (): Promise<void> => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      outbox.answers = [{ isSent: true, heldId: 7, heldUntil: new Date(Date.now() + 10_000).toISOString() }];
+      writeToAda();
+      queryByTestId(fixture, 'compose-send')?.click();
+      await vi.waitFor((): void => {
+        expect(ref.overlayRef.hostElement.style.visibility).toBe('hidden');
+      });
+      expect(ref.closed).toBe(false);
+
+      const toasts: PebbleToasts = TestBed.inject(PebbleToasts);
+      const undo: (() => void) | undefined = toasts.toasts()[0]?.action?.run;
+      undo?.();
+      await vi.waitFor((): void => {
+        expect(outbox.cancelledHolds).toEqual([7]);
+        expect(ref.overlayRef.hostElement.style.visibility).toBe('');
+      });
+      vi.advanceTimersByTime(11_000);
+
+      expect(ref.closed).toBe(false);
+      expect(valueOf(fixture, 'Subject')).toBe('Hello');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes once a held send goes', async (): Promise<void> => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      outbox.answers = [{ isSent: true, heldId: 8, heldUntil: new Date(Date.now() + 10_000).toISOString() }];
+      writeToAda();
+      queryByTestId(fixture, 'compose-send')?.click();
+      await vi.waitFor((): void => {
+        expect(ref.overlayRef.hostElement.style.visibility).toBe('hidden');
+      });
+
+      vi.advanceTimersByTime(11_000);
+
+      expect(ref.closed).toBe(true);
+      expect(outbox.cancelledHolds).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('will not send without a recipient', async (): Promise<void> => {
     queryByTestId(fixture, 'compose-send')?.click();

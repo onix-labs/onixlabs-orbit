@@ -1,7 +1,9 @@
 /**
- * Whether a message went at once, or waits in the outbox for the connection to come back.
+ * What became of a message sent: gone, waiting for the connection, held for Undo, or set to go later.
  */
 export enum SendOutcome {
   Sent = 'sent',
   Queued = 'queued',
+  Held = 'held',
+  Scheduled = 'scheduled',
 }

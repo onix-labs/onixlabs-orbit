@@ -142,4 +142,25 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       'ALTER TABLE mail_bodies ADD COLUMN used_at INTEGER',
     ],
   },
+  {
+    version: 208,
+    description: 'Messages held for Undo or sent later, and messages snoozed',
+    statements: [
+      'ALTER TABLE mail_outbox ADD COLUMN not_before INTEGER',
+      `CREATE TABLE mail_scheduled (
+        schedule_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        send_at INTEGER NOT NULL,
+        mail_json TEXT NOT NULL
+      )`,
+      `CREATE TABLE mail_snoozes (
+        account_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        until INTEGER NOT NULL,
+        subject TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        PRIMARY KEY (account_id, message_id)
+      )`,
+    ],
+  },
 ];

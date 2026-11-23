@@ -11,6 +11,8 @@ import type { StagedAttachmentId } from './staged-attachment-id';
  * formatting editor writes it), turned into HTML when it is sent, or plain text when it says so.
  */
 export interface OutgoingMail {
+  /** When to send it, ISO 8601, for Send Later; left out to send now. */
+  readonly sendAt?: string | undefined;
   readonly accountId: AccountId;
   readonly mode: ComposeMode;
   /** The message replied to or forwarded; required unless the mode is `New`. */

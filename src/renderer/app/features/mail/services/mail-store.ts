@@ -87,6 +87,21 @@ const bulkVerbs: ReadonlyMap<BulkAction, string> = new Map<BulkAction, string>([
   [BulkAction.NotJunk, 'Moved to the inbox'],
 ]);
 
+/** Where pinned rows are kept between launches. */
+const pinnedKey: string = 'orbit.mail.pinned';
+
+// What was pinned last time; anything unreadable starts with nothing pinned.
+function readPins(): ReadonlySet<string> {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(pinnedKey) ?? '[]');
+    return new Set<string>(
+      Array.isArray(kept) ? kept.filter((key: unknown): key is string => typeof key === 'string').slice(0, 500) : [],
+    );
+  } catch {
+    return new Set<string>();
+  }
+}
+
 /** The most messages the service takes in one request. */
 const batchLimit: number = 1000;
 
@@ -132,8 +147,14 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       const rows: ReadonlyArray<MailConversation> = this.isConversationView()
         ? groupConversations(this.viewed())
         : singleConversations(this.viewed());
-      // Grouping puts the newest first, so the order is turned round after it.
-      return this.listView().isOldestFirst ? [...rows].reverse() : rows;
+      // Grouping puts the newest first, so the order is turned round after it; pinned rows lead.
+      const ordered: ReadonlyArray<MailConversation> = this.listView().isOldestFirst ? [...rows].reverse() : rows;
+      const pinned: ReadonlySet<string> = this.pins();
+      const isPinned: (row: MailConversation) => boolean = (row: MailConversation): boolean =>
+        row.messages.some((message: MailMessageSummary): boolean => pinned.has(`${message.accountId}/${message.id}`));
+      return pinned.size === 0
+        ? ordered
+        : [...ordered.filter(isPinned), ...ordered.filter((row: MailConversation): boolean => !isPinned(row))];
     },
   );
   /** The rows chosen for acting on together, by their newest message. */
@@ -181,6 +202,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   public readonly thread: Signal<ReadonlyArray<MailMessageSummary>>;
   /** The mail services can't be reached. */
   public readonly isOffline: Signal<boolean>;
+  /** Rows kept at the top, by account and message id. */
+  public readonly pinned: Signal<ReadonlySet<string>>;
   /** Changes made offline, waiting to go. */
   public readonly waiting: Signal<number>;
   /** Attachments being fetched, by id, with how far each has got. */
@@ -208,6 +231,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     ReadonlyArray<MailMessageSummary>
   >([]);
   private readonly offline: WritableSignal<boolean> = signal<boolean>(false);
+  /** Rows kept at the top, by account and message; kept on this computer. */
+  private readonly pins: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(readPins());
   private readonly waitingCount: WritableSignal<number> = signal<number>(0);
   private readonly transferList: WritableSignal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>> = signal<
     ReadonlyMap<MailAttachmentId, AttachmentTransfer>
@@ -298,6 +323,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.thread = this.threadList.asReadonly();
     this.transfers = this.transferList.asReadonly();
     this.isOffline = this.offline.asReadonly();
+    this.pinned = this.pins.asReadonly();
     this.waiting = this.waitingCount.asReadonly();
     this.selectedRows = this.selected.asReadonly();
     this.view = this.listView.asReadonly();
@@ -837,6 +863,60 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     }
   }
 
+  /**
+   * Takes back a message held for Undo.
+   * @param heldId Its id.
+   * @returns Returns `false` when it already went.
+   */
+  public async cancelHeld(heldId: number): Promise<boolean> {
+    try {
+      return await this.bridge.mail.cancelHeld({ heldId });
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Snoozes the open message until a time: it leaves the inbox and comes back unread then.
+   * @param until When, ISO 8601.
+   */
+  public async snooze(until: string): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message === undefined) {
+      return;
+    }
+    try {
+      await this.bridge.mail.snooze({ accountId: message.accountId, messageId: message.id, until });
+      this.toasts.show(
+        `Snoozed until ${new Date(until).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`,
+        Intent.Neutral,
+      );
+      this.openMessage.set(undefined);
+      await this.reload();
+    } catch {
+      this.toasts.show('Orbit could not snooze that message.', Intent.Danger);
+    }
+  }
+
+  /** Keeps a row at the top of the list, or lets it go back to its place; kept on this computer. */
+  public togglePinned(message: MailMessageSummary): void {
+    const key: string = `${message.accountId}/${message.id}`;
+    const next: Set<string> = new Set<string>(this.pins());
+    if (!next.delete(key)) {
+      next.add(key);
+    }
+    this.pins.set(next);
+    try {
+      localStorage.setItem(pinnedKey, JSON.stringify([...next].slice(0, 500)));
+    } catch {
+      // Pinning still works for now when it can't be kept.
+    }
+  }
+
+  public isPinned(message: MailMessageSummary): boolean {
+    return this.pins().has(`${message.accountId}/${message.id}`);
+  }
+
   /** Shows the open message's pictures this once. */
   public showImages(): void {
     const message: MailMessage | undefined = this.openMessage();
@@ -1087,7 +1167,23 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    */
   public async send(mail: OutgoingMail): Promise<MailSendResult> {
     const result: MailSendResult = await this.bridge.mail.send(mail);
-    if (result.isQueued === true) {
+    if (result.heldId !== undefined && result.scheduledFor === undefined) {
+      // Held for Undo: the compose window says so, and takes it back if asked.
+    } else if (result.scheduledFor !== undefined) {
+      const when: string = new Date(result.scheduledFor).toLocaleString(undefined, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      this.toasts.show(
+        result.isHeldByOrbit === true
+          ? `Scheduled for ${when}. Orbit sends it, so leave it running then.`
+          : `Scheduled for ${when}. It goes even if Orbit is closed.`,
+        Intent.Success,
+      );
+    } else if (result.isQueued === true) {
       this.toasts.show(
         'Orbit is offline, so the message waits in the outbox. It goes when the connection is back.',
         Intent.Neutral,
@@ -1136,7 +1232,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     try {
       return await this.bridge.mail.getComposeSettings();
     } catch {
-      return { isReplyBelowQuote: false };
+      return { isReplyBelowQuote: false, undoSendSeconds: 0 };
     }
   }
 

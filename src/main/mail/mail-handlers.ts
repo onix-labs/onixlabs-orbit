@@ -1,4 +1,4 @@
-import { SendOutcome } from './outbox/send-outcome';
+import { resultOf } from './outbox/result-of';
 import { allowSenderImagesContract } from '@shared/ipc/contracts/allow-sender-images-contract';
 import { archiveMailMessageContract } from '@shared/ipc/contracts/archive-mail-message-contract';
 import { deleteMailMessageContract } from '@shared/ipc/contracts/delete-mail-message-contract';
@@ -80,6 +80,8 @@ export class MailHandlers {
   public constructor(
     private readonly mail: MailService,
     private readonly logger: AppLogger,
+    /** How long a sent message is held for Undo, as the user set it. */
+    private readonly holdSeconds: () => Promise<number> = async (): Promise<number> => Promise.resolve(0),
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -178,8 +180,7 @@ export class MailHandlers {
   // A failed send is answered, not thrown, so the window keeps the message and says why.
   private async send(mail: OutgoingMail): Promise<MailSendResult> {
     try {
-      const outcome: SendOutcome = await this.mail.send(mail);
-      return outcome === SendOutcome.Queued ? { isSent: true, isQueued: true } : { isSent: true };
+      return resultOf(await this.mail.send(mail, await this.holdSeconds()));
     } catch (error: unknown) {
       this.logger.warn('mail', 'Sending a message failed.', error);
       return { isSent: false, failure: classifySendFailure(error) };

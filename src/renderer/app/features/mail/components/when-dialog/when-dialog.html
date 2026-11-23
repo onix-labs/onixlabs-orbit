@@ -1,0 +1,24 @@
+<form data-testid="when-dialog" (submit)="chooseOwn($event)">
+  <pebble-dialog [heading]="data.heading">
+    <ul class="when__choices">
+      @for (choice of data.choices; track choice.at) {
+        <li>
+          <button type="button" class="when__choice" data-testid="when-choice" (click)="choose(choice.at)">
+            {{ choice.label }}
+          </button>
+        </li>
+      }
+    </ul>
+    <label class="when__own">
+      <span>Or choose a date and time</span>
+      <input type="datetime-local" data-testid="when-own" [formControl]="own" />
+    </label>
+    @if (problem(); as text) {
+      <p class="when__problem" role="alert">{{ text }}</p>
+    }
+    <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions data-testid="when-confirm" [variant]="primary">
+      {{ data.confirmLabel }}
+    </button>
+  </pebble-dialog>
+</form>

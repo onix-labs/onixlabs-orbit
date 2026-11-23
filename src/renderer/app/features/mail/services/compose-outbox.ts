@@ -16,6 +16,13 @@ export interface ComposeOutbox extends AddressBook {
   send(mail: OutgoingMail): Promise<MailSendResult>;
 
   /**
+   * Takes back a message held for Undo.
+   * @param heldId Its id.
+   * @returns Returns `false` when it already went.
+   */
+  cancelHeld(heldId: number): Promise<boolean>;
+
+  /**
    * Keeps what was written in the account's Drafts folder.
    * @param mail What was written.
    * @returns Returns `false` when it couldn't be saved.

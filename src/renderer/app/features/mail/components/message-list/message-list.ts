@@ -44,6 +44,8 @@ export class MessageList {
   public readonly selected: InputSignal<MailMessage | undefined> = input<MailMessage | undefined>(undefined);
   public readonly now: InputSignal<Date> = input<Date>(new Date());
   public readonly open: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();
+  /** Rows pinned to the top, by account and message id. */
+  public readonly pinned: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set<string>());
   /** The rows chosen for acting on together, by {@link rowKey}. */
   public readonly checked: InputSignal<ReadonlySet<string>> = input<ReadonlySet<string>>(new Set<string>());
   /** ⌘-click (Ctrl-click elsewhere): a row in or out of the selection. */
@@ -82,6 +84,13 @@ export class MessageList {
       row.messages.some(
         (message: MailMessageSummary): boolean => message.id === open.id && message.accountId === open.accountId,
       )
+    );
+  }
+
+  protected isPinned(row: MailConversation): boolean {
+    const pinned: ReadonlySet<string> = this.pinned();
+    return row.messages.some((message: MailMessageSummary): boolean =>
+      pinned.has(`${message.accountId}/${message.id}`),
     );
   }
 

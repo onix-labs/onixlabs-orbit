@@ -1,3 +1,5 @@
+import { MailScheduledStore } from '../mail/outbox/mail-scheduled-store';
+import { MailSnoozeStore } from '../mail/outbox/mail-snooze-store';
 import type { RigOffline } from './rig-offline';
 import { ConnectionState } from '../mail/outbox/connection-state';
 import { MailOutboxStore } from '../mail/outbox/mail-outbox-store';
@@ -90,7 +92,8 @@ export class MailTestRig {
   public static async create(olderCount: number = 0): Promise<MailTestRig> {
     const database: InProcessDatabase = await createMailTestDatabase();
     const start: number = Date.parse('2026-11-20T09:00:00.000Z');
-    const now: () => number = (): number => start;
+    const clock: { at: number } = { at: start };
+    const now: () => number = (): number => clock.at;
     const secrets: SecretStore = new SecretStore(database, new MaskingEncryption());
     const accounts: AccountStore = new AccountStore(database);
     const directory: OrbitAccountDirectory = new OrbitAccountDirectory(
@@ -177,6 +180,8 @@ export class MailTestRig {
         refused: (text: string): void => {
           refused.push(text);
         },
+        scheduled: new MailScheduledStore(database),
+        snoozes: new MailSnoozeStore(database),
       },
       new MailStorageSettingsStore(database),
     );
@@ -204,6 +209,9 @@ export class MailTestRig {
         refused,
         setOffline: (isOffline: boolean): void => {
           offlineSwitch.isOffline = isOffline;
+        },
+        advance: (milliseconds: number): void => {
+          clock.at += milliseconds;
         },
       },
     );

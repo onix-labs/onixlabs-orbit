@@ -210,6 +210,28 @@
                 Empty {{ store.selectedFolder()?.name }}
               </button>
             }
+            <button
+              type="button"
+              pebble-button
+              title="Messages set to send later"
+              data-testid="show-scheduled"
+              [size]="small"
+              [variant]="ghost"
+              (click)="showScheduled()"
+            >
+              <pebble-icon name="paper-plane-tilt" label="Scheduled" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Snoozed messages"
+              data-testid="show-snoozed"
+              [size]="small"
+              [variant]="ghost"
+              (click)="showSnoozed()"
+            >
+              <pebble-icon name="clock" label="Snoozed" />
+            </button>
             @if (!isSearching()) {
               <button
                 type="button"
@@ -442,6 +464,7 @@
               [viewport]="viewport()"
               [footer]="listFooter()"
               [checked]="store.selectedRows()"
+              [pinned]="store.pinned()"
               (open)="open($event)"
               (toggleRow)="store.toggleSelected($event)"
               (extendTo)="store.selectThrough($event)"
@@ -492,6 +515,9 @@
             (savePdf)="store.savePdf($event)"
             (viewSource)="viewSource(message)"
             (unsubscribe)="unsubscribe(message)"
+            (snooze)="snooze()"
+            (togglePin)="store.togglePinned(message)"
+            [isPinned]="store.isPinned(message)"
           />
         } @else if (store.isOpening()) {
           <div class="mail__loading"><pebble-spinner label="Opening message" /></div>

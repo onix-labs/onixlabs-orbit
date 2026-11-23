@@ -38,8 +38,8 @@ import { inlinePictureLimits } from '../providers/inline-picture-limits';
 import type { GraphFolderPageDto } from './dto/graph-folder-page-dto';
 import { graphFolderPageSchema } from './dto/graph-folder-page-schema';
 import type { GraphIdDto } from './dto/graph-id-dto';
-import { graphIdSchema } from './dto/graph-id-schema';
 import type { GraphIdPageDto } from './dto/graph-id-page-dto';
+import { graphIdSchema } from './dto/graph-id-schema';
 import { graphIdPageSchema } from './dto/graph-id-page-schema';
 import type { GraphMessageDto } from './dto/graph-message-dto';
 import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
@@ -85,6 +85,10 @@ const firstSyncDays: number = 30;
 
 /** At most this many folders have their subfolders listed, at every level together. */
 const maximumParents: number = 200;
+/** Exchange's deferred send time (PidTagDeferredSendTime). */
+const deferredSendTime: string = 'SystemTime 0x3FEF';
+/** Orbit's own property naming a message it scheduled, to find it in the Outbox. */
+const orbitScheduleProperty: string = 'String {3f0b1c8e-2a4d-4f63-9a51-6d1e0c7b9e22} Name OrbitScheduleId';
 /** At most this many folders are listed from one mailbox. */
 const maximumFolders: number = 1000;
 /** Where a folder moved to the top level goes: Graph's name for the root of the mailbox. */
@@ -344,6 +348,43 @@ export class GraphMailProvider extends MailProvider {
       await this.discardDraft(draftId);
       throw error;
     }
+  }
+
+  public override readonly canScheduleSend: boolean = true;
+
+  // Exchange holds a message in the Outbox until its deferred send time (PidTagDeferredSendTime),
+  // so it goes with Orbit closed. Orbit's own property names it, to find it again to cancel.
+  public override async scheduleSend(
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment>,
+    scheduleId: string,
+  ): Promise<void> {
+    const draftId: MailMessageId = await this.createDraft(mail, original, outgoingHtml(mail), attachments);
+    try {
+      await this.graph.patch(`/me/messages/${encodeURIComponent(draftId)}`, {
+        singleValueExtendedProperties: [
+          { id: deferredSendTime, value: mail.sendAt ?? new Date(this.now()).toISOString() },
+          { id: orbitScheduleProperty, value: scheduleId },
+        ],
+      });
+      await this.graph.postWithoutAnswer(`/me/messages/${encodeURIComponent(draftId)}/send`, {});
+    } catch (error: unknown) {
+      await this.discardDraft(draftId);
+      throw error;
+    }
+  }
+
+  public override async cancelScheduledSend(scheduleId: string): Promise<boolean> {
+    const filter: string = `singleValueExtendedProperties/Any(ep: ep/id eq '${orbitScheduleProperty}' and ep/value eq '${scheduleId}')`;
+    const page: GraphIdPageDto = await this.graph.get(
+      `/me/mailFolders/outbox/messages?$filter=${encodeURIComponent(filter)}&$select=id`,
+      graphIdPageSchema,
+    );
+    for (const message of page.value) {
+      await this.graph.delete(`/me/messages/${encodeURIComponent(message.id)}`);
+    }
+    return page.value.length > 0;
   }
 
   public async sendCalendarReply(reply: CalendarReply): Promise<void> {

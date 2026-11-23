@@ -1,3 +1,13 @@
+import { randomUUID } from 'node:crypto';
+import type { SendReceipt } from './outbox/send-receipt';
+import type { ScheduledRecord } from './outbox/scheduled-record';
+import type { SnoozeRecord } from './outbox/snooze-record';
+import type { MailSnoozeStore } from './outbox/mail-snooze-store';
+import type { ScheduledMail } from '@shared/mail/scheduled-mail';
+import type { CancelScheduledRequest } from '@shared/mail/cancel-scheduled-request';
+import type { SnoozeRequest } from '@shared/mail/snooze-request';
+import type { SnoozedMail } from '@shared/mail/snoozed-mail';
+import { formatAddressList } from '@shared/mail/format-address-list';
 import type { MailStorage } from '@shared/mail/mail-storage';
 import { defaultDownloadLimitMegabytes } from '@shared/mail/default-download-limit-megabytes';
 import type { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
@@ -113,6 +123,8 @@ import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
+/** A snooze that comes back this much after its time is said to be late. */
+const lateSnoozeMilliseconds: number = 5 * 60 * 1000;
 /** Messages this recent have their text fetched ahead. */
 const fetchAheadDays: number = 14;
 /** At most this many are fetched ahead each sync. */
@@ -634,40 +646,269 @@ export class MailService {
    * @returns Returns `true`.
    */
   /**
-   * Sends a message, or, with no connection, keeps it (with its files) in the outbox to send when
-   * the connection comes back.
+   * Sends a message. Held first for Undo when the user wants that; with no connection, kept (with
+   * its files) in the outbox to go when the connection comes back. One set to send later is handed
+   * to its service to hold where the service can, and otherwise held by Orbit until then.
    * @param mail What the user wrote.
-   * @returns Returns whether it went now or waits.
+   * @param holdSeconds How long to hold it for Undo; 0 for not at all.
+   * @returns Returns what became of it.
    */
-  public async send(mail: OutgoingMail): Promise<SendOutcome> {
+  public async send(mail: OutgoingMail, holdSeconds: number = 0): Promise<SendReceipt> {
     const account: Account = await this.account(mail.accountId);
+    const provider: MailProvider = this.provider(account);
     const attachments: ReadonlyArray<OutgoingAttachment> = await this.attachmentsOf(mail, account);
+    const now: number = this.now();
+    const sendAt: number | undefined = mail.sendAt === undefined ? undefined : Date.parse(mail.sendAt);
+    const isLater: boolean = sendAt !== undefined && sendAt > now + 60_000;
+    const offline: MailOutbox | undefined = this.offline;
+    if (offline !== undefined && ((isLater && !provider.canScheduleSend) || (!isLater && holdSeconds > 0))) {
+      const until: number = isLater && sendAt !== undefined ? sendAt : now + holdSeconds * 1000;
+      const heldId: number = await offline.store.addSend(account.id, this.queuedSendOf(mail, attachments), until);
+      offline.wakeIn?.(until - now + 250);
+      return isLater
+        ? { outcome: SendOutcome.Scheduled, heldId, until, isHeldByOrbit: true }
+        : { outcome: SendOutcome.Held, heldId, until };
+    }
     try {
-      await this.provider(account).send(mail, await this.original(mail), attachments);
+      if (isLater && sendAt !== undefined) {
+        await this.handOverScheduled(account, provider, mail, attachments, sendAt);
+      } else {
+        await provider.send(mail, await this.original(mail), attachments);
+      }
     } catch (error: unknown) {
-      if (!(error instanceof NetworkError) || this.offline === undefined) {
+      if (!(error instanceof NetworkError) || offline === undefined) {
         throw error;
       }
-      this.offline.connection.markOffline();
-      await this.offline.store.addSend(account.id, {
-        mail,
-        files: attachments.map((file: OutgoingAttachment): QueuedFile => ({
-          name: file.name,
-          contentType: file.contentType,
-          base64: Buffer.from(file.bytes).toString('base64'),
-          ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
-        })),
-      });
+      offline.connection.markOffline();
+      await offline.store.addSend(account.id, this.queuedSendOf(mail, attachments));
       this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
       await this.onChanged(account.id);
-      return SendOutcome.Queued;
+      return { outcome: SendOutcome.Queued };
     }
-    this.offline?.connection.markOnline();
+    offline?.connection.markOnline();
     this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
     await this.forgetDraftOf(mail, account);
     this.syncSoon();
-    return SendOutcome.Sent;
+    return isLater && sendAt !== undefined
+      ? { outcome: SendOutcome.Scheduled, until: sendAt, isHeldByOrbit: false }
+      : { outcome: SendOutcome.Sent };
+  }
+
+  /**
+   * Takes back a message held for Undo, while it still waits. Its files stay staged, so the window
+   * that wrote it can carry on with it.
+   * @param heldId Its id in the outbox.
+   * @returns Returns `false` when it already went.
+   */
+  public async cancelHeld(heldId: number): Promise<boolean> {
+    return (await this.offline?.store.takeHeld(heldId, this.now())) !== undefined;
+  }
+
+  /** Messages set to send later, held by Orbit or by their service, soonest first. */
+  public async listScheduled(): Promise<ReadonlyArray<ScheduledMail>> {
+    if (this.offline === undefined) {
+      return [];
+    }
+    const now: number = this.now();
+    const local: ReadonlyArray<ScheduledMail> = (await this.offline.store.list()).flatMap(
+      (entry: OutboxEntry): ReadonlyArray<ScheduledMail> =>
+        entry.kind === OutboxKind.Send && entry.payload.mail.sendAt !== undefined && (entry.notBefore ?? 0) > now
+          ? [
+              {
+                id: `local:${String(entry.id)}`,
+                accountId: entry.accountId,
+                subject: entry.payload.mail.subject,
+                to: formatAddressList(entry.payload.mail.to),
+                sendAt: new Date(entry.notBefore ?? now).toISOString(),
+                isHeldByOrbit: true,
+              },
+            ]
+          : [],
+    );
+    const remote: ReadonlyArray<ScheduledMail> = ((await this.offline.scheduled?.list(now)) ?? []).map(
+      (record: ScheduledRecord): ScheduledMail => ({
+        id: `remote:${record.scheduleId}`,
+        accountId: record.accountId,
+        subject: record.mail.subject,
+        to: formatAddressList(record.mail.to),
+        sendAt: new Date(record.sendAt).toISOString(),
+        isHeldByOrbit: false,
+      }),
+    );
+    return [...local, ...remote].sort((a: ScheduledMail, b: ScheduledMail): number => a.sendAt.localeCompare(b.sendAt));
+  }
+
+  /**
+   * Takes back a message set to send later, from Orbit or from its service.
+   * @param request Which, and whether to keep it as an unsent message to edit.
+   * @returns Returns the unsent message when kept, else `null`.
+   * @throws MailUnsupportedError when it already went.
+   */
+  public async cancelScheduled(request: CancelScheduledRequest): Promise<UnsentDraft | null> {
+    const [where, key]: [string, string] = [
+      request.id.slice(0, request.id.indexOf(':')),
+      request.id.slice(request.id.indexOf(':') + 1),
+    ];
+    let mail: OutgoingMail | undefined;
+    if (where === 'local') {
+      const entry: OutboxEntry | undefined = await this.offline?.store.takeHeld(Number(key), this.now());
+      mail = entry?.kind === OutboxKind.Send ? entry.payload.mail : undefined;
+    } else {
+      const record: ScheduledRecord | undefined = (await this.offline?.scheduled?.list(this.now()))?.find(
+        (candidate: ScheduledRecord): boolean => candidate.scheduleId === key,
+      );
+      if (
+        record !== undefined &&
+        (await this.provider(await this.account(record.accountId)).cancelScheduledSend(key))
+      ) {
+        await this.offline?.scheduled?.remove(key);
+        mail = record.mail;
+      }
+    }
+    if (mail === undefined) {
+      throw new MailUnsupportedError('That message already went.');
+    }
+    if (!request.keepAsDraft) {
+      return null;
+    }
+    const kept: OutgoingMail = { ...mail, sendAt: undefined };
+    const localId: LocalDraftId = createLocalDraftId();
+    await this.localDrafts.save(localId, undefined, kept, this.now());
+    return { localId, mail: kept, savedAt: new Date(this.now()).toISOString() };
+  }
+
+  /**
+   * Hides a message from the inbox until a time, when it comes back unread. It is archived until
+   * then; Orbit brings it back, so it comes late if Orbit isn't running then.
+   * @param request The message and when.
+   * @returns Returns `true`.
+   */
+  public async snooze(request: SnoozeRequest): Promise<boolean> {
+    const until: number = Date.parse(request.until);
+    if (!(until > this.now()) || this.offline?.snoozes === undefined) {
+      throw new MailUnsupportedError('A snooze ends in the future.');
+    }
+    const summary: MailMessageSummary = await this.summary(request);
+    const archived: BulkMailResult = await this.applyToMany({
+      accountId: request.accountId,
+      messageIds: [request.messageId],
+      action: BulkAction.Archive,
+    });
+    await this.offline.snoozes.add({
+      accountId: request.accountId,
+      messageId: archived.moved[0]?.id ?? request.messageId,
+      until,
+      subject: summary.subject,
+      sender: summary.from.name === '' ? summary.from.address : summary.from.name,
+    });
+    this.offline.wakeIn?.(until - this.now() + 250);
+    return true;
+  }
+
+  /** Messages snoozed, soonest back first. */
+  public async listSnoozed(): Promise<ReadonlyArray<SnoozedMail>> {
+    return ((await this.offline?.snoozes?.list()) ?? []).map((record: SnoozeRecord): SnoozedMail => ({
+      accountId: record.accountId,
+      messageId: record.messageId,
+      subject: record.subject,
+      from: record.sender,
+      until: new Date(record.until).toISOString(),
+    }));
+  }
+
+  /**
+   * Brings a snoozed message back now.
+   * @param ref The message.
+   * @returns Returns `true`.
+   */
+  public async unsnooze(ref: MessageRef): Promise<boolean> {
+    const record: SnoozeRecord | undefined = (await this.offline?.snoozes?.list())?.find(
+      (candidate: SnoozeRecord): boolean =>
+        candidate.accountId === ref.accountId && candidate.messageId === ref.messageId,
+    );
+    if (record !== undefined) {
+      await this.bringBack(record, false);
+    }
+    return true;
+  }
+
+  /** Brings back every snooze that is due, saying so when one comes back late. */
+  public async wakeSnoozed(): Promise<void> {
+    const snoozes: MailSnoozeStore | undefined = this.offline?.snoozes;
+    if (snoozes === undefined) {
+      return;
+    }
+    const now: number = this.now();
+    for (const record of await snoozes.list()) {
+      if (record.until > now) {
+        this.offline?.wakeIn?.(record.until - now + 250);
+        return;
+      }
+      try {
+        await this.bringBack(record, now - record.until > lateSnoozeMilliseconds);
+      } catch (error: unknown) {
+        if (error instanceof NetworkError) {
+          return;
+        }
+        this.logger.warn('mail', 'A snoozed message couldn’t come back.', error);
+        await snoozes.remove(record.accountId, record.messageId);
+      }
+    }
+  }
+
+  // Back to the inbox, unread; a message that has gone meanwhile is simply forgotten.
+  private async bringBack(record: SnoozeRecord, isLate: boolean): Promise<void> {
+    const account: Account = await this.account(record.accountId);
+    const provider: MailProvider = this.provider(account);
+    const summary: MailMessageSummary | undefined = await this.cache.getSummary(account.id, record.messageId);
+    const inbox: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Inbox);
+    if (summary !== undefined && inbox !== undefined) {
+      let id: MailMessageId = summary.id;
+      if (provider.folderModel === MailFolderModel.Labels) {
+        await this.setLabel({ accountId: account.id, messageId: summary.id, folderId: inbox.id, isApplied: true });
+      } else {
+        const moved: BulkMailResult = await this.applyToMany({
+          accountId: account.id,
+          messageIds: [summary.id],
+          action: BulkAction.Move,
+          folderId: inbox.id,
+        });
+        id = moved.moved[0]?.id ?? summary.id;
+      }
+      await this.markRead({ accountId: account.id, messageId: id, isRead: false });
+    }
+    await this.offline?.snoozes?.remove(record.accountId, record.messageId);
+    if (isLate) {
+      this.offline?.refused(
+        `“${record.subject || '(no subject)'}” came back from its snooze late, as Orbit wasn’t running when it was due.`,
+      );
+    }
+  }
+
+  // Hands a message to its service to send at a time, and notes it to list or cancel.
+  private async handOverScheduled(
+    account: Account,
+    provider: MailProvider,
+    mail: OutgoingMail,
+    attachments: ReadonlyArray<OutgoingAttachment>,
+    sendAt: number,
+  ): Promise<void> {
+    const scheduleId: string = randomUUID();
+    await provider.scheduleSend(mail, await this.original(mail), attachments, scheduleId);
+    await this.offline?.scheduled?.add({ scheduleId, accountId: account.id, sendAt, mail });
+  }
+
+  private queuedSendOf(mail: OutgoingMail, attachments: ReadonlyArray<OutgoingAttachment>): QueuedSend {
+    return {
+      mail,
+      files: attachments.map((file: OutgoingAttachment): QueuedFile => ({
+        name: file.name,
+        contentType: file.contentType,
+        base64: Buffer.from(file.bytes).toString('base64'),
+        ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
+      })),
+    };
   }
 
   /**
@@ -733,6 +974,10 @@ export class MailService {
       return;
     }
     for (const entry of await this.offline.store.list()) {
+      // Held for Undo or to send later: not yet, and never in the way of other changes.
+      if (entry.notBefore !== undefined && entry.notBefore > this.now()) {
+        continue;
+      }
       try {
         if (entry.kind === OutboxKind.Send) {
           await this.replaySend(entry.accountId, entry.payload);
@@ -756,7 +1001,10 @@ export class MailService {
 
   // Whether a change must wait: the services can't be reached, or earlier changes still wait.
   private async mustWait(): Promise<boolean> {
-    return this.offline !== undefined && (this.offline.connection.isOffline || (await this.offline.store.count()) > 0);
+    return (
+      this.offline !== undefined &&
+      (this.offline.connection.isOffline || (await this.offline.store.countWaiting(this.now())) > 0)
+    );
   }
 
   // Shows a change made offline at once, and keeps it to make when the connection comes back.
@@ -852,7 +1100,14 @@ export class MailService {
       bytes: Buffer.from(file.base64, 'base64'),
       ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
     }));
-    await this.provider(account).send(queued.mail, await this.original(queued.mail), attachments);
+    const provider: MailProvider = this.provider(account);
+    const sendAt: number | undefined = queued.mail.sendAt === undefined ? undefined : Date.parse(queued.mail.sendAt);
+    if (sendAt !== undefined && sendAt > this.now() + 60_000 && provider.canScheduleSend) {
+      await this.handOverScheduled(account, provider, queued.mail, attachments, sendAt);
+    } else {
+      await provider.send(queued.mail, await this.original(queued.mail), attachments);
+    }
+    this.staging.release([...(queued.mail.attachments ?? []), ...(queued.mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...queued.mail.to, ...queued.mail.cc, ...queued.mail.bcc]);
     await this.forgetDraftOf(queued.mail, account);
     this.syncSoon();

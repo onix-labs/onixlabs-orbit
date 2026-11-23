@@ -16,4 +16,6 @@ export interface RigOffline {
   readonly refused: Array<string>;
   /** Takes the pretend inbox's connection away, or gives it back. */
   readonly setOffline: (isOffline: boolean) => void;
+  /** Moves the service's clock on. */
+  readonly advance: (milliseconds: number) => void;
 }
