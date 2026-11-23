@@ -825,12 +825,13 @@ export class MailCacheStore {
   private upsert(message: MailMessageSummary): SqliteStatement {
     return {
       sql: `INSERT INTO mail_messages (account_id, id, folder_id, thread_id, from_name, from_address, to_json, subject,
-              preview, received_at, is_read, is_flagged, has_attachments)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              preview, received_at, is_read, is_flagged, has_attachments, category)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (account_id, id) DO UPDATE SET thread_id = excluded.thread_id,
               from_name = excluded.from_name, from_address = excluded.from_address, to_json = excluded.to_json,
               subject = excluded.subject, preview = excluded.preview, received_at = excluded.received_at,
-              is_read = excluded.is_read, is_flagged = excluded.is_flagged, has_attachments = excluded.has_attachments`,
+              is_read = excluded.is_read, is_flagged = excluded.is_flagged, has_attachments = excluded.has_attachments,
+              category = excluded.category`,
       parameters: [
         message.accountId,
         message.id,
@@ -845,6 +846,7 @@ export class MailCacheStore {
         message.isRead ? 1 : 0,
         message.isFlagged ? 1 : 0,
         message.hasAttachments ? 1 : 0,
+        message.category ?? null,
       ],
     };
   }

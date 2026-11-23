@@ -1,4 +1,5 @@
 import { pretendAccount } from '@shared/accounts/pretend-account';
+import { MailCategory } from '@shared/mail/mail-category';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
@@ -31,6 +32,27 @@ async function filledCache(useFullText: boolean): Promise<MailCacheStore> {
 }
 
 describe('MailCacheStore', (): void => {
+  it('keeps the inbox tab the service sorted each message into', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(true);
+    const inbox: MailFolder | undefined = (await cache.listFolders())[0];
+    if (inbox === undefined) {
+      throw new Error('No folders.');
+    }
+    const messages: ReadonlyArray<MailMessageSummary> = await cache.listMessages(
+      { accountId: inbox.accountId, folderId: inbox.id },
+      50,
+    );
+    const newsletter: MailMessageSummary | undefined = messages.find(
+      (message: MailMessageSummary): boolean => message.subject === 'Issue 142: Calm interfaces',
+    );
+    expect(newsletter?.category).toBe(MailCategory.Promotions);
+    const dinner: MailMessageSummary | undefined = messages.find(
+      (message: MailMessageSummary): boolean => message.subject === 'Dinner on Saturday?',
+    );
+    expect(dinner).toBeDefined();
+    expect(dinner && 'category' in dinner).toBe(false);
+  });
+
   it.each([true, false])(
     'searches with full text (%s) or LIKE, safely',
     async (useFullText: boolean): Promise<void> => {

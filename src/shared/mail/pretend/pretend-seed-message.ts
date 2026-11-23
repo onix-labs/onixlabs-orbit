@@ -1,5 +1,6 @@
 import type { MailAddress } from '../mail-address';
 import type { MailBody } from '../mail-body';
+import type { MailCategory } from '../mail-category';
 import type { PretendFolderKey } from './pretend-folder-key';
 import type { PretendSeedAttachment } from './pretend-seed-attachment';
 
@@ -22,4 +23,6 @@ export interface PretendSeedMessage {
   readonly attachments: ReadonlyArray<PretendSeedAttachment>;
   /** The `List-Unsubscribe` and `List-Unsubscribe-Post` headers, for a newsletter. */
   readonly listUnsubscribe?: readonly [string, string] | undefined;
+  /** The inbox tab it is sorted into, as Gmail would. */
+  readonly category?: MailCategory | undefined;
 }

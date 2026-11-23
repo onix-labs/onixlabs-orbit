@@ -20,6 +20,8 @@ export interface GraphMessageDto {
   readonly isRead?: boolean | null | undefined;
   readonly flag?: GraphFlagDto | null | undefined;
   readonly hasAttachments?: boolean | null | undefined;
+  /** Outlook's Focused Inbox: `focused` or `other`. */
+  readonly inferenceClassification?: string | null | undefined;
   readonly parentFolderId?: string | null | undefined;
   readonly body?: GraphItemBodyDto | null | undefined;
   readonly attachments?: ReadonlyArray<GraphAttachmentDto> | null | undefined;

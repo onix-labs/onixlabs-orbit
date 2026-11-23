@@ -183,6 +183,34 @@
               Conversations
             </pebble-switch>
           </div>
+          @if (store.categories().length > 0) {
+            <div class="mail__tabs" role="tablist" aria-label="Inbox tabs" data-testid="inbox-tabs">
+              <button
+                type="button"
+                role="tab"
+                class="mail__tab"
+                data-testid="inbox-tab-all"
+                [class.mail__tab--on]="store.category() === undefined"
+                [attr.aria-selected]="store.category() === undefined"
+                (click)="store.setCategory(undefined)"
+              >
+                All
+              </button>
+              @for (category of store.categories(); track category) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="mail__tab"
+                  [attr.data-testid]="'inbox-tab-' + category"
+                  [class.mail__tab--on]="store.category() === category"
+                  [attr.aria-selected]="store.category() === category"
+                  (click)="store.setCategory(category)"
+                >
+                  {{ categoryName(category) }}
+                </button>
+              }
+            </div>
+          }
           <div class="mail__folder-actions">
             @if (store.selectedFolder() !== undefined && !isSearching()) {
               <button

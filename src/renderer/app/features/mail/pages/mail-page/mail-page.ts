@@ -1,3 +1,4 @@
+import type { MailCategory } from '@shared/mail/mail-category';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { WhenDialog } from '../../components/when-dialog/when-dialog';
 import type { WhenDialogData } from '../../components/when-dialog/when-dialog-data';
@@ -102,6 +103,7 @@ import { draftFromUnsent } from '../../services/draft-from-unsent';
 import { MailLinkOpener } from '../../services/mail-link-opener';
 import { MailShortcut } from '../../services/mail-shortcut';
 import { mailShortcutForKey } from '../../services/mail-shortcut-for-key';
+import { mailCategoryNames } from '../../services/mail-category-names';
 import { MailStore } from '../../services/mail-store';
 import { hasFilters } from '../../services/has-filters';
 import { periodStart } from '../../services/period-start';
@@ -510,6 +512,10 @@ export class MailPage implements OnInit {
     config.autoFocus = 'first-tabbable';
     config.restoreFocus = true;
     return config;
+  }
+
+  protected categoryName(category: MailCategory): string {
+    return mailCategoryNames.get(category) ?? category;
   }
 
   protected setShown(value: string): void {

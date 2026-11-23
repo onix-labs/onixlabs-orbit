@@ -1,5 +1,6 @@
 import type { AccountId } from '../accounts/account-id';
 import type { MailAddress } from './mail-address';
+import type { MailCategory } from './mail-category';
 import type { MailFolderId } from './mail-folder-id';
 import type { MailMessageId } from './mail-message-id';
 import type { MailThreadId } from './mail-thread-id';
@@ -22,4 +23,6 @@ export interface MailMessageSummary {
   readonly isRead: boolean;
   readonly isFlagged: boolean;
   readonly hasAttachments: boolean;
+  /** The inbox tab the service sorted it into, where it sorts (Outlook's Focused, Gmail's categories). */
+  readonly category?: MailCategory | undefined;
 }

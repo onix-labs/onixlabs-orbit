@@ -498,6 +498,7 @@ export class PretendMailbox {
       isRead: seed.isRead,
       isFlagged: seed.isFlagged,
       hasAttachments: files.some((file: PretendFile): boolean => file.contentId === undefined),
+      ...(seed.category === undefined ? {} : { category: seed.category }),
       body: seed.body,
       attachments: files.map((file: PretendFile): MailAttachment => ({
         id: file.id,
@@ -556,6 +557,7 @@ export class PretendMailbox {
       isRead: message.isRead,
       isFlagged: message.isFlagged,
       hasAttachments: message.hasAttachments,
+      ...(message.category === undefined ? {} : { category: message.category }),
     };
   }
 }

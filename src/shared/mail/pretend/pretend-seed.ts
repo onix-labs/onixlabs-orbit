@@ -1,3 +1,4 @@
+import { MailCategory } from '../mail-category';
 import type { MailAddress } from '../mail-address';
 import { MailBodyKind } from '../mail-body-kind';
 import { PretendFolderKey } from './pretend-folder-key';
@@ -291,6 +292,7 @@ export const pretendSeed: ReadonlyArray<PretendSeedMessage> = [
     isFlagged: false,
     body: { kind: MailBodyKind.Html, content: newsletter },
     attachments: [],
+    category: MailCategory.Promotions,
     listUnsubscribe: [
       '<https://weekindesign.example/unsubscribe?u=4471>, <mailto:leave@weekindesign.example?subject=unsubscribe>',
       'List-Unsubscribe=One-Click',
@@ -309,6 +311,7 @@ export const pretendSeed: ReadonlyArray<PretendSeedMessage> = [
     isFlagged: false,
     body: { kind: MailBodyKind.Html, content: github },
     attachments: [],
+    category: MailCategory.Updates,
   },
   {
     key: 'shipping',
@@ -323,6 +326,7 @@ export const pretendSeed: ReadonlyArray<PretendSeedMessage> = [
     isFlagged: false,
     body: { kind: MailBodyKind.Html, content: shipping },
     attachments: [],
+    category: MailCategory.Updates,
   },
   {
     key: 'invoice',

@@ -174,4 +174,9 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 210,
+    description: 'The inbox tab each message is in (Focused, Promotions)',
+    statements: ['ALTER TABLE mail_messages ADD COLUMN category TEXT'],
+  },
 ];

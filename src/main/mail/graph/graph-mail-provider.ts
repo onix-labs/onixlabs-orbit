@@ -57,7 +57,7 @@ import { runGraphBatch } from './run-graph-batch';
 import type { GraphAttachmentUploader } from './graph-attachment-uploader';
 
 const messageSelect: string =
-  'id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments,parentFolderId';
+  'id,conversationId,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,flag,hasAttachments,parentFolderId,inferenceClassification';
 const folderSelect: string = 'id,displayName,unreadItemCount,totalItemCount,childFolderCount';
 
 /** Graph's well-known folder names, and what each is for. */

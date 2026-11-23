@@ -1,3 +1,4 @@
+import { MailCategory } from '@shared/mail/mail-category';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -55,6 +56,7 @@ const message: Readonly<Record<string, unknown>> = {
   flag: { flagStatus: 'flagged' },
   hasAttachments: true,
   parentFolderId: 'inbox-id',
+  inferenceClassification: 'other',
 };
 
 describe('GraphMailProvider', (): void => {
@@ -139,7 +141,9 @@ describe('GraphMailProvider', (): void => {
       isRead: false,
       isFlagged: true,
       from: { address: 'sam@example.com' },
+      category: MailCategory.Other,
     });
+    expect(decodeURIComponent(http.sent[0]?.url ?? '')).toContain('inferenceClassification');
     expect(first.hasMore).toBe(true);
     expect(decodeURIComponent(http.sent[0]?.url ?? '')).toContain('receivedDateTime ge 2026-10-21');
     expect(http.sent[0]?.headers['prefer']).toBe('odata.maxpagesize=50');

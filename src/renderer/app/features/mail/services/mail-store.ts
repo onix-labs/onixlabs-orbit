@@ -1,3 +1,4 @@
+import { MailCategory } from '@shared/mail/mail-category';
 import type { MailChange } from '@shared/mail/mail-change';
 import type { OutboxNotice } from '@shared/mail/outbox-notice';
 import type { AttachmentPreview } from '@shared/mail/attachment-preview';
@@ -100,6 +101,37 @@ function readPins(): ReadonlySet<string> {
   } catch {
     return new Set<string>();
   }
+}
+
+/** Where the inbox tab chosen is kept between launches. */
+const categoryKey: string = 'orbit.mail.inboxTab';
+
+/** The inbox tabs in the order the services show them. */
+const categoryOrder: ReadonlyArray<MailCategory> = [
+  MailCategory.Focused,
+  MailCategory.Other,
+  MailCategory.Primary,
+  MailCategory.Social,
+  MailCategory.Promotions,
+  MailCategory.Updates,
+  MailCategory.Forums,
+];
+
+function readCategory(): MailCategory | undefined {
+  try {
+    const kept: string | null = localStorage.getItem(categoryKey);
+    return categoryOrder.find((category: MailCategory): boolean => category === kept);
+  } catch {
+    return undefined;
+  }
+}
+
+// The tab a message the service didn't sort shows under: the first, where mail from people goes.
+function isInTab(message: MailMessageSummary, tab: MailCategory): boolean {
+  if (message.category !== undefined) {
+    return message.category === tab;
+  }
+  return tab === MailCategory.Primary || tab === MailCategory.Focused;
 }
 
 /** The most messages the service takes in one request. */
@@ -249,15 +281,56 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     isWithAttachmentsOnly: false,
     isOldestFirst: false,
   });
+  private readonly chosenCategory: WritableSignal<MailCategory | undefined> = signal<MailCategory | undefined>(
+    readCategory(),
+  );
+  /**
+   * The inbox tabs the services sorted the listed mail into (Outlook's Focused and Other, Gmail's
+   * Primary, Social, Promotions…); none outside an inbox, during a search, or where nothing is sorted.
+   */
+  public readonly categories: Signal<ReadonlyArray<MailCategory>> = computed<ReadonlyArray<MailCategory>>(
+    (): ReadonlyArray<MailCategory> => {
+      const folder: MailFolder | undefined = this.selectedFolder();
+      if (this.isSearchActive() || (folder !== undefined && folder.role !== MailFolderRole.Inbox)) {
+        return [];
+      }
+      const present: Set<MailCategory> = new Set<MailCategory>();
+      for (const message of this.listed()) {
+        if (message.category !== undefined) {
+          present.add(message.category);
+        }
+      }
+      if (present.has(MailCategory.Other)) {
+        present.add(MailCategory.Focused);
+      }
+      if (
+        [...present].some(
+          (category: MailCategory): boolean => category !== MailCategory.Focused && category !== MailCategory.Other,
+        )
+      ) {
+        present.add(MailCategory.Primary);
+      }
+      return categoryOrder.filter((category: MailCategory): boolean => present.has(category));
+    },
+  );
+  /** The inbox tab showing, or `undefined` for all of them. */
+  public readonly category: Signal<MailCategory | undefined> = computed<MailCategory | undefined>(
+    (): MailCategory | undefined => {
+      const chosen: MailCategory | undefined = this.chosenCategory();
+      return chosen !== undefined && this.categories().includes(chosen) ? chosen : undefined;
+    },
+  );
   /** The listed messages, narrowed as the view asks. */
   private readonly viewed: Signal<ReadonlyArray<MailMessageSummary>> = computed<ReadonlyArray<MailMessageSummary>>(
     (): ReadonlyArray<MailMessageSummary> => {
       const view: ListView = this.listView();
+      const tab: MailCategory | undefined = this.category();
       const kept: ReadonlyArray<MailMessageSummary> = this.listed().filter(
         (message: MailMessageSummary): boolean =>
           (!view.isUnreadOnly || !message.isRead) &&
           (!view.isFlaggedOnly || message.isFlagged) &&
-          (!view.isWithAttachmentsOnly || message.hasAttachments),
+          (!view.isWithAttachmentsOnly || message.hasAttachments) &&
+          (tab === undefined || isInTab(message, tab)),
       );
       return kept;
     },
@@ -577,6 +650,23 @@ export class MailStore implements OnDestroy, ComposeOutbox {
 
   public setView(view: ListView): void {
     this.listView.set(view);
+  }
+
+  /**
+   * Shows one inbox tab, or all of them; kept for next time.
+   * @param category The tab, or `undefined` for all.
+   */
+  public setCategory(category: MailCategory | undefined): void {
+    this.chosenCategory.set(category);
+    try {
+      if (category === undefined) {
+        localStorage.removeItem(categoryKey);
+      } else {
+        localStorage.setItem(categoryKey, category);
+      }
+    } catch {
+      // Kept for this run only.
+    }
   }
 
   /**

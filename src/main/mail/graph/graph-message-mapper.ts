@@ -1,3 +1,4 @@
+import { MailCategory } from '@shared/mail/mail-category';
 import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
 import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -54,7 +55,19 @@ export class GraphMessageMapper {
       isRead: dto.isRead ?? true,
       isFlagged: dto.flag?.flagStatus === 'flagged',
       hasAttachments: dto.hasAttachments ?? false,
+      ...this.categoryOf(dto.inferenceClassification),
     };
+  }
+
+  // Outlook's Focused Inbox, where the account has it turned on.
+  private categoryOf(classification: string | null | undefined): { readonly category?: MailCategory } {
+    if (classification === 'focused') {
+      return { category: MailCategory.Focused };
+    }
+    if (classification === 'other') {
+      return { category: MailCategory.Other };
+    }
+    return {};
   }
 
   public toFetched(summary: MailMessageSummary, dto: GraphMessageDto): FetchedMessage {

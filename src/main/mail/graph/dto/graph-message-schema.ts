@@ -32,6 +32,7 @@ export const graphMessageSchema: ZodType<GraphMessageDto> = z.object({
   isRead: z.boolean().nullish(),
   flag: z.object({ flagStatus: z.string().nullish() }).nullish(),
   hasAttachments: z.boolean().nullish(),
+  inferenceClassification: z.string().max(32).nullish(),
   parentFolderId: z.string().nullish(),
   body: z.object({ contentType: z.string().nullish(), content: z.string().nullish() }).nullish(),
   attachments: z.array(attachment).nullish(),

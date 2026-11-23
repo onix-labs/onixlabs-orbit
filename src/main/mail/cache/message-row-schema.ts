@@ -19,4 +19,5 @@ export const messageRowSchema: ZodType<MessageRow> = z.object({
   isRead: z.number(),
   isFlagged: z.number(),
   hasAttachments: z.number(),
+  category: z.string().nullable(),
 });

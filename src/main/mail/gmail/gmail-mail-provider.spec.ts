@@ -3,6 +3,7 @@ import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import { MailCategory } from '@shared/mail/mail-category';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
@@ -166,6 +167,28 @@ describe('GmailMailProvider', (): void => {
       .filter((request: HttpRequest): boolean => request.method === HttpMethod.Patch)
       .map((request: HttpRequest): unknown => JSON.parse(request.body ?? '{}'));
     expect(renamed).toEqual([{ name: 'Work' }, { name: 'Work/Orbit' }]);
+  });
+
+  it('notes the inbox tab Gmail sorted each message into', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/profile$/, body: { historyId: '100' } })
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/messages\?labelIds=INBOX/,
+        body: { messages: [{ id: 'm1' }, { id: 'm2' }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /messages\/m1\?format=metadata/,
+        body: metadataOf('m1', ['INBOX', 'CATEGORY_PROMOTIONS']),
+      })
+      .reply({ method: HttpMethod.Get, url: /messages\/m2\?format=metadata/, body: metadataOf('m2', ['INBOX']) });
+    const page: FolderSyncPage = await provider.syncFolder(inbox, undefined);
+    const byId: ReadonlyMap<string, MailMessageSummary> = new Map<string, MailMessageSummary>(
+      page.changed.map((message: MailMessageSummary): readonly [string, MailMessageSummary] => [message.id, message]),
+    );
+    expect(byId.get('m1')?.category).toBe(MailCategory.Promotions);
+    expect(byId.get('m2')?.category).toBeUndefined();
   });
 
   it('lists a folder first, then reads only its history', async (): Promise<void> => {

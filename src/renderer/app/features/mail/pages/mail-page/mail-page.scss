@@ -182,3 +182,36 @@
   color: var(--pebble-text-muted);
   font-size: var(--pebble-text-sm);
 }
+
+.mail__tabs {
+  display: flex;
+  gap: var(--pebble-space-1);
+  padding: 0 var(--pebble-space-3) var(--pebble-space-2);
+  overflow-x: auto;
+}
+
+.mail__tab {
+  padding: var(--pebble-space-1) var(--pebble-space-3);
+  border: 0;
+  border-radius: var(--pebble-radius-full, 999px);
+  background: none;
+  color: var(--pebble-text-muted);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-text) 6%, transparent);
+  }
+}
+
+.mail__tab--on {
+  background: color-mix(in srgb, var(--pebble-primary) 14%, transparent);
+  color: var(--pebble-text);
+  font-weight: 600;
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-primary) 18%, transparent);
+  }
+}

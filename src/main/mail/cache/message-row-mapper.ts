@@ -41,6 +41,7 @@ export class MessageRowMapper {
       isRead: checked.data.isRead !== 0,
       isFlagged: checked.data.isFlagged !== 0,
       hasAttachments: checked.data.hasAttachments !== 0,
+      ...(checked.data.category === null ? {} : { category: checked.data.category }),
     });
     return summary.success ? summary.data : undefined;
   }

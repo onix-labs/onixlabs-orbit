@@ -1,3 +1,4 @@
+import { MailCategory } from '@shared/mail/mail-category';
 import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
 import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -44,6 +45,23 @@ function walk(part: GmailPartDto, visit: (part: GmailPartDto) => void): void {
   }
 }
 
+/** Gmail's category labels, and the inbox tabs they are. */
+const categoryLabels: ReadonlyArray<readonly [string, MailCategory]> = [
+  ['CATEGORY_PERSONAL', MailCategory.Primary],
+  ['CATEGORY_SOCIAL', MailCategory.Social],
+  ['CATEGORY_PROMOTIONS', MailCategory.Promotions],
+  ['CATEGORY_UPDATES', MailCategory.Updates],
+  ['CATEGORY_FORUMS', MailCategory.Forums],
+];
+
+// The inbox tab Gmail sorted a message into, where the account has the tabs.
+function categoryOf(labels: ReadonlyArray<string>): { readonly category?: MailCategory } {
+  const found: readonly [string, MailCategory] | undefined = categoryLabels.find(
+    ([label]: readonly [string, MailCategory]): boolean => labels.includes(label),
+  );
+  return found === undefined ? {} : { category: found[1] };
+}
+
 /**
  * Turns Gmail's messages into Orbit's.
  */
@@ -79,6 +97,7 @@ export class GmailMessageMapper {
       isRead: !labels.includes('UNREAD'),
       isFlagged: labels.includes('STARRED'),
       hasAttachments: dto.payload?.mimeType === 'multipart/mixed',
+      ...categoryOf(labels),
     };
   }
 

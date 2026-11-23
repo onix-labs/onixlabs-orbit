@@ -15,4 +15,5 @@ export interface MessageRow {
   readonly isRead: number;
   readonly isFlagged: number;
   readonly hasAttachments: number;
+  readonly category: string | null;
 }
