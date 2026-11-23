@@ -7,11 +7,13 @@ import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import type { LabelChange } from '../../services/label-change';
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { ReadingPane } from './reading-pane';
 
 function messageAbout(subject: string): MailMessage {
@@ -28,6 +30,10 @@ function messageAbout(subject: string): MailMessage {
 
 describe('ReadingPane', (): void => {
   let fixture: ComponentFixture<ReadingPane>;
+
+  beforeEach((): void => {
+    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }] });
+  });
 
   async function show(message: MailMessage): Promise<void> {
     fixture = TestBed.createComponent(ReadingPane);
@@ -107,6 +113,32 @@ describe('ReadingPane', (): void => {
     await show(messageAbout('Dinner'));
 
     expect(queryByTestId(fixture, 'labels')).toBeUndefined();
+  });
+
+  it('shows the whole conversation oldest first, folded to a line each, and folds a quote', async (): Promise<void> => {
+    const mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date());
+    const thread: ReadonlyArray<MailMessageSummary> = mailbox
+      .allMessages()
+      .filter((message: MailMessageSummary): boolean => message.subject.includes('Q4 roadmap'))
+      .reverse();
+    const latest: MailMessageSummary | undefined = thread.at(-1);
+    const message: MailMessage | undefined = latest === undefined ? undefined : mailbox.message(latest.id);
+    if (message === undefined) {
+      throw new Error('No roadmap thread.');
+    }
+    fixture = TestBed.createComponent(ReadingPane);
+    fixture.componentRef.setInput('message', message);
+    fixture.componentRef.setInput('thread', thread);
+    await fixture.whenStable();
+
+    const lines: ReadonlyArray<string> = Array.from(
+      hostElement(fixture).querySelectorAll('[data-testid="conversation-message"]'),
+      (line: Element): string => line.textContent,
+    );
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toContain('Priya Natarajan');
+    expect(queryByTestId(fixture, 'text-body')?.textContent).not.toContain('Confirmed');
+    expect(queryByTestId(fixture, 'show-quoted')).not.toBeUndefined();
   });
 });
 

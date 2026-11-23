@@ -48,6 +48,8 @@ import type { LabelChange } from './label-change';
 import type { ListView } from './list-view';
 import type { UndoMove } from './undo-move';
 import { rowKey } from './row-key';
+import type { InlineImage } from '@shared/mail/inline-image';
+import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import { isMailMessageId } from '@shared/mail/is-mail-message-id';
 import { chunksOf } from './chunks-of';
@@ -163,6 +165,10 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   );
   /** Messages whose pictures the user chose to show this time. */
   public readonly imagesShown: Signal<ReadonlySet<string>>;
+  /** The open message's own pictures, by content id (lower case), as `data:` addresses. */
+  public readonly inlineImages: Signal<ReadonlyMap<string, string>>;
+  /** The open message's whole conversation, oldest first, the user's own replies among them. */
+  public readonly thread: Signal<ReadonlyArray<MailMessageSummary>>;
 
   private readonly accountList: WritableSignal<ReadonlyArray<ConnectedAccount>> = signal<
     ReadonlyArray<ConnectedAccount>
@@ -179,6 +185,12 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   private readonly isConversationView: WritableSignal<boolean> = signal<boolean>(true);
   private readonly shownImages: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
+  private readonly ownPictures: WritableSignal<ReadonlyMap<string, string>> = signal<ReadonlyMap<string, string>>(
+    new Map<string, string>(),
+  );
+  private readonly threadList: WritableSignal<ReadonlyArray<MailMessageSummary>> = signal<
+    ReadonlyArray<MailMessageSummary>
+  >([]);
   private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
   private readonly selected: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
@@ -261,6 +273,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.error = this.failure.asReadonly();
     this.conversationView = this.isConversationView.asReadonly();
     this.imagesShown = this.shownImages.asReadonly();
+    this.inlineImages = this.ownPictures.asReadonly();
+    this.thread = this.threadList.asReadonly();
     this.selectedRows = this.selected.asReadonly();
     this.view = this.listView.asReadonly();
   }
@@ -383,7 +397,10 @@ export class MailStore implements OnDestroy, ComposeOutbox {
         accountId: summary.accountId,
         messageId: summary.id,
       });
+      this.ownPictures.set(new Map<string, string>());
       this.openMessage.set(message);
+      void this.loadOwnPictures(message);
+      void this.loadThread(message);
       if (!message.isRead) {
         await this.bridge.mail.markRead({ accountId: message.accountId, messageId: message.id, isRead: true });
         this.openMessage.set({ ...message, isRead: true });
@@ -1124,6 +1141,50 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.toasts.show('Orbit could not undo that. Check your connection, then try again.', Intent.Danger);
     }
     await this.reload();
+  }
+
+  // The rest of the conversation, from every folder; the list's own rows until it comes.
+  private async loadThread(message: MailMessage): Promise<void> {
+    const listed: ReadonlyArray<MailMessageSummary> = this.selectedConversation()?.messages ?? [];
+    if (this.threadList().every((other: MailMessageSummary): boolean => other.threadId !== message.threadId)) {
+      this.threadList.set([...listed].reverse());
+    }
+    try {
+      const thread: ReadonlyArray<MailMessageSummary> = await this.bridge.mail.getConversation({
+        accountId: message.accountId,
+        messageId: message.id,
+      });
+      if (this.openMessage()?.id === message.id) {
+        this.threadList.set(thread);
+      }
+    } catch {
+      // The rows listed here stand in for the conversation.
+    }
+  }
+
+  // A message that shows its own pictures in place names them `cid:`; they come from its service.
+  private async loadOwnPictures(message: MailMessage): Promise<void> {
+    if (message.body.kind !== MailBodyKind.Html || !/\bcid:/i.test(message.body.content)) {
+      return;
+    }
+    try {
+      const pictures: ReadonlyArray<InlineImage> = await this.bridge.mail.getInlineImages({
+        accountId: message.accountId,
+        messageId: message.id,
+      });
+      if (this.openMessage()?.id === message.id) {
+        this.ownPictures.set(
+          new Map<string, string>(
+            pictures.map((picture: InlineImage): readonly [string, string] => [
+              picture.contentId.toLowerCase(),
+              picture.dataUrl,
+            ]),
+          ),
+        );
+      }
+    } catch {
+      // The pictures stay as grey boxes; the message itself still shows.
+    }
   }
 
   private restartPaging(): void {

@@ -1,3 +1,4 @@
+import type { FrameLook } from './frame-look';
 import type { SanitizedMail } from './sanitized-mail';
 
 // A message is designed for a white page, as every mail app shows it; these colours belong to the
@@ -10,6 +11,17 @@ const baseStyles: string = [
   'a[data-orbit-href] { color: #0b5cad; text-decoration: underline; cursor: pointer; }',
   ':focus, :focus-visible { outline: none; }',
   'pre { white-space: pre-wrap; }',
+  'details.orbit-quoted > summary { color: #6c757d; font-size: 12px; cursor: pointer; margin: 8px 0; }',
+].join('\n');
+
+// A plain message in dark colours: the sender's text colours give way, as they were chosen for white.
+const darkStyles: string = [
+  'html { color-scheme: dark; }',
+  'body { color: #e3e5e8; background: #1d2125; }',
+  'body *:not(a) { color: inherit !important; background-color: transparent !important; border-color: #3a4048 !important; }',
+  'a[data-orbit-href] { color: #8ab4f8; }',
+  'img[data-orbit-held] { background: #2c3238; }',
+  'details.orbit-quoted > summary { color: #9aa1a9; }',
 ].join('\n');
 
 /**
@@ -18,9 +30,18 @@ const baseStyles: string = [
  * message itself (or over HTTPS once the user allows them); no referrer is ever sent.
  * @param mail The sanitised message.
  * @param allowRemoteImages Whether remote pictures may load.
+ * @param look Dark or as sent, and how large; as sent and full size by default.
  * @returns Returns the document, for the frame's `srcdoc`.
  */
-export function buildMailFrameDocument(mail: SanitizedMail, allowRemoteImages: boolean): string {
+export function buildMailFrameDocument(
+  mail: SanitizedMail,
+  allowRemoteImages: boolean,
+  look: FrameLook = { isDark: false, zoom: 1 },
+): string {
+  const zoom: number = Math.min(2, Math.max(0.5, look.zoom));
+  const lookStyles: string = [look.isDark ? darkStyles : '', zoom === 1 ? '' : `html { zoom: ${String(zoom)}; }`].join(
+    '\n',
+  );
   const images: string = allowRemoteImages ? 'data: https:' : 'data:';
   const policy: string = `default-src 'none'; img-src ${images}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'`;
   // A style sheet cannot end its own element, so nothing in it can add markup to the document.
@@ -31,6 +52,7 @@ export function buildMailFrameDocument(mail: SanitizedMail, allowRemoteImages: b
     '<meta name="referrer" content="no-referrer">',
     `<style>${baseStyles}</style>`,
     `<style>${styles}</style>`,
+    `<style>${lookStyles}</style>`,
     `</head><body>${mail.body}</body></html>`,
   ].join('');
 }

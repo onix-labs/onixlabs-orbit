@@ -53,7 +53,6 @@
   font-size: var(--pebble-text-sm);
 }
 
-.reading__thread,
 .reading__meeting,
 .reading__invitation,
 .reading__attachments {
@@ -68,9 +67,52 @@
   margin: 0;
 }
 
-.reading__thread-item--open {
+// Earlier and later messages of the conversation, folded to a line each, oldest first.
+.reading__stack {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--pebble-border);
+  list-style: none;
+}
+
+.reading__stack-item {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) 1fr auto;
+  gap: var(--pebble-space-3);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+
+  &:hover {
+    background: color-mix(in srgb, var(--pebble-heading) 6%, transparent);
+  }
+}
+
+.reading__stack-item--open {
   color: var(--pebble-primary);
   font-weight: var(--pebble-weight-semibold);
+}
+
+.reading__stack-who,
+.reading__stack-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading__stack-preview,
+.reading__stack-when {
+  color: var(--pebble-text-muted);
 }
 
 .reading__attachments {
@@ -84,6 +126,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reading__view {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding: 0 var(--pebble-space-4);
+}
+
+.reading__zoom {
+  min-width: 3rem;
+  font-size: var(--pebble-text-xs);
+  text-align: center;
+}
+
+.reading__quoted {
+  color: var(--pebble-text-muted);
+}
+
+.reading__show-quoted {
+  margin: var(--pebble-space-2) var(--pebble-space-4);
 }
 
 .reading__body {

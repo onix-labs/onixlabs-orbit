@@ -22,6 +22,7 @@ import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { BatchOutcome } from '../providers/batch-outcome';
+import type { InlinePart } from '../providers/inline-part';
 import type { OlderPage } from '../providers/older-page';
 import type { SearchHits } from '../providers/search-hits';
 import { GraphAttachmentUploader } from './graph-attachment-uploader';
@@ -513,6 +514,25 @@ describe('GraphMailProvider', (): void => {
     expect(JSON.parse(http.sent[1]?.body ?? '{}')).toEqual({ displayName: 'Work' });
     expect(JSON.parse(http.sent[2]?.body ?? '{}')).toEqual({ destinationId: 'msgfolderroot' });
     expect(http.sent[3]?.method).toBe(HttpMethod.Delete);
+  });
+
+  it('lists a message’s own pictures with their bytes in one request', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /messages\/AAMk-1\/attachments\?\$filter=isInline/,
+      body: {
+        value: [
+          { id: 'a1', contentId: '<logo@acme>', size: 4, contentBytes: Buffer.from('abcd').toString('base64') },
+          { id: 'a2', contentId: null, size: 4, contentBytes: 'AAAA' },
+          { id: 'a3', contentId: 'huge@acme', size: 50_000_000, contentBytes: 'AAAA' },
+        ],
+      },
+    });
+
+    const parts: ReadonlyArray<InlinePart> = await provider.inlineParts(summaryOf(message), []);
+
+    expect(parts.map((part: InlinePart): string => part.contentId)).toEqual(['logo@acme']);
+    expect(http.sent).toHaveLength(1);
   });
 
   it('puts a folder id in a path only escaped', async (): Promise<void> => {

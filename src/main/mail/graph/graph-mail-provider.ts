@@ -1,3 +1,4 @@
+import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { Account } from '@shared/accounts/account';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
@@ -26,6 +27,10 @@ import { MailProvider } from '../providers/mail-provider';
 import type { GraphAttachmentContentDto } from './dto/graph-attachment-content-dto';
 import { graphAttachmentContentSchema } from './dto/graph-attachment-content-schema';
 import type { GraphFolderDto } from './dto/graph-folder-dto';
+import type { GraphInlineAttachmentDto } from './dto/graph-inline-attachment-dto';
+import { graphInlineAttachmentPageSchema } from './dto/graph-inline-attachment-page-schema';
+import type { InlinePart } from '../providers/inline-part';
+import { inlinePictureLimits } from '../providers/inline-picture-limits';
 import type { GraphFolderPageDto } from './dto/graph-folder-page-dto';
 import { graphFolderPageSchema } from './dto/graph-folder-page-schema';
 import type { GraphIdDto } from './dto/graph-id-dto';
@@ -256,6 +261,25 @@ export class GraphMailProvider extends MailProvider {
       contentType: dto.contentType ?? 'application/octet-stream',
       bytes: Buffer.from(dto.contentBytes, 'base64'),
     };
+  }
+
+  // Graph names a picture's Content-ID only on the attachment itself, so the inline ones are listed
+  // with their bytes in one request rather than fetched one by one.
+  public override async inlineParts(
+    message: MailMessageSummary,
+    _attachments: ReadonlyArray<MailAttachment>,
+  ): Promise<ReadonlyArray<InlinePart>> {
+    const page: { readonly value: ReadonlyArray<GraphInlineAttachmentDto> } = await this.graph.get(
+      `/me/messages/${encodeURIComponent(message.id)}/attachments?$filter=isInline eq true&$top=${String(inlinePictureLimits.count)}`,
+      graphInlineAttachmentPageSchema,
+    );
+    return page.value.flatMap((dto: GraphInlineAttachmentDto): ReadonlyArray<InlinePart> => {
+      const contentId: string = (dto.contentId ?? '').trim().replace(/^<|>$/g, '');
+      const isSmall: boolean = (dto.size ?? 0) <= inlinePictureLimits.eachBytes;
+      return contentId === '' || typeof dto.contentBytes !== 'string' || !isSmall
+        ? []
+        : [{ contentId: contentId.slice(0, 256), bytes: Buffer.from(dto.contentBytes, 'base64') }];
+    });
   }
 
   public async send(

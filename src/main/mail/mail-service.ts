@@ -57,6 +57,8 @@ import type { SucceededOutcome } from './providers/succeeded-outcome';
 import { succeeded } from './providers/succeeded';
 import type { OlderState } from './cache/older-state';
 import type { OlderPage } from './providers/older-page';
+import { toInlineImages } from './attachments/to-inline-images';
+import type { InlineImage } from '@shared/mail/inline-image';
 import type { SearchHits } from './providers/search-hits';
 import { createLocalDraftId } from './compose/create-local-draft-id';
 import type { LocalDraftStore } from './compose/local-draft-store';
@@ -77,6 +79,8 @@ import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
+/** The most messages of one conversation the reading pane shows. */
+const maximumConversation: number = 200;
 /** Folders are followed this far up when checking where one sits. */
 const maximumFolderDepth: number = 64;
 /** Messages of a folder-wide action sent to the service at once. */
@@ -658,6 +662,32 @@ export class MailService {
     }
     const content: AttachmentContent = await this.provider(account).getAttachment(ref.messageId, invitation.id);
     return new TextDecoder().decode(content.bytes);
+  }
+
+  /**
+   * The whole conversation a message is part of, oldest first: every message kept of it, the
+   * user's own replies from Sent among them, whichever folder each is in.
+   * @param ref One of its messages.
+   * @returns Returns its messages.
+   */
+  public async conversation(ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> {
+    const summary: MailMessageSummary = await this.summary(ref);
+    return this.cache.threadMessages(summary.accountId, summary.threadId, maximumConversation);
+  }
+
+  /**
+   * The pictures a message carries and shows in place, as `data:` addresses for the reading pane.
+   * Only what the bytes really are counts: a PNG, JPEG, GIF or WebP, never an SVG (which can carry a
+   * script) or a file that only claims to be a picture, and only so many and so big. Nothing is
+   * fetched from the internet; the pictures come from the message's own service.
+   * @param ref The message.
+   * @returns Returns the pictures, by the name the body uses for each.
+   */
+  public async inlineImages(ref: MessageRef): Promise<ReadonlyArray<InlineImage>> {
+    const account: Account = await this.account(ref.accountId);
+    const summary: MailMessageSummary = await this.summary(ref);
+    const detail: MailMessageDetail = await this.details.load(account, summary);
+    return toInlineImages(await this.provider(account).inlineParts(summary, detail.attachments));
   }
 
   /**

@@ -157,21 +157,25 @@
   </header>
 
   @if (others().length > 1) {
-    <nav class="reading__thread" aria-label="Messages in this conversation">
+    <ol class="reading__stack" aria-label="Messages in this conversation" data-testid="conversation">
       @for (item of others(); track item.id) {
-        <button
-          type="button"
-          pebble-button
-          [size]="small"
-          [variant]="ghost"
-          [attr.aria-current]="isOpen(item) ? 'true' : null"
-          [class.reading__thread-item--open]="isOpen(item)"
-          (click)="openMessage.emit(item)"
-        >
-          {{ nameOf(item) }} · {{ whenOf(item) }}
-        </button>
+        <li>
+          <button
+            type="button"
+            class="reading__stack-item"
+            data-testid="conversation-message"
+            [attr.aria-current]="isOpen(item) ? 'true' : null"
+            [class.reading__stack-item--open]="isOpen(item)"
+            [title]="isOpen(item) ? 'Shown below' : 'Show this message'"
+            (click)="openMessage.emit(item)"
+          >
+            <span class="reading__stack-who">{{ nameOf(item) }}</span>
+            <span class="reading__stack-preview">{{ isOpen(item) ? 'Shown below' : item.preview }}</span>
+            <time class="reading__stack-when" [attr.datetime]="item.receivedAt">{{ whenOf(item) }}</time>
+          </button>
+        </li>
       }
-    </nav>
+    </ol>
   }
 
   @if (message().meetingLinks.length > 0) {
@@ -286,6 +290,45 @@
     </ul>
   }
 
+  <div class="reading__view" role="group" aria-label="How the message shows">
+    <button
+      type="button"
+      pebble-button
+      title="Smaller"
+      data-testid="zoom-out"
+      [size]="small"
+      [variant]="ghost"
+      (click)="zoomBy(-0.1)"
+    >
+      <pebble-icon name="magnifying-glass-minus" label="Smaller" />
+    </button>
+    <span class="reading__muted reading__zoom" data-testid="zoom-level" aria-live="polite">{{ zoomPercent() }}</span>
+    <button
+      type="button"
+      pebble-button
+      title="Larger"
+      data-testid="zoom-in"
+      [size]="small"
+      [variant]="ghost"
+      (click)="zoomBy(0.1)"
+    >
+      <pebble-icon name="magnifying-glass-plus" label="Larger" />
+    </button>
+    @if (canShowDark()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="original-colours"
+        [attr.aria-pressed]="isOriginalShown()"
+        [size]="small"
+        [variant]="ghost"
+        (click)="isOriginalShown.set(!isOriginalShown())"
+      >
+        {{ isOriginalShown() ? 'Show in dark colours' : 'Show original colours' }}
+      </button>
+    }
+  </div>
+
   <div class="reading__body">
     @if (frameDocument(); as document) {
       <app-mail-frame
@@ -298,6 +341,26 @@
         class="reading__text"
         data-testid="text-body"
       >@for (segment of segments(); track $index) {@if (segment.kind === link) {<button type="button" class="reading__link" [title]="segment.text" (click)="openLink.emit(segment.text)">{{ segment.text }}</button>} @else {{{ segment.text }}}}</pre>
+      @if (quotedText().quoted !== '') {
+        @if (isQuoteShown()) {
+          <pre
+            class="reading__text reading__quoted"
+            data-testid="quoted-text"
+          >@for (segment of quotedSegments(); track $index) {@if (segment.kind === link) {<button type="button" class="reading__link" [title]="segment.text" (click)="openLink.emit(segment.text)">{{ segment.text }}</button>} @else {{{ segment.text }}}}</pre>
+        } @else {
+          <button
+            type="button"
+            pebble-button
+            class="reading__show-quoted"
+            data-testid="show-quoted"
+            [size]="small"
+            [variant]="ghost"
+            (click)="isQuoteShown.set(true)"
+          >
+            Show quoted text
+          </button>
+        }
+      }
     }
   </div>
 </article>

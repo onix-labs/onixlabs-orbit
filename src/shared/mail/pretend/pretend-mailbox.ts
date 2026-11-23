@@ -471,6 +471,12 @@ export class PretendMailbox {
       name: attachment.name,
       contentType: attachment.contentType,
       content: attachment.content,
+      ...(attachment.base64 === undefined
+        ? {}
+        : {
+            bytes: Uint8Array.from(atob(attachment.base64), (character: string): number => character.charCodeAt(0)),
+          }),
+      ...(attachment.contentId === undefined ? {} : { contentId: attachment.contentId }),
     }));
     const invitation: PretendFile | undefined = files.find(
       (file: PretendFile): boolean => file.contentType === 'text/calendar' || file.name.toLowerCase().endsWith('.ics'),
@@ -489,14 +495,15 @@ export class PretendMailbox {
       receivedAt: new Date(now.getTime() - seed.minutesAgo * 60_000).toISOString(),
       isRead: seed.isRead,
       isFlagged: seed.isFlagged,
-      hasAttachments: files.length > 0,
+      hasAttachments: files.some((file: PretendFile): boolean => file.contentId === undefined),
       body: seed.body,
       attachments: files.map((file: PretendFile): MailAttachment => ({
         id: file.id,
         name: file.name,
         contentType: file.contentType,
-        size: new TextEncoder().encode(file.content).length,
-        isInline: false,
+        size: file.bytes?.length ?? new TextEncoder().encode(file.content).length,
+        isInline: file.contentId !== undefined,
+        ...(file.contentId === undefined ? {} : { contentId: file.contentId }),
       })),
       meetingLinks: findMeetingLinks(seed.body.content),
       invitationUid: invitation === undefined ? undefined : parseIcsUid(invitation.content),

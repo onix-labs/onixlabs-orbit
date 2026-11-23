@@ -14,6 +14,8 @@ import { FolderAction } from '@shared/mail/folder-action';
 import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
 import { mailNotificationDefaults } from '@shared/mail/mail-notification-defaults';
 import type { MessageRefListener } from '@shared/mail/message-ref-listener';
+import type { InlineImage } from '@shared/mail/inline-image';
+import { sniffImageType } from '@shared/mail/sniff-image-type';
 import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MoveFolderRequest } from '@shared/mail/move-folder-request';
@@ -398,6 +400,31 @@ export class PreviewMail implements MailApi {
     for (const listener of this.openListeners) {
       listener(ref);
     }
+  }
+
+  public async getConversation(ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> {
+    const thread: MailMessage['threadId'] | undefined = this.mailbox.message(ref.messageId)?.threadId;
+    const trash: MailFolderId | undefined = this.mailbox.folderFor(MailFolderRole.Trash);
+    return Promise.resolve(
+      this.mailbox
+        .allMessages()
+        .filter((message: MailMessageSummary): boolean => message.threadId === thread && message.folderId !== trash)
+        .reverse(),
+    );
+  }
+
+  public async getInlineImages(ref: MessageRef): Promise<ReadonlyArray<InlineImage>> {
+    const message: MailMessage | undefined = this.mailbox.message(ref.messageId);
+    const pictures: Array<InlineImage> = [];
+    for (const attachment of message?.attachments ?? []) {
+      const bytes: Uint8Array | undefined = this.mailbox.attachment(ref.messageId, attachment.id)?.bytes;
+      const type: string | undefined = bytes === undefined ? undefined : sniffImageType(bytes);
+      if (attachment.contentId !== undefined && bytes !== undefined && type !== undefined) {
+        const text: string = Array.from(bytes, (byte: number): string => String.fromCharCode(byte)).join('');
+        pictures.push({ contentId: attachment.contentId, dataUrl: `data:${type};base64,${btoa(text)}` });
+      }
+    }
+    return Promise.resolve(pictures);
   }
 
   public async getNotificationSettings(): Promise<MailNotificationSettings> {

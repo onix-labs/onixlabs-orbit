@@ -1,3 +1,4 @@
+import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
@@ -9,6 +10,8 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
+import type { InlinePart } from './inline-part';
+import { inlinePictureLimits } from './inline-picture-limits';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
 import type { BatchOutcome } from './batch-outcome';
@@ -70,6 +73,33 @@ export abstract class MailProvider {
   ): Promise<OlderPage>;
 
   public abstract getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent>;
+
+  /**
+   * The pictures a message carries for its body to show in place (`cid:`), within the limits.
+   * By default each named in the message's attachments is fetched in turn.
+   * @param message The message.
+   * @param attachments Its attachments, as its details list them.
+   * @returns Returns the pictures' bytes, unchecked: the caller checks what they really are.
+   */
+  public async inlineParts(
+    message: MailMessageSummary,
+    attachments: ReadonlyArray<MailAttachment>,
+  ): Promise<ReadonlyArray<InlinePart>> {
+    const parts: Array<InlinePart> = [];
+    const named: ReadonlyArray<MailAttachment> = attachments
+      .filter(
+        (attachment: MailAttachment): boolean =>
+          attachment.contentId !== undefined && attachment.size <= inlinePictureLimits.eachBytes,
+      )
+      .slice(0, inlinePictureLimits.count);
+    for (const attachment of named) {
+      const content: AttachmentContent = await this.getAttachment(message.id, attachment.id);
+      if (attachment.contentId !== undefined) {
+        parts.push({ contentId: attachment.contentId, bytes: content.bytes });
+      }
+    }
+    return parts;
+  }
 
   /**
    * Sends a message. Only ever called because the user pressed Send, or approved an agent's request.

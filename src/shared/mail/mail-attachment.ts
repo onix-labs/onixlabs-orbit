@@ -11,4 +11,6 @@ export interface MailAttachment {
   readonly size: number;
   /** Shown inside the body (a logo, a signature picture) rather than as a file. */
   readonly isInline: boolean;
+  /** The name the body uses for it, as `cid:<contentId>`, for a picture shown in place. */
+  readonly contentId?: string | undefined;
 }

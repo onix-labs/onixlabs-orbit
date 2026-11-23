@@ -16,6 +16,9 @@ import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-serv
 import { applyToMailContract } from '@shared/ipc/contracts/apply-to-mail-contract';
 import { applyToMailFolderContract } from '@shared/ipc/contracts/apply-to-mail-folder-contract';
 import { createMailFolderContract } from '@shared/ipc/contracts/create-mail-folder-contract';
+import { getMailInlineImagesContract } from '@shared/ipc/contracts/get-mail-inline-images-contract';
+import { getMailConversationContract } from '@shared/ipc/contracts/get-mail-conversation-contract';
+import type { InlineImage } from '@shared/mail/inline-image';
 import { deleteMailFolderContract } from '@shared/ipc/contracts/delete-mail-folder-contract';
 import { moveMailFolderContract } from '@shared/ipc/contracts/move-mail-folder-contract';
 import { renameMailFolderContract } from '@shared/ipc/contracts/rename-mail-folder-contract';
@@ -137,6 +140,12 @@ export class MailHandlers {
     );
     registry.handle(applyToMailFolderContract, async (request: FolderActionRequest): Promise<FolderActionResult> =>
       this.mail.applyToFolder(request),
+    );
+    registry.handle(getMailConversationContract, async (ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> =>
+      this.mail.conversation(ref),
+    );
+    registry.handle(getMailInlineImagesContract, async (ref: MessageRef): Promise<ReadonlyArray<InlineImage>> =>
+      this.mail.inlineImages(ref),
     );
     registry.handle(createMailFolderContract, async (request: CreateFolderRequest): Promise<boolean> =>
       this.mail.createFolder(request),

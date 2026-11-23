@@ -88,13 +88,17 @@ export class GmailMessageMapper {
       walk(dto.payload, (part: GmailPartDto): void => {
         const type: string = header(part, 'Content-Type') || (part.mimeType ?? '');
         const attachmentId: string | undefined = part.body?.attachmentId;
-        if ((part.filename ?? '') !== '' && attachmentId !== undefined && isMailAttachmentId(attachmentId)) {
+        // A picture shown in place may come without a file name, named only by its Content-ID.
+        const contentId: string = header(part, 'Content-ID').trim().replace(/^<|>$/g, '');
+        const isFile: boolean = (part.filename ?? '') !== '' || contentId !== '';
+        if (isFile && attachmentId !== undefined && isMailAttachmentId(attachmentId)) {
           attachments.push({
             id: attachmentId,
-            name: part.filename ?? 'attachment',
+            name: part.filename === undefined || part.filename === '' ? 'picture' : part.filename,
             contentType: part.mimeType ?? 'application/octet-stream',
             size: Math.max(0, part.body?.size ?? 0),
-            isInline: /^inline/i.test(header(part, 'Content-Disposition')) || header(part, 'Content-ID') !== '',
+            isInline: /^inline/i.test(header(part, 'Content-Disposition')) || contentId !== '',
+            ...(contentId === '' ? {} : { contentId: contentId.slice(0, 256) }),
           });
           return;
         }

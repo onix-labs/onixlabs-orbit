@@ -5,6 +5,9 @@ import {
   DestroyRef,
   input,
   type InputSignal,
+  linkedSignal,
+  signal,
+  type WritableSignal,
   output,
   type OutputEmitterRef,
   type Signal,
@@ -28,7 +31,6 @@ import { formatAddressList } from '@shared/mail/format-address-list';
 import { linkifyText } from '@shared/mail/linkify-text';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import { MailBodyKind } from '@shared/mail/mail-body-kind';
-import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -42,6 +44,9 @@ import { formatFileSize } from '../../services/format-file-size';
 import { formatMailDate } from '../../services/format-mail-date';
 import type { LabelChange } from '../../services/label-change';
 import { MailHtmlSanitizer } from '../../services/mail-html-sanitizer';
+import { PrefersDark } from '../../services/prefers-dark';
+import type { QuotedText } from '../../services/quoted-text';
+import { splitQuotedText } from '../../services/split-quoted-text';
 import { meetingLinkLabel } from '../../services/meeting-link-label';
 import type { SanitizedMail } from '../../services/sanitized-mail';
 import { MailFrame } from '../mail-frame/mail-frame';
@@ -59,11 +64,14 @@ import { MailFrame } from '../mail-frame/mail-frame';
 })
 export class ReadingPane {
   public readonly message: InputSignal<MailMessage> = input.required<MailMessage>();
-  public readonly conversation: InputSignal<MailConversation | undefined> = input<MailConversation | undefined>(
-    undefined,
-  );
+  /** The message's whole conversation, oldest first, the user's own replies among them. */
+  public readonly thread: InputSignal<ReadonlyArray<MailMessageSummary>> = input<ReadonlyArray<MailMessageSummary>>([]);
   /** Whether the user chose to show this message's pictures this time. */
   public readonly imagesShown: InputSignal<boolean> = input<boolean>(false);
+  /** The message's own pictures, by content id, as `data:` addresses. */
+  public readonly inlineImages: InputSignal<ReadonlyMap<string, string>> = input<ReadonlyMap<string, string>>(
+    new Map<string, string>(),
+  );
   public readonly now: InputSignal<Date> = input<Date>(new Date());
   /** The folders of the message's account, which name its labels (Gmail). */
   public readonly folders: InputSignal<ReadonlyArray<MailFolder>> = input<ReadonlyArray<MailFolder>>([]);
@@ -104,29 +112,61 @@ export class ReadingPane {
     (): SanitizedMail | undefined => {
       const message: MailMessage = this.message();
       return message.body.kind === MailBodyKind.Html
-        ? this.sanitizer.sanitize(message.body.content, this.imagesAllowed())
+        ? this.sanitizer.sanitize(message.body.content, this.imagesAllowed(), this.inlineImages())
         : undefined;
     },
+  );
+  /** How large the message shows, from half to twice its size; kept from message to message. */
+  protected readonly zoom: WritableSignal<number> = signal<number>(1);
+  protected readonly zoomPercent: Signal<string> = computed<string>(
+    (): string => `${String(Math.round(this.zoom() * 100))}%`,
+  );
+  /** The user asked to see this message's own colours rather than dark ones. */
+  protected readonly isOriginalShown: WritableSignal<boolean> = linkedSignal<string, boolean>({
+    source: (): string => this.message().id,
+    computation: (): boolean => false,
+  });
+  /** In dark mode a plain message can show in dark colours; a designed one shows as designed. */
+  protected readonly canShowDark: Signal<boolean> = computed<boolean>(
+    (): boolean => this.prefersDark.isDark() && this.sanitized()?.isDesigned === false,
+  );
+  protected readonly isDarkShown: Signal<boolean> = computed<boolean>(
+    (): boolean => this.canShowDark() && !this.isOriginalShown(),
   );
   protected readonly frameDocument: Signal<string | undefined> = computed<string | undefined>(
     (): string | undefined => {
       const sanitized: SanitizedMail | undefined = this.sanitized();
-      return sanitized === undefined ? undefined : buildMailFrameDocument(sanitized, this.imagesAllowed());
+      return sanitized === undefined
+        ? undefined
+        : buildMailFrameDocument(sanitized, this.imagesAllowed(), { isDark: this.isDarkShown(), zoom: this.zoom() });
     },
+  );
+  /** A plain-text message, split where the earlier messages it quotes begin. */
+  protected readonly quotedText: Signal<QuotedText> = computed<QuotedText>((): QuotedText =>
+    this.message().body.kind === MailBodyKind.Text
+      ? splitQuotedText(this.message().body.content)
+      : { main: '', quoted: '' },
+  );
+  protected readonly isQuoteShown: WritableSignal<boolean> = linkedSignal<string, boolean>({
+    source: (): string => this.message().id,
+    computation: (): boolean => false,
+  });
+  protected readonly quotedSegments: Signal<ReadonlyArray<TextSegment>> = computed<ReadonlyArray<TextSegment>>(
+    (): ReadonlyArray<TextSegment> => linkifyText(this.quotedText().quoted),
   );
   protected readonly blockedImages: Signal<number> = computed<number>((): number =>
     this.imagesAllowed() ? 0 : (this.sanitized()?.blockedImages ?? 0),
   );
   protected readonly segments: Signal<ReadonlyArray<TextSegment>> = computed<ReadonlyArray<TextSegment>>(
     (): ReadonlyArray<TextSegment> =>
-      this.message().body.kind === MailBodyKind.Text ? linkifyText(this.message().body.content) : [],
+      this.message().body.kind === MailBodyKind.Text ? linkifyText(this.quotedText().main) : [],
   );
   protected readonly files: Signal<ReadonlyArray<MailAttachment>> = computed<ReadonlyArray<MailAttachment>>(
     (): ReadonlyArray<MailAttachment> =>
       this.message().attachments.filter((attachment: MailAttachment): boolean => !attachment.isInline),
   );
   protected readonly others: Signal<ReadonlyArray<MailMessageSummary>> = computed<ReadonlyArray<MailMessageSummary>>(
-    (): ReadonlyArray<MailMessageSummary> => this.conversation()?.messages ?? [],
+    (): ReadonlyArray<MailMessageSummary> => this.thread(),
   );
   protected readonly sender: Signal<string> = computed<string>((): string => {
     const from: MailMessage['from'] = this.message().from;
@@ -163,6 +203,7 @@ export class ReadingPane {
 
   public constructor(
     private readonly sanitizer: MailHtmlSanitizer,
+    private readonly prefersDark: PrefersDark,
     destroyRef: DestroyRef,
   ) {
     this.newLabel.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe((value: string): void => {
@@ -174,6 +215,10 @@ export class ReadingPane {
         this.newLabel.setValue('', { emitEvent: false });
       }
     });
+  }
+
+  protected zoomBy(step: number): void {
+    this.zoom.set(Math.min(2, Math.max(0.5, Math.round((this.zoom() + step) * 10) / 10)));
   }
 
   /** Only the user's own labels come off here; the inbox comes off by archiving. */

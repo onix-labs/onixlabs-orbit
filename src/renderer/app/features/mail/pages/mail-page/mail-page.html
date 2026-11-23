@@ -437,8 +437,9 @@
         @if (store.message(); as message) {
           <app-reading-pane
             [message]="message"
-            [conversation]="store.selectedConversation()"
+            [thread]="store.thread()"
             [imagesShown]="store.imagesShown().has(message.id)"
+            [inlineImages]="store.inlineImages()"
             [now]="now()"
             [folders]="store.foldersOf(message.accountId)"
             [isDraft]="isDraft(message)"

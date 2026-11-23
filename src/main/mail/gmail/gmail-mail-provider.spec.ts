@@ -264,6 +264,11 @@ describe('GmailMailProvider', (): void => {
               ],
             },
             { mimeType: 'application/pdf', filename: 'report.pdf', body: { attachmentId: 'att-1', size: 300 } },
+            {
+              mimeType: 'image/png',
+              headers: [{ name: 'Content-ID', value: '<logo@example.com>' }],
+              body: { attachmentId: 'att-2', size: 40 },
+            },
           ],
         },
       },
@@ -284,6 +289,7 @@ describe('GmailMailProvider', (): void => {
     expect(fetched.body).toEqual({ kind: 'html', content: '<p>Hi</p>' });
     expect(fetched.cc).toEqual([{ name: 'Grace', address: 'grace@example.com' }]);
     expect(fetched.attachments[0]).toMatchObject({ name: 'report.pdf', size: 300, isInline: false });
+    expect(fetched.attachments[1]).toMatchObject({ isInline: true, contentId: 'logo@example.com' });
   });
 
   it('sends a reply in its thread, as a raw message', async (): Promise<void> => {

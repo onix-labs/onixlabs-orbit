@@ -212,6 +212,8 @@ export enum IpcChannel {
   MailGetNotificationSettings = 'mail:get-notification-settings',
   MailSaveNotificationSettings = 'mail:save-notification-settings',
   MailOpenRequested = 'mail:open-requested',
+  MailGetInlineImages = 'mail:get-inline-images',
+  MailGetConversation = 'mail:get-conversation',
   CalendarListCalendars = 'calendar:list-calendars',
   CalendarListOccurrences = 'calendar:list-occurrences',
   CalendarListInvitations = 'calendar:list-invitations',

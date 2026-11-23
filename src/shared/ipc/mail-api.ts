@@ -1,3 +1,4 @@
+import type { InlineImage } from '../mail/inline-image';
 import type { MailNotificationSettings } from '../mail/mail-notification-settings';
 import type { MessageRefListener } from '../mail/message-ref-listener';
 import type { FolderActionRequest } from '../mail/folder-action-request';
@@ -104,5 +105,9 @@ export interface MailApi {
   /** A message to open, as when the user clicked a new-mail notification. */
   onOpenRequested(listener: MessageRefListener): Unsubscribe;
   getNotificationSettings(): Promise<MailNotificationSettings>;
+  /** The pictures a message carries and shows in place. */
+  getInlineImages(ref: MessageRef): Promise<ReadonlyArray<InlineImage>>;
+  /** The whole conversation a message is part of, oldest first. */
+  getConversation(ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>>;
   saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;
 }

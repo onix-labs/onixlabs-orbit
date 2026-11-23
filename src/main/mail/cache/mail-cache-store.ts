@@ -1,3 +1,4 @@
+import type { MailThreadId } from '@shared/mail/mail-thread-id';
 import type { AccountId } from '@shared/accounts/account-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
@@ -389,6 +390,33 @@ export class MailCacheStore {
       [accountId, id],
     );
     return this.mapper.toSummaries(rows)[0];
+  }
+
+  /**
+   * Every message kept of one conversation, from every folder (the user's own replies in Sent
+   * among them) except Deleted, oldest first.
+   * @param accountId The account.
+   * @param threadId The conversation.
+   * @param limit The most to list.
+   * @returns Returns the messages.
+   */
+  public async threadMessages(
+    accountId: AccountId,
+    threadId: MailThreadId,
+    limit: number,
+  ): Promise<ReadonlyArray<MailMessageSummary>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${messageColumns} FROM mail_messages m
+       WHERE m.account_id = ? AND m.thread_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM mail_message_folders l
+           JOIN mail_folders f ON f.account_id = l.account_id AND f.id = l.folder_id
+           WHERE l.account_id = m.account_id AND l.message_id = m.id AND f.role = ?
+         )
+       ORDER BY m.received_at ASC LIMIT ?`,
+      [accountId, threadId, MailFolderRole.Trash, limit],
+    );
+    return this.mapper.toSummaries(rows);
   }
 
   public async saveSummary(message: MailMessageSummary): Promise<void> {
