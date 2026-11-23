@@ -30,6 +30,11 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   httpsFirst: z.boolean(),
   importOffered: z.boolean(),
   developerTools: z.boolean(),
+  shortcuts: z
+    .record(z.string().max(80), z.string().max(80))
+    .refine((shortcuts: Readonly<Record<string, string>>): boolean => Object.keys(shortcuts).length <= 300, {
+      message: 'Too many shortcuts.',
+    }),
   reader: z.strictObject({
     font: z.enum(ReaderFont),
     size: z.number().int().min(1).max(5),

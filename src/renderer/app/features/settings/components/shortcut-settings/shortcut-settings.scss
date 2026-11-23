@@ -1,0 +1,59 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.shortcuts__heading {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.shortcuts__muted {
+  color: var(--pebble-text-muted);
+}
+
+.shortcuts__tools {
+  display: flex;
+  gap: var(--pebble-space-2);
+  align-items: center;
+  margin-bottom: var(--pebble-space-2);
+}
+
+.shortcuts__filter {
+  @include pebble.field;
+
+  flex: 1;
+}
+
+.shortcuts__problem {
+  color: var(--pebble-danger, var(--pebble-text));
+}
+
+.shortcuts__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcuts__item {
+  display: grid;
+  grid-template-columns: 6rem minmax(10rem, 1fr) 8rem auto auto auto;
+  gap: var(--pebble-space-2);
+  align-items: center;
+  padding: var(--pebble-space-1) 0;
+}
+
+.shortcuts__menu {
+  color: var(--pebble-text-muted);
+}
+
+.shortcuts__keys {
+  font-family: inherit;
+}
+
+.shortcuts__recording {
+  color: var(--pebble-text-muted);
+}

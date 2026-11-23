@@ -31,6 +31,7 @@ import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { CookieSite } from '@shared/browser/cookie-site';
 import type { PageArticle } from '@shared/web/page-article';
 import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import type { ShortcutChange, ShortcutChangeResult, ShortcutEntry, ShortcutPause } from '@shared/menus/shortcut-entry';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import type { PasswordImportResult } from '@shared/browser/password-import-result';
 import type {
@@ -103,6 +104,7 @@ export class PreviewBrowser implements BrowserApi {
   public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
   public article: PageArticle | null = null;
   public topSites: ReadonlyArray<TopSite> = [];
+  public shortcuts: ReadonlyArray<ShortcutEntry> = [];
   public readonly tabDrops: Array<TabDrop> = [];
   public readonly tabDragsOut: Array<TabDragOut> = [];
   public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
@@ -526,6 +528,51 @@ export class PreviewBrowser implements BrowserApi {
 
   public async importPasswords(): Promise<PasswordImportResult> {
     return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
+  }
+
+  public async listShortcuts(): Promise<ReadonlyArray<ShortcutEntry>> {
+    return Promise.resolve(this.shortcuts);
+  }
+
+  public async changeShortcut(change: ShortcutChange): Promise<ShortcutChangeResult> {
+    const taken: ShortcutEntry | undefined = this.shortcuts.find(
+      (entry: ShortcutEntry): boolean => entry.id !== change.id && entry.accelerator === change.accelerator,
+    );
+    if (taken !== undefined && change.accelerator !== null && change.accelerator !== '') {
+      return Promise.resolve({
+        shortcuts: this.shortcuts,
+        problem: `${change.accelerator} is already ${taken.label}.`,
+      });
+    }
+    this.shortcuts = this.shortcuts.map((entry: ShortcutEntry): ShortcutEntry =>
+      entry.id === change.id
+        ? {
+            ...entry,
+            accelerator:
+              change.accelerator === null
+                ? entry.defaultAccelerator
+                : change.accelerator === ''
+                  ? undefined
+                  : change.accelerator,
+          }
+        : entry,
+    );
+    return Promise.resolve({ shortcuts: this.shortcuts });
+  }
+
+  public isShortcutsPaused: boolean = false;
+
+  public async pauseShortcuts(request: ShortcutPause): Promise<void> {
+    this.isShortcutsPaused = request.isPaused;
+    await Promise.resolve();
+  }
+
+  public async resetShortcuts(): Promise<ReadonlyArray<ShortcutEntry>> {
+    this.shortcuts = this.shortcuts.map((entry: ShortcutEntry): ShortcutEntry => ({
+      ...entry,
+      accelerator: entry.defaultAccelerator,
+    }));
+    return Promise.resolve(this.shortcuts);
   }
 
   public async listTopSites(): Promise<ReadonlyArray<TopSite>> {

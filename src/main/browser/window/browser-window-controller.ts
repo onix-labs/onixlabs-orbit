@@ -1015,6 +1015,15 @@ export class BrowserWindowController {
       case AppCommand.FindPrevious:
         this.dependencies.events.command(ShellCommand.FindPrevious);
         return;
+      case AppCommand.SavePage: {
+        // Only while the browser shows, and for a web page.
+        const view: PageView | undefined = active === undefined ? undefined : tabs.view(active);
+        const tab: TabState | undefined = active === undefined ? undefined : tabs.tab(active);
+        if (tabs.isVisible && view !== undefined && tab?.internalPage === undefined && tab?.error === undefined) {
+          void this.savePage(view, tab?.title ?? 'Page', false);
+        }
+        return;
+      }
       case AppCommand.ToggleSidePanel:
         this.dependencies.events.command(ShellCommand.ToggleSidePanel);
         return;

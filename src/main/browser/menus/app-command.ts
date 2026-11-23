@@ -32,4 +32,6 @@ export enum AppCommand {
   SearchTabs = 'search-tabs',
   ViewSource = 'view-source',
   InspectPage = 'inspect-page',
+  /** Save Page As (⌘S, while the browser shows). */
+  SavePage = 'save-page',
 }

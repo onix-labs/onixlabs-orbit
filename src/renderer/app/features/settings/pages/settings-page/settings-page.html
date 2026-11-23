@@ -57,6 +57,10 @@
       <app-neo-import class="settings__next-card" />
     </pebble-tab>
 
+    <pebble-tab [value]="sections.Shortcuts" label="Shortcuts" icon="keyboard">
+      <app-shortcut-settings />
+    </pebble-tab>
+
     <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
       <pebble-card>
         <h2 class="settings__section">Downloads</h2>

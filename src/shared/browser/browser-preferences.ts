@@ -26,4 +26,6 @@ export interface BrowserPreferences {
   readonly reader: ReaderStyle;
   /** Whether Inspect (the developer tools) is offered for pages in a packaged Orbit. */
   readonly developerTools: boolean;
+  /** The user's own keyboard shortcuts, by command (`''` for none); the menu's own where there is none. */
+  readonly shortcuts: Readonly<Record<string, string>>;
 }

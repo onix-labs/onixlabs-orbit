@@ -5,6 +5,7 @@ import { AppMenuExtensions } from '../../menus/app-menu-extensions';
 import { AppMenuSection } from '../../menus/app-menu-section';
 import { AppCommand } from './app-command';
 import type { AppMenuItem } from './app-menu-item';
+import { withShortcuts } from './shortcuts';
 
 const separator: AppMenuItem = { isSeparator: true };
 
@@ -28,6 +29,7 @@ function group(items: ReadonlyArray<AppMenuItem>): ReadonlyArray<AppMenuItem> {
  * @param platform The platform, as `process.platform` names it.
  * @param isPackaged Whether Orbit is a released build; the developer tools are only offered when not.
  * @param extensions What the shell and other parts added: Settings, the Go menu, New Message.
+ * @param shortcuts The user's own shortcuts (Settings › Shortcuts), by command; `''` for none.
  * @returns Returns the menu.
  */
 export function buildAppMenu(
@@ -35,6 +37,7 @@ export function buildAppMenu(
   platform: string,
   isPackaged: boolean,
   extensions: AppMenuExtensions = new AppMenuExtensions(),
+  shortcuts: Readonly<Record<string, string>> = {},
 ): ReadonlyArray<AppMenuItem> {
   const isMac: boolean = platform === 'darwin';
   const appItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.App);
@@ -85,6 +88,8 @@ export function buildAppMenu(
         { label: 'Close Tab', command: AppCommand.CloseTab, accelerator: 'CmdOrCtrl+W' },
         { label: 'Close Window', command: AppCommand.CloseWindow, accelerator: 'CmdOrCtrl+Shift+W' },
         separator,
+        // ⌘S saves the page while the browser shows, as in other browsers.
+        { label: 'Save Page As…', command: AppCommand.SavePage, accelerator: 'CmdOrCtrl+S' },
         { label: 'Print…', command: AppCommand.Print, accelerator: 'CmdOrCtrl+P' },
         ...(isMac ? [] : [...group(appItems), separator, { role: 'quit' }]),
       ],
@@ -116,7 +121,11 @@ export function buildAppMenu(
         { label: 'Zoom In', command: AppCommand.ZoomIn, accelerator: 'CmdOrCtrl+Plus' },
         { label: 'Zoom Out', command: AppCommand.ZoomOut, accelerator: 'CmdOrCtrl+-' },
         separator,
-        { label: 'Show Side Panel', command: AppCommand.ToggleSidePanel, accelerator: 'CmdOrCtrl+S' },
+        {
+          label: 'Show Side Panel',
+          command: AppCommand.ToggleSidePanel,
+          accelerator: isMac ? 'Ctrl+Cmd+S' : 'Ctrl+Alt+S',
+        },
         { role: 'togglefullscreen' },
         separator,
         { label: 'View Page Source', command: AppCommand.ViewSource, accelerator: 'Alt+CmdOrCtrl+U' },
@@ -152,6 +161,9 @@ export function buildAppMenu(
       submenu: [
         { label: 'Next Tab', command: AppCommand.NextTab, accelerator: 'Ctrl+Tab' },
         { label: 'Previous Tab', command: AppCommand.PreviousTab, accelerator: 'Ctrl+Shift+Tab' },
+        // As in Safari and Chrome too: ⇧⌘] and ⇧⌘[.
+        { label: 'Next Tab', command: AppCommand.NextTab, accelerator: 'CmdOrCtrl+Shift+]', isHidden: true },
+        { label: 'Previous Tab', command: AppCommand.PreviousTab, accelerator: 'CmdOrCtrl+Shift+[', isHidden: true },
         { label: 'Search Tabs…', command: AppCommand.SearchTabs, accelerator: 'CmdOrCtrl+Shift+A' },
         separator,
         ...tabs,
@@ -162,5 +174,5 @@ export function buildAppMenu(
       role: 'windowMenu',
     },
   );
-  return menu;
+  return withShortcuts(menu, shortcuts);
 }

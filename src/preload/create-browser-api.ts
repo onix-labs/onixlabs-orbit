@@ -57,6 +57,12 @@ import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-me
 import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
 import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
 import { listTopSitesContract } from '@shared/ipc/contracts/list-top-sites-contract';
+import {
+  changeShortcutContract,
+  listShortcutsContract,
+  pauseShortcutsContract,
+  resetShortcutsContract,
+} from '@shared/ipc/contracts/shortcut-contracts';
 import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
 import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
 import {
@@ -155,6 +161,10 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     readArticle: createInvoker(port, readArticleContract),
     startTabDrag: createInvoker(port, startTabDragContract),
     listTopSites: createEmptyInvoker(port, listTopSitesContract),
+    listShortcuts: createEmptyInvoker(port, listShortcutsContract),
+    changeShortcut: createInvoker(port, changeShortcutContract),
+    resetShortcuts: createEmptyInvoker(port, resetShortcutsContract),
+    pauseShortcuts: createInvoker(port, pauseShortcutsContract),
     dropTab: createInvoker(port, dropTabContract),
     dragTabOut: createInvoker(port, dragTabOutContract),
     importOtherBrowser: createInvoker(port, importOtherBrowserContract),

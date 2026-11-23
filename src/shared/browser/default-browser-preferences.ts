@@ -17,5 +17,6 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   httpsFirst: false,
   importOffered: false,
   developerTools: false,
+  shortcuts: {},
   reader: { font: ReaderFont.Serif, size: 3, theme: ReaderTheme.Auto },
 };

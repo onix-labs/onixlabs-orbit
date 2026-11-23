@@ -38,6 +38,7 @@ import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
 import { PasswordSettings } from '../../components/password-settings/password-settings';
 import { OtherBrowserImport } from '../../components/other-browser-import/other-browser-import';
+import { ShortcutSettings } from '../../components/shortcut-settings/shortcut-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -73,6 +74,7 @@ import { SettingsSection } from './settings-section';
     PrivacySettings,
     PasswordSettings,
     OtherBrowserImport,
+    ShortcutSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

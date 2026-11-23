@@ -127,6 +127,15 @@ import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { SiteIcon } from '@shared/browser/site-icon';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
+import type { AppMenuItem } from './menus/app-menu-item';
+import { listShortcuts, shortcutProblem, withoutShortcuts } from './menus/shortcuts';
+import {
+  changeShortcutContract,
+  listShortcutsContract,
+  pauseShortcutsContract,
+  resetShortcutsContract,
+} from '@shared/ipc/contracts/shortcut-contracts';
+import type { ShortcutChange, ShortcutChangeResult, ShortcutEntry, ShortcutPause } from '@shared/menus/shortcut-entry';
 import { collectAccelerators } from './menus/collect-accelerators';
 import { ElectronAppMenu } from './menus/electron-app-menu';
 import { ElectronPageTextSender } from './page-text/electron-page-text-sender';
@@ -675,9 +684,58 @@ export class BrowserModule extends FeatureModule {
         void sender.send(command);
       },
     );
+    // The menu (and so the keyboard shortcuts) with the user's own shortcuts in place.
+    const menuWith: (shortcuts: Readonly<Record<string, string>>) => ReadonlyArray<AppMenuItem> = (
+      shortcuts: Readonly<Record<string, string>>,
+    ): ReadonlyArray<AppMenuItem> =>
+      buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged, context.menu, shortcuts);
+    let isPaused: boolean = false;
     const installMenu: () => void = (): void => {
-      appMenu.install(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged, context.menu));
+      const menu: ReadonlyArray<AppMenuItem> = menuWith(preferences.preferences.shortcuts);
+      appMenu.install(isPaused ? withoutShortcuts(menu) : menu);
     };
+    context.ipc.handle(pauseShortcutsContract, async (pause: ShortcutPause): Promise<undefined> => {
+      isPaused = pause.isPaused;
+      installMenu();
+      return Promise.resolve(undefined);
+    });
+    const shortcutList: () => ReadonlyArray<ShortcutEntry> = (): ReadonlyArray<ShortcutEntry> =>
+      listShortcuts(menuWith({}), preferences.preferences.shortcuts);
+    context.ipc.handle(listShortcutsContract, async (): Promise<ReadonlyArray<ShortcutEntry>> =>
+      Promise.resolve(shortcutList()),
+    );
+    context.ipc.handle(changeShortcutContract, async (change: ShortcutChange): Promise<ShortcutChangeResult> => {
+      const known: boolean = shortcutList().some((entry: ShortcutEntry): boolean => entry.id === change.id);
+      if (!known) {
+        return { shortcuts: shortcutList(), problem: 'That command isn’t in the menu.' };
+      }
+      // The default back: the user's own shortcut for it goes.
+      const kept: Record<string, string> = Object.fromEntries(
+        Object.entries(preferences.preferences.shortcuts).filter(([id]: [string, string]): boolean => id !== change.id),
+      );
+      if (change.accelerator !== null) {
+        if (change.accelerator !== '') {
+          const problem: string | undefined = shortcutProblem(
+            change.id,
+            change.accelerator,
+            menuWith(preferences.preferences.shortcuts),
+            process.platform,
+          );
+          if (problem !== undefined) {
+            return { shortcuts: shortcutList(), problem };
+          }
+        }
+        kept[change.id] = change.accelerator;
+      }
+      await preferences.update({ ...preferences.preferences, shortcuts: kept });
+      installMenu();
+      return { shortcuts: shortcutList() };
+    });
+    context.ipc.handle(resetShortcutsContract, async (): Promise<ReadonlyArray<ShortcutEntry>> => {
+      await preferences.update({ ...preferences.preferences, shortcuts: {} });
+      installMenu();
+      return shortcutList();
+    });
     context.menu.reserve(
       collectAccelerators(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged)),
     );

@@ -343,6 +343,15 @@ window reports.
   would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
   and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
   a spell-check language picker (macOS uses its own checker and languages).
+- **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
+  the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
+  side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a
+  private window; ⇧⌘] and ⇧⌘[ (hidden second shortcuts) and ⌃Tab change tab. The user's own
+  shortcuts are kept with the browser's preferences (by command id, `''` for none) and laid over
+  the menu each time it is built; a change is checked (it needs ⌘, ⌃ or ⌥, or a function key) and
+  refused when another item, Electron's own (Copy, Quit…) included, has it. While Settings takes new
+  keys the menu's shortcuts are lifted so the keys reach it. The page and tab pop-up menus still
+  show the default shortcuts beside their items.
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

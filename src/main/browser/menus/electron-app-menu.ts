@@ -31,6 +31,10 @@ export class ElectronAppMenu {
     if (item.accelerator !== undefined) {
       options.accelerator = item.accelerator;
     }
+    if (item.isHidden === true) {
+      options.visible = false;
+      options.acceleratorWorksWhenHidden = true;
+    }
     if (item.role !== undefined) {
       const role: MenuItemConstructorOptions['role'] = roleOf(item.role);
       if (role !== undefined) {

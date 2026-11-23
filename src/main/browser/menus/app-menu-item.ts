@@ -18,4 +18,6 @@ export interface AppMenuItem {
   readonly accelerator?: string | undefined;
   readonly submenu?: ReadonlyArray<AppMenuItem> | undefined;
   readonly isSeparator?: boolean | undefined;
+  /** A second shortcut for a command shown elsewhere: in no menu, but its shortcut works. */
+  readonly isHidden?: boolean | undefined;
 }
