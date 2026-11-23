@@ -6,6 +6,11 @@ import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { CookieSite } from '../browser/cookie-site';
 import type { PasswordImportResult } from '../browser/password-import-result';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '../browser/other-browser-profile';
 import type { PasswordReveal } from '../browser/password-reveal';
 import type { SavedLogin } from '../browser/saved-login';
 import type { SavedLoginChange } from '../browser/saved-login-change';
@@ -132,6 +137,9 @@ export interface BrowserApi {
   removeSavedLogin(request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>>;
   /** Asks for a passwords file and imports it. */
   importPasswords(): Promise<PasswordImportResult>;
+  /** The other browsers' profiles on this computer, and importing bookmarks and history from one. */
+  listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>>;
+  importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;
   /** The sites other sites' cookies are let through on. */
   listCookieExceptions(): Promise<ReadonlyArray<string>>;
   removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;

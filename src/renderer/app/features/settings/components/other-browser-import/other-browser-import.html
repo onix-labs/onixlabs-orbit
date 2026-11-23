@@ -1,0 +1,61 @@
+<pebble-card>
+  <h2 class="other__heading">Import from another browser</h2>
+  <p class="other__muted">
+    Bookmarks go into a folder of their own, leaving out ones you have; history keeps its dates. The other browser’s
+    files are only read, so it can stay open. For passwords, export them from that browser as a CSV file and use Import
+    in Passwords. Cookies aren’t imported: you sign in to sites again.
+  </p>
+  <div class="other__choices">
+    <label class="other__choice">
+      <input
+        type="checkbox"
+        data-testid="other-import-bookmarks"
+        [checked]="withBookmarks()"
+        (change)="onBookmarks($event)"
+      />
+      Bookmarks
+    </label>
+    <label class="other__choice">
+      <input
+        type="checkbox"
+        data-testid="other-import-history"
+        [checked]="withHistory()"
+        (change)="onHistory($event)"
+      />
+      History
+    </label>
+  </div>
+  @if (profiles().length === 0) {
+    <p class="other__muted" data-testid="other-browsers-empty">No other browser was found on this computer.</p>
+  } @else {
+    <ul class="other__list" data-testid="other-browsers">
+      @for (profile of profiles(); track profile.id) {
+        <li class="other__item">
+          <span class="other__name">
+            {{ profile.browser }}
+            @if (profile.profile !== profile.browser) {
+              <span class="other__muted">{{ profile.profile }}</span>
+            }
+          </span>
+          @if (profile.canImport) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [attr.data-testid]="'other-import-' + profile.id"
+              [disabled]="busyId() !== undefined || (!withBookmarks() && !withHistory())"
+              (click)="importFrom(profile)"
+            >
+              <pebble-icon name="download" /> Import
+            </button>
+          } @else {
+            <span class="other__note">{{ profile.note }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (result(); as text) {
+    <p class="other__result" role="status" data-testid="other-import-result">{{ text }}</p>
+  }
+</pebble-card>

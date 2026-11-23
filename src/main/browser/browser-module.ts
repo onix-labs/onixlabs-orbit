@@ -36,6 +36,13 @@ import { CookiePolicy } from './cookies/cookie-policy';
 import type { SiteControls } from './cookies/site-controls';
 import { SessionSiteControls } from './cookies/session-site-controls';
 import { SiteDataHandlers } from './cookies/site-data-handlers';
+import { OtherBrowserImporter } from './browser-import/other-browser-importer';
+import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '@shared/browser/other-browser-profile';
 import { LoginStore } from './passwords/login-store';
 import { PasswordManager } from './passwords/password-manager';
 import { WindowPasswordPrompter } from './passwords/window-password-prompter';
@@ -511,6 +518,22 @@ export class BrowserModule extends FeatureModule {
       preferences,
       blockingExceptions,
     ).register(context.ipc);
+    const otherBrowsers: OtherBrowserImporter = new OtherBrowserImporter(
+      bookmarks,
+      history,
+      // The end-to-end tests point it at a made-up home folder; a packaged Orbit looks in the user's.
+      context.appInfo.isPackaged || (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? '') === ''
+        ? app.getPath('home')
+        : (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? ''),
+      context.logger,
+    );
+    context.ipc.handle(listOtherBrowsersContract, async (): Promise<ReadonlyArray<OtherBrowserProfile>> =>
+      otherBrowsers.profiles(),
+    );
+    context.ipc.handle(
+      importOtherBrowserContract,
+      async (request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> => otherBrowsers.import(request),
+    );
     new SiteDataHandlers(
       browserSession,
       new SessionSiteControls(

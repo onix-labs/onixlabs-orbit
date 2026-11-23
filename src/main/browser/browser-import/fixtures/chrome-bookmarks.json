@@ -1,0 +1,28 @@
+{
+  "checksum": "00000000000000000000000000000000",
+  "roots": {
+    "bookmark_bar": {
+      "children": [
+        { "id": "5", "name": "News", "type": "url", "url": "https://news.example/" },
+        {
+          "id": "6",
+          "name": "Work",
+          "type": "folder",
+          "children": [
+            { "id": "7", "name": "Tracker", "type": "url", "url": "https://tracker.example/board" },
+            { "id": "8", "name": "Run me", "type": "url", "url": "javascript:alert(1)" }
+          ]
+        }
+      ],
+      "name": "Bookmarks bar",
+      "type": "folder"
+    },
+    "other": {
+      "children": [{ "id": "9", "name": "", "type": "url", "url": "https://untitled.example/" }],
+      "name": "Other bookmarks",
+      "type": "folder"
+    },
+    "synced": { "children": [], "name": "Mobile bookmarks", "type": "folder" }
+  },
+  "version": 1
+}

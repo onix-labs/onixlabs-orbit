@@ -14,4 +14,5 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   searchShortcuts: defaultSearchShortcuts,
   blockThirdPartyCookies: false,
   httpsFirst: false,
+  importOffered: false,
 };

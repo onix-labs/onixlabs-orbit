@@ -169,6 +169,8 @@ export enum IpcChannel {
   BrowserChangeSavedLogin = 'browser:change-saved-login',
   BrowserRemoveSavedLogin = 'browser:remove-saved-login',
   BrowserImportPasswords = 'browser:import-passwords',
+  BrowserListOtherBrowsers = 'browser:list-other-browsers',
+  BrowserImportOtherBrowser = 'browser:import-other-browser',
   BrowserListCookieSites = 'browser:list-cookie-sites',
   BrowserClearCookieSite = 'browser:clear-cookie-site',
   BrowserListCookieExceptions = 'browser:list-cookie-exceptions',

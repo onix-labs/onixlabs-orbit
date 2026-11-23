@@ -30,6 +30,11 @@ import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { CookieSite } from '@shared/browser/cookie-site';
 import type { PasswordImportResult } from '@shared/browser/password-import-result';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '@shared/browser/other-browser-profile';
 import type { PasswordReveal } from '@shared/browser/password-reveal';
 import type { SavedLogin } from '@shared/browser/saved-login';
 import type { SavedLoginChange } from '@shared/browser/saved-login-change';
@@ -92,6 +97,8 @@ export class PreviewBrowser implements BrowserApi {
   public cookieSites: ReadonlyArray<CookieSite> = [];
   public cookieExceptions: ReadonlyArray<string> = [];
   public savedLogins: ReadonlyArray<SavedLogin> = [];
+  public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
+  public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
   public readonly savedPasswords: Map<string, string> = new Map<string, string>();
   /** What `suggest` answers, when set; else a search for what was typed. */
   public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
@@ -512,6 +519,15 @@ export class PreviewBrowser implements BrowserApi {
 
   public async importPasswords(): Promise<PasswordImportResult> {
     return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
+  }
+
+  public async listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>> {
+    return Promise.resolve(this.otherBrowsers);
+  }
+
+  public async importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> {
+    this.otherBrowserImports.push(request);
+    return Promise.resolve({ bookmarks: 2, skippedBookmarks: 0, visits: 5 });
   }
 
   public async listCookieSites(): Promise<ReadonlyArray<CookieSite>> {

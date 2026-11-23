@@ -48,6 +48,7 @@ import { FindBar } from '../../components/find-bar/find-bar';
 import type { FindQuery } from '../../components/find-bar/find-query';
 import { HistoryPage } from '../../components/history-page/history-page';
 import { NewTabPage } from '../../components/new-tab-page/new-tab-page';
+import { ImportOffer } from '../../components/import-offer/import-offer';
 import { PageArea } from '../../components/page-area/page-area';
 import { PermissionsPage } from '../../components/permissions-page/permissions-page';
 import { SidePanel } from '../../components/side-panel/side-panel';
@@ -79,6 +80,7 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
     FindBar,
     HistoryPage,
     NewTabPage,
+    ImportOffer,
     PageArea,
     PermissionsPage,
     SidePanel,

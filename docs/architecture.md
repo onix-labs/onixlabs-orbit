@@ -301,6 +301,17 @@ window reports.
   Touch ID (Electron can't ask for the Mac's password instead, so without Touch ID passwords can be
   changed or deleted but not shown), and imports Chrome, Safari, 1Password, Bitwarden and Firefox CSV
   files. Frames, sign-in windows' fields and docked apps get no offers (no preload, or no anchor).
+- **Import from another browser** (`browser-import/`, Settings › Browser, and once on the new tab
+  page): finds Chrome, Edge, Brave, Arc, Vivaldi, Chromium and Firefox profiles in
+  `~/Library/Application Support` (named as the browser names them) and imports bookmarks (into an
+  "Imported from …" folder, leaving out addresses Orbit has) and the newest 50,000 visits. Databases
+  are read from a copy in a temporary folder (with their write-ahead log), with extensions off,
+  `trusted_schema` off and `query_only` on, so the other browser's files are never opened or
+  changed and may be in use; every row is checked (web addresses only, lengths, depth, loops). The
+  window names a profile by the id the list gave it, never a path. Safari's files are protected by
+  macOS, so it is listed with how to export instead; passwords come from a CSV file (Passwords ›
+  Import); cookies aren't imported (Chrome's are locked with a Keychain key macOS would ask for).
+  Test profiles are in `browser-import/fixtures/`, as SQL and JSON.
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

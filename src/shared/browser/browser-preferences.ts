@@ -19,4 +19,6 @@ export interface BrowserPreferences {
   readonly blockThirdPartyCookies: boolean;
   /** "Always use secure connections": plain `http:` pages are tried over `https:` first. */
   readonly httpsFirst: boolean;
+  /** Whether the new tab page has offered to import from another browser (it offers once). */
+  readonly importOffered: boolean;
 }

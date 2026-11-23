@@ -27,4 +27,5 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
     ),
   blockThirdPartyCookies: z.boolean(),
   httpsFirst: z.boolean(),
+  importOffered: z.boolean(),
 });

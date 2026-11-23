@@ -1,0 +1,26 @@
+@if (result(); as text) {
+  <p class="offer" role="status" data-testid="import-offer-result">{{ text }}</p>
+} @else if (profiles().length > 0) {
+  <section class="offer" data-testid="import-offer" aria-label="Import from another browser">
+    <p class="offer__text">
+      <pebble-icon name="download" /> Moving from another browser? Bring its bookmarks and history into Orbit. Its files
+      are only read.
+    </p>
+    <div class="offer__actions">
+      @for (profile of profiles(); track profile.id) {
+        <button
+          type="button"
+          pebble-button
+          [attr.data-testid]="'import-offer-' + profile.id"
+          [disabled]="isBusy()"
+          (click)="importFrom(profile)"
+        >
+          Import from {{ labelOf(profile) }}
+        </button>
+      }
+      <button type="button" pebble-button [variant]="ghost" data-testid="import-offer-not-now" (click)="notNow()">
+        Not Now
+      </button>
+    </div>
+  </section>
+}
