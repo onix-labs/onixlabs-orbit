@@ -2,7 +2,9 @@ import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { addDays } from '@shared/todos/add-days';
+import { localDateOf } from '@shared/todos/local-date-of';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
 import { TodosStore } from './todos-store';
@@ -17,6 +19,55 @@ describe('TodosStore', (): void => {
     await store.start();
   });
 
+  afterEach((): void => {
+    store.stop();
+    vi.useRealTimers();
+  });
+
+  it('moves Today on to the next day after midnight', async (): Promise<void> => {
+    const tomorrow: string = addDays(localDateOf(new Date()), 1);
+    await store.select({ listId: store.lists()[0]?.id });
+    await store.quickAdd('Bins out tomorrow');
+    await store.select({ smartList: SmartListKind.Today });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).not.toContain('Bins out');
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${tomorrow}T08:00:00`));
+    await store.checkDay();
+
+    expect(store.today()).toBe(tomorrow);
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Bins out');
+  });
+
+  it('hides a deleted to-do at once, and deletes it only once Undo has gone', async (): Promise<void> => {
+    const [first] = store.openTodos();
+    if (first === undefined) {
+      throw new Error('No to-do.');
+    }
+    store.removeLater(first.id, 20);
+    expect(store.openTodos()).not.toContainEqual(first);
+    store.keep(first.id);
+    expect(store.openTodos().map((todo: Todo): string => todo.id)).toContain(first.id);
+
+    store.removeLater(first.id, 20);
+    await vi.waitFor((): void => {
+      expect(bridge.todos.peek(first.id)).toBeUndefined();
+    });
+    expect(store.openTodos().map((todo: Todo): string => todo.id)).not.toContain(first.id);
+  });
+
+  it('deletes at once what was waiting on an Undo when the page goes', async (): Promise<void> => {
+    const [first] = store.openTodos();
+    if (first === undefined) {
+      throw new Error('No to-do.');
+    }
+    store.removeLater(first.id, 60_000);
+    store.stop();
+    await vi.waitFor((): void => {
+      expect(bridge.todos.peek(first.id)).toBeUndefined();
+    });
+  });
+
   it('loads the sample lists and opens on Today', (): void => {
     expect(store.lists().map((list: TodoListSummary): string => list.name)).toEqual(['To-dos', 'Shopping', 'Work']);
     expect(store.selection()).toEqual({ smartList: SmartListKind.Today });
@@ -29,6 +80,15 @@ describe('TodosStore', (): void => {
     const todo: Todo | undefined = await store.quickAdd('Send slides tomorrow 9am !high #deck');
     expect(todo).toMatchObject({ title: 'Send slides', priority: TodoPriority.High, tags: ['deck'], listId: work?.id });
     expect(store.openTodos().at(-1)?.title).toBe('Send slides');
+  });
+
+  it('reminds at a quick-added due time by default, or as the line says', async (): Promise<void> => {
+    const timed: Todo | undefined = await store.quickAdd('Call mum tomorrow 5pm');
+    expect(new Date(timed?.reminderAt ?? '').getHours()).toBe(17);
+    const earlier: Todo | undefined = await store.quickAdd('Dentist tomorrow 3pm remind me 1 hour before');
+    expect(new Date(earlier?.reminderAt ?? '').getHours()).toBe(14);
+    const quiet: Todo | undefined = await store.quickAdd('Quiet tomorrow 3pm no reminder');
+    expect(quiet?.reminderAt).toBeUndefined();
   });
 
   it('gives a to-do added in Today a due day of today', async (): Promise<void> => {

@@ -4,6 +4,7 @@ import type { IpcChannel } from '@shared/ipc/ipc-channel';
 import type { IpcResult } from '@shared/ipc/ipc-result';
 import type { PageChannel } from '@shared/ipc/page-channel';
 import type { PageMessageContract } from '@shared/ipc/page-message-contract';
+import type { PageQuestionContract } from '@shared/ipc/page-question-contract';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { AppLogger } from '../logging/app-logger';
@@ -12,6 +13,7 @@ import type { IpcInvocation } from './ipc-invocation';
 import type { IpcMainPort } from './ipc-main-port';
 import type { PageMessage } from './page-message';
 import type { PageMessageHandler } from './page-message-handler';
+import type { PageQuestionHandler } from './page-question-handler';
 import type { TrustedSenderPolicy } from './trusted-sender-policy';
 
 /**
@@ -59,6 +61,34 @@ export class IpcRegistry {
         handler(checked.data, message);
       } catch (error: unknown) {
         this.logger.error('ipc', `${contract.channel} failed.`, error);
+      }
+    });
+  }
+
+  /**
+   * Answers questions web pages' preloads wait for. Web pages are never trusted senders: a question
+   * that doesn't match the contract, a failed handler and an answer that doesn't match all get the
+   * contract's refusal, so the page is never left waiting.
+   * @param contract The question's contract.
+   * @param handler Answers each checked question.
+   */
+  public answerPages<TQuestion, TAnswer>(
+    contract: PageQuestionContract<TQuestion, TAnswer>,
+    handler: PageQuestionHandler<TQuestion, TAnswer>,
+  ): void {
+    this.claim(contract.channel);
+    this.ipcMain.answer(contract.channel, async (message: PageMessage, payload: unknown): Promise<unknown> => {
+      const checked: ZodSafeParseResult<TQuestion> = contract.question.safeParse(payload);
+      if (!checked.success) {
+        this.logger.warn('ipc', `Refused ${contract.channel} from page ${String(message.senderId)}: it did not match.`);
+        return contract.refused;
+      }
+      try {
+        const answer: ZodSafeParseResult<TAnswer> = contract.answer.safeParse(await handler(checked.data, message));
+        return answer.success ? answer.data : contract.refused;
+      } catch (error: unknown) {
+        this.logger.error('ipc', `${contract.channel} failed.`, error);
+        return contract.refused;
       }
     });
   }

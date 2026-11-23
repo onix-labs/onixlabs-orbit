@@ -1,0 +1,124 @@
+:host {
+  display: block;
+  overflow-y: auto;
+}
+
+.reader {
+  --reader-text: var(--pebble-text);
+  --reader-muted: var(--pebble-text-muted);
+  --reader-paper: var(--pebble-surface);
+  --reader-size: 1.125rem;
+
+  min-height: 100%;
+  color: var(--reader-text);
+  background: var(--reader-paper);
+}
+
+.reader--light {
+  --reader-text: #1d1d1f;
+  --reader-muted: #6e6e73;
+  --reader-paper: #fdfdfc;
+}
+
+.reader--sepia {
+  --reader-text: #433422;
+  --reader-muted: #7a6650;
+  --reader-paper: #f6eedd;
+}
+
+.reader--dark {
+  --reader-text: #e6e6e6;
+  --reader-muted: #a0a0a5;
+  --reader-paper: #1c1c1e;
+}
+
+.reader--size-1 {
+  --reader-size: 0.9375rem;
+}
+
+.reader--size-2 {
+  --reader-size: 1rem;
+}
+
+.reader--size-4 {
+  --reader-size: 1.3125rem;
+}
+
+.reader--size-5 {
+  --reader-size: 1.5rem;
+}
+
+.reader__tools {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  justify-content: flex-end;
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+  background: var(--reader-paper);
+}
+
+.reader__article {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--pebble-space-4) var(--pebble-space-4) 6rem;
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    'Helvetica Neue',
+    sans-serif;
+  font-size: var(--reader-size);
+  line-height: 1.6;
+}
+
+.reader--serif .reader__article {
+  font-family: ui-serif, 'New York', Georgia, serif;
+}
+
+.reader__site,
+.reader__byline {
+  margin: 0 0 var(--pebble-space-2);
+  color: var(--reader-muted);
+  font-size: 0.85em;
+}
+
+.reader__title {
+  margin: 0 0 var(--pebble-space-2);
+  font-size: 2em;
+  line-height: 1.2;
+}
+
+.reader__heading {
+  margin: 1.4em 0 0.4em;
+  line-height: 1.3;
+}
+
+.reader__paragraph,
+.reader__item {
+  margin: 0 0 1em;
+}
+
+.reader__item {
+  padding-left: 1.2em;
+  text-indent: -0.8em;
+
+  &::before {
+    content: '•  ';
+  }
+}
+
+.reader__quote {
+  margin: 0 0 1em;
+  padding-left: 1em;
+  border-left: 3px solid var(--reader-muted);
+  color: var(--reader-muted);
+}
+
+.reader__code {
+  overflow-x: auto;
+  margin: 0 0 1em;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}

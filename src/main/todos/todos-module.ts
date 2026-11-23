@@ -1,6 +1,8 @@
 import { todosChangedContract } from '@shared/ipc/contracts/todos-changed-contract';
 import type { TodoList } from '@shared/todos/todo-list';
 import type { TodoListId } from '@shared/todos/todo-list-id';
+import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import { powerMonitor } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
@@ -20,6 +22,8 @@ import { TodoSyncProviders } from './sync/todo-sync-providers';
 import { TodoSyncScheduler } from './sync/todo-sync-scheduler';
 import { TodoAccounts } from './todo-accounts';
 import { TodoService } from './todo-service';
+import { TodoSettingsHandlers } from './todo-settings-handlers';
+import { TodoSettingsStore } from './todo-settings-store';
 import { TodoStore } from './todo-store';
 import { todosMigrations } from './todos-migrations';
 import { TodosHandlers } from './todos-handlers';
@@ -49,6 +53,8 @@ export class TodosModule extends FeatureModule {
     const publish: () => void = (): void => {
       context.events.publish(todosChangedContract, { changedAt: clock.now().toISOString() });
     };
+    const settings: TodoSettingsStore = new TodoSettingsStore(context.database);
+    await settings.load();
     const service: TodoService = new TodoService(
       store,
       clock,
@@ -57,6 +63,7 @@ export class TodosModule extends FeatureModule {
         publish();
         this.syncs?.request(listIds);
       },
+      (): TodoReminderSettings => settings.reminders,
     );
     const engine: TodoSyncEngine = new TodoSyncEngine(store, service, providers, clock, publish);
     this.syncs = new TodoSyncScheduler(engine, store, clock, (error: unknown): void => {
@@ -64,6 +71,7 @@ export class TodosModule extends FeatureModule {
     });
     new TodosHandlers(service, engine, new TodoTransfer(service, new ElectronTodoFiles(), clock)).register(context.ipc);
     new TodosActions(service).register(context.actions);
+    new TodoSettingsHandlers(settings).register(context.ipc);
     await this.ensureFirstList(store, service);
     this.reminders = new TodoReminderScheduler(
       store,
@@ -79,6 +87,10 @@ export class TodosModule extends FeatureModule {
       },
     );
     this.reminders.start();
+    const reminders: TodoReminderScheduler = this.reminders;
+    powerMonitor.on('resume', (): void => {
+      reminders.resumed();
+    });
     this.syncs.start();
   }
 

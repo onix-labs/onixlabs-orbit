@@ -1,5 +1,7 @@
 // Bundles the main process, the storage thread and the preload. A sandboxed preload can only
 // require `electron`, so it must be one self-contained CommonJS file.
+import { cp } from 'node:fs/promises';
+
 import { build } from 'esbuild';
 
 const shared = {
@@ -16,7 +18,11 @@ const shared = {
 await Promise.all([
   build({
     ...shared,
-    entryPoints: { main: 'src/main/main.ts', 'sqlite-worker': 'src/main/storage/sqlite-worker.ts' },
+    entryPoints: {
+      main: 'src/main/main.ts',
+      'sqlite-worker': 'src/main/storage/sqlite-worker.ts',
+      'filter-engine-worker': 'src/main/browser/blocking/filter-engine-worker.ts',
+    },
     outdir: 'dist/electron',
   }),
   build({
@@ -32,3 +38,6 @@ await Promise.all([
     tsconfig: 'src/preload/tsconfig.json',
   }),
 ]);
+
+// The filter lists Orbit ships, beside the code that reads them.
+await cp('src/main/browser/blocking/lists', 'dist/electron/filter-lists', { recursive: true });

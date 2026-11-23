@@ -46,6 +46,26 @@ describe('buildAppMenu', (): void => {
     expect(acceleratorOf(menu, AppCommand.NewPrivateWindow)).toBe('CmdOrCtrl+Shift+N');
   });
 
+  it('saves the page with ⌘S, folds the side panel with ⌃⌘S, and has Safari’s tab shortcuts too', (): void => {
+    expect(acceleratorOf(menu, AppCommand.SavePage)).toBe('CmdOrCtrl+S');
+    expect(acceleratorOf(menu, AppCommand.ToggleSidePanel)).toBe('Ctrl+Cmd+S');
+    expect(acceleratorOf(buildAppMenu('Orbit', 'linux', true), AppCommand.ToggleSidePanel)).toBe('Ctrl+Alt+S');
+    const hidden: ReadonlyArray<string | undefined> = flatten(menu)
+      .filter((item: AppMenuItem): boolean => item.isHidden === true)
+      .map((item: AppMenuItem): string | undefined => item.accelerator);
+    expect(hidden).toEqual(['CmdOrCtrl+Shift+]', 'CmdOrCtrl+Shift+[']);
+  });
+
+  it('uses the user’s own shortcuts, and none where they took one away', (): void => {
+    const changed: ReadonlyArray<AppMenuItem> = buildAppMenu('Orbit', 'darwin', true, new AppMenuExtensions(), {
+      'new-tab': 'Alt+CmdOrCtrl+T',
+      'show-tab:3': '',
+    });
+    expect(acceleratorOf(changed, AppCommand.NewTab)).toBe('Alt+CmdOrCtrl+T');
+    expect(acceleratorOf(changed, AppCommand.ShowTab, 3)).toBeUndefined();
+    expect(acceleratorOf(changed, AppCommand.ShowTab, 4)).toBe('CmdOrCtrl+4');
+  });
+
   it('starts with the app menu on macOS only', (): void => {
     expect(menu[0]?.label).toBe('Orbit');
     expect(buildAppMenu('Orbit', 'win32', true)[0]?.label).toBe('File');

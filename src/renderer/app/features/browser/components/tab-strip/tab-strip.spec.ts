@@ -24,6 +24,7 @@ function tab(id: string, title: string, overrides: Partial<TabState> = {}): TabS
     isAudible: false,
     isMuted: false,
     zoomFactor: 1,
+    blockedCount: 0,
     internalPage: undefined,
     error: undefined,
     ...overrides,
@@ -43,6 +44,70 @@ describe('TabStrip', (): void => {
     fixture.componentRef.setInput('tabs', tabs);
     fixture.componentRef.setInput('activeTabId', tabs[0]?.id);
     await fixture.whenStable();
+  });
+
+  // jsdom has no drag data, so each drag event carries a stand-in for it.
+  function dragEvent(type: string, data: Record<string, string>, dropEffect: string = 'move'): Event {
+    const event: Event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', {
+      value: {
+        types: Object.keys(data),
+        getData: (kind: string): string => data[kind] ?? '',
+        setData: (kind: string, value: string): void => {
+          data[kind] = value;
+        },
+        dropEffect,
+        effectAllowed: 'all',
+      },
+    });
+    return event;
+  }
+
+  it('takes a tab dragged over from another window, where it is dropped', (): void => {
+    const drops: Array<unknown> = [];
+    fixture.componentInstance.take.subscribe((drop: unknown): void => {
+      drops.push(drop);
+    });
+    const data: Record<string, string> = { 'application/x-orbit-tab': 'tab-9' };
+    queryByTestId(fixture, 'tab-tab-1')?.dispatchEvent(dragEvent('dragover', data));
+    queryByTestId(fixture, 'tab-strip')?.dispatchEvent(dragEvent('drop', data));
+    // Made-up drag data that names no tab moves nothing.
+    queryByTestId(fixture, 'tab-strip')?.dispatchEvent(
+      dragEvent('drop', { 'application/x-orbit-tab': 'javascript:1' }),
+    );
+    expect(drops).toEqual([{ tabId: 'tab-9', index: 0 }]);
+  });
+
+  it('opens a web link dropped on the strip in a new tab, and never a file', (): void => {
+    const opened: Array<string> = [];
+    fixture.componentInstance.openDropped.subscribe((url: string): void => {
+      opened.push(url);
+    });
+    const strip: HTMLElement | undefined = queryByTestId(fixture, 'tab-strip');
+    strip?.dispatchEvent(dragEvent('drop', { 'text/uri-list': '# a comment\nhttps://dropped.example/page' }));
+    strip?.dispatchEvent(dragEvent('drop', { 'text/uri-list': 'file:///etc/passwd' }));
+    strip?.dispatchEvent(dragEvent('drop', { 'text/plain': 'javascript:alert(1)' }));
+    expect(opened).toEqual(['https://dropped.example/page']);
+  });
+
+  it('gives a tab dropped outside every window a window of its own', (): void => {
+    const started: Array<TabId> = [];
+    const outs: Array<unknown> = [];
+    fixture.componentInstance.dragStarted.subscribe((id: TabId): void => {
+      started.push(id);
+    });
+    fixture.componentInstance.dragOut.subscribe((out: unknown): void => {
+      outs.push(out);
+    });
+    const strip: HTMLElement | undefined = queryByTestId(fixture, 'tab-tab-2');
+    strip?.dispatchEvent(dragEvent('dragstart', {}));
+    const end: Event = dragEvent('dragend', {}, 'none');
+    Object.defineProperty(end, 'screenX', { value: -500 });
+    Object.defineProperty(end, 'screenY', { value: 40 });
+    Object.defineProperty(end, 'view', { value: window });
+    strip?.dispatchEvent(end);
+    expect(started).toEqual(['tab-2']);
+    expect(outs).toEqual([{ tabId: 'tab-2', x: -500, y: 40 }]);
   });
 
   it('marks the active tab as the current page', (): void => {

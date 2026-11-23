@@ -10,6 +10,10 @@
     (menu)="showTabMenu($event)"
     (toggleMute)="toggleMute($event)"
     (move)="moveTab($event)"
+    (dragStarted)="startTabDrag($event)"
+    (take)="takeTab($event)"
+    (dragOut)="dragTabOut($event)"
+    (openDropped)="openDropped($event)"
     (allTabs)="showAllTabs($event)"
   />
 </ng-template>
@@ -20,9 +24,13 @@
     [tab]="tab"
     [isBookmarked]="isBookmarked()"
     [isSidePanelOpen]="isSidePanelOpen()"
+    [isReaderOpen]="readerShown() !== undefined"
+    (toggleReader)="toggleReader()"
     (navigate)="navigate($event)"
     (runCommand)="run($event)"
     (openMenu)="openMenu($event)"
+    (openShield)="openShield($event)"
+    (openSiteMenu)="openSiteMenu($event)"
     (editBookmark)="editBookmark($event)"
     (toggleSidePanel)="toggleSidePanel()"
   />
@@ -70,12 +78,33 @@
   @let shown = activeTab();
   <div class="browser__page">
     <app-page-area class="browser__area" (boundsChange)="placePage($event)" />
-    @if (shown?.error; as error) {
-      <app-error-page class="browser__own" [error]="error" (retry)="run(commands.Reload)" />
+    @if (readerShown(); as reading) {
+      <app-reader-view
+        class="browser__own"
+        [article]="reading.article"
+        [style]="readerStyle()"
+        [host]="reading.host"
+        (styleChange)="setReaderStyle($event)"
+        (closed)="closeReader()"
+      />
+    } @else if (shown?.error; as error) {
+      <app-error-page
+        class="browser__own"
+        [error]="error"
+        (retry)="run(commands.Reload)"
+        (proceed)="proceedPastCertificate()"
+      />
     } @else {
       @switch (shown?.internalPage) {
         @case (pages.NewTab) {
-          <app-new-tab-page class="browser__own" [bookmarks]="bookmarks()" (navigate)="navigate($event)" />
+          <app-new-tab-page
+            class="browser__own"
+            [bookmarks]="bookmarks()"
+            [topSites]="topSites()"
+            (navigate)="navigate($event)"
+          >
+            <app-import-offer />
+          </app-new-tab-page>
         }
         @case (pages.History) {
           <app-history-page class="browser__own" (navigate)="navigate($event)" />

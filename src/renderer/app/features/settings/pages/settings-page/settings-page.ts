@@ -28,9 +28,19 @@ import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
+import { BackupSettings } from '../../components/backup-settings/backup-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
+import { BlockingSettings } from '../../components/blocking-settings/blocking-settings';
+import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
+import { SearchShortcuts } from '../../components/search-shortcuts/search-shortcuts';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
+import { TodoSettings } from '../../components/todo-settings/todo-settings';
+import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
+import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
+import { PasswordSettings } from '../../components/password-settings/password-settings';
+import { OtherBrowserImport } from '../../components/other-browser-import/other-browser-import';
+import { ShortcutSettings } from '../../components/shortcut-settings/shortcut-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -40,8 +50,8 @@ import { isSettingsSection } from './is-settings-section';
 import { SettingsSection } from './settings-section';
 
 /**
- * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, the assistant
- * and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
+ * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, backup, the
+ * assistant and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
  * keep them on their own pages; this page links there rather than repeating them.
  */
 @Component({
@@ -56,9 +66,19 @@ import { SettingsSection } from './settings-section';
     Tab,
     Tabs,
     AccountsSettings,
+    BackupSettings,
+    BlockingSettings,
     BrowserSettings,
     NeoImport,
+    PdfSettings,
+    SearchShortcuts,
     SiteCompatibility,
+    TodoSettings,
+    SleepSettings,
+    PrivacySettings,
+    PasswordSettings,
+    OtherBrowserImport,
+    ShortcutSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',
@@ -68,6 +88,8 @@ export class SettingsPage {
   protected readonly colorSchemeOptions: ReadonlyArray<SegmentedOption> = colorSchemeOptions;
   protected readonly colorScheme: Signal<ColorScheme>;
   protected readonly pagesFollowTheme: Signal<boolean>;
+  protected readonly keepsRunningInMenuBar: Signal<boolean>;
+  protected readonly opensAtLogin: Signal<boolean>;
   protected readonly sidebarParts: ReadonlyArray<SidebarPartOption> = sidebarPartOptions;
   protected readonly hiddenParts: Signal<ReadonlyArray<OptionalPart>>;
   protected readonly appInfo: ResourceRef<AppInfo | undefined>;
@@ -86,6 +108,8 @@ export class SettingsPage {
   ) {
     this.colorScheme = settings.colorScheme;
     this.pagesFollowTheme = computed<boolean>((): boolean => settings.settings().pagesFollowTheme);
+    this.keepsRunningInMenuBar = computed<boolean>((): boolean => settings.settings().keepsRunningInMenuBar);
+    this.opensAtLogin = computed<boolean>((): boolean => settings.settings().opensAtLogin);
     this.hiddenParts = computed<ReadonlyArray<OptionalPart>>(
       (): ReadonlyArray<OptionalPart> => settings.settings().hiddenParts,
     );
@@ -115,6 +139,14 @@ export class SettingsPage {
 
   protected async setPagesFollowTheme(value: boolean): Promise<void> {
     await this.settings.update({ pagesFollowTheme: value });
+  }
+
+  protected async setKeepsRunningInMenuBar(value: boolean): Promise<void> {
+    await this.settings.update({ keepsRunningInMenuBar: value });
+  }
+
+  protected async setOpensAtLogin(value: boolean): Promise<void> {
+    await this.settings.update({ opensAtLogin: value });
   }
 
   protected async chooseColorScheme(value: string): Promise<void> {

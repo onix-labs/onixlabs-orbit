@@ -16,4 +16,7 @@ export abstract class TabEvents {
 
   /** The pointer moved onto a link in the tab showing (its address) or off one (`''`). */
   public abstract targetUrlChanged(url: string): void;
+
+  /** The tab showing went full screen. */
+  public abstract fullScreenEntered(): void;
 }

@@ -33,4 +33,6 @@ export interface GraphEventDto {
   readonly seriesMasterId?: string | null | undefined;
   readonly originalStartTimeZone?: string | null | undefined;
   readonly originalStart?: string | null | undefined;
+  readonly showAs?: string | null | undefined;
+  readonly sensitivity?: string | null | undefined;
 }

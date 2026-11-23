@@ -14,6 +14,7 @@ export const managedIcsProperties: ReadonlySet<string> = new Set<string>([
   'URL',
   'RRULE',
   'EXDATE',
+  'RDATE',
   'RECURRENCE-ID',
   'ORGANIZER',
   'ATTENDEE',
@@ -21,4 +22,7 @@ export const managedIcsProperties: ReadonlySet<string> = new Set<string>([
   'STATUS',
   'LAST-MODIFIED',
   'X-MICROSOFT-SKYPETEAMSMEETINGURL',
+  'TRANSP',
+  'CLASS',
+  'X-MICROSOFT-CDO-BUSYSTATUS',
 ]);

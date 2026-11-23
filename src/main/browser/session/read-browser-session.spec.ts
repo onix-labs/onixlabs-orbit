@@ -61,6 +61,63 @@ describe('readBrowserSession', (): void => {
     expect(session?.windows[0]?.tabs[0]?.url).toBe('https://c.example/');
   });
 
+  it('reads tabs’ back and forward lists, the closed tabs and the closed windows', (): void => {
+    const history: unknown = {
+      entries: [
+        { url: 'https://a.example/', title: 'A' },
+        { url: 'https://b.example/', title: 'B' },
+      ],
+      index: 1,
+    };
+    const window: unknown = {
+      tabs: [{ url: 'https://b.example/', title: 'B', isPinned: false, history }],
+      activeIndex: 0,
+      closedTabs: [{ url: 'https://c.example/', title: 'C', index: 1, isPinned: false, history }],
+    };
+    const session: BrowserSessionState | undefined = readBrowserSession({
+      version: 2,
+      windows: [window],
+      closedWindows: [window],
+    });
+    expect(session?.windows[0]?.tabs[0]?.history).toEqual(history);
+    expect(session?.windows[0]?.closedTabs?.[0]?.url).toBe('https://c.example/');
+    expect(session?.closedWindows?.[0]?.tabs[0]?.url).toBe('https://b.example/');
+  });
+
+  it('keeps only web pages from a back and forward list, and drops one that makes no sense', (): void => {
+    const session: BrowserSessionState | undefined = readBrowserSession({
+      version: 2,
+      windows: [
+        {
+          tabs: [
+            {
+              url: 'https://a.example/',
+              title: 'A',
+              history: {
+                entries: [
+                  { url: 'file:///etc/passwd', title: 'x' },
+                  { url: 'https://a.example/', title: 'A' },
+                ],
+                index: 1,
+              },
+            },
+            { url: 'https://b.example/', title: 'B', history: { entries: 'nope', index: 0 } },
+          ],
+          activeIndex: 0,
+          closedTabs: 'nope',
+        },
+      ],
+      closedWindows: [{ tabs: 'nope' }],
+    });
+    expect(session?.windows[0]?.tabs[0]?.history).toEqual({
+      entries: [{ url: 'https://a.example/', title: 'A' }],
+      index: 0,
+    });
+    expect(session?.windows[0]?.tabs[1]?.history).toBeUndefined();
+    expect(session?.windows[0]?.closedTabs).toBeUndefined();
+    expect(session?.closedWindows).toBeUndefined();
+  });
+
   it('ignores anything else rather than half-restoring it', (): void => {
     expect(readBrowserSession({ version: 3 })).toBeUndefined();
     expect(readBrowserSession({ version: 2, windows: [{ tabs: 'nope' }] })).toBeUndefined();

@@ -1,3 +1,5 @@
+import { SnoozeChoice } from '@shared/todos/snooze-choice';
+import { TimedReminderDefault } from '@shared/todos/timed-reminder-default';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
 import type { ExportedTodoList } from '@shared/todos/exported-todo-list';
@@ -92,6 +94,37 @@ describe('TodoService', (): void => {
     expect(result.next?.id).not.toBe(todo.id);
   });
 
+  it('takes back the next occurrence when a repeating to-do is reopened', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Bins out',
+      due: { date: '2026-11-23' },
+      repeat: { frequency: RepeatFrequency.Weekly, interval: 1, weekdays: [] },
+    });
+    const result: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    bed.tick();
+    await bed.service.completeTodo(todo.id, false);
+
+    const open: ReadonlyArray<Todo> = (await bed.store.listTodos(list.id)).filter(
+      (item: Todo): boolean => item.completedAt === undefined,
+    );
+    expect(open.map((item: Todo): string => item.id)).toEqual([todo.id]);
+    expect(await bed.store.getTodo(result.next?.id ?? todo.id)).toBeUndefined();
+  });
+
+  it('keeps a next occurrence that was changed when the first is reopened', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Bins out',
+      due: { date: '2026-11-23' },
+      repeat: { frequency: RepeatFrequency.Weekly, interval: 1, weekdays: [] },
+    });
+    const result: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    bed.tick();
+    await bed.service.updateTodo(result.next?.id ?? todo.id, { notes: 'Green bin this week' });
+    await bed.service.completeTodo(todo.id, false);
+
+    expect(await bed.store.getTodo(result.next?.id ?? todo.id)).toBeDefined();
+  });
+
   it('leaves the next occurrence to a service that makes it itself', async (): Promise<void> => {
     bed.microsoft.managesRepeats = true;
     await bed.engine.link({ listId: list.id, service: bed.microsoft.service, remoteListId: 'remote-list-1' });
@@ -111,11 +144,90 @@ describe('TodoService', (): void => {
       'Second',
       'First',
     ]);
-    expect((await bed.service.snooze(first.id, 10)).reminderAt).toBe('2026-11-20T10:10:00.000Z');
+    expect((await bed.service.snooze(first.id, SnoozeChoice.TenMinutes)).reminderAt).toBe('2026-11-20T10:10:00.000Z');
     await bed.service.deleteTodo(first.id);
     expect(await bed.store.getTodo(first.id)).toBeUndefined();
     await bed.service.deleteList(list.id);
     expect(await bed.service.lists()).toEqual([]);
+  });
+
+  it('gives a to-do due at a time a reminder at that time, unless told otherwise', async (): Promise<void> => {
+    const timed: Todo = await bed.service.createTodo(list.id, {
+      title: 'Call mum',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+    });
+    expect(timed.reminderAt).toBe('2026-11-21T17:00:00.000Z');
+    const chosen: Todo = await bed.service.createTodo(list.id, {
+      title: 'Own reminder',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+      reminderAt: '2026-11-21T16:00:00.000Z',
+    });
+    expect(chosen.reminderAt).toBe('2026-11-21T16:00:00.000Z');
+    const none: Todo = await bed.service.createTodo(list.id, {
+      title: 'No reminder',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+      reminderAt: null,
+    });
+    expect(none.reminderAt).toBeUndefined();
+    expect((await bed.service.createTodo(list.id, { title: 'Someday' })).reminderAt).toBeUndefined();
+  });
+
+  it('follows the default reminder settings, ten minutes before or none', async (): Promise<void> => {
+    bed.reminderSettings = { timed: TimedReminderDefault.TenMinutesBefore, allDayTime: undefined };
+    const timed: Todo = await bed.service.createTodo(list.id, {
+      title: 'Call mum',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+    });
+    expect(timed.reminderAt).toBe('2026-11-21T16:50:00.000Z');
+    expect((await bed.service.createTodo(list.id, { title: 'Bins', due: { date: '2026-11-21' } })).reminderAt).toBe(
+      undefined,
+    );
+    bed.reminderSettings = { timed: TimedReminderDefault.None, allDayTime: '08:30' };
+    const timedNone: Todo = await bed.service.createTodo(list.id, {
+      title: 'Quiet',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+    });
+    expect(timedNone.reminderAt).toBeUndefined();
+    const allDay: Todo = await bed.service.createTodo(list.id, { title: 'Bins', due: { date: '2026-11-21' } });
+    expect(new Date(allDay.reminderAt ?? '').getHours()).toBe(8);
+    expect(new Date(allDay.reminderAt ?? '').getMinutes()).toBe(30);
+  });
+
+  it('moves a default reminder with its due time, but keeps one the user set or removed', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Call mum',
+      due: { date: '2026-11-21', time: '17:00', timeZone: 'UTC' },
+    });
+    const moved: Todo = await bed.service.updateTodo(todo.id, {
+      due: { date: '2026-11-22', time: '18:00', timeZone: 'UTC' },
+    });
+    expect(moved.reminderAt).toBe('2026-11-22T18:00:00.000Z');
+    await bed.service.updateTodo(todo.id, { reminderAt: '2026-11-22T12:00:00.000Z' });
+    const kept: Todo = await bed.service.updateTodo(todo.id, {
+      due: { date: '2026-11-23', time: '18:00', timeZone: 'UTC' },
+    });
+    expect(kept.reminderAt).toBe('2026-11-22T12:00:00.000Z');
+    await bed.service.updateTodo(todo.id, { reminderAt: null });
+    const removed: Todo = await bed.service.updateTodo(todo.id, {
+      due: { date: '2026-11-24', time: '18:00', timeZone: 'UTC' },
+    });
+    expect(removed.reminderAt).toBeUndefined();
+    const undated: Todo = await bed.service.createTodo(list.id, { title: 'Later' });
+    expect(
+      (await bed.service.updateTodo(undated.id, { due: { date: '2026-11-21', time: '09:15', timeZone: 'UTC' } }))
+        .reminderAt,
+    ).toBe('2026-11-21T09:15:00.000Z');
+    expect((await bed.service.updateTodo(undated.id, { due: null })).reminderAt).toBeUndefined();
+  });
+
+  it('snoozes for an hour, until this evening, or until tomorrow morning', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Stretch' });
+    expect((await bed.service.snooze(todo.id, SnoozeChoice.OneHour)).reminderAt).toBe('2026-11-20T11:00:00.000Z');
+    const evening: Date = new Date((await bed.service.snooze(todo.id, SnoozeChoice.ThisEvening)).reminderAt ?? '');
+    expect(evening.getHours()).toBe(18);
+    const tomorrow: Date = new Date((await bed.service.snooze(todo.id, SnoozeChoice.Tomorrow)).reminderAt ?? '');
+    expect([tomorrow.getHours(), tomorrow.getMinutes()]).toEqual([9, 0]);
+    expect(tomorrow.getTime()).toBeGreaterThan(Date.parse('2026-11-20T12:00:00.000Z'));
   });
 
   it('imports lists as new lists and exports them back', async (): Promise<void> => {

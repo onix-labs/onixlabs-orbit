@@ -205,6 +205,19 @@ describe('MicrosoftTodoProvider', (): void => {
     await expect(provider.delete({ accountId, remoteListId: 'list-a' }, 'task-gone')).resolves.toBeUndefined();
   });
 
+  it('deletes a whole list, and takes one already gone in its stride', async (): Promise<void> => {
+    transport.answers.set('DELETE https://graph.microsoft.com/v1.0/me/todo/lists/list-a', {
+      status: 204,
+      body: undefined,
+    });
+    await provider.deleteRemoteList({ accountId, remoteListId: 'list-a' });
+    expect(transport.requests[0]).toMatchObject({
+      method: 'DELETE',
+      url: 'https://graph.microsoft.com/v1.0/me/todo/lists/list-a',
+    });
+    await expect(provider.deleteRemoteList({ accountId, remoteListId: 'gone' })).resolves.toBeUndefined();
+  });
+
   it('refuses an answer that is not what Graph sends', async (): Promise<void> => {
     transport.answers.set(`POST ${tasks}`, { status: 201, body: { title: 'no id' } });
     await expect(provider.createRemoteList(accountId, 'x').catch((): string => 'failed')).resolves.toBe('failed');

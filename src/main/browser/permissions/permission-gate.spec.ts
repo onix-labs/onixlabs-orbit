@@ -51,6 +51,24 @@ describe('PermissionGate', (): void => {
     gate = new PermissionGate(answers, prompter);
   });
 
+  it('asks every time about what it was told never to remember, as a private window’s location', async (): Promise<void> => {
+    const forgetful: PermissionGate = new PermissionGate(
+      answers,
+      prompter,
+      new Set<SitePermission>([SitePermission.Location]),
+    );
+    const ask: PermissionAsk = {
+      contentsId: 1,
+      url: 'https://maps.example/',
+      permission: 'geolocation',
+      mediaTypes: [],
+    };
+    expect(await forgetful.request(ask)).toBe(true);
+    expect(await forgetful.request(ask)).toBe(true);
+    expect(prompter.asked).toHaveLength(2);
+    expect(forgetful.check('https://maps.example/', 'geolocation', undefined)).toBe(false);
+  });
+
   it('asks once per site and remembers the answer', async (): Promise<void> => {
     const ask: PermissionAsk = {
       contentsId: 1,

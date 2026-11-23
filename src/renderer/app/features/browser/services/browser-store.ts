@@ -1,10 +1,16 @@
 import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { ReaderStyle } from '@shared/browser/reader-style';
+import type { PageArticle } from '@shared/web/page-article';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import type { FindResult } from '@shared/browser/find-result';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import type { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import type { WindowLock } from '@shared/browser/window-lock';
@@ -96,6 +102,24 @@ export class BrowserStore implements OnDestroy {
     this.current.set(await this.bridge.browser.closeTab({ tabId }));
   }
 
+  /** Carries on to the active tab's site past its certificate error, as its error page allows. */
+  public async proceedPastCertificate(): Promise<void> {
+    const tabId: TabId | undefined = this.current().activeTabId;
+    if (tabId !== undefined) {
+      this.current.set(await this.bridge.browser.proceedPastCertificate({ tabId }));
+    }
+  }
+
+  /** Every tab tab search finds among. */
+  public async listEveryTab(): Promise<ReadonlyArray<TabListing>> {
+    return this.bridge.browser.listEveryTab();
+  }
+
+  /** Shows a tab tab search found, in whichever window it is. */
+  public async showTabAnywhere(request: WindowTabRequest): Promise<void> {
+    await this.bridge.browser.showTabAnywhere(request);
+  }
+
   public async activate(tabId: TabId): Promise<void> {
     this.current.set(await this.bridge.browser.activateTab({ tabId }));
   }
@@ -133,6 +157,52 @@ export class BrowserStore implements OnDestroy {
 
   public async showTabMenu(tabId: TabId): Promise<void> {
     await this.bridge.browser.showTabMenu({ tabId });
+  }
+
+  /** Shows the address bar's right-click menu at the pointer. */
+  public async showAddressMenu(hasSelection: boolean): Promise<void> {
+    await this.bridge.browser.showAddressMenu({ hasSelection });
+  }
+
+  public async showBlockingMenu(anchor: PopupAnchor): Promise<void> {
+    await this.bridge.browser.showBlockingMenu({ anchor });
+  }
+
+  public async showSiteMenu(anchor: PopupAnchor): Promise<void> {
+    await this.bridge.browser.showSiteMenu({ anchor });
+  }
+
+  /** The pages visited most, for the new tab page. */
+  public async topSites(): Promise<ReadonlyArray<TopSite>> {
+    return this.bridge.browser.listTopSites();
+  }
+
+  /** Tabs dragged between windows: started here, dropped here from elsewhere, or dragged out. */
+  public async startTabDrag(tabId: TabId): Promise<void> {
+    await this.bridge.browser.startTabDrag({ tabId });
+  }
+
+  public async dropTab(tabId: TabId, index: number): Promise<void> {
+    await this.bridge.browser.dropTab({ tabId, index });
+  }
+
+  public async dragTabOut(tabId: TabId, x: number, y: number): Promise<void> {
+    await this.bridge.browser.dragTabOut({ tabId, x, y });
+  }
+
+  /** A tab's article, for reader view, or `null` when its page has none. */
+  public async readArticle(tabId: TabId): Promise<PageArticle | null> {
+    return this.bridge.browser.readArticle({ tabId });
+  }
+
+  /** How reader view shows articles. */
+  public async readerStyle(): Promise<ReaderStyle> {
+    return (await this.bridge.browser.getPreferences()).reader;
+  }
+
+  public async saveReaderStyle(style: ReaderStyle): Promise<void> {
+    const preferences: BrowserPreferences = await this.bridge.browser.getPreferences();
+    await this.bridge.browser.updatePreferences({ ...preferences, reader: style });
   }
 
   public async showBrowserMenu(anchor: PopupAnchor): Promise<void> {

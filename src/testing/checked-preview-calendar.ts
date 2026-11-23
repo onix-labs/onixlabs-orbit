@@ -3,11 +3,16 @@ import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
+import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import { resolveUnsentRequestSchema } from '@shared/calendar/requests/resolve-unsent-request-schema';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import { respondRequestSchema } from '@shared/calendar/requests/respond-request-schema';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import { saveEventRequestSchema } from '@shared/calendar/requests/save-event-request-schema';
+import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
+import { updateCalendarRequestSchema } from '@shared/calendar/requests/update-calendar-request-schema';
 
 import { PreviewCalendar } from '../renderer/app/core/platform/preview-calendar';
 
@@ -27,6 +32,14 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
 
   public override async respond(request: RespondRequest): Promise<RespondResult> {
     return super.respond(respondRequestSchema.parse(request));
+  }
+
+  public override async updateCalendar(request: UpdateCalendarRequest): Promise<CalendarSummary> {
+    return super.updateCalendar(updateCalendarRequestSchema.parse(request));
+  }
+
+  public override async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    await super.resolveUnsent(resolveUnsentRequestSchema.parse(request));
   }
 
   public override async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {

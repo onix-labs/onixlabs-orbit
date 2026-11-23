@@ -38,6 +38,21 @@ describe('TodoSyncEngine', (): void => {
     expect(bed.microsoft.byTitle('Milk')).toBeDefined();
   });
 
+  it('deletes a linked list at its service only when asked', async (): Promise<void> => {
+    await bed.service.createTodo(list.id, { title: 'Milk' });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    expect(bed.microsoft.lists.has('remote-list-1')).toBe(true);
+
+    await bed.engine.deleteAtService(list.id);
+    await bed.service.deleteList(list.id);
+
+    expect(bed.microsoft.lists.has('remote-list-1')).toBe(false);
+    expect(bed.microsoft.byTitle('Milk')).toBeUndefined();
+    // A list that isn't linked has nothing at a service.
+    const plain: TodoList = await bed.service.createList({ name: 'Plain' });
+    await expect(bed.engine.deleteAtService(plain.id)).resolves.toBeUndefined();
+  });
+
   it('refuses to link one list to a second service, or one service list twice', async (): Promise<void> => {
     await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
     await expect(bed.engine.link({ listId: list.id, service: TodoSyncService.AppleReminders })).rejects.toThrow(
@@ -73,6 +88,36 @@ describe('TodoSyncEngine', (): void => {
     await bed.engine.sync(list.id);
     expect(await bed.store.getTodo(todo.id)).toMatchObject({ title: 'Oat milk', notes: 'Oat, 2 litres' });
     expect(bed.microsoft.items.get(remoteId)).toMatchObject({ title: 'Oat milk', notes: 'Oat, 2 litres' });
+  });
+
+  it('takes a change made at the service even when the service’s clock is a day behind', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Milk', notes: 'Semi-skimmed' });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const remoteId: string = bed.microsoft.byTitle('Milk')?.remoteId ?? '';
+    bed.microsoft.clockSkew = -24 * 60 * 60_000;
+    bed.tick();
+    bed.microsoft.edit(remoteId, { title: 'Oat milk' });
+
+    await bed.engine.sync(list.id);
+
+    expect((await bed.store.getTodo(todo.id))?.title).toBe('Oat milk');
+  });
+
+  it('keeps a change made in Orbit even when the service’s clock is a day ahead', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Milk', notes: 'Semi-skimmed' });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const remoteId: string = bed.microsoft.byTitle('Milk')?.remoteId ?? '';
+    bed.microsoft.clockSkew = 24 * 60 * 60_000;
+    bed.tick();
+    // The phone touches the notes only; its clock says tomorrow.
+    bed.microsoft.edit(remoteId, { notes: 'Skimmed' });
+    bed.tick();
+    await bed.service.updateTodo(todo.id, { title: 'Milk, 2 pints' });
+
+    await bed.engine.sync(list.id);
+
+    expect(await bed.store.getTodo(todo.id)).toMatchObject({ title: 'Milk, 2 pints', notes: 'Skimmed' });
+    expect(bed.microsoft.items.get(remoteId)).toMatchObject({ title: 'Milk, 2 pints', notes: 'Skimmed' });
   });
 
   it('keeps a to-do deleted at the service, completed and archived', async (): Promise<void> => {

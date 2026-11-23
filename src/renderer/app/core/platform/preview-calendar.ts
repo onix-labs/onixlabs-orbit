@@ -12,6 +12,8 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
@@ -36,9 +38,12 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -82,6 +87,9 @@ const holidayCalendar: CalendarId = calendarId('calendar-preview-holidays');
  */
 export class PreviewCalendar implements CalendarApi {
   public readonly snoozed: Array<SnoozeRequest> = [];
+  /** Changes that did not reach an account; tests put them here. */
+  public unsent: Array<UnsentChange> = [];
+  public readonly resolved: Array<ResolveUnsentRequest> = [];
 
   private calendars: Array<CalendarSummary>;
   private events: Array<CalendarEvent> = [];
@@ -265,6 +273,7 @@ export class PreviewCalendar implements CalendarApi {
         ...this.eventOf(this.newId(), { ...data, calendarId: request.calendarId, attendees: [] }, data.uid),
         recurrence: data.recurrence,
         exceptionDates: data.exceptionDates,
+        recurrenceDates: data.recurrenceDates,
         recurrenceId: data.recurrenceId,
       });
     }
@@ -312,6 +321,43 @@ export class PreviewCalendar implements CalendarApi {
 
   public async snoozeReminder(request: SnoozeRequest): Promise<void> {
     this.snoozed.push(request);
+    await Promise.resolve();
+  }
+
+  /** The preview's account series are Orbit's own, so none needs fetching. */
+  public async getSeriesRule(_request: EventRequest): Promise<SeriesRuleResult> {
+    return Promise.resolve({});
+  }
+
+  /** Ranges asked for, for tests; the preview keeps everything already. */
+  public readonly ensured: Array<OccurrenceRangeRequest> = [];
+
+  public async ensureRange(request: OccurrenceRangeRequest): Promise<void> {
+    this.ensured.push(request);
+    await Promise.resolve();
+  }
+
+  /** Reminders to list; tests put them here. */
+  public reminders: Array<ReminderItem> = [];
+
+  public async listReminders(): Promise<ReadonlyArray<ReminderItem>> {
+    return Promise.resolve([...this.reminders]);
+  }
+
+  public async dismissReminder(request: ReminderRequest): Promise<void> {
+    this.reminders = this.reminders.filter((item: ReminderItem): boolean => item.key !== request.reminderKey);
+    this.changed('reminders');
+    await Promise.resolve();
+  }
+
+  public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {
+    return Promise.resolve([...this.unsent]);
+  }
+
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    this.resolved.push(request);
+    this.unsent = this.unsent.filter((change: UnsentChange): boolean => change.id !== request.id);
+    this.changed('sync');
     await Promise.resolve();
   }
 
@@ -431,6 +477,8 @@ export class PreviewCalendar implements CalendarApi {
       isSeriesInstance: false,
       attendees: this.attendeesOf(draft, []),
       reminderMinutes: draft.reminderMinutes,
+      showAs: draft.showAs,
+      isPrivate: draft.isPrivate,
       myResponse: ResponseStatus.None,
       isInvitation: false,
       isReadOnly: calendar?.isReadOnly ?? false,

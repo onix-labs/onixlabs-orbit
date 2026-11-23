@@ -277,20 +277,21 @@ export class MailPage implements OnInit {
     void this.startAndListen();
   }
 
-  // File › New Message (and anything else) brings the user here with `compose=new`, and a clicked
-  // new-mail notification with `openAccount` and `openMessage`; the query is cleared at once so the
-  // same request works again.
+  // File › New Message (and anything else) brings the user here with `compose=new` (and a link in a
+  // web page with `mailto=` as well), and a clicked new-mail notification with `openAccount` and
+  // `openMessage`; the query is cleared at once so the same request works again.
   private async startAndListen(): Promise<void> {
     await this.store.start();
     this.unsent.set(await this.store.loadUnsent());
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
       if (params.get('compose') === 'new') {
+        const mailto: string | null = params.get('mailto');
         void this.router.navigate([], {
-          queryParams: { compose: null },
+          queryParams: { compose: null, mailto: null },
           queryParamsHandling: 'merge',
           replaceUrl: true,
         });
-        void this.compose(ComposeMode.New);
+        void this.compose(ComposeMode.New, mailto === null ? undefined : parseMailtoUrl(mailto));
       }
       const accountId: string | null = params.get('openAccount');
       const messageId: string | null = params.get('openMessage');

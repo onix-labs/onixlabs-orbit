@@ -60,6 +60,11 @@ export class OrbitUi {
     return this.windowWhere((page: Page): boolean => page.url().includes('/popup?mode=interactive'));
   }
 
+  /** The passive pop-up window (notices and address suggestions) once it shows something. */
+  public async passivePopup(): Promise<Page> {
+    return this.windowWhere((page: Page): boolean => page.url().includes('/popup?mode=passive'));
+  }
+
   /** The status pop-up window (the hovered link's address) once Orbit has made it. */
   public async statusPopup(): Promise<Page> {
     return this.windowWhere((page: Page): boolean => page.url().includes('/popup?mode=status'));

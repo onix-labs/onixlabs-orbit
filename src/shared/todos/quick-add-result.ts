@@ -1,3 +1,4 @@
+import type { QuickAddReminder } from './quick-add-reminder';
 import type { RepeatRule } from './repeat-rule';
 import type { TodoDue } from './todo-due';
 import type { TodoPriority } from './todo-priority';
@@ -13,4 +14,6 @@ export interface QuickAddResult {
   readonly priority?: TodoPriority | undefined;
   readonly isFlagged: boolean;
   readonly tags: ReadonlyArray<string>;
+  /** A "remind me" phrase, if there was one. */
+  readonly reminder?: QuickAddReminder | undefined;
 }

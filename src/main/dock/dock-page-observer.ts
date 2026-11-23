@@ -42,6 +42,15 @@ export class DockPageObserver extends PageViewObserver {
     this.onNavigated(url);
   }
 
+  public fullScreenChanged(_isFullScreen: boolean): void {
+    // The page view fills the window itself.
+  }
+
+  public crashed(reason: string): void {
+    // The app's Reload brings it back.
+    this.logger.warn('dock', `A docked page stopped: ${reason}.`);
+  }
+
   public found(_result: FoundInPage): void {
     // The dock offers no find bar.
   }

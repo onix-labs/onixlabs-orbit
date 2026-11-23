@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.offer {
+  max-width: 40rem;
+  margin: var(--pebble-space-4) auto 0;
+  color: var(--pebble-text-muted);
+  text-align: center;
+}
+
+.offer__text {
+  margin: 0 0 var(--pebble-space-2);
+}
+
+.offer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+  justify-content: center;
+}

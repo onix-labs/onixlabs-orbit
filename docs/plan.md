@@ -57,6 +57,25 @@ the Mac first, without choices that would block Windows or Linux.
 - **Built locally first.** There's no GitHub repo yet. Work is committed to the local repo, never
   pushed, and the plan goes onto GitHub after the user has checked it.
 
+### Made on 22 November 2026
+
+- **Orbit keeps running in the menu bar** once its windows close, so reminders and new mail still
+  notify. Settings › General turns this off, and can also open Orbit at login.
+- **⌘S and ⌘N match other browsers** while the browser shows: ⌘S saves the page, ⌘N opens a new
+  window, ⇧⌘N a private one. Folding the side panel moves to ⌃⌘S. Elsewhere ⌘N still makes a new item.
+- **Notes get a live-preview editor**, as Obsidian has: the Markdown stays exactly as typed, and its
+  symbols hide once the cursor leaves a line.
+- **"Share my location" uses the Mac's own location service**, not Google's.
+- **Protected video and music is decided together with signing** (issue #15). Netflix, Prime
+  Video, Disney+, Spotify's web player and Apple Music need Widevine, which standard Electron leaves
+  out. The only practical route is castLabs' edition of Electron, with each release signed through
+  their service:
+  - For: those services play in the browser and as docked apps.
+  - Against: Orbit then waits on castLabs to follow each Electron release, which can slow security
+    updates and works against staying within one version of the latest. Releases gain a second
+    signing step, on top of Apple's.
+  - Until then, those sites can't play in Orbit.
+
 ### Technical choices (decided, reported here)
 
 - **Base:**

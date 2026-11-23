@@ -69,7 +69,21 @@
   }
   <label class="address__field">
     <span class="address__label">Address</span>
-    <pebble-icon class="address__site" [name]="siteIcon()" />
+    @if (isWebPage()) {
+      <button
+        type="button"
+        class="address__site address__padlock"
+        [attr.aria-label]="
+          isSecure() ? 'Connection is secure: about this site' : 'Connection is not secure: about this site'
+        "
+        data-testid="padlock"
+        (click)="padlock($event)"
+      >
+        <pebble-icon [name]="siteIcon()" />
+      </button>
+    } @else {
+      <pebble-icon class="address__site" [name]="siteIcon()" />
+    }
     <input
       #field
       class="address__input"
@@ -83,7 +97,8 @@
       (focus)="startEditing()"
       (mouseup)="onMouseUp($event)"
       (blur)="onBlur()"
-      (input)="onInput()"
+      (input)="onInput($event)"
+      (contextmenu)="onContextMenu($event)"
       (keydown.arrowdown)="onArrow($event, 1)"
       (keydown.arrowup)="onArrow($event, -1)"
       (keydown.escape)="stopEditing()"
@@ -92,6 +107,39 @@
       <span class="address__short" aria-hidden="true" data-testid="address-short">{{ short }}</span>
     }
   </label>
+  @if (isWebPage() && (current?.isReaderable === true || isReaderOpen())) {
+    <button
+      type="button"
+      pebble-button
+      class="address__button"
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-label]="isReaderOpen() ? 'Close reader view' : 'Show in reader view'"
+      [attr.aria-pressed]="isReaderOpen()"
+      data-testid="reader-toggle"
+      (click)="toggleReader.emit()"
+    >
+      <pebble-icon name="book-open" [filled]="isReaderOpen()" />
+    </button>
+  }
+  @if (isWebPage()) {
+    <button
+      type="button"
+      pebble-button
+      class="address__button address__shield"
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-label]="blockedLabel()"
+      [attr.title]="blockedLabel()"
+      data-testid="shield"
+      (click)="shield($event)"
+    >
+      <pebble-icon name="shield-check" />
+      @if (current?.blockedCount; as count) {
+        <span class="address__count" data-testid="shield-count">{{ count }}</span>
+      }
+    </button>
+  }
   <button
     type="button"
     pebble-button

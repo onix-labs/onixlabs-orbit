@@ -16,6 +16,7 @@ import type { IpcInvocation } from '../../ipc/ipc-invocation';
 import type { IpcListener } from '../../ipc/ipc-listener';
 import { IpcMainPort } from '../../ipc/ipc-main-port';
 import { IpcRegistry } from '../../ipc/ipc-registry';
+import type { PageQuestionListener } from '../../ipc/page-question-listener';
 import type { PageMessageListener } from '../../ipc/page-message-listener';
 import { TrustedSenderPolicy } from '../../ipc/trusted-sender-policy';
 import { ScriptedHttpClient } from '../../net/scripted-http-client';
@@ -39,6 +40,10 @@ class MemoryIpcMainPort extends IpcMainPort {
 
   public listen(_channel: PageChannel, _listener: PageMessageListener): void {
     // Signatures listen to no web pages.
+  }
+
+  public answer(_channel: PageChannel, _listener: PageQuestionListener): void {
+    // Mail answers no web pages.
   }
 
   public async invoke(channel: IpcChannel, payload: unknown): Promise<unknown> {

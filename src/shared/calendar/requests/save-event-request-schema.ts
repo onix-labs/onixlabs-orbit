@@ -14,4 +14,5 @@ export const saveEventRequestSchema: ZodType<SaveEventRequest> = z.strictObject(
   scope: z.enum(EditScope),
   occurrenceStart: eventTimeSchema.optional(),
   draft: eventDraftSchema,
+  repeatChanged: z.boolean().optional(),
 });

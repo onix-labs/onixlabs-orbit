@@ -13,6 +13,8 @@ import type { WebSessions } from '../web/web-sessions';
 import type { AccountsSlot } from './accounts-slot';
 import type { AppWindows } from '../windows/app-windows';
 import type { AppBadgeTotals } from '../dock/app-badge-totals';
+import type { DefaultApps } from '../system/default-apps';
+import type { IncomingLinks } from '../system/incoming-links';
 
 /**
  * What every part's module is given when it starts. Parts talk to each other only through actions
@@ -40,5 +42,9 @@ export interface FeatureContext {
   readonly windows: AppWindows;
   /** The badge on Orbit's icon; each part that counts something unread takes a share. */
   readonly badges: AppBadgeTotals;
+  /** Links other apps hand Orbit; each part takes the schemes it handles (`https:`, `mailto:`). */
+  readonly incomingLinks: IncomingLinks;
+  /** Whether Orbit is the computer's app for a kind of link, and making it so. */
+  readonly defaultApps: DefaultApps;
   readonly logger: AppLogger;
 }

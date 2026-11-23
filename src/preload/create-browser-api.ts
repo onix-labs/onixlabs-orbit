@@ -1,5 +1,8 @@
 import type { BrowserApi } from '@shared/ipc/browser-api';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { listEveryTabContract } from '@shared/ipc/contracts/list-every-tab-contract';
+import { showTabAnywhereContract } from '@shared/ipc/contracts/show-tab-anywhere-contract';
+import { proceedPastCertificateContract } from '@shared/ipc/contracts/proceed-past-certificate-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
 import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
 import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
@@ -37,6 +40,7 @@ import { setWindowLockContract } from '@shared/ipc/contracts/set-window-lock-con
 import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
 import { showAllTabsMenuContract } from '@shared/ipc/contracts/show-all-tabs-menu-contract';
 import { showBrowserMenuContract } from '@shared/ipc/contracts/show-browser-menu-contract';
+import { showAddressMenuContract } from '@shared/ipc/contracts/show-address-menu-contract';
 import { showTabMenuContract } from '@shared/ipc/contracts/show-tab-menu-contract';
 import { signInWindowStateChangedContract } from '@shared/ipc/contracts/sign-in-window-state-changed-contract';
 import { stopFindContract } from '@shared/ipc/contracts/stop-find-contract';
@@ -44,6 +48,35 @@ import { suggestContract } from '@shared/ipc/contracts/suggest-contract';
 import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
 import { updateBookmarkContract } from '@shared/ipc/contracts/update-bookmark-contract';
 import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-search-settings-contract';
+import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
+import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
+import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
+import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
+import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
+import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
+import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
+import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import { listTopSitesContract } from '@shared/ipc/contracts/list-top-sites-contract';
+import {
+  changeShortcutContract,
+  listShortcutsContract,
+  pauseShortcutsContract,
+  resetShortcutsContract,
+} from '@shared/ipc/contracts/shortcut-contracts';
+import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
+import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
+import {
+  changeSavedLoginContract,
+  importPasswordsContract,
+  listSavedLoginsContract,
+  removeSavedLoginContract,
+  revealSavedLoginContract,
+} from '@shared/ipc/contracts/saved-login-contracts';
+import { listCookieSitesContract } from '@shared/ipc/contracts/list-cookie-sites-contract';
+import { clearCookieSiteContract } from '@shared/ipc/contracts/clear-cookie-site-contract';
+import { listCookieExceptionsContract } from '@shared/ipc/contracts/list-cookie-exceptions-contract';
+import { removeCookieExceptionContract } from '@shared/ipc/contracts/remove-cookie-exception-contract';
+import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
 import { getBrowserLayoutContract } from '@shared/ipc/contracts/get-browser-layout-contract';
 import { listUserAgentRulesContract } from '@shared/ipc/contracts/list-user-agent-rules-contract';
 import { updateBrowserLayoutContract } from '@shared/ipc/contracts/update-browser-layout-contract';
@@ -68,6 +101,9 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     newTab: createInvoker(port, newTabContract),
     closeTab: createInvoker(port, closeTabContract),
     activateTab: createInvoker(port, activateTabContract),
+    listEveryTab: createEmptyInvoker(port, listEveryTabContract),
+    showTabAnywhere: createInvoker(port, showTabAnywhereContract),
+    proceedPastCertificate: createInvoker(port, proceedPastCertificateContract),
     navigate: createInvoker(port, navigateContract),
     runCommand: createInvoker(port, runTabCommandContract),
     setPageBounds: createInvoker(port, setPageBoundsContract),
@@ -76,6 +112,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     reopenClosedTab: createEmptyInvoker(port, reopenClosedTabContract),
     showTabMenu: createInvoker(port, showTabMenuContract),
     showBrowserMenu: createInvoker(port, showBrowserMenuContract),
+    showAddressMenu: createInvoker(port, showAddressMenuContract),
     showAllTabsMenu: createInvoker(port, showAllTabsMenuContract),
     find: createInvoker(port, findContract),
     stopFind: createInvoker(port, stopFindContract),
@@ -108,6 +145,34 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     clearBrowsingData: createEmptyInvoker(port, clearBrowsingDataContract),
     getSearchSettings: createEmptyInvoker(port, getSearchSettingsContract),
     updateSearchSettings: createInvoker(port, updateSearchSettingsContract),
+    getPreferences: createEmptyInvoker(port, getBrowserPreferencesContract),
+    getDefaultBrowser: createEmptyInvoker(port, getDefaultBrowserContract),
+    makeDefaultBrowser: createEmptyInvoker(port, makeDefaultBrowserContract),
+    listBlockingExceptions: createEmptyInvoker(port, listBlockingExceptionsContract),
+    removeBlockingException: createInvoker(port, removeBlockingExceptionContract),
+    showBlockingMenu: createInvoker(port, showBlockingMenuContract),
+    showSiteMenu: createInvoker(port, showSiteMenuContract),
+    listSavedLogins: createEmptyInvoker(port, listSavedLoginsContract),
+    revealSavedLogin: createInvoker(port, revealSavedLoginContract),
+    changeSavedLogin: createInvoker(port, changeSavedLoginContract),
+    removeSavedLogin: createInvoker(port, removeSavedLoginContract),
+    importPasswords: createEmptyInvoker(port, importPasswordsContract),
+    listOtherBrowsers: createEmptyInvoker(port, listOtherBrowsersContract),
+    readArticle: createInvoker(port, readArticleContract),
+    startTabDrag: createInvoker(port, startTabDragContract),
+    listTopSites: createEmptyInvoker(port, listTopSitesContract),
+    listShortcuts: createEmptyInvoker(port, listShortcutsContract),
+    changeShortcut: createInvoker(port, changeShortcutContract),
+    resetShortcuts: createEmptyInvoker(port, resetShortcutsContract),
+    pauseShortcuts: createInvoker(port, pauseShortcutsContract),
+    dropTab: createInvoker(port, dropTabContract),
+    dragTabOut: createInvoker(port, dragTabOutContract),
+    importOtherBrowser: createInvoker(port, importOtherBrowserContract),
+    listCookieSites: createEmptyInvoker(port, listCookieSitesContract),
+    clearCookieSite: createInvoker(port, clearCookieSiteContract),
+    listCookieExceptions: createEmptyInvoker(port, listCookieExceptionsContract),
+    removeCookieException: createInvoker(port, removeCookieExceptionContract),
+    updatePreferences: createInvoker(port, updateBrowserPreferencesContract),
     getLayout: createEmptyInvoker(port, getBrowserLayoutContract),
     updateLayout: createInvoker(port, updateBrowserLayoutContract),
     listUserAgentRules: createEmptyInvoker(port, listUserAgentRulesContract),

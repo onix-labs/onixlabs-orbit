@@ -41,6 +41,27 @@ describe('SettingsPage', (): void => {
     await expect(bridge.settings.get()).resolves.toMatchObject({ pagesFollowTheme: false });
   });
 
+  it('keeps Orbit in the menu bar by default, and can stop', async (): Promise<void> => {
+    const toggle: HTMLInputElement | null | undefined = queryByTestId(
+      fixture,
+      'keeps-running-in-menu-bar',
+    )?.querySelector('input');
+    expect(toggle?.checked).toBe(true);
+    toggle?.click();
+    await fixture.whenStable();
+    await expect(bridge.settings.get()).resolves.toMatchObject({ keepsRunningInMenuBar: false });
+  });
+
+  it('opens at login only once asked', async (): Promise<void> => {
+    const toggle: HTMLInputElement | null | undefined = queryByTestId(fixture, 'opens-at-login')?.querySelector(
+      'input',
+    );
+    expect(toggle?.checked).toBe(false);
+    toggle?.click();
+    await fixture.whenStable();
+    await expect(bridge.settings.get()).resolves.toMatchObject({ opensAtLogin: true });
+  });
+
   it('shows the app version', (): void => {
     const about: HTMLElement | undefined = queryByTestId(fixture, 'about');
     expect(about?.textContent).toContain('0.0.0-preview');
@@ -50,7 +71,18 @@ describe('SettingsPage', (): void => {
     const tabs: ReadonlyArray<string> = [...hostElement(fixture).querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (tab: HTMLElement): string => tab.textContent.trim(),
     );
-    expect(tabs).toEqual(['Appearance', 'Accounts', 'Browser', 'Downloads', 'Assistant', 'About']);
+    expect(tabs).toEqual([
+      'Appearance',
+      'General',
+      'Accounts',
+      'Browser',
+      'Shortcuts',
+      'To-dos',
+      'Downloads',
+      'Backup',
+      'Assistant',
+      'About',
+    ]);
     await TestBed.inject(Router).navigate([], { queryParams: { section: 'accounts' } });
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'accounts-settings')?.closest('[role="tabpanel"]')?.hasAttribute('hidden')).toBe(

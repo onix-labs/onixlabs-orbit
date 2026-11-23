@@ -1,3 +1,10 @@
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import type { AddressMenuRequest } from '@shared/browser/address-menu-request';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
+import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import type { AnchorRequest } from '@shared/browser/anchor-request';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import { BookmarkKind } from '@shared/browser/bookmark-kind';
@@ -21,6 +28,22 @@ import type { NavigateRequest } from '@shared/browser/navigate-request';
 import type { NewBookmarkFolderRequest } from '@shared/browser/new-bookmark-folder-request';
 import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
+import type { CookieSite } from '@shared/browser/cookie-site';
+import type { PageArticle } from '@shared/web/page-article';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import type { ShortcutChange, ShortcutChangeResult, ShortcutEntry, ShortcutPause } from '@shared/menus/shortcut-entry';
+import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
+import type { PasswordImportResult } from '@shared/browser/password-import-result';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '@shared/browser/other-browser-profile';
+import type { PasswordReveal } from '@shared/browser/password-reveal';
+import type { SavedLogin } from '@shared/browser/saved-login';
+import type { SavedLoginChange } from '@shared/browser/saved-login-change';
+import type { SavedLoginRequest } from '@shared/browser/saved-login-request';
+import type { CookieSiteRequest } from '@shared/browser/cookie-site-request';
 import type { OpenWindowRequest } from '@shared/browser/open-window-request';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
@@ -73,6 +96,22 @@ export class PreviewBrowser implements BrowserApi {
   public readonly history: Array<HistoryEntry> = [];
   public readonly opened: Array<OpenWindowRequest> = [];
   public searchSettings: SearchSettings = defaultSearchSettings;
+  public preferences: BrowserPreferences = defaultBrowserPreferences;
+  public blockingExceptions: ReadonlyArray<string> = [];
+  public cookieSites: ReadonlyArray<CookieSite> = [];
+  public cookieExceptions: ReadonlyArray<string> = [];
+  public savedLogins: ReadonlyArray<SavedLogin> = [];
+  public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
+  public article: PageArticle | null = null;
+  public topSites: ReadonlyArray<TopSite> = [];
+  public shortcuts: ReadonlyArray<ShortcutEntry> = [];
+  public readonly tabDrops: Array<TabDrop> = [];
+  public readonly tabDragsOut: Array<TabDragOut> = [];
+  public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
+  public readonly savedPasswords: Map<string, string> = new Map<string, string>();
+  /** What `suggest` answers, when set; else a search for what was typed. */
+  public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
+  public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
   public readonly neoImports: Array<NeoImportRequest> = [];
@@ -139,6 +178,29 @@ export class PreviewBrowser implements BrowserApi {
       }
     }
     return Promise.resolve(this.changed());
+  }
+
+  public async proceedPastCertificate(_request: TabRequest): Promise<BrowserState> {
+    return Promise.resolve(this.changed());
+  }
+
+  public async listEveryTab(): Promise<ReadonlyArray<TabListing>> {
+    return Promise.resolve(
+      this.tabs.map((tab: TabState): TabListing => ({
+        windowId: 1,
+        tabId: tab.id,
+        title: tab.title,
+        url: tab.url,
+        faviconUrl: tab.faviconUrl,
+        isThisWindow: true,
+      })),
+    );
+  }
+
+  public async showTabAnywhere(request: WindowTabRequest): Promise<void> {
+    this.activeTabId = request.tabId;
+    this.changed();
+    await Promise.resolve();
   }
 
   public async activateTab(request: TabRequest): Promise<BrowserState> {
@@ -210,6 +272,10 @@ export class PreviewBrowser implements BrowserApi {
     await Promise.resolve();
   }
 
+  public async showAddressMenu(_request: AddressMenuRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
   public async showBrowserMenu(_request: AnchorRequest): Promise<void> {
     this.shownMenus.push('browser');
     await Promise.resolve();
@@ -245,6 +311,9 @@ export class PreviewBrowser implements BrowserApi {
 
   public async suggest(request: SuggestRequest): Promise<ReadonlyArray<Suggestion>> {
     const text: string = request.input.trim();
+    if (this.suggestions !== undefined) {
+      return Promise.resolve(this.suggestions);
+    }
     return Promise.resolve(
       text === ''
         ? []
@@ -416,6 +485,163 @@ export class PreviewBrowser implements BrowserApi {
     return Promise.resolve(settings);
   }
 
+  public async listBlockingExceptions(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(this.blockingExceptions);
+  }
+
+  public async removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> {
+    this.blockingExceptions = this.blockingExceptions.filter((host: string): boolean => host !== request.host);
+    return Promise.resolve(this.blockingExceptions);
+  }
+
+  public async showBlockingMenu(_request: AnchorRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async showSiteMenu(_request: AnchorRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async listSavedLogins(): Promise<ReadonlyArray<SavedLogin>> {
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async revealSavedLogin(request: SavedLoginRequest): Promise<PasswordReveal> {
+    const password: string | undefined = this.savedPasswords.get(request.id);
+    return Promise.resolve(password === undefined ? { refusal: 'Not saved.' } : { password });
+  }
+
+  public async changeSavedLogin(change: SavedLoginChange): Promise<ReadonlyArray<SavedLogin>> {
+    this.savedLogins = this.savedLogins.map((login: SavedLogin): SavedLogin =>
+      login.id === change.id ? { ...login, username: change.username } : login,
+    );
+    if (change.password !== undefined) {
+      this.savedPasswords.set(change.id, change.password);
+    }
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async removeSavedLogin(request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>> {
+    this.savedLogins = this.savedLogins.filter((login: SavedLogin): boolean => login.id !== request.id);
+    return Promise.resolve(this.savedLogins);
+  }
+
+  public async importPasswords(): Promise<PasswordImportResult> {
+    return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
+  }
+
+  public async listShortcuts(): Promise<ReadonlyArray<ShortcutEntry>> {
+    return Promise.resolve(this.shortcuts);
+  }
+
+  public async changeShortcut(change: ShortcutChange): Promise<ShortcutChangeResult> {
+    const taken: ShortcutEntry | undefined = this.shortcuts.find(
+      (entry: ShortcutEntry): boolean => entry.id !== change.id && entry.accelerator === change.accelerator,
+    );
+    if (taken !== undefined && change.accelerator !== null && change.accelerator !== '') {
+      return Promise.resolve({
+        shortcuts: this.shortcuts,
+        problem: `${change.accelerator} is already ${taken.label}.`,
+      });
+    }
+    this.shortcuts = this.shortcuts.map((entry: ShortcutEntry): ShortcutEntry =>
+      entry.id === change.id
+        ? {
+            ...entry,
+            accelerator:
+              change.accelerator === null
+                ? entry.defaultAccelerator
+                : change.accelerator === ''
+                  ? undefined
+                  : change.accelerator,
+          }
+        : entry,
+    );
+    return Promise.resolve({ shortcuts: this.shortcuts });
+  }
+
+  public isShortcutsPaused: boolean = false;
+
+  public async pauseShortcuts(request: ShortcutPause): Promise<void> {
+    this.isShortcutsPaused = request.isPaused;
+    await Promise.resolve();
+  }
+
+  public async resetShortcuts(): Promise<ReadonlyArray<ShortcutEntry>> {
+    this.shortcuts = this.shortcuts.map((entry: ShortcutEntry): ShortcutEntry => ({
+      ...entry,
+      accelerator: entry.defaultAccelerator,
+    }));
+    return Promise.resolve(this.shortcuts);
+  }
+
+  public async listTopSites(): Promise<ReadonlyArray<TopSite>> {
+    return Promise.resolve(this.topSites);
+  }
+
+  public async startTabDrag(_request: TabRequest): Promise<void> {
+    await Promise.resolve();
+  }
+
+  public async dropTab(request: TabDrop): Promise<void> {
+    this.tabDrops.push(request);
+    await Promise.resolve();
+  }
+
+  public async dragTabOut(request: TabDragOut): Promise<void> {
+    this.tabDragsOut.push(request);
+    await Promise.resolve();
+  }
+
+  public async readArticle(_request: TabRequest): Promise<PageArticle | null> {
+    return Promise.resolve(this.article);
+  }
+
+  public async listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>> {
+    return Promise.resolve(this.otherBrowsers);
+  }
+
+  public async importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> {
+    this.otherBrowserImports.push(request);
+    return Promise.resolve({ bookmarks: 2, skippedBookmarks: 0, visits: 5 });
+  }
+
+  public async listCookieSites(): Promise<ReadonlyArray<CookieSite>> {
+    return Promise.resolve(this.cookieSites);
+  }
+
+  public async clearCookieSite(request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>> {
+    this.cookieSites = this.cookieSites.filter((each: CookieSite): boolean => each.site !== request.site);
+    return Promise.resolve(this.cookieSites);
+  }
+
+  public async listCookieExceptions(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(this.cookieExceptions);
+  }
+
+  public async removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> {
+    this.cookieExceptions = this.cookieExceptions.filter((host: string): boolean => host !== request.host);
+    return Promise.resolve(this.cookieExceptions);
+  }
+
+  public async getDefaultBrowser(): Promise<DefaultBrowserState> {
+    return Promise.resolve(this.defaultBrowser);
+  }
+
+  public async makeDefaultBrowser(): Promise<DefaultBrowserState> {
+    this.defaultBrowser = { ...this.defaultBrowser, isDefault: this.defaultBrowser.canChange };
+    return Promise.resolve(this.defaultBrowser);
+  }
+
+  public async getPreferences(): Promise<BrowserPreferences> {
+    return Promise.resolve(this.preferences);
+  }
+
+  public async updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences> {
+    this.preferences = preferences;
+    return Promise.resolve(preferences);
+  }
+
   public async importFromNeo(request: NeoImportRequest): Promise<NeoImportResult> {
     this.neoImports.push(request);
     return Promise.resolve(this.neoResult);
@@ -500,6 +726,7 @@ export class PreviewBrowser implements BrowserApi {
       isAudible: false,
       isMuted: false,
       zoomFactor: 1,
+      blockedCount: 0,
       internalPage,
       error: undefined,
     });

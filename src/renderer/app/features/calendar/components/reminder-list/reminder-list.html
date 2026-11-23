@@ -1,0 +1,50 @@
+<section class="reminders" aria-label="Reminders" data-testid="reminder-list">
+  <h2 class="reminders__title">
+    Reminders <pebble-badge pill [intent]="warning">{{ count() }}</pebble-badge>
+  </h2>
+  <ul class="reminders__list">
+    @for (row of rows(); track row.reminder.key) {
+      <li class="reminder">
+        <span class="reminder__title">{{ row.reminder.title || 'Event' }}</span>
+        <span class="reminder__when">{{ row.state }} · {{ row.when }}</span>
+        <div class="reminder__actions">
+          @if (row.canJoin) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="secondary"
+              data-testid="reminder-join"
+              (click)="join.emit(row.reminder)"
+            >
+              Join
+            </button>
+          }
+          <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="open.emit(row.reminder)">
+            Open
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            data-testid="reminder-snooze"
+            (click)="snooze.emit(row.reminder)"
+          >
+            Snooze 15 min
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            data-testid="reminder-dismiss"
+            (click)="dismiss.emit(row.reminder)"
+          >
+            Dismiss
+          </button>
+        </div>
+      </li>
+    }
+  </ul>
+</section>

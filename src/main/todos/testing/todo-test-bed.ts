@@ -1,3 +1,5 @@
+import { defaultTodoReminderSettings } from '@shared/todos/default-todo-reminder-settings';
+import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 
@@ -22,6 +24,8 @@ export class TodoTestBed {
   public readonly apple: FakeSyncProvider = new FakeSyncProvider(TodoSyncService.AppleReminders, this.clock);
   public readonly providers: TodoSyncProviders = new TodoSyncProviders([this.microsoft, this.apple]);
   public readonly changes: Array<ReadonlyArray<TodoListId>> = [];
+  /** The default reminders; tests may change them. */
+  public reminderSettings: TodoReminderSettings = defaultTodoReminderSettings;
   public readonly service: TodoService = new TodoService(
     this.store,
     this.clock,
@@ -29,6 +33,7 @@ export class TodoTestBed {
     (listIds: ReadonlyArray<TodoListId>): void => {
       this.changes.push(listIds);
     },
+    (): TodoReminderSettings => this.reminderSettings,
   );
   public readonly engine: TodoSyncEngine = new TodoSyncEngine(
     this.store,

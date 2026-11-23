@@ -7,6 +7,7 @@ import { app, type BrowserWindow } from 'electron';
 import type { DockedAppPagesSlot } from '../browser/window/docked-app-pages-slot';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import type { PageDelegates } from '../browser/page-delegates';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { WindowMenus } from '../popups/window-menus';
@@ -44,11 +45,14 @@ export class DockModule extends FeatureModule {
    * @param signInWindows The browser's sign-in windows, which docked apps' sign-in pop-ups use.
    * @param menus The browser's window pop-ups, where an app's menu in the side strip opens.
    * @param shownPages Where the dock lends the browser's windows the apps they show.
+   * @param pageDelegates The browser's handling of links to other apps and of page prompts, which
+   * docked apps' pages use.
    */
   public constructor(
     private readonly signInWindows: SignInWindowOpener,
     private readonly menus: WindowMenus,
     private readonly shownPages: DockedAppPagesSlot,
+    private readonly pageDelegates: PageDelegates,
   ) {
     super();
   }
@@ -72,6 +76,7 @@ export class DockModule extends FeatureModule {
         identity,
         join(__dirname, 'dock-page-preload.js'),
         this.signInWindows,
+        this.pageDelegates,
         context.webSessions,
         context.logger,
       ),

@@ -1,3 +1,4 @@
+import type { DeleteTodoListRequest } from '@shared/todos/delete-todo-list-request';
 import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
 import { createListTodosContract } from '@shared/ipc/contracts/create-list-todos-contract';
 import { createTodoTodosContract } from '@shared/ipc/contracts/create-todo-todos-contract';
@@ -70,7 +71,10 @@ export class TodosHandlers {
     registry.handle(updateListTodosContract, async (request: UpdateTodoListRequest): Promise<TodoList> =>
       this.todos.updateList(request),
     );
-    registry.handle(deleteListTodosContract, async (request: TodoListRequest): Promise<TodosOverview> => {
+    registry.handle(deleteListTodosContract, async (request: DeleteTodoListRequest): Promise<TodosOverview> => {
+      if (request.alsoAtService === true) {
+        await this.sync.deleteAtService(request.listId);
+      }
       await this.todos.deleteList(request.listId);
       return this.todos.overview();
     });

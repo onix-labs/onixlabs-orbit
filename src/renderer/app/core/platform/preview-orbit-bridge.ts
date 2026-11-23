@@ -22,6 +22,7 @@ import { PreviewTodos } from './preview-todos';
 import { PreviewMail } from './preview-mail';
 import { PreviewAccounts } from './preview-accounts';
 import { PreviewCalendar } from './preview-calendar';
+import { PreviewBackup } from './preview-backup';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -64,6 +65,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
   public readonly ai: PreviewAi = new PreviewAi();
 
   public readonly calendar: PreviewCalendar = new PreviewCalendar();
+  public readonly backup: PreviewBackup = new PreviewBackup();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),
@@ -75,6 +77,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
         isSideStripShown: update.isSideStripShown ?? this.current.isSideStripShown,
         hiddenParts: update.hiddenParts ?? this.current.hiddenParts,
         pagesFollowTheme: update.pagesFollowTheme ?? this.current.pagesFollowTheme,
+        keepsRunningInMenuBar: update.keepsRunningInMenuBar ?? this.current.keepsRunningInMenuBar,
+        opensAtLogin: update.opensAtLogin ?? this.current.opensAtLogin,
       };
       for (const listener of this.listeners) {
         listener(this.current);

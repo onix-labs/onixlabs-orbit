@@ -8,6 +8,8 @@ import type { Migration } from '../storage/migration';
  * - `todo_changes` is the local change log a linked list pushes from; `todo_remote_items` maps
  *   Orbit's to-dos to the linked service's.
  * - `todo_list_links.list_id` is the primary key, so a list can never be linked to two services.
+ * - `todo_remote_items.base` is the to-do's fields as Orbit and the service last agreed on them, so
+ *   a sync can tell which side changed a field without comparing two computers' clocks.
  */
 export const todosMigrations: ReadonlyArray<Migration> = [
   {
@@ -76,5 +78,15 @@ export const todosMigrations: ReadonlyArray<Migration> = [
       )`,
       'CREATE INDEX todo_changes_by_list ON todo_changes (list_id, seq)',
     ],
+  },
+  {
+    version: 401,
+    description: 'To-dos: the part’s own settings, such as default reminders',
+    statements: ['CREATE TABLE todo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)'],
+  },
+  {
+    version: 402,
+    description: 'To-dos: what each linked to-do held when Orbit and its service last agreed',
+    statements: ['ALTER TABLE todo_remote_items ADD COLUMN base TEXT'],
   },
 ];

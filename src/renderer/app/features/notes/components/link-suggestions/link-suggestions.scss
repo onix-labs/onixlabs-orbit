@@ -37,3 +37,13 @@
   color: var(--pebble-text-muted);
   font-family: var(--pebble-font-mono);
 }
+
+// What tells two notes with one title apart: the notebook, or the start of the text.
+.suggestions__detail {
+  overflow: hidden;
+  margin-left: var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

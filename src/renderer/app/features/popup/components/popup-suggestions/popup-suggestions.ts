@@ -32,6 +32,8 @@ export class PopupSuggestions {
         return 'history';
       case SuggestionKind.Bookmark:
         return 'star';
+      case SuggestionKind.Tab:
+        return 'app-window';
     }
   }
 

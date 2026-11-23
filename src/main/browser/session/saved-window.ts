@@ -1,5 +1,6 @@
 import type { WindowLock } from '@shared/browser/window-lock';
 
+import type { ClosedTab } from '../closed-tab';
 import type { SavedTab } from '../saved-tab';
 import type { WindowPlacement } from './window-placement';
 
@@ -11,4 +12,6 @@ export interface SavedWindow {
   readonly tabs: ReadonlyArray<SavedTab>;
   readonly activeIndex: number;
   readonly lock: WindowLock | undefined;
+  /** The tabs closed in it, oldest first, so ⇧⌘T reopens them after a restart. */
+  readonly closedTabs?: ReadonlyArray<ClosedTab> | undefined;
 }

@@ -10,6 +10,13 @@ files:
   - dist/renderer/**
   - package.json
 asar: true
+# Orbit can be the Mac's web browser: it takes web links (Settings › Browser makes it the default).
+protocols:
+  - name: Web page
+    schemes:
+      - http
+      - https
+    role: Viewer
 mac:
   category: public.app-category.productivity
   # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.
@@ -19,5 +26,15 @@ mac:
     - target: zip
       arch: universal
   hardenedRuntime: true
+  # Location for pages the user lets see it, from the Mac's own location service, by a small helper
+  # (scripts/build-location-helper.mjs; skipped where Swift isn't installed).
+  extraResources:
+    - from: build/native
+      to: native
+      filter:
+        - orbit-location
+  extendInfo:
+    NSLocationUsageDescription: Orbit tells a website where you are only when you allow that site to know.
+    NSLocationWhenInUseUsageDescription: Orbit tells a website where you are only when you allow that site to know.
   # Signing and notarisation arrive with feature 1.7, once the Apple developer identity exists.
   identity: null

@@ -18,9 +18,16 @@ import type { SitePermissionAnswers } from './site-permission-answers';
 export class PermissionGate {
   private readonly pending: Map<string, Promise<boolean>> = new Map<string, Promise<boolean>>();
 
+  /**
+   * @param answers The answers kept.
+   * @param prompter Asks the user.
+   * @param askedEveryTime Permissions whose answer is never kept, so the user is asked each time (a
+   * private window's location).
+   */
   public constructor(
     private readonly answers: SitePermissionAnswers,
     private readonly prompter: PermissionPrompter,
+    private readonly askedEveryTime: ReadonlySet<SitePermission> = new Set<SitePermission>(),
   ) {}
 
   public async request(ask: PermissionAsk): Promise<boolean> {
@@ -89,7 +96,9 @@ export class PermissionGate {
       return false;
     }
     for (const permission of permissions) {
-      await this.answers.remember({ origin, permission, decision });
+      if (!this.askedEveryTime.has(permission)) {
+        await this.answers.remember({ origin, permission, decision });
+      }
     }
     return decision === PermissionDecision.Allow;
   }

@@ -1,0 +1,171 @@
+<pebble-card data-testid="backup-settings">
+  <h2 class="backup__section">Backup</h2>
+  <p class="backup__lead">
+    Orbit copies everything it keeps (every note with its pictures, every to-do, your settings, and the mail and
+    calendars cached on this computer) into the folder below. Saved passwords and sign-ins stay locked to this
+    computer’s keychain inside a backup, so a backup taken elsewhere can’t reveal them.
+  </p>
+
+  @if (overview(); as current) {
+    @if (isDamaged()) {
+      <pebble-notice heading="Orbit found damage in its data" data-testid="backup-damaged" [intent]="danger">
+        Orbit has stopped backing up so a damaged copy never pushes out a good one. Restore one of the backups below.
+      </pebble-notice>
+    } @else if (current.status.failuresInARow > 0) {
+      <pebble-notice heading="Backups are failing" data-testid="backup-failing" [intent]="danger">
+        {{ current.status.lastError }}
+        @if (current.status.lastFailedAt; as failedAt) {
+          (Last tried {{ when(failedAt) }}.)
+        }
+      </pebble-notice>
+    }
+    @if (current.settings.isDefaultFolder) {
+      <pebble-notice
+        heading="Backups are on this computer’s own disk"
+        data-testid="backup-same-disk"
+        [intent]="warning"
+      >
+        They protect against mistakes and damage, but not against this disk failing. Choose a folder on another drive,
+        or in iCloud Drive or Dropbox.
+      </pebble-notice>
+    }
+
+    <div class="backup__row">
+      <span class="backup__label">Backed up to</span>
+      <span class="backup__muted" data-testid="backup-folder">{{ current.settings.folder }}</span>
+    </div>
+    <div class="backup__actions">
+      <button type="button" pebble-button [size]="small" data-testid="choose-backup-folder" (click)="chooseFolder()">
+        <pebble-icon name="folder" /> Choose Folder…
+      </button>
+      <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="showFolder()">
+        Show in Finder
+      </button>
+      @if (!current.settings.isDefaultFolder) {
+        <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="useDefaultFolder()">
+          Use Orbit’s Own Folder
+        </button>
+      }
+    </div>
+
+    <div class="backup__row">
+      <span class="backup__label">How often</span>
+      <pebble-segmented-control
+        label="How often"
+        data-testid="backup-frequency"
+        [options]="frequencyOptions"
+        [value]="current.settings.frequency"
+        (valueChange)="chooseFrequency($event)"
+      />
+    </div>
+    <div class="backup__row">
+      <span class="backup__label">Backups kept</span>
+      <pebble-segmented-control
+        label="Backups kept"
+        data-testid="backup-keep"
+        [options]="keepOptions"
+        [value]="'' + current.settings.keep"
+        (valueChange)="chooseKeep($event)"
+      />
+    </div>
+    <div class="backup__row">
+      <span class="backup__label"
+        >Last backup <span class="backup__muted" data-testid="last-backup">{{ lastBackup() }}</span></span
+      >
+      <button
+        type="button"
+        pebble-button
+        [variant]="primary"
+        data-testid="back-up-now"
+        [disabled]="isBackingUp() || current.status.isRunning"
+        (click)="backUpNow()"
+      >
+        {{ isBackingUp() || current.status.isRunning ? 'Backing Up…' : 'Back Up Now' }}
+      </button>
+    </div>
+    <p class="backup__muted">Orbit also backs up just before an update changes how its data is laid out.</p>
+  }
+</pebble-card>
+
+<pebble-card data-testid="backup-restore">
+  <h2 class="backup__section">Restore</h2>
+  <p class="backup__lead">
+    Restoring restarts Orbit with everything as it was at that backup. What you have now is kept as a “Before a restore”
+    backup first, so a restore can be undone.
+  </p>
+  <pebble-list label="Backups">
+    @for (backup of overview()?.backups ?? []; track backup.name) {
+      <pebble-list-item [attr.data-testid]="'backup-' + backup.reason">
+        <span class="backup__name">{{ when(backup.createdAt) }}</span>
+        <span class="backup__muted">{{ reasonOf(backup) }} · {{ sizeOf(backup) }}</span>
+        <span pebbleListTrailing>
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [attr.aria-label]="'Restore the backup from ' + when(backup.createdAt)"
+            data-testid="restore-backup"
+            (click)="restore(backup)"
+          >
+            Restore…
+          </button>
+        </span>
+      </pebble-list-item>
+    } @empty {
+      <pebble-list-item>
+        <span class="backup__muted">No backups yet.</span>
+      </pebble-list-item>
+    }
+  </pebble-list>
+</pebble-card>
+
+<pebble-card data-testid="notes-mirror">
+  <h2 class="backup__section">Notes as plain files</h2>
+  <p class="backup__lead">
+    Orbit can keep a folder of ordinary Markdown files with their pictures in step with your notes, within moments of
+    each change, so you can read them without Orbit. Point it at iCloud Drive, Dropbox or another drive for a second
+    copy. Orbit only writes this folder and never reads it back: changes made to the files there are overwritten.
+  </p>
+  @if (mirror(); as status) {
+    @if (status.lastError; as error) {
+      <pebble-notice heading="The notes folder isn’t up to date" data-testid="notes-mirror-failing" [intent]="danger">
+        {{ error }}
+      </pebble-notice>
+    }
+    @if (status.folder; as folder) {
+      <div class="backup__row">
+        <span class="backup__label">Kept in</span>
+        <span class="backup__muted" data-testid="notes-mirror-folder">{{ folder }}</span>
+      </div>
+      @if (status.lastSyncedAt; as syncedAt) {
+        <p class="backup__muted" data-testid="notes-mirror-synced">
+          {{ status.notes }} {{ status.notes === 1 ? 'note' : 'notes' }}, written {{ when(syncedAt) }}
+        </p>
+      }
+    }
+    <div class="backup__actions">
+      <button
+        type="button"
+        pebble-button
+        [size]="small"
+        data-testid="choose-notes-mirror"
+        (click)="chooseMirrorFolder()"
+      >
+        <pebble-icon name="folder" />
+        {{ status.folder === undefined ? 'Keep Notes as Files…' : 'Choose Another Folder…' }}
+      </button>
+      @if (status.folder !== undefined) {
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          [variant]="ghost"
+          data-testid="stop-notes-mirror"
+          (click)="stopMirror()"
+        >
+          Stop
+        </button>
+      }
+    </div>
+  }
+</pebble-card>

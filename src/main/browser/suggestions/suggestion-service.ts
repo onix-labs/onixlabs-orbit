@@ -1,5 +1,6 @@
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { SearchSettings } from '@shared/browser/search-settings';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import { searchUrlOf } from '@shared/browser/search-url-of';
 import type { Suggestion } from '@shared/popups/suggestion';
 
@@ -23,6 +24,7 @@ export class SuggestionService {
     private readonly bookmarks: BookmarkStore,
     private readonly search: SearchSuggestionSource,
     private readonly settings: () => SearchSettings,
+    private readonly shortcuts: () => ReadonlyArray<SearchShortcut> = (): ReadonlyArray<SearchShortcut> => [],
   ) {}
 
   public async suggest(input: string, isPrivate: boolean): Promise<ReadonlyArray<Suggestion>> {
@@ -44,6 +46,6 @@ export class SuggestionService {
           this.history.mostVisited(text, 5),
           settings.suggestionsEnabled ? this.search.suggest(text) : Promise.resolve([]),
         ]);
-    return rankSuggestions(text, searchUrlOf(settings), { bookmarks, history, phrases });
+    return rankSuggestions(input, searchUrlOf(settings), { bookmarks, history, phrases }, this.shortcuts());
   }
 }

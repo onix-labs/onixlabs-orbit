@@ -12,4 +12,6 @@ export const defaultSettings: OrbitSettings = {
   isSideStripShown: true,
   hiddenParts: [],
   pagesFollowTheme: true,
+  keepsRunningInMenuBar: true,
+  opensAtLogin: false,
 };

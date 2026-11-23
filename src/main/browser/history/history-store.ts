@@ -102,8 +102,16 @@ export class HistoryStore {
     await this.database.transaction([{ sql: 'DELETE FROM history_visits WHERE id = ?', parameters: [id] }]);
   }
 
-  public async clear(): Promise<void> {
-    await this.database.transaction([{ sql: 'DELETE FROM history_visits', parameters: [] }]);
+  /**
+   * Clears history.
+   * @param since Clears only the visits from this time on (ms since the epoch); earlier visits stay.
+   */
+  public async clear(since?: number): Promise<void> {
+    await this.database.transaction([
+      since === undefined
+        ? { sql: 'DELETE FROM history_visits', parameters: [] }
+        : { sql: 'DELETE FROM history_visits WHERE visited_at >= ?', parameters: [since] },
+    ]);
   }
 
   private async count(): Promise<number> {

@@ -8,19 +8,25 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
+import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
+import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
 import { CalendarConflictError } from '../http/calendar-conflict-error';
+import { CalendarHttpError } from '../http/calendar-http-error';
 import type { HttpResponse } from '../http/http-response';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import { SubscriptionFeed } from '../providers/subscription/subscription-feed';
+import { FetchedRangeStore } from '../storage/fetched-range-store';
 import { SyncState } from '../storage/sync-state';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { draftOf } from '../testing/draft-of';
 import { FakeCalendarProvider } from '../testing/fake-calendar-provider';
 import { ManualScheduler } from '../testing/manual-scheduler';
+import type { ManualTask } from '../testing/manual-task';
 import { quietLogger } from '../testing/quiet-logger';
 import { remoteEventOf } from '../testing/remote-event-of';
 import { ScriptedHttpClient } from '../testing/scripted-http-client';
@@ -47,6 +53,8 @@ describe('CalendarSync', (): void => {
       calendars: bed.calendars,
       events: bed.events,
       outbox: bed.outbox,
+      unsent: bed.unsent,
+      fetchedRanges: new FetchedRangeStore(bed.database),
       notices: bed.notices,
       accounts: bed.accounts,
       providers: new Map<AccountProvider, CalendarProvider>([[AccountProvider.Microsoft, provider]]),
@@ -186,7 +194,104 @@ describe('CalendarSync', (): void => {
     provider.events = [remoteEventOf('e1', { title: 'Theirs' })];
     await sync.syncNow();
     expect((await bed.service.getEvent(occurrence.eventId)).title).toBe('Theirs');
-    expect(sync.status.message).toContain('newer copy was kept');
+    expect(sync.status.message).toContain('Choose which version to keep');
+    const [clash] = await bed.service.listUnsent();
+    expect(clash).toMatchObject({
+      kind: UnsentChangeKind.Conflict,
+      summary: 'Changed “Mine”',
+      mine: { title: 'Mine' },
+      theirs: { title: 'Theirs' },
+    });
+
+    await bed.service.resolveUnsent({ id: clash?.id ?? 0, resolution: UnsentResolution.KeepMine });
+    await sync.syncNow();
+
+    expect(provider.saved.at(-1)?.event.title).toBe('Mine');
+    expect((await bed.service.getEvent(occurrence.eventId)).title).toBe('Mine');
+    expect(await bed.service.listUnsent()).toEqual([]);
+  });
+
+  it("keeps the server's copy when the user chooses it after a clash", async (): Promise<void> => {
+    provider.events = [remoteEventOf('e1')];
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'));
+    await bed.service.saveEvent({
+      eventId: occurrence?.eventId ?? bed.ids.eventId(),
+      scope: EditScope.Series,
+      draft: draftOf(occurrence?.calendarId ?? bed.ids.calendarId(), { title: 'Mine' }),
+    });
+    provider.failNextSave = new CalendarConflictError('changed');
+    provider.events = [remoteEventOf('e1', { title: 'Theirs' })];
+    await sync.syncNow();
+    const saves: number = provider.saved.length;
+
+    const [clash] = await bed.service.listUnsent();
+    await bed.service.resolveUnsent({ id: clash?.id ?? 0, resolution: UnsentResolution.KeepTheirs });
+    await sync.syncNow();
+
+    expect(provider.saved).toHaveLength(saves);
+    expect((await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId())).title).toBe('Theirs');
+    expect(await bed.service.listUnsent()).toEqual([]);
+  });
+
+  it('lists a change the server keeps refusing, marks it unsaved, and sends it on Try Again', async (): Promise<void> => {
+    provider.events = [remoteEventOf('e1')];
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'));
+    const eventId: CalendarEventId = occurrence?.eventId ?? bed.ids.eventId();
+    await bed.service.saveEvent({
+      eventId,
+      scope: EditScope.Series,
+      draft: draftOf(occurrence?.calendarId ?? bed.ids.calendarId(), { title: 'Mine' }),
+    });
+    for (let attempt: number = 0; attempt < 5; attempt++) {
+      provider.failNextSave = new CalendarHttpError('Microsoft answered 400.', 400);
+      await sync.syncNow();
+    }
+
+    const [refused] = await bed.service.listUnsent();
+    expect(refused).toMatchObject({ kind: UnsentChangeKind.Failed, mine: { title: 'Mine' } });
+    expect(await bed.outbox.count()).toBe(0);
+    expect(sync.status.message).toContain('could not be saved to your account');
+    const [shown] = await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'));
+    expect(shown).toMatchObject({ title: 'Mine', isUnsaved: true });
+
+    await bed.service.resolveUnsent({ id: refused?.id ?? 0, resolution: UnsentResolution.Retry });
+    await sync.syncNow();
+
+    expect(provider.saved.at(-1)?.event.title).toBe('Mine');
+    expect(await bed.service.listUnsent()).toEqual([]);
+    const [saved] = await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'));
+    expect(saved?.isUnsaved).toBeUndefined();
+  });
+
+  it("shows the server's copy again when a refused change is discarded", async (): Promise<void> => {
+    provider.events = [remoteEventOf('e1')];
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'));
+    const eventId: CalendarEventId = occurrence?.eventId ?? bed.ids.eventId();
+    await bed.service.saveEvent({
+      eventId,
+      scope: EditScope.Series,
+      draft: draftOf(occurrence?.calendarId ?? bed.ids.calendarId(), { title: 'Mine' }),
+    });
+    for (let attempt: number = 0; attempt < 5; attempt++) {
+      provider.failNextSave = new CalendarHttpError('Microsoft answered 400.', 400);
+      await sync.syncNow();
+    }
+    const [refused] = await bed.service.listUnsent();
+
+    await bed.service.resolveUnsent({ id: refused?.id ?? 0, resolution: UnsentResolution.Discard });
+    await sync.syncNow();
+
+    expect((await bed.service.getEvent(eventId)).title).toBe('Planning');
+    expect(await bed.service.listUnsent()).toEqual([]);
+  });
+
+  it('refuses to settle a change twice', async (): Promise<void> => {
+    await expect(bed.service.resolveUnsent({ id: 41, resolution: UnsentResolution.Retry })).rejects.toThrow(
+      'already been settled',
+    );
   });
 
   it('sends answers to invitations', async (): Promise<void> => {
@@ -279,5 +384,37 @@ describe('CalendarSync', (): void => {
       .sort();
     expect(titles).toEqual(['a:Planning', 'b:Moved planning', 'd:New']);
     expect((await bed.calendars.get(calendar.id))?.syncToken).toBe('token-2');
+  });
+
+  it('catches up on waking after a week asleep, deletions included', async (): Promise<void> => {
+    provider.events = [
+      remoteEventOf('e1'),
+      remoteEventOf('e2', { start: '2026-11-30T10:00:00.000Z', end: '2026-11-30T11:00:00.000Z' }),
+    ];
+    await sync.syncNow();
+    bed.clock.time += 7 * 86_400_000;
+    provider.events = [remoteEventOf('e1', { title: 'Planning (moved)' })];
+
+    sync.wake();
+    expect(scheduler.tasks.filter((task: ManualTask): boolean => !task.isCancelled)).toHaveLength(1);
+    scheduler.runAll();
+    await sync.syncNow();
+
+    const titles: ReadonlyArray<string> = (
+      await bed.service.listOccurrences(0, Date.parse('2027-01-01T00:00:00Z'))
+    ).map((occurrence: CalendarOccurrence): string => occurrence.title);
+    expect(titles).toEqual(['Planning (moved)']);
+  });
+
+  it('checks again when a window comes to the front, but not straight after a check', async (): Promise<void> => {
+    await sync.syncNow();
+    scheduler.tasks.length = 0;
+
+    sync.windowFocused();
+    expect(scheduler.tasks).toHaveLength(0);
+
+    bed.clock.time += 3 * 60_000;
+    sync.windowFocused();
+    expect(scheduler.tasks.map((task: ManualTask): number => task.delay)).toEqual([1500]);
   });
 });

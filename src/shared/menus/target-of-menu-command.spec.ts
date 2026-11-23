@@ -9,4 +9,12 @@ describe('targetOfMenuCommand', (): void => {
     expect(targetOfMenuCommand(MenuCommand.OpenSettings)).toEqual({ path: 'settings', query: {} });
     expect(targetOfMenuCommand(MenuCommand.NewMessage)).toEqual({ path: 'mail', query: { compose: 'new' } });
   });
+
+  it('fills a new message from a mailto link, and gives other commands none', (): void => {
+    expect(targetOfMenuCommand(MenuCommand.NewMessage, 'mailto:ada@example.com')).toEqual({
+      path: 'mail',
+      query: { compose: 'new', mailto: 'mailto:ada@example.com' },
+    });
+    expect(targetOfMenuCommand(MenuCommand.GoMail, 'mailto:ada@example.com')).toEqual({ path: 'mail', query: {} });
+  });
 });

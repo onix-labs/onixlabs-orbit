@@ -1,6 +1,10 @@
 import type { Account } from '@shared/accounts/account';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { parseRecurrenceRule } from '@shared/calendar/recurrence/parse-recurrence-rule';
+import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import { formatInstant } from '@shared/calendar/time/format-instant';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
@@ -12,7 +16,9 @@ import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
 import type { HttpClient } from '../../http/http-client';
 import type { HttpResponse } from '../../http/http-response';
+import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
+import { EventField } from '../../storage/event-field';
 import { CalendarProvider } from '../calendar-provider';
 import { nearestCalendarColor } from '../nearest-calendar-color';
 import type { RemoteCalendar } from '../remote-calendar';
@@ -20,6 +26,8 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSeriesEnd } from '../remote-series-end';
+import { endedBefore } from '../../series/ended-before';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
@@ -60,6 +68,17 @@ const maximumPages: number = 50;
 const maximumRetries: number = 2;
 /** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
 const fullSyncInterval: number = 24 * 60 * 60_000;
+/** Where each part of an event goes in Google's event body. */
+const googleKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventField, ReadonlyArray<string>>([
+  [EventField.Title, ['summary']],
+  [EventField.Notes, ['description']],
+  [EventField.Location, ['location']],
+  [EventField.Times, ['start', 'end']],
+  [EventField.Attendees, ['attendees']],
+  [EventField.Reminder, ['reminders']],
+  [EventField.ShowAs, ['transparency']],
+  [EventField.Privacy, ['visibility']],
+]);
 const writableRoles: ReadonlySet<string> = new Set<string>(['owner', 'writer']);
 const rateLimitReasons: ReadonlySet<string> = new Set<string>(['rateLimitExceeded', 'userRateLimitExceeded']);
 
@@ -139,13 +158,20 @@ export class GoogleCalendarProvider extends CalendarProvider {
     return this.fetchWindow(account, calendar, window);
   }
 
+  public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
+    return { ...(await this.fetchWindow(account, calendar, window)), syncToken: undefined };
+  }
+
   public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {
     if (write.remoteId === undefined) {
       const response: HttpResponse = await this.send(
         account,
         'POST',
         `${eventsOf(calendar)}?sendUpdates=all`,
-        googleEventBody(write.event, true),
+        googleEventBody(
+          write.event,
+          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        ),
       );
       return this.writeResult(response);
     }
@@ -156,7 +182,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         url,
-        { reminders: googleEventBody(write.event, false)['reminders'] },
+        { reminders: googleEventBody(write.event, undefined)['reminders'] },
         write.etag,
       );
       return this.writeResult(response);
@@ -168,7 +194,18 @@ export class GoogleCalendarProvider extends CalendarProvider {
         account,
         'PATCH',
         `${url}?sendUpdates=all`,
-        googleEventBody(write.event, !write.event.isSeriesInstance, current.attendees ?? []),
+        // One occurrence has no repeat of its own; a single event's is sent only when it changed,
+        // and only the parts the user changed go, so what Orbit doesn't show (formatted notes,
+        // colours, other reminders) is kept.
+        onlyChangedFields(
+          googleEventBody(
+            write.event,
+            write.event.isSeriesInstance ? undefined : write.repeat,
+            current.attendees ?? [],
+          ),
+          googleKeys,
+          write.fields,
+        ),
         write.etag,
       );
       return this.writeResult(response);
@@ -176,7 +213,11 @@ export class GoogleCalendarProvider extends CalendarProvider {
     // A change to the whole series moves the series by as much as this occurrence moved.
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GoogleEventDto = await this.getEvent(account, calendar, seriesId);
-    const body: Record<string, unknown> = googleEventBody(write.event, true, master.attendees ?? []);
+    const body: Record<string, unknown> = onlyChangedFields(
+      googleEventBody(write.event, write.repeat, master.attendees ?? []),
+      googleKeys,
+      write.fields,
+    );
     const originalStart: number | undefined = parseInstant(write.originalStart ?? '');
     const newStart: number | undefined = parseInstant(write.event.start);
     const masterStart: number | undefined = parseInstant(master.start?.dateTime ?? '');
@@ -209,6 +250,39 @@ export class GoogleCalendarProvider extends CalendarProvider {
       `${eventsOf(calendar)}/${encodeURIComponent(id)}?sendUpdates=all`,
       undefined,
       isSeries ? undefined : target.etag,
+    );
+  }
+
+  public async fetchSeriesRule(
+    account: Account,
+    calendar: CalendarRecord,
+    seriesRemoteId: string,
+  ): Promise<RecurrenceRule | undefined> {
+    const master: GoogleEventDto = await this.getEvent(account, calendar, seriesRemoteId);
+    const line: string | undefined = (master.recurrence ?? []).find((item: string): boolean => /^RRULE:/i.test(item));
+    const zone: string = master.start?.timeZone ?? this.fallbackTimeZone();
+    return line === undefined
+      ? undefined
+      : parseRecurrenceRule(line.slice(6), typeof master.start?.date === 'string', isTimeZone(zone) ? zone : 'UTC');
+  }
+
+  public async endSeries(account: Account, calendar: CalendarRecord, end: RemoteSeriesEnd): Promise<void> {
+    const master: GoogleEventDto = await this.getEvent(account, calendar, end.seriesRemoteId);
+    const isAllDay: boolean = typeof master.start?.date === 'string';
+    const zone: string = master.start?.timeZone ?? this.fallbackTimeZone();
+    const lines: ReadonlyArray<string> = master.recurrence ?? [];
+    const recurrence: ReadonlyArray<string> = lines.map((line: string): string => {
+      const rule: RecurrenceRule | undefined = /^RRULE:/i.test(line)
+        ? parseRecurrenceRule(line.slice(6), isAllDay, isTimeZone(zone) ? zone : 'UTC')
+        : undefined;
+      return rule === undefined ? line : `RRULE:${formatRecurrenceRule(endedBefore(rule, end.before))}`;
+    });
+    await this.send(
+      account,
+      'PATCH',
+      `${eventsOf(calendar)}/${encodeURIComponent(end.seriesRemoteId)}?sendUpdates=all`,
+      { recurrence },
+      master.etag ?? undefined,
     );
   }
 

@@ -30,6 +30,11 @@ import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
+import { listEveryTabContract } from '@shared/ipc/contracts/list-every-tab-contract';
+import { showTabAnywhereContract } from '@shared/ipc/contracts/show-tab-anywhere-contract';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import { proceedPastCertificateContract } from '@shared/ipc/contracts/proceed-past-certificate-contract';
 import { addBookmarkContract } from '@shared/ipc/contracts/add-bookmark-contract';
 import { addBookmarkFolderContract } from '@shared/ipc/contracts/add-bookmark-folder-contract';
 import { clearBrowsingDataContract } from '@shared/ipc/contracts/clear-browsing-data-contract';
@@ -83,6 +88,18 @@ import type { BrowserLayoutStore } from '../../browser/layout/browser-layout-sto
 import type { NeoImporter } from '../../browser/neo-import/neo-importer';
 import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
+import type { BrowserPreferencesStore } from '../../browser/preferences/browser-preferences-store';
+import type { BlockingExceptionStore } from '../../browser/blocking/blocking-exception-store';
+import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
+import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
+import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
+import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
+import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
+import { showAddressMenuContract } from '@shared/ipc/contracts/show-address-menu-contract';
+import type { AddressMenuRequest } from '@shared/browser/address-menu-request';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
+import { updateBrowserPreferencesContract } from '@shared/ipc/contracts/update-browser-preferences-contract';
 import type { BrowserWindowController } from '../../browser/window/browser-window-controller';
 import type { IpcInvocation } from '../ipc-invocation';
 import type { IpcRegistry } from '../ipc-registry';
@@ -101,6 +118,8 @@ export class BrowserHandlers {
     private readonly userAgentRules: UserAgentRuleStore,
     private readonly layout: BrowserLayoutStore,
     private readonly neo: NeoImporter,
+    private readonly preferences: BrowserPreferencesStore,
+    private readonly blockingExceptions: BlockingExceptionStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -132,6 +151,23 @@ export class BrowserHandlers {
     );
     registry.handle(closeTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).tabs.close(request.tabId)),
+    );
+    registry.handle(
+      proceedPastCertificateContract,
+      async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
+        Promise.resolve(this.window(sender).tabs.proceedPastCertificate(request.tabId)),
+    );
+    registry.handle(
+      listEveryTabContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TabListing>> =>
+        Promise.resolve(this.windows.listEveryTab(this.window(sender))),
+    );
+    registry.handle(
+      showTabAnywhereContract,
+      async (request: WindowTabRequest, sender: IpcInvocation): Promise<undefined> => {
+        this.windows.showTabAnywhere(this.window(sender), request);
+        return Promise.resolve(undefined);
+      },
     );
     registry.handle(activateTabContract, async (request: TabRequest, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).tabs.activate(request.tabId)),
@@ -175,6 +211,24 @@ export class BrowserHandlers {
   private registerPopups(registry: IpcRegistry): void {
     registry.handle(showTabMenuContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {
       await this.window(sender).showTabMenu(request.tabId);
+      return undefined;
+    });
+    registry.handle(
+      showAddressMenuContract,
+      async (request: AddressMenuRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).showAddressMenu(request.hasSelection);
+        return undefined;
+      },
+    );
+    registry.handle(
+      showBlockingMenuContract,
+      async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.window(sender).showBlockingMenu(request.anchor);
+        return undefined;
+      },
+    );
+    registry.handle(showSiteMenuContract, async (request: AnchorRequest, sender: IpcInvocation): Promise<undefined> => {
+      await this.window(sender).showSiteMenu(request.anchor);
       return undefined;
     });
     registry.handle(
@@ -222,6 +276,23 @@ export class BrowserHandlers {
     );
     registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
       this.search.update(settings),
+    );
+    registry.handle(listBlockingExceptionsContract, async (): Promise<ReadonlyArray<string>> =>
+      Promise.resolve(this.blockingExceptions.sites),
+    );
+    registry.handle(
+      removeBlockingExceptionContract,
+      async (request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> => {
+        await this.blockingExceptions.remove(request.host);
+        return this.blockingExceptions.sites;
+      },
+    );
+    registry.handle(getBrowserPreferencesContract, async (): Promise<BrowserPreferences> =>
+      Promise.resolve(this.preferences.preferences),
+    );
+    registry.handle(
+      updateBrowserPreferencesContract,
+      async (preferences: BrowserPreferences): Promise<BrowserPreferences> => this.preferences.update(preferences),
     );
   }
 

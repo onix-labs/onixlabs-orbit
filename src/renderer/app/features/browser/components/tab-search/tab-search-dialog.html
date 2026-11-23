@@ -1,0 +1,47 @@
+<pebble-dialog heading="Search tabs">
+  <div class="tab-search" data-testid="tab-search">
+    <input
+      class="tab-search__input"
+      type="search"
+      placeholder="Find a tab by its title or address"
+      aria-label="Find a tab"
+      autocomplete="off"
+      spellcheck="false"
+      data-testid="tab-search-input"
+      [value]="query()"
+      (input)="onInput($event)"
+      (keydown)="onKeydown($event)"
+    />
+    @if (found().length === 0) {
+      <p class="tab-search__none" data-testid="tab-search-none">No tab matches.</p>
+    } @else {
+      <ul class="tab-search__results" role="listbox" aria-label="Tabs found">
+        @for (tab of found(); track tab.windowId + ' ' + tab.tabId; let index = $index) {
+          <li class="tab-search__item">
+            <button
+              type="button"
+              tabindex="-1"
+              class="tab-search__result"
+              role="option"
+              [class.tab-search__result--selected]="index === selected()"
+              [attr.aria-selected]="index === selected()"
+              [attr.data-testid]="'tab-search-result-' + index"
+              (click)="choose(tab)"
+            >
+              @if (tab.faviconUrl) {
+                <img class="tab-search__icon" [src]="tab.faviconUrl" alt="" width="16" height="16" />
+              } @else {
+                <pebble-icon class="tab-search__icon" name="world" />
+              }
+              <span class="tab-search__title">{{ tab.title }}</span>
+              <span class="tab-search__url">{{ tab.url }}</span>
+              @if (!tab.isThisWindow) {
+                <span class="tab-search__where">Another window</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</pebble-dialog>

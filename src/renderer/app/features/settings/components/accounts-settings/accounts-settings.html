@@ -135,15 +135,22 @@
 
 <pebble-card data-testid="sign-in-setup">
   <h2 class="accounts__section">Sign-in setup</h2>
-  <p class="accounts__lead">
-    To connect real accounts, Orbit needs an app registration of your own with Microsoft or Google until ONIXLabs
-    publishes one. It is free, takes about five minutes, and is done once.
-  </p>
+  @if (setup()?.hasBuiltInMicrosoftClientId) {
+    <p class="accounts__lead">
+      Microsoft accounts connect with Orbit’s own registration. Google accounts need an app registration of your own
+      until ONIXLabs publishes one. It is free, takes about five minutes, and is done once.
+    </p>
+  } @else {
+    <p class="accounts__lead">
+      To connect real accounts, Orbit needs an app registration of your own with Microsoft or Google until ONIXLabs
+      publishes one. It is free, takes about five minutes, and is done once.
+    </p>
+  }
 
   <form class="accounts__setup" [formGroup]="form" (ngSubmit)="saveSetup()">
     <h3 class="accounts__provider">Microsoft: Outlook.com and Microsoft 365</h3>
     @if (setup()?.hasBuiltInMicrosoftClientId) {
-      <p class="accounts__lead">
+      <p class="accounts__lead" data-testid="built-in-microsoft">
         This version of Orbit has its own Microsoft registration. You only need yours to use a different one.
       </p>
     }

@@ -5,7 +5,64 @@
   <p class="error__detail">{{ error().url }} · {{ error().description }}</p>
   @if (canRetry()) {
     <button type="button" pebble-button [variant]="primary" data-testid="error-retry" (click)="retry.emit()">
-      Try again
+      {{ retryLabel() }}
     </button>
+  }
+  @if (isNotSecure()) {
+    <div class="error__actions">
+      <button
+        type="button"
+        pebble-button
+        [variant]="danger"
+        data-testid="error-proceed-insecure"
+        (click)="proceed.emit()"
+      >
+        Continue to {{ host() }} (not secure)
+      </button>
+    </div>
+    <p class="error__advice">Orbit opens this site without a secure connection until you quit.</p>
+  }
+  @if (error().certificate; as certificate) {
+    <div class="error__actions">
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [attr.aria-expanded]="isCertificateShown()"
+        data-testid="error-show-certificate"
+        (click)="toggleCertificate()"
+      >
+        {{ isCertificateShown() ? 'Hide Certificate' : 'Show Certificate' }}
+      </button>
+      @if (certificate.canProceed) {
+        <button type="button" pebble-button [variant]="danger" data-testid="error-proceed" (click)="proceed.emit()">
+          Continue to {{ host() }} (unsafe)
+        </button>
+      }
+    </div>
+    @if (isCertificateShown()) {
+      <dl class="error__certificate" data-testid="error-certificate">
+        <dt>Issued to</dt>
+        <dd>{{ certificate.subject }}</dd>
+        <dt>Issued by</dt>
+        <dd>{{ certificate.issuer }}</dd>
+        <dt>Valid from</dt>
+        <dd>{{ dateOf(certificate.validFrom) }}</dd>
+        <dt>Valid until</dt>
+        <dd>{{ dateOf(certificate.validUntil) }}</dd>
+        <dt>SHA-256 fingerprint</dt>
+        <dd class="error__fingerprint">{{ certificate.fingerprint }}</dd>
+        <dt>Problem</dt>
+        <dd>{{ certificate.error }}</dd>
+      </dl>
+    }
+    <p class="error__advice">
+      @if (certificate.canProceed) {
+        Only continue if you know why this certificate isn’t trusted, such as a device on your own network. Orbit trusts
+        it for this site until you quit.
+      } @else {
+        This site asks for a secure connection every time, or its certificate can’t be passed, so Orbit won’t open it.
+      }
+    </p>
   }
 </section>

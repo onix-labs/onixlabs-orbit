@@ -17,6 +17,7 @@ export function fitEvent(event: CalendarEvent): CalendarEvent {
     notes: event.notes.slice(0, 100_000),
     onlineMeetingUrl: event.onlineMeetingUrl.length > 4096 ? '' : event.onlineMeetingUrl,
     exceptionDates: event.exceptionDates.slice(0, 5000),
+    recurrenceDates: event.recurrenceDates?.slice(0, 5000),
     attendees: event.attendees.slice(0, 1000).map((attendee: CalendarAttendee): CalendarAttendee => ({
       ...attendee,
       email: attendee.email.slice(0, 320),

@@ -11,4 +11,15 @@ export const pageErrorSchema: ZodType<PageError> = z.strictObject({
   code: z.number().int(),
   description: z.string().max(200),
   url: z.string().max(8192),
+  certificate: z
+    .strictObject({
+      error: z.string().max(200),
+      subject: z.string().max(1000),
+      issuer: z.string().max(1000),
+      validFrom: z.number(),
+      validUntil: z.number(),
+      fingerprint: z.string().max(200),
+      canProceed: z.boolean(),
+    })
+    .optional(),
 });

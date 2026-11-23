@@ -11,4 +11,10 @@ export interface SaveEventRequest {
   readonly scope: EditScope;
   readonly occurrenceStart?: string | undefined;
   readonly draft: EventDraft;
+  /**
+   * For one occurrence of an Outlook or Google series changed with "all events" or "this and
+   * following": whether the user changed the series' repeat. Only then is the draft's repeat sent
+   * (none stops the series repeating).
+   */
+  readonly repeatChanged?: boolean | undefined;
 }

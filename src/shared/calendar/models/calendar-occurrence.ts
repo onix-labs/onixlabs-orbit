@@ -2,6 +2,7 @@ import type { CalendarColor } from './calendar-color';
 import type { CalendarEventId } from './calendar-event-id';
 import type { CalendarId } from './calendar-id';
 import type { ResponseStatus } from './response-status';
+import type { ShowAs } from './show-as';
 
 /**
  * One occurrence of an event, as the calendar views draw it: a single event, or one date of a
@@ -27,4 +28,10 @@ export interface CalendarOccurrence {
   readonly reminderMinutes?: number | undefined;
   readonly color: CalendarColor;
   readonly isReadOnly: boolean;
+  /** The user changed it, but the change could not be saved to their account. */
+  readonly isUnsaved?: boolean | undefined;
+  /** How the time shows to others; `undefined` for busy. */
+  readonly showAs?: ShowAs | undefined;
+  /** Its repeat has parts Orbit can't follow, so its dates may be shown wrongly. */
+  readonly isRepeatApproximate?: boolean | undefined;
 }

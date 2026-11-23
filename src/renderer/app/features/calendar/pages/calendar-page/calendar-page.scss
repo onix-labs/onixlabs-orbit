@@ -54,3 +54,9 @@
   min-height: 0;
   grid-row: 3;
 }
+
+.calendar__loading {
+  margin: 0;
+  font-size: var(--pebble-text-sm);
+  color: var(--pebble-text-muted);
+}

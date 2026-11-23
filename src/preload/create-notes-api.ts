@@ -1,3 +1,8 @@
+import { notesLinksRenamedContract } from '@shared/ipc/contracts/notes-links-renamed-contract';
+import { undoLinksRenamedContract } from '@shared/ipc/contracts/undo-links-renamed-contract';
+import type { LinksRenamed } from '@shared/notes/links-renamed';
+import type { LinksRenamedListener } from '@shared/notes/links-renamed-listener';
+import type { UndoLinksRenamedRequest } from '@shared/notes/undo-links-renamed-request';
 import { addAttachmentContract } from '@shared/ipc/contracts/add-attachment-contract';
 import { createNoteContract } from '@shared/ipc/contracts/create-note-contract';
 import { createNotebookContract } from '@shared/ipc/contracts/create-notebook-contract';
@@ -16,6 +21,12 @@ import { listNotesContract } from '@shared/ipc/contracts/list-notes-contract';
 import { listRevisionsContract } from '@shared/ipc/contracts/list-revisions-contract';
 import { listTagsContract } from '@shared/ipc/contracts/list-tags-contract';
 import { notesChangedContract } from '@shared/ipc/contracts/notes-changed-contract';
+import { chooseNotesMirrorFolderContract } from '@shared/ipc/contracts/choose-notes-mirror-folder-contract';
+import { getNotesMirrorContract } from '@shared/ipc/contracts/get-notes-mirror-contract';
+import { notesMirrorChangedContract } from '@shared/ipc/contracts/notes-mirror-changed-contract';
+import { stopNotesMirrorContract } from '@shared/ipc/contracts/stop-notes-mirror-contract';
+import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
+import type { NotesMirrorStatusListener } from '@shared/notes/notes-mirror-status-listener';
 import { readAttachmentContract } from '@shared/ipc/contracts/read-attachment-contract';
 import { renameNotebookContract } from '@shared/ipc/contracts/rename-notebook-contract';
 import { restoreRevisionContract } from '@shared/ipc/contracts/restore-revision-contract';
@@ -97,6 +108,15 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const exportNotes: Invoker<ExportNotesRequest, ExportResult | undefined> = createInvoker(port, exportNotesContract);
   const exportNote: Invoker<ExportNoteRequest, ExportResult | undefined> = createInvoker(port, exportNoteContract);
   const onNotesChanged: Subscriber<NotesChanged> = createSubscriber(port, notesChangedContract);
+  const getMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, getNotesMirrorContract);
+  const chooseMirrorFolder: Invoker<undefined, NotesMirrorStatus> = createInvoker(
+    port,
+    chooseNotesMirrorFolderContract,
+  );
+  const stopMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, stopNotesMirrorContract);
+  const onMirrorChanged: Subscriber<NotesMirrorStatus> = createSubscriber(port, notesMirrorChangedContract);
+  const undoLinksRenamed: Invoker<UndoLinksRenamedRequest, number> = createInvoker(port, undoLinksRenamedContract);
+  const onLinksRenamed: Subscriber<LinksRenamed> = createSubscriber(port, notesLinksRenamedContract);
   return {
     listNotes: async (request: ListNotesRequest): Promise<ReadonlyArray<NoteSummary>> => listNotes(request),
     getNote: async (request: NoteRequest): Promise<Note | undefined> => getNote(request),
@@ -122,5 +142,11 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     exportNotes: async (request: ExportNotesRequest): Promise<ExportResult | undefined> => exportNotes(request),
     exportNote: async (request: ExportNoteRequest): Promise<ExportResult | undefined> => exportNote(request),
     onChanged: (listener: NotesChangedListener): Unsubscribe => onNotesChanged(listener),
+    getMirror: async (): Promise<NotesMirrorStatus> => getMirror(undefined),
+    chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),
+    stopMirror: async (): Promise<NotesMirrorStatus> => stopMirror(undefined),
+    onMirrorChanged: (listener: NotesMirrorStatusListener): Unsubscribe => onMirrorChanged(listener),
+    undoLinksRenamed: async (request: UndoLinksRenamedRequest): Promise<number> => undoLinksRenamed(request),
+    onLinksRenamed: (listener: LinksRenamedListener): Unsubscribe => onLinksRenamed(listener),
   };
 }

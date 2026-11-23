@@ -2,6 +2,8 @@ import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { EditScope } from '@shared/calendar/models/edit-scope';
 
 import type { EventRecord } from '../storage/event-record';
+import type { EventField } from '../storage/event-field';
+import type { RepeatChange } from '../storage/repeat-change';
 
 /**
  * A change for a provider to save: the event as Orbit now has it, and everything the provider
@@ -18,4 +20,11 @@ export interface RemoteWrite {
   readonly scope: EditScope;
   /** The occurrence's start before it was moved, for a change to a whole Graph series. */
   readonly originalStart?: string | undefined;
+  /**
+   * Present only when the user changed how the event repeats. An update without it leaves the
+   * server's repeat as it is; a new event is sent with its own rule.
+   */
+  readonly repeat?: RepeatChange | undefined;
+  /** For an update: the parts that changed, the only ones sent; `undefined` sends them all. */
+  readonly fields?: ReadonlyArray<EventField> | undefined;
 }

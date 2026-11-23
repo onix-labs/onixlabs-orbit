@@ -18,12 +18,52 @@ const maximumPeriods: number = 50_000;
  * The occurrences of a repeating event in a window, as their start times (ISO instants, or
  * `YYYY-MM-DD` for all-day events). Dates are found on the event's own wall clock and only then
  * turned into instants, so a weekly 09:00 London meeting stays at 09:00 across daylight saving.
- * DTSTART is always the first occurrence; COUNT counts occurrences before EXDATE removes any, as
- * RFC 5545 says.
+ * DTSTART is always the first occurrence; COUNT counts occurrences before EXDATE removes any, and
+ * RDATE adds starts beyond the rule (which COUNT doesn't count), as RFC 5545 says.
  * @param expansion The series and the window.
  * @returns Returns the starts, in order.
  */
 export function expandRecurrence(expansion: RecurrenceExpansion): ReadonlyArray<string> {
+  const fromRule: ReadonlyArray<string> = ruleStarts(expansion);
+  const extras: ReadonlyArray<string> = (expansion.recurrenceDates ?? []).filter((text: string): boolean =>
+    isExtraShown(text, expansion),
+  );
+  if (extras.length === 0) {
+    return fromRule;
+  }
+  const sortKey: (text: string) => number = (text: string): number => {
+    const instant: number | undefined = parseInstant(text);
+    const date: CivilDate | undefined = parseCivilDate(text);
+    return instant ?? (date === undefined ? 0 : startOfDay(date, expansion.viewTimeZone));
+  };
+  return [...new Set<string>([...fromRule, ...extras])].sort(
+    (left: string, right: string): number => sortKey(left) - sortKey(right),
+  );
+}
+
+/** Whether an RDATE start shows: not removed by an EXDATE, and overlapping the window. */
+function isExtraShown(text: string, expansion: RecurrenceExpansion): boolean {
+  if (expansion.isAllDay) {
+    const date: CivilDate | undefined = parseCivilDate(text);
+    if (date === undefined || expansion.exceptionDates.includes(text)) {
+      return false;
+    }
+    return (
+      startOfDay(date, expansion.viewTimeZone) < expansion.windowEnd &&
+      startOfDay(addDays(date, expansion.length), expansion.viewTimeZone) > expansion.windowStart
+    );
+  }
+  const start: number | undefined = parseInstant(text);
+  if (start === undefined) {
+    return false;
+  }
+  const isExcluded: boolean = expansion.exceptionDates.some(
+    (exception: string): boolean => parseInstant(exception) === start,
+  );
+  return !isExcluded && start < expansion.windowEnd && start + expansion.length > expansion.windowStart;
+}
+
+function ruleStarts(expansion: RecurrenceExpansion): ReadonlyArray<string> {
   const { rule, firstStart, isAllDay, timeZone } = expansion;
   const first: CivilDate = { year: firstStart.year, month: firstStart.month, day: firstStart.day };
   const excluded: Set<string> = new Set<string>();

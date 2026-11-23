@@ -33,7 +33,7 @@ export class MenuCommandRouter {
         this.newItem();
         return;
       }
-      this.go(targetOfMenuCommand(request.command));
+      this.go(targetOfMenuCommand(request.command, request.mailto));
     });
   }
 

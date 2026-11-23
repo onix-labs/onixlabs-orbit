@@ -12,4 +12,6 @@ export interface SettingsUpdate {
   readonly isSideStripShown?: boolean | undefined;
   readonly hiddenParts?: ReadonlyArray<OptionalPart> | undefined;
   readonly pagesFollowTheme?: boolean | undefined;
+  readonly keepsRunningInMenuBar?: boolean | undefined;
+  readonly opensAtLogin?: boolean | undefined;
 }

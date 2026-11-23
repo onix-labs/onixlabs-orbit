@@ -1,0 +1,70 @@
+<pebble-card>
+  <h2 class="shortcuts__heading">Keyboard shortcuts</h2>
+  <p class="shortcuts__muted">They work while a web page has the keyboard too. Press Change, then the new keys.</p>
+  <div class="shortcuts__tools">
+    <input
+      class="shortcuts__filter"
+      type="search"
+      placeholder="Find a command or shortcut"
+      aria-label="Find a command or shortcut"
+      data-testid="shortcuts-filter"
+      (input)="onFilter($event)"
+    />
+    <button type="button" pebble-button [variant]="ghost" data-testid="shortcuts-reset" (click)="resetAll()">
+      Reset All
+    </button>
+  </div>
+  @if (problem(); as text) {
+    <p class="shortcuts__problem" role="alert" data-testid="shortcut-problem">{{ text }}</p>
+  }
+  <ul class="shortcuts__list" data-testid="shortcuts">
+    @for (entry of shown(); track entry.id) {
+      <li class="shortcuts__item" [attr.data-testid]="'shortcut-' + entry.id">
+        <span class="shortcuts__menu">{{ entry.menu }}</span>
+        <span class="shortcuts__label">{{ entry.label }}</span>
+        <kbd class="shortcuts__keys" data-testid="shortcut-keys">{{ describe(entry.accelerator) }}</kbd>
+        @if (recording() === entry.id) {
+          <span class="shortcuts__recording" role="status" data-testid="shortcut-recording">
+            Press keys… (Esc to stop)
+          </span>
+        } @else {
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Change the shortcut for ' + entry.label"
+            data-testid="shortcut-change"
+            (click)="record(entry.id)"
+          >
+            Change
+          </button>
+        }
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          [attr.aria-label]="'No shortcut for ' + entry.label"
+          [disabled]="entry.accelerator === undefined"
+          data-testid="shortcut-clear"
+          (click)="clear(entry.id)"
+        >
+          None
+        </button>
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          [attr.aria-label]="'Put back the shortcut for ' + entry.label"
+          [disabled]="entry.accelerator === entry.defaultAccelerator"
+          data-testid="shortcut-restore"
+          (click)="restore(entry.id)"
+        >
+          Default
+        </button>
+      </li>
+    }
+  </ul>
+</pebble-card>

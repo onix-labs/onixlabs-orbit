@@ -6,6 +6,7 @@ import type { IpcInvocation } from './ipc-invocation';
 import type { IpcListener } from './ipc-listener';
 import { IpcMainPort } from './ipc-main-port';
 import type { PageMessageListener } from './page-message-listener';
+import type { PageQuestionListener } from './page-question-listener';
 
 /**
  * {@link IpcMainPort} over Electron's `ipcMain`.
@@ -24,6 +25,20 @@ export class ElectronIpcMainPort extends IpcMainPort {
         { senderId: invocation.senderId, frameUrl: invocation.senderUrl, isTopFrame: invocation.isTopFrame },
         payload,
       );
+    });
+  }
+
+  public answer(channel: PageChannel, listener: PageQuestionListener): void {
+    ipcMain.on(channel, (event: IpcMainEvent, payload: unknown): void => {
+      const invocation: IpcInvocation = this.describe(event.sender.id, event.senderFrame);
+      // The page waits (`sendSync`) until the answer is set, however long the user takes; Orbit
+      // goes on meanwhile.
+      void listener(
+        { senderId: invocation.senderId, frameUrl: invocation.senderUrl, isTopFrame: invocation.isTopFrame },
+        payload,
+      ).then((answer: unknown): void => {
+        event.returnValue = answer;
+      });
     });
   }
 

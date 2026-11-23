@@ -65,4 +65,48 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE site_icons (host TEXT PRIMARY KEY, icon_url TEXT NOT NULL, source_url TEXT NOT NULL, updated_at INTEGER NOT NULL)',
     ],
   },
+  {
+    version: 109,
+    description: 'The sites allowed to open links in another app without asking, by scheme',
+    statements: [
+      'CREATE TABLE browser_app_link_answers (origin TEXT NOT NULL, scheme TEXT NOT NULL, PRIMARY KEY (origin, scheme))',
+    ],
+  },
+  {
+    version: 110,
+    description: 'The sites that asked for secure connections only (HSTS), as Orbit has seen them',
+    statements: [
+      'CREATE TABLE browser_hsts_hosts (host TEXT PRIMARY KEY, include_subdomains INTEGER NOT NULL, expires_at INTEGER NOT NULL)',
+    ],
+  },
+  {
+    version: 111,
+    description: 'The browser’s own preferences, such as what PDF links do',
+    statements: ['CREATE TABLE browser_preferences (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)'],
+  },
+  {
+    version: 112,
+    description: 'The sites the user turned ad and tracker blocking off for',
+    statements: ['CREATE TABLE browser_blocking_exceptions (host TEXT PRIMARY KEY)'],
+  },
+  {
+    version: 113,
+    description: 'The sites allowed to open pop-ups without a click',
+    statements: ['CREATE TABLE browser_popup_sites (host TEXT PRIMARY KEY)'],
+  },
+  {
+    version: 114,
+    description: 'The sites where other sites’ cookies are let through while they are blocked',
+    statements: ['CREATE TABLE browser_cookie_exceptions (host TEXT PRIMARY KEY)'],
+  },
+  {
+    version: 115,
+    description: 'Saved sign-ins for sites (their passwords are secrets), and the sites never to save one for',
+    statements: [
+      'CREATE TABLE browser_logins (id TEXT PRIMARY KEY, origin TEXT NOT NULL, username TEXT NOT NULL, ' +
+        'created_at INTEGER NOT NULL, last_used_at INTEGER, UNIQUE (origin, username))',
+      'CREATE INDEX browser_logins_origin ON browser_logins (origin)',
+      'CREATE TABLE browser_login_never_sites (origin TEXT PRIMARY KEY)',
+    ],
+  },
 ];

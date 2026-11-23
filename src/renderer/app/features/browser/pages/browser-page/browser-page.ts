@@ -17,6 +17,12 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import type { DialogRef } from '@angular/cdk/dialog';
+import { firstValueFrom } from 'rxjs';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import { TabSearchDialog } from '../../components/tab-search/tab-search-dialog';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { BrowserLayout } from '@shared/browser/browser-layout';
 import type { FindResult } from '@shared/browser/find-result';
@@ -42,6 +48,13 @@ import { FindBar } from '../../components/find-bar/find-bar';
 import type { FindQuery } from '../../components/find-bar/find-query';
 import { HistoryPage } from '../../components/history-page/history-page';
 import { NewTabPage } from '../../components/new-tab-page/new-tab-page';
+import { ImportOffer } from '../../components/import-offer/import-offer';
+import { ReaderView } from '../../components/reader-view/reader-view';
+import type { PageArticle } from '@shared/web/page-article';
+import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import type { ReaderStyle } from '@shared/browser/reader-style';
+import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import { PageArea } from '../../components/page-area/page-area';
 import { PermissionsPage } from '../../components/permissions-page/permissions-page';
 import { SidePanel } from '../../components/side-panel/side-panel';
@@ -73,6 +86,8 @@ const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: f
     FindBar,
     HistoryPage,
     NewTabPage,
+    ImportOffer,
+    ReaderView,
     PageArea,
     PermissionsPage,
     SidePanel,
@@ -100,6 +115,18 @@ export class BrowserPage implements OnInit {
   protected readonly narrowestPanel: number = SidePanelWidths.Narrowest;
   protected readonly widestPanel: number = SidePanelWidths.Widest;
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly topSites: WritableSignal<ReadonlyArray<TopSite>> = signal<ReadonlyArray<TopSite>>([]);
+  protected readonly readerStyle: WritableSignal<ReaderStyle> = signal<ReaderStyle>(defaultBrowserPreferences.reader);
+  /** The article reader view shows, for the tab and address it was read from. */
+  private readonly reader: WritableSignal<ReaderArticle | undefined> = signal<ReaderArticle | undefined>(undefined);
+  /** Reader view, while its tab is the one showing and still at the article's address. */
+  protected readonly readerShown: Signal<ReaderArticle | undefined> = computed<ReaderArticle | undefined>(
+    (): ReaderArticle | undefined => {
+      const reading: ReaderArticle | undefined = this.reader();
+      const tab: TabState | undefined = this.activeTab();
+      return reading !== undefined && tab?.id === reading.tabId && tab.url === reading.url ? reading : undefined;
+    },
+  );
   private readonly titleTabs: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleTabs');
   private readonly findBar: Signal<FindBar | undefined> = viewChild(FindBar);
   private lastBounds: PageBounds | undefined = undefined;
@@ -109,6 +136,7 @@ export class BrowserPage implements OnInit {
     private readonly bookmarksState: BookmarksState,
     private readonly layoutState: BrowserLayoutState,
     private readonly overlays: OpenOverlays,
+    private readonly dialogs: PebbleDialog,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -141,6 +169,23 @@ export class BrowserPage implements OnInit {
       }
       // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
       void store.placePage(hiddenBounds);
+    });
+    effect((): void => {
+      // Each new tab page shows the pages visited most, as they are now.
+      if (this.activeTab()?.internalPage === InternalPage.NewTab) {
+        untracked((): void => {
+          void this.store.topSites().then((sites: ReadonlyArray<TopSite>): void => {
+            this.topSites.set(sites);
+          });
+        });
+      }
+    });
+    effect((): void => {
+      // Leaving the article (another tab, another page) puts the page back.
+      this.readerShown();
+      untracked((): void => {
+        this.showPage(this.overlays.isOpen());
+      });
     });
     effect((): void => {
       const isCovered: boolean = overlays.isOpen();
@@ -186,6 +231,10 @@ export class BrowserPage implements OnInit {
     await this.store.run(command);
   }
 
+  protected async proceedPastCertificate(): Promise<void> {
+    await this.store.proceedPastCertificate();
+  }
+
   protected placePage(bounds: PageBounds): void {
     this.lastBounds = bounds;
     this.showPage(this.overlays.isOpen());
@@ -199,12 +248,36 @@ export class BrowserPage implements OnInit {
     await this.store.runOn(tab.id, tab.isMuted ? TabCommand.Unmute : TabCommand.Mute);
   }
 
+  protected async openDropped(url: string): Promise<void> {
+    await this.store.newTab(url);
+  }
+
+  protected async startTabDrag(tabId: TabId): Promise<void> {
+    await this.store.startTabDrag(tabId);
+  }
+
+  protected async takeTab(drop: TabDrop): Promise<void> {
+    await this.store.dropTab(drop.tabId, drop.index);
+  }
+
+  protected async dragTabOut(out: TabDragOut): Promise<void> {
+    await this.store.dragTabOut(out.tabId, out.x, out.y);
+  }
+
   protected async moveTab(move: TabMove): Promise<void> {
     await this.store.moveTab(move.tabId, move.index);
   }
 
   protected async showAllTabs(anchor: PopupAnchor): Promise<void> {
     await this.store.showAllTabsMenu(anchor);
+  }
+
+  protected async openShield(anchor: PopupAnchor): Promise<void> {
+    await this.store.showBlockingMenu(anchor);
+  }
+
+  protected async openSiteMenu(anchor: PopupAnchor): Promise<void> {
+    await this.store.showSiteMenu(anchor);
   }
 
   protected async openMenu(anchor: PopupAnchor): Promise<void> {
@@ -276,9 +349,53 @@ export class BrowserPage implements OnInit {
     await this.store.stopFind();
   }
 
+  // Tab search, over the page (which steps aside while a dialog is open).
+  private async searchTabs(): Promise<void> {
+    const tabs: ReadonlyArray<TabListing> = await this.store.listEveryTab();
+    const ref: DialogRef<WindowTabRequest, TabSearchDialog> = this.dialogs.open<
+      WindowTabRequest,
+      ReadonlyArray<TabListing>,
+      TabSearchDialog
+    >(TabSearchDialog, { data: tabs, label: 'Search tabs', width: '36rem' });
+    const chosen: WindowTabRequest | undefined = await firstValueFrom(ref.closed);
+    if (chosen !== undefined) {
+      await this.store.showTabAnywhere(chosen);
+    }
+  }
+
+  /** Reader view on for the active tab's article, or off again. */
+  protected async toggleReader(): Promise<void> {
+    if (this.readerShown() !== undefined) {
+      this.closeReader();
+      return;
+    }
+    const tab: TabState | undefined = this.activeTab();
+    if (tab === undefined) {
+      return;
+    }
+    const [article, style] = await Promise.all([this.store.readArticle(tab.id), this.store.readerStyle()]);
+    this.readerStyle.set(style);
+    if (article !== null) {
+      this.reader.set({ tabId: tab.id, url: tab.url, host: hostOf(tab.url), article });
+      this.showPage(this.overlays.isOpen());
+    }
+  }
+
+  protected closeReader(): void {
+    this.reader.set(undefined);
+    this.showPage(this.overlays.isOpen());
+  }
+
+  protected async setReaderStyle(style: ReaderStyle): Promise<void> {
+    this.readerStyle.set(style);
+    await this.store.saveReaderStyle(style);
+  }
+
   private showPage(isCovered: boolean): void {
     if (this.lastBounds !== undefined) {
-      void this.store.placePage(isCovered ? hiddenBounds : this.lastBounds);
+      // Reader view draws the article in the page's place.
+      const isReading: boolean = this.readerShown() !== undefined;
+      void this.store.placePage(isCovered || isReading ? hiddenBounds : this.lastBounds);
     }
   }
 
@@ -299,8 +416,28 @@ export class BrowserPage implements OnInit {
       case ShellCommand.ToggleSidePanel:
         this.toggleSidePanel();
         return;
+      case ShellCommand.SearchTabs:
+        void this.searchTabs();
+        return;
       case ShellCommand.FocusAddress:
         return;
     }
+  }
+}
+
+/** An article shown in reader view, and where it came from. */
+interface ReaderArticle {
+  readonly tabId: TabId;
+  readonly url: string;
+  readonly host: string;
+  readonly article: PageArticle;
+}
+
+// The site's name for the article's header.
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
   }
 }

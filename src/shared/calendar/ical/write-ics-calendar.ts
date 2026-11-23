@@ -1,5 +1,6 @@
 import type { CalendarAttendee } from '../models/calendar-attendee';
 import { ResponseStatus } from '../models/response-status';
+import { ShowAs } from '../models/show-as';
 import { formatRecurrenceRule } from '../recurrence/format-recurrence-rule';
 import type { CivilDate } from '../time/civil-date';
 import { parseCivilDate } from '../time/parse-civil-date';
@@ -87,6 +88,12 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
   if (event.recurrence !== undefined) {
     properties.push({ name: 'RRULE', parameters: {}, value: formatRecurrenceRule(event.recurrence) });
   }
+  for (const extra of event.recurrenceDates ?? []) {
+    const property: IcsProperty | undefined = dateProperty('RDATE', extra, event);
+    if (property !== undefined) {
+      properties.push(property);
+    }
+  }
   for (const exception of event.exceptionDates) {
     const property: IcsProperty | undefined = dateProperty('EXDATE', exception, event);
     if (property !== undefined) {
@@ -98,6 +105,19 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
   }
   properties.push(...event.attendees.map(attendeeProperty));
   properties.push({ name: 'SEQUENCE', parameters: {}, value: String(event.sequence) });
+  if (event.showAs !== undefined) {
+    properties.push({ name: 'TRANSP', parameters: {}, value: event.showAs === ShowAs.Free ? 'TRANSPARENT' : 'OPAQUE' });
+    if (event.showAs === ShowAs.Tentative || event.showAs === ShowAs.Away) {
+      properties.push({
+        name: 'X-MICROSOFT-CDO-BUSYSTATUS',
+        parameters: {},
+        value: event.showAs === ShowAs.Away ? 'OOF' : 'TENTATIVE',
+      });
+    }
+  }
+  if (event.isPrivate === true) {
+    properties.push({ name: 'CLASS', parameters: {}, value: 'PRIVATE' });
+  }
   if (event.isCancelled) {
     properties.push({ name: 'STATUS', parameters: {}, value: 'CANCELLED' });
   }
@@ -106,8 +126,8 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
       properties.push(property);
     }
   }
-  const components: Array<IcsComponent> = [];
-  if (event.reminderMinutes !== undefined) {
+  const components: Array<IcsComponent> = [...(write.preservedComponents ?? [])];
+  if (write.preservedComponents === undefined && event.reminderMinutes !== undefined) {
     components.push({
       name: 'VALARM',
       properties: [

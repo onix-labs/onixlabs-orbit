@@ -1,3 +1,7 @@
+import type { DeleteTodoListRequest } from '@shared/todos/delete-todo-list-request';
+import { getReminderSettingsTodosContract } from '@shared/ipc/contracts/get-reminder-settings-todos-contract';
+import { updateReminderSettingsTodosContract } from '@shared/ipc/contracts/update-reminder-settings-todos-contract';
+import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
 import { getOverviewTodosContract } from '@shared/ipc/contracts/get-overview-todos-contract';
 import { listTodosTodosContract } from '@shared/ipc/contracts/list-todos-todos-contract';
 import { createListTodosContract } from '@shared/ipc/contracts/create-list-todos-contract';
@@ -66,7 +70,7 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
   const listTodosInvoker: Invoker<TodoQuery, ReadonlyArray<Todo>> = createInvoker(port, listTodosTodosContract);
   const createListInvoker: Invoker<CreateTodoListRequest, TodoList> = createInvoker(port, createListTodosContract);
   const updateListInvoker: Invoker<UpdateTodoListRequest, TodoList> = createInvoker(port, updateListTodosContract);
-  const deleteListInvoker: Invoker<TodoListRequest, TodosOverview> = createInvoker(port, deleteListTodosContract);
+  const deleteListInvoker: Invoker<DeleteTodoListRequest, TodosOverview> = createInvoker(port, deleteListTodosContract);
   const reorderListsInvoker: Invoker<ReorderTodoListsRequest, TodosOverview> = createInvoker(
     port,
     reorderListsTodosContract,
@@ -101,12 +105,20 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
   const exportTodosInvoker: Invoker<ExportTodosRequest, ExportTodosResult> = createInvoker(port, exportTodosContract);
   const importTodosInvoker: Invoker<ImportTodosRequest, ImportTodosResult> = createInvoker(port, importTodosContract);
   const onTodosChanged: Subscriber<TodosChanged> = createSubscriber(port, todosChangedContract);
+  const getReminderSettingsInvoker: Invoker<undefined, TodoReminderSettings> = createInvoker(
+    port,
+    getReminderSettingsTodosContract,
+  );
+  const updateReminderSettingsInvoker: Invoker<TodoReminderSettings, TodoReminderSettings> = createInvoker(
+    port,
+    updateReminderSettingsTodosContract,
+  );
   return {
     getOverview: async (): Promise<TodosOverview> => getOverviewInvoker(undefined),
     listTodos: async (request: TodoQuery): Promise<ReadonlyArray<Todo>> => listTodosInvoker(request),
     createList: async (request: CreateTodoListRequest): Promise<TodoList> => createListInvoker(request),
     updateList: async (request: UpdateTodoListRequest): Promise<TodoList> => updateListInvoker(request),
-    deleteList: async (request: TodoListRequest): Promise<TodosOverview> => deleteListInvoker(request),
+    deleteList: async (request: DeleteTodoListRequest): Promise<TodosOverview> => deleteListInvoker(request),
     reorderLists: async (request: ReorderTodoListsRequest): Promise<TodosOverview> => reorderListsInvoker(request),
     createTodo: async (request: CreateTodoRequest): Promise<Todo> => createTodoInvoker(request),
     updateTodo: async (request: UpdateTodoRequest): Promise<Todo> => updateTodoInvoker(request),
@@ -124,5 +136,8 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     exportTodos: async (request: ExportTodosRequest): Promise<ExportTodosResult> => exportTodosInvoker(request),
     importTodos: async (request: ImportTodosRequest): Promise<ImportTodosResult> => importTodosInvoker(request),
     onChanged: (listener: TodosChangedListener): Unsubscribe => onTodosChanged(listener),
+    getReminderSettings: async (): Promise<TodoReminderSettings> => getReminderSettingsInvoker(undefined),
+    updateReminderSettings: async (settings: TodoReminderSettings): Promise<TodoReminderSettings> =>
+      updateReminderSettingsInvoker(settings),
   };
 }

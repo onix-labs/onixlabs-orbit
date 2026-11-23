@@ -14,7 +14,8 @@ const lastTuesday: CivilDate = { year: 2026, month: 11, day: 24 };
 describe('repeat choices', (): void => {
   it.each(
     Object.values(RepeatChoice).filter(
-      (choice: RepeatChoice): boolean => choice !== RepeatChoice.Custom && choice !== RepeatChoice.None,
+      (choice: RepeatChoice): boolean =>
+        choice !== RepeatChoice.Custom && choice !== RepeatChoice.Builder && choice !== RepeatChoice.None,
     ),
   )('reads back %s', (choice: RepeatChoice): void => {
     const rule: RecurrenceRule | undefined = ruleForRepeat(

@@ -41,14 +41,47 @@
       </pebble-card>
     </pebble-tab>
 
+    <pebble-tab [value]="sections.General" label="General" icon="settings">
+      <pebble-card>
+        <h2 class="settings__section">When Orbit’s windows close</h2>
+        <pebble-switch
+          data-testid="keeps-running-in-menu-bar"
+          [value]="keepsRunningInMenuBar()"
+          (valueChange)="setKeepsRunningInMenuBar($event)"
+        >
+          Keep running in the menu bar
+          <span class="settings__muted"
+            >(so reminders and new mail still notify; Quit Orbit from its menu to stop)</span
+          >
+        </pebble-switch>
+        <pebble-switch data-testid="opens-at-login" [value]="opensAtLogin()" (valueChange)="setOpensAtLogin($event)">
+          Open Orbit when you log in
+        </pebble-switch>
+      </pebble-card>
+    </pebble-tab>
+
     <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">
       <app-accounts-settings />
     </pebble-tab>
 
     <pebble-tab [value]="sections.Browser" label="Browser" icon="world">
       <app-browser-settings />
+      <app-blocking-settings class="settings__next-card" />
+      <app-privacy-settings class="settings__next-card" />
+      <app-password-settings class="settings__next-card" />
+      <app-sleep-settings class="settings__next-card" />
+      <app-search-shortcuts class="settings__next-card" />
       <app-site-compatibility class="settings__next-card" />
+      <app-other-browser-import class="settings__next-card" />
       <app-neo-import class="settings__next-card" />
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Shortcuts" label="Shortcuts" icon="keyboard">
+      <app-shortcut-settings />
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Todos" label="To-dos" icon="checkbox">
+      <app-todo-settings />
     </pebble-tab>
 
     <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
@@ -62,12 +95,17 @@
           Choose the folder, whether Orbit asks where to save each file, and whether documents and pictures open when
           done, on the downloads page.
         </p>
+        <app-pdf-settings />
         <div class="settings__links">
           <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
             <pebble-icon name="download" /> Open downloads
           </a>
         </div>
       </pebble-card>
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Backup" label="Backup" icon="clock-counter-clockwise">
+      <app-backup-settings />
     </pebble-tab>
 
     <pebble-tab [value]="sections.Assistant" label="Assistant" icon="sparkles">

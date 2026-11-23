@@ -1,6 +1,8 @@
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { dueInstant } from '@shared/todos/due-instant';
+import type { SnoozeChoice } from '@shared/todos/snooze-choice';
+import { snoozeChoicesAt } from '@shared/todos/snooze-until';
 import type { Todo } from '@shared/todos/todo';
 
 import type { OrbitEvents } from '../../events/orbit-events';
@@ -12,13 +14,15 @@ import type { TodoNotifier } from './todo-notifier';
 
 /** How often reminders and due days are checked. */
 const checkInterval: number = 30_000;
-/** How long Snooze puts a reminder off. */
-const snoozeMinutes: number = 10;
 /**
- * Reminders and due days older than this when first seen (the computer was off for days) are
- * marked as seen without a notification or event, so starting Orbit doesn't bring a flood.
+ * A reminder older than this when first seen was missed: Orbit wasn't running, or the computer
+ * slept. Missed reminders are shown together in one summary rather than as a burst.
  */
+const missedAfter: number = 2 * 60_000;
+/** Due days older than this when first seen post no event to agents. */
 const staleAfter: number = 24 * 60 * 60 * 1000;
+/** How many titles a summary names. */
+const summaryTitles: number = 3;
 
 /**
  * Shows each to-do's reminder when its time comes, with Complete and Snooze, and posts
@@ -66,30 +70,62 @@ export class TodoReminderScheduler {
     }
   }
 
+  /** Checks at once after the computer wakes, so what came due while it slept is caught up. */
+  public resumed(): void {
+    void this.check();
+  }
+
+  /**
+   * Shows the reminders whose time has come: each on its own when it is on time, and those missed
+   * while Orbit wasn't running or the computer slept together in one summary (one missed reminder,
+   * from the last day, still comes on its own, with its buttons).
+   */
   private async showReminders(): Promise<void> {
     const now: Date = this.clock.now();
-    for (const todo of await this.store.remindersDue(now.toISOString())) {
+    const due: ReadonlyArray<Todo> = [...(await this.store.remindersDue(now.toISOString()))].sort(
+      (left: Todo, right: Todo): number => (left.reminderAt ?? '').localeCompare(right.reminderAt ?? ''),
+    );
+    for (const todo of due) {
       await this.store.markReminderFired(todo.id, now.toISOString());
-      if (now.getTime() - Date.parse(todo.reminderAt ?? '') > staleAfter) {
-        continue;
-      }
-      this.notifier.show(
-        { todoId: todo.id, title: todo.title, body: todo.notes.split('\n')[0] ?? '' },
+    }
+    const ageOf: (todo: Todo) => number = (todo: Todo): number => now.getTime() - Date.parse(todo.reminderAt ?? '');
+    const missed: ReadonlyArray<Todo> = due.filter((todo: Todo): boolean => ageOf(todo) > missedAfter);
+    const onTime: ReadonlyArray<Todo> = due.filter((todo: Todo): boolean => ageOf(todo) <= missedAfter);
+    const [onlyMissed] = missed;
+    if (missed.length === 1 && onlyMissed !== undefined && ageOf(onlyMissed) <= staleAfter) {
+      this.showOne(onlyMissed, now);
+    } else if (missed.length > 0) {
+      this.notifier.showSummary(
         {
-          complete: (): void => {
-            void this.run(async (): Promise<void> => {
-              await this.todos.completeTodo(todo.id, true);
-            });
-          },
-          snooze: (): void => {
-            void this.run(async (): Promise<void> => {
-              await this.todos.snooze(todo.id, snoozeMinutes);
-            });
-          },
-          open: this.openTodos,
+          count: missed.length,
+          titles: missed.slice(0, summaryTitles).map((todo: Todo): string => todo.title),
         },
+        this.openTodos,
       );
     }
+    for (const todo of onTime) {
+      this.showOne(todo, now);
+    }
+  }
+
+  private showOne(todo: Todo, now: Date): void {
+    this.notifier.show(
+      { todoId: todo.id, title: todo.title, body: todo.notes.split('\n')[0] ?? '' },
+      {
+        snoozeChoices: snoozeChoicesAt(now),
+        complete: (): void => {
+          void this.run(async (): Promise<void> => {
+            await this.todos.completeTodo(todo.id, true);
+          });
+        },
+        snooze: (choice: SnoozeChoice): void => {
+          void this.run(async (): Promise<void> => {
+            await this.todos.snooze(todo.id, choice);
+          });
+        },
+        open: this.openTodos,
+      },
+    );
   }
 
   private async postDue(): Promise<void> {

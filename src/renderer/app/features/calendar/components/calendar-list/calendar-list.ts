@@ -36,6 +36,7 @@ export class CalendarList {
     input.required<ReadonlyArray<CalendarSummary>>();
   public readonly toggleCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
   public readonly addCalendar: OutputEmitterRef<void> = output();
+  public readonly editCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
   public readonly exportCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
   public readonly removeCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
 

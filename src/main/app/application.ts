@@ -8,6 +8,10 @@ import { PlatformName } from '@shared/models/platform-name';
 import { app, BrowserWindow, nativeTheme, session } from 'electron';
 
 import { ActionRegistry } from '../actions/action-registry';
+import type { BackupService } from '../backup/backup-service';
+import type { DataPaths } from '../backup/data-paths';
+import { dataPathsIn } from '../backup/data-paths-in';
+import { DataSafety } from '../backup/data-safety';
 import { groupActionsByPart } from '../actions/group-actions-by-part';
 import { OrbitEvents } from '../events/orbit-events';
 import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
@@ -45,10 +49,14 @@ import { AppBadgeTotals } from '../dock/app-badge-totals';
 import { ElectronAppBadge } from '../dock/electron-app-badge';
 import { windowBackgroundFor } from '../windows/window-background-for';
 import { WindowFactory } from '../windows/window-factory';
+import { ElectronDefaultApps } from '../system/electron-default-apps';
+import { IncomingLinks } from '../system/incoming-links';
 import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
+import { ElectronMenuBarHost } from './electron-menu-bar-host';
+import { MenuBarPresence } from './menu-bar-presence';
 import { themeSourceFor } from './theme-source-for';
 
 // How long quitting waits for the parts to stop.
@@ -62,10 +70,12 @@ export class Application {
   private readonly logger: AppLogger = this.createLogger();
   private database: Database | undefined = undefined;
   private windows: AppWindows | undefined = undefined;
+  private menuBar: MenuBarPresence | undefined = undefined;
   private readonly modules: ReadonlyArray<FeatureModule> = createFeatureModules();
   /** Set once the parts have stopped, after which quitting goes ahead. */
   private hasStopped: boolean = false;
   private stopping: Promise<void> | undefined = undefined;
+  private readonly incomingLinks: IncomingLinks = new IncomingLinks(this.logger);
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
@@ -81,17 +91,22 @@ export class Application {
       return;
     }
     this.watchProcess();
+    this.listenForLinks();
     await app.whenReady();
 
-    const database: Database = WorkerDatabase.open(
-      join(__dirname, 'sqlite-worker.js'),
-      join(app.getPath('userData'), 'orbit.sqlite'),
-    );
+    const dataPaths: DataPaths = dataPathsIn(app.getPath('userData'));
+    const dataSafety: DataSafety = new DataSafety(dataPaths, this.logger, this.isTestRun());
+    if (!(await dataSafety.prepare())) {
+      app.quit();
+      return;
+    }
+    const database: Database = WorkerDatabase.open(join(__dirname, 'sqlite-worker.js'), dataPaths.databasePath);
     this.database = database;
     const migrations: ReadonlyArray<Migration> = [
       ...orbitMigrations,
       ...this.modules.flatMap((module: FeatureModule): ReadonlyArray<Migration> => module.migrations),
     ];
+    const backups: BackupService = await dataSafety.start(database, migrations);
     const applied: number = await new Migrator(database, migrations).migrate();
     this.logger.info('storage', `The database has ${String(applied)} migrations applied.`);
 
@@ -113,6 +128,7 @@ export class Application {
     const appInfo: AppInfo = this.appInfo();
     new AppHandlers(appInfo, new ExternalUrlPolicy(), new ShellExternalOpener()).register(ipc);
     new SettingsHandlers(settings, events).register(ipc);
+    dataSafety.register(backups, ipc, events);
 
     const windows: AppWindows = new AppWindows(
       new WindowFactory(join(__dirname, 'preload.js')),
@@ -137,6 +153,8 @@ export class Application {
       menu: new AppMenuExtensions(),
       windows,
       badges: new AppBadgeTotals(new ElectronAppBadge()),
+      incomingLinks: this.incomingLinks,
+      defaultApps: new ElectronDefaultApps(),
       logger: this.logger,
     };
     for (const module of this.modules) {
@@ -146,9 +164,30 @@ export class Application {
     this.logActions(context.actions);
     this.addShellMenuItems(context.menu);
 
+    const menuBar: MenuBarPresence = new MenuBarPresence(new ElectronMenuBarHost(this.logger), {
+      openWindow: (): void => {
+        void this.showWindow();
+      },
+      quit: (): void => {
+        app.quit();
+      },
+    });
+    this.menuBar = menuBar;
+    windows.onOpened((): void => {
+      menuBar.windowOpened();
+    });
+    this.applyMenuBar(settings.settings);
+    settings.onChanged((changed: OrbitSettings): void => {
+      this.applyMenuBar(changed);
+    });
+
     await windows.open();
-    app.on('second-instance', (): void => {
-      void this.openWindow();
+    this.incomingLinks.ready();
+    // Started again: with a link (another app's, on Windows and Linux), open it; else a window.
+    app.on('second-instance', (_event: Electron.Event, argv: ReadonlyArray<string>): void => {
+      if (this.incomingLinks.receiveArguments(argv.slice(1)) === 0) {
+        void this.openWindow();
+      }
     });
     app.on('activate', (): void => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -156,7 +195,7 @@ export class Application {
       }
     });
     app.on('window-all-closed', (): void => {
-      if (process.platform !== 'darwin') {
+      if (menuBar.lastWindowClosed()) {
         app.quit();
       }
     });
@@ -174,8 +213,42 @@ export class Application {
     });
   }
 
+  // Links can arrive before Orbit is ready (macOS sends the one that launched it at once), so they
+  // are listened for first and held until the parts can take them.
+  private listenForLinks(): void {
+    app.on('open-url', (event: Electron.Event, url: string): void => {
+      event.preventDefault();
+      this.incomingLinks.receive(url);
+    });
+    if (process.platform !== 'darwin') {
+      this.incomingLinks.receiveArguments(process.argv.slice(1));
+    }
+  }
+
   private async openWindow(): Promise<void> {
     await this.windows?.open();
+  }
+
+  // From the menu bar: brings back a window that is already open, and only opens one when none is.
+  private async showWindow(): Promise<void> {
+    const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
+      (window: BrowserWindow): boolean => !window.isDestroyed() && window.getParentWindow() === null,
+    );
+    if (open === undefined) {
+      await this.openWindow();
+    } else {
+      open.show();
+    }
+    app.focus({ steal: true });
+  }
+
+  // A menu bar icon that cannot be made (a Linux desktop with no tray) must not stop Orbit starting.
+  private applyMenuBar(settings: OrbitSettings): void {
+    try {
+      this.menuBar?.apply(settings);
+    } catch (error: unknown) {
+      this.logger.warn('app', 'The menu bar icon could not be set up.', error);
+    }
   }
 
   // Agents are offered whatever is registered once every module has started, so a part whose
@@ -217,6 +290,12 @@ export class Application {
       sinks.push(new FileLogSink(join(app.getPath('logs'), 'orbit.log')));
     }
     return new AppLogger(sinks, app.isPackaged ? LogLevel.Info : LogLevel.Debug);
+  }
+
+  /** Whether this is an unpackaged run against a test data folder: the end-to-end tests. */
+  private isTestRun(): boolean {
+    const folder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
+    return !app.isPackaged && folder !== undefined && folder !== '';
   }
 
   // End-to-end tests run each launch against a throwaway folder. Only honoured unpackaged, so a
@@ -263,6 +342,7 @@ export class Application {
   }
 
   private async stop(): Promise<void> {
+    this.menuBar?.dispose();
     await Promise.all(this.modules.map(async (module: FeatureModule): Promise<void> => module.stop()));
     await this.logger.flush();
     await this.database?.close();

@@ -16,4 +16,6 @@ export const settingsUpdateSchema: ZodType<SettingsUpdate> = z.strictObject({
   isSideStripShown: z.boolean().optional(),
   hiddenParts: z.array(z.enum(OptionalPart)).optional(),
   pagesFollowTheme: z.boolean().optional(),
+  keepsRunningInMenuBar: z.boolean().optional(),
+  opensAtLogin: z.boolean().optional(),
 });

@@ -4,6 +4,7 @@ import type { CalendarId } from './calendar-id';
 import type { CalendarPerson } from './calendar-person';
 import type { RecurrenceRule } from './recurrence-rule';
 import type { ResponseStatus } from './response-status';
+import type { ShowAs } from './show-as';
 
 /**
  * One event, or one repeating series, as Orbit keeps it. Instants are stored in UTC with the
@@ -30,6 +31,8 @@ export interface CalendarEvent {
   readonly recurrence?: RecurrenceRule | undefined;
   /** Original starts of occurrences removed from the series. */
   readonly exceptionDates: ReadonlyArray<string>;
+  /** Extra starts added to the series beyond its rule (RDATE). */
+  readonly recurrenceDates?: ReadonlyArray<string> | undefined;
   /** For a changed occurrence of a series: which occurrence it replaces (its original start). */
   readonly recurrenceId?: string | undefined;
   /** For a provider that expands series itself (Microsoft): this is one occurrence of a series. */
@@ -38,6 +41,10 @@ export interface CalendarEvent {
   readonly organizer?: CalendarPerson | undefined;
   /** Minutes before the start to remind the user; `undefined` for no reminder. */
   readonly reminderMinutes?: number | undefined;
+  /** How the time shows to others looking for a free slot; `undefined` when the server says nothing (busy). */
+  readonly showAs?: ShowAs | undefined;
+  /** Details hidden from people who share the calendar. */
+  readonly isPrivate?: boolean | undefined;
   /** The user's own answer, when someone else invited them. */
   readonly myResponse: ResponseStatus;
   readonly isInvitation: boolean;

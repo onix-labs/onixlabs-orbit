@@ -4,6 +4,22 @@ import type { Bookmarks } from '../browser/bookmarks';
 import type { BrowserLayout } from '../browser/browser-layout';
 import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
+import type { CookieSite } from '../browser/cookie-site';
+import type { PageArticle } from '../web/page-article';
+import type { TabDragOut, TabDrop } from '../browser/tab-drag';
+import type { TopSite } from './contracts/list-top-sites-contract';
+import type { ShortcutChange, ShortcutChangeResult, ShortcutEntry, ShortcutPause } from '../menus/shortcut-entry';
+import type { PasswordImportResult } from '../browser/password-import-result';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '../browser/other-browser-profile';
+import type { PasswordReveal } from '../browser/password-reveal';
+import type { SavedLogin } from '../browser/saved-login';
+import type { SavedLoginChange } from '../browser/saved-login-change';
+import type { SavedLoginRequest } from '../browser/saved-login-request';
+import type { CookieSiteRequest } from '../browser/cookie-site-request';
 import type { BrowserStateListener } from '../browser/browser-state-listener';
 import type { FindRequest } from '../browser/find-request';
 import type { FindResultListener } from '../browser/find-result-listener';
@@ -21,6 +37,12 @@ import type { NewTabRequest } from '../browser/new-tab-request';
 import type { OpenWindowRequest } from '../browser/open-window-request';
 import type { PageBounds } from '../browser/page-bounds';
 import type { ShellCommandListener } from '../browser/shell-command-listener';
+import type { BrowserPreferences } from '../browser/browser-preferences';
+import type { AddressMenuRequest } from '../browser/address-menu-request';
+import type { TabListing } from '../browser/tab-listing';
+import type { WindowTabRequest } from '../browser/window-tab-request';
+import type { DefaultBrowserState } from '../browser/default-browser-state';
+import type { BlockingExceptionRequest } from '../browser/blocking-exception-request';
 import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
 import type { SignInWindowStateListener } from '../browser/sign-in-window-state-listener';
@@ -50,6 +72,11 @@ export interface BrowserApi {
   newTab(request: NewTabRequest): Promise<BrowserState>;
   closeTab(request: TabRequest): Promise<BrowserState>;
   activateTab(request: TabRequest): Promise<BrowserState>;
+  /** Every tab tab search finds among, and showing one wherever it is. */
+  listEveryTab(): Promise<ReadonlyArray<TabListing>>;
+  showTabAnywhere(request: WindowTabRequest): Promise<void>;
+  /** Carries on to a site whose certificate failed, for this session, where its error page allows. */
+  proceedPastCertificate(request: TabRequest): Promise<BrowserState>;
   navigate(request: NavigateRequest): Promise<BrowserState>;
   runCommand(request: TabCommandRequest): Promise<BrowserState>;
   setPageBounds(bounds: PageBounds): Promise<BrowserState>;
@@ -58,6 +85,8 @@ export interface BrowserApi {
   reopenClosedTab(): Promise<BrowserState>;
   showTabMenu(request: TabRequest): Promise<void>;
   showBrowserMenu(request: AnchorRequest): Promise<void>;
+  /** Shows the address bar's right-click menu at the pointer. */
+  showAddressMenu(request: AddressMenuRequest): Promise<void>;
   showAllTabsMenu(request: AnchorRequest): Promise<void>;
   find(request: FindRequest): Promise<void>;
   stopFind(request: TabRequest): Promise<void>;
@@ -90,6 +119,48 @@ export interface BrowserApi {
   clearBrowsingData(): Promise<void>;
   getSearchSettings(): Promise<SearchSettings>;
   updateSearchSettings(settings: SearchSettings): Promise<SearchSettings>;
+  /** The browser's own preferences, such as what PDF links do. */
+  getPreferences(): Promise<BrowserPreferences>;
+  /** Whether Orbit is the computer's web browser, and making it so. */
+  getDefaultBrowser(): Promise<DefaultBrowserState>;
+  makeDefaultBrowser(): Promise<DefaultBrowserState>;
+  /** The sites ad and tracker blocking is off for. */
+  listBlockingExceptions(): Promise<ReadonlyArray<string>>;
+  removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;
+  /** Shows the shield's menu under its button. */
+  showBlockingMenu(request: AnchorRequest): Promise<void>;
+  /** Shows the padlock's menu under it: the connection and the site's cookies. */
+  showSiteMenu(request: AnchorRequest): Promise<void>;
+  /** The sites the browser keeps cookies for, and clearing one's cookies and stored data. */
+  listCookieSites(): Promise<ReadonlyArray<CookieSite>>;
+  clearCookieSite(request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>>;
+  /** The saved sign-ins (never their passwords), showing one after Touch ID, changing and deleting. */
+  listSavedLogins(): Promise<ReadonlyArray<SavedLogin>>;
+  revealSavedLogin(request: SavedLoginRequest): Promise<PasswordReveal>;
+  changeSavedLogin(change: SavedLoginChange): Promise<ReadonlyArray<SavedLogin>>;
+  removeSavedLogin(request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>>;
+  /** Asks for a passwords file and imports it. */
+  importPasswords(): Promise<PasswordImportResult>;
+  /** The other browsers' profiles on this computer, and importing bookmarks and history from one. */
+  listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>>;
+  /** A tab's article, for reader view, or `null` when its page has none. */
+  readArticle(request: TabRequest): Promise<PageArticle | null>;
+  /** Tabs dragged between windows, and out of them into new ones, pages still running. */
+  startTabDrag(request: TabRequest): Promise<void>;
+  /** The pages visited most, for the new tab page. */
+  listTopSites(): Promise<ReadonlyArray<TopSite>>;
+  /** The keyboard shortcuts (Settings › Shortcuts): listed, changed (a clash refused), reset. */
+  listShortcuts(): Promise<ReadonlyArray<ShortcutEntry>>;
+  changeShortcut(change: ShortcutChange): Promise<ShortcutChangeResult>;
+  resetShortcuts(): Promise<ReadonlyArray<ShortcutEntry>>;
+  pauseShortcuts(request: ShortcutPause): Promise<void>;
+  dropTab(request: TabDrop): Promise<void>;
+  dragTabOut(request: TabDragOut): Promise<void>;
+  importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;
+  /** The sites other sites' cookies are let through on. */
+  listCookieExceptions(): Promise<ReadonlyArray<string>>;
+  removeCookieException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;
+  updatePreferences(preferences: BrowserPreferences): Promise<BrowserPreferences>;
   getLayout(): Promise<BrowserLayout>;
   updateLayout(layout: BrowserLayout): Promise<BrowserLayout>;
   listUserAgentRules(): Promise<ReadonlyArray<UserAgentRuleEntry>>;

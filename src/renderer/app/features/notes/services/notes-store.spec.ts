@@ -4,6 +4,7 @@ import { NoteScope } from '@shared/notes/note-scope';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
 import type { Notebook } from '@shared/notes/notebook';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
@@ -27,6 +28,38 @@ describe('NotesStore', (): void => {
   function titles(): ReadonlyArray<string> {
     return store.notes().map((note: NoteSummary): string => note.title);
   }
+
+  it('loads a long list a page at a time, as it is scrolled', async (): Promise<void> => {
+    const already: number = store.notes().length;
+    for (let index: number = 0; index < 450; index++) {
+      await bridge.notes.createNote({ title: `Bulk ${String(index)}` });
+    }
+    await store.loadNotes();
+    expect(store.notes()).toHaveLength(200);
+    await store.loadMore();
+    expect(store.notes()).toHaveLength(400);
+    await store.loadMore();
+    await store.loadMore();
+    expect(store.notes()).toHaveLength(450 + already);
+    // A change elsewhere reloads as many as were showing, so the place in the list is kept.
+    await store.loadNotes();
+    expect(store.notes()).toHaveLength(450 + already);
+  });
+
+  it('says how many notes a rename changed, with an Undo', (): void => {
+    const toasts: PebbleToasts = TestBed.inject(PebbleToasts);
+    bridge.notes.announceLinksRenamed({
+      renameId: '6f1d8e2a-6c3b-4f1e-9a52-1b2c3d4e5f60',
+      noteId: store.current()?.id ?? never(),
+      from: 'Plan',
+      to: 'Roadmap',
+      notes: 12,
+    });
+    expect(toasts.toasts().at(-1)).toMatchObject({
+      message: 'Updated the links to “Roadmap” in 12 notes.',
+      action: { label: 'Undo' },
+    });
+  });
 
   it('opens the first note once loaded', (): void => {
     expect(store.current()?.title).toBe('Welcome to Notes');

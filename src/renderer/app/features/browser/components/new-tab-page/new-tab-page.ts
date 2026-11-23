@@ -1,3 +1,4 @@
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -34,6 +35,8 @@ const mostShown: number = 12;
 })
 export class NewTabPage {
   public readonly bookmarks: InputSignal<Bookmarks> = input.required<Bookmarks>();
+  /** The pages visited most, shown under the bookmarks. */
+  public readonly topSites: InputSignal<ReadonlyArray<TopSite>> = input<ReadonlyArray<TopSite>>([]);
   public readonly navigate: OutputEmitterRef<string> = output<string>();
 
   protected readonly form: FormGroup<SearchFormControls>;

@@ -1,0 +1,43 @@
+@use 'pebble/mixins' as pebble;
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+}
+
+@include colors.color-classes('swatch');
+
+.edit__text {
+  margin: 0;
+  font-size: var(--pebble-text-sm);
+  color: var(--pebble-text-muted);
+}
+
+.edit__colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.edit__legend {
+  @include pebble.field-label;
+
+  width: 100%;
+}
+
+.swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid transparent;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--calendar-color);
+  cursor: pointer;
+}
+
+.swatch--chosen {
+  border-color: var(--pebble-focus);
+  box-shadow: 0 0 0 2px var(--pebble-surface) inset;
+}

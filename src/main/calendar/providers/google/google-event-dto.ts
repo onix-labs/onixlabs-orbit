@@ -30,4 +30,6 @@ export interface GoogleEventDto {
   readonly reminders?: GoogleRemindersDto | null | undefined;
   readonly hangoutLink?: string | null | undefined;
   readonly conferenceData?: GoogleConferenceDataDto | null | undefined;
+  readonly transparency?: string | null | undefined;
+  readonly visibility?: string | null | undefined;
 }

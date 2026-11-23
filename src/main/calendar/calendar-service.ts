@@ -12,8 +12,15 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
+import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
+import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
 import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
 import { expandEvents } from '@shared/calendar/recurrence/expand-events';
+import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
+import { shiftWithSeries } from '@shared/calendar/recurrence/shift-with-series';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-occurrence';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
@@ -28,6 +35,7 @@ import type { FreeSlot } from '@shared/calendar/requests/free-slot';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
@@ -39,14 +47,23 @@ import type { BusyInterval } from './free-time/busy-interval';
 import { findFreeSlots } from './free-time/find-free-slots';
 import type { FindFreeTimeRequest } from './find-free-time-request';
 import type { ImportInvitationResult } from './import-invitation-result';
+import { changedFieldsOf } from './mapping/changed-fields-of';
 import { toIcsEventData } from './mapping/to-ics-event-data';
 import { toOccurrence } from './mapping/to-occurrence';
 import { CalendarReadOnlyError } from './providers/subscription/calendar-read-only-error';
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
+import { EventField } from './storage/event-field';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
+import type { RepeatChange } from './storage/repeat-change';
+import { endedBefore } from './series/ended-before';
+import { occurrencesBefore } from './series/occurrences-before';
+import { onceRule } from './series/once-rule';
+import type { UnsentRecord } from './storage/unsent-record';
+import { unsentSummary } from './storage/unsent-summary';
+import { unsentVersionOf } from './storage/unsent-version-of';
 import { SyncState } from './storage/sync-state';
 
 const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
@@ -175,9 +192,15 @@ export class CalendarService {
       start,
       end,
     );
+    const unsaved: ReadonlySet<CalendarEventId> = await this.deps.unsent.failedEventIds();
     return expandEvents(events, start, end, this.viewTimeZone()).map(
-      (occurrence: ExpandedOccurrence): CalendarOccurrence =>
-        toOccurrence(occurrence, colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue),
+      (occurrence: ExpandedOccurrence): CalendarOccurrence => {
+        const shown: CalendarOccurrence = toOccurrence(
+          occurrence,
+          colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+        );
+        return unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown;
+      },
     );
   }
 
@@ -209,6 +232,9 @@ export class CalendarService {
       return this.create(calendar, request.draft);
     }
     const existing: EventRecord = await this.record(request.eventId);
+    if (request.scope === EditScope.Following && !existing.event.isInvitation) {
+      return this.splitSeries(existing, calendar, request);
+    }
     if (existing.event.isInvitation) {
       // Someone else's meeting: only the user's own reminder can change. The server keeps it as
       // the user's (Graph per attendee, CalDAV in the user's copy), so it is sent like any change.
@@ -217,37 +243,45 @@ export class CalendarService {
         reminderMinutes: request.draft.reminderMinutes,
         updatedAt: this.now(),
       };
-      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, { scope: EditScope.Occurrence });
+      await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
+        scope: EditScope.Occurrence,
+        fields: [EventField.Reminder],
+      });
       return event;
     }
     if (existing.event.calendarId !== calendar.id) {
-      return this.move(existing, calendar, request.draft);
+      return this.move(existing, calendar, request);
     }
     const isSeries: boolean = existing.event.recurrence !== undefined;
     if (request.scope === EditScope.Occurrence && isSeries && !existing.event.isSeriesInstance) {
       return this.overrideOccurrence(existing, calendar, request);
     }
+    const repeat: RepeatChange | undefined = this.repeatChangeOf(existing.event, request);
     const event: CalendarEvent = {
       ...existing.event,
       ...this.fieldsOf(request.draft, existing.event.attendees),
-      recurrence:
-        existing.event.recurrenceId !== undefined ||
-        (existing.event.isSeriesInstance && request.scope === EditScope.Occurrence)
-          ? existing.event.recurrence
-          : request.draft.recurrence,
+      // An occurrence a provider expanded never carries a rule: Orbit would expand it again.
+      recurrence: repeat === undefined || existing.event.isSeriesInstance ? existing.event.recurrence : repeat.rule,
       updatedAt: this.now(),
     };
-    await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
+    const moved: CalendarEvent = await this.moveExceptions(calendar, existing.event, event);
+    await this.store(calendar, { ...existing, event: moved }, OutboxOperation.Update, {
       scope: request.scope,
       originalStart: existing.event.start,
+      repeat,
+      fields: changedFieldsOf(existing.event, moved),
     });
-    return event;
+    return moved;
   }
 
   public async deleteEvent(request: DeleteEventRequest): Promise<void> {
     const existing: EventRecord = await this.record(request.eventId);
     const calendar: CalendarRecord = await this.calendar(existing.event.calendarId);
     this.writable(calendar);
+    if (request.scope === EditScope.Following) {
+      await this.endSeriesBefore(existing, calendar, request.occurrenceStart ?? existing.event.recurrenceId);
+      return;
+    }
     const { event } = existing;
     const series: ReadonlyArray<EventRecord> = await this.deps.events.series(calendar.id, event.uid);
     const master: EventRecord | undefined = series.find(
@@ -356,6 +390,64 @@ export class CalendarService {
     };
   }
 
+  /** The changes that did not reach the user's accounts, with both versions after a clash. */
+  public async listUnsent(): Promise<ReadonlyArray<UnsentChange>> {
+    const calendars: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
+    const changes: Array<UnsentChange> = [];
+    for (const record of await this.deps.unsent.list()) {
+      const current: EventRecord | undefined = await this.deps.events.get(record.eventId);
+      const title: string = record.event?.title ?? current?.event.title ?? '';
+      changes.push({
+        id: record.id,
+        kind: record.kind,
+        calendarId: record.calendarId,
+        calendarName:
+          calendars.find((calendar: CalendarRecord): boolean => calendar.id === record.calendarId)?.name ?? '',
+        eventId: record.eventId,
+        summary: unsentSummary(record.operation, title),
+        message: record.message,
+        mine: record.event === undefined ? undefined : unsentVersionOf(record.event),
+        theirs:
+          record.kind === UnsentChangeKind.Conflict && current !== undefined
+            ? unsentVersionOf(current.event)
+            : undefined,
+        createdAt: record.createdAt,
+      });
+    }
+    return changes;
+  }
+
+  /**
+   * Settles a change that did not reach the account. Trying again queues it as it was. Discarding
+   * shows the account's version: a new event goes, and the calendar is fetched whole on the next
+   * sync. After a clash, keeping the user's version sends it over the account's.
+   */
+  public async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    const record: UnsentRecord | undefined = await this.deps.unsent.get(request.id);
+    if (record === undefined) {
+      throw new CalendarStoreError('That change has already been settled.');
+    }
+    const current: EventRecord | undefined = await this.deps.events.get(record.eventId);
+    switch (request.resolution) {
+      case UnsentResolution.Retry:
+        if (current !== undefined || record.operation === OutboxOperation.Delete) {
+          await this.deps.outbox.add(record.calendarId, record.eventId, record.operation, record.payload);
+        }
+        break;
+      case UnsentResolution.Discard:
+        await this.discardUnsent(record, current);
+        break;
+      case UnsentResolution.KeepMine:
+        await this.keepMine(record, current);
+        break;
+      case UnsentResolution.KeepTheirs:
+        break;
+    }
+    await this.deps.unsent.remove(record.id);
+    this.deps.requestSync();
+    this.deps.changed('unsent');
+  }
+
   public async createCalendar(name: string, color: CalendarColor): Promise<CalendarSummary> {
     const calendars: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
     const record: CalendarRecord = {
@@ -445,6 +537,7 @@ export class CalendarService {
     let updated: number = 0;
     let skipped: number = 0;
     const records: Array<EventRecord> = [];
+    const repeats: Map<CalendarEventId, RepeatChange> = new Map<CalendarEventId, RepeatChange>();
     for (const data of read.events) {
       if (data.isCancelled) {
         skipped++;
@@ -460,6 +553,9 @@ export class CalendarService {
       const event: CalendarEvent = isRemote(calendar)
         ? { ...imported, attendees: [], organizer: undefined, isInvitation: false, myResponse: ResponseStatus.None }
         : imported;
+      if (match !== undefined && !sameRecurrenceRule(match.event.recurrence, event.recurrence)) {
+        repeats.set(event.id, { rule: event.recurrence });
+      }
       records.push({
         ...(match ?? {}),
         event,
@@ -478,7 +574,7 @@ export class CalendarService {
           calendarId,
           record.event.id,
           record.remoteId === undefined ? OutboxOperation.Create : OutboxOperation.Update,
-          { scope: EditScope.Series },
+          { scope: EditScope.Series, repeat: repeats.get(record.event.id) },
         );
       }
       this.deps.requestSync();
@@ -565,6 +661,7 @@ export class CalendarService {
       .filter(
         (occurrence: CalendarOccurrence): boolean =>
           !occurrence.isAllDay &&
+          occurrence.showAs !== ShowAs.Free &&
           occurrence.myResponse !== ResponseStatus.Declined &&
           (request.calendarIds === undefined || request.calendarIds.includes(occurrence.calendarId)),
       )
@@ -606,16 +703,21 @@ export class CalendarService {
     return colorCycle[index % colorCycle.length] ?? CalendarColor.Blue;
   }
 
-  private async create(calendar: CalendarRecord, draft: EventDraft): Promise<CalendarEvent> {
+  private async create(
+    calendar: CalendarRecord,
+    draft: EventDraft,
+    uid: string = this.deps.ids.uid(),
+    exceptionDates: ReadonlyArray<string> = [],
+  ): Promise<CalendarEvent> {
     const organizer: Account | undefined =
       calendar.accountId === undefined ? undefined : await this.deps.accounts.get(calendar.accountId);
     const event: CalendarEvent = {
       id: this.deps.ids.eventId(),
       calendarId: calendar.id,
-      uid: this.deps.ids.uid(),
+      uid,
       ...this.fieldsOf(draft, []),
       recurrence: draft.recurrence,
-      exceptionDates: [],
+      exceptionDates,
       isSeriesInstance: false,
       organizer:
         draft.attendees.length > 0 && organizer !== undefined
@@ -632,10 +734,269 @@ export class CalendarService {
     return event;
   }
 
-  private async move(existing: EventRecord, calendar: CalendarRecord, draft: EventDraft): Promise<CalendarEvent> {
-    const created: CalendarEvent = await this.create(calendar, draft);
-    await this.deleteEvent({ eventId: existing.event.id, scope: EditScope.Series });
+  /**
+   * Moves an event to another calendar. One occurrence of a series goes as a one-off event, and
+   * only that date leaves the series. A whole series Orbit expands goes with its deleted dates and
+   * changed occurrences. A whole Outlook or Google series is refused: those services only take a
+   * series' pattern, so its changed and deleted occurrences would be lost on the way.
+   */
+  private async move(
+    existing: EventRecord,
+    calendar: CalendarRecord,
+    request: SaveEventRequest,
+  ): Promise<CalendarEvent> {
+    const { event } = existing;
+    const isPartOfSeries: boolean =
+      event.recurrence !== undefined || event.recurrenceId !== undefined || event.isSeriesInstance;
+    if (isPartOfSeries && request.scope === EditScope.Occurrence) {
+      const created: CalendarEvent = await this.create(calendar, { ...request.draft, recurrence: undefined });
+      await this.deleteEvent({
+        eventId: event.id,
+        scope: EditScope.Occurrence,
+        occurrenceStart: request.occurrenceStart ?? event.recurrenceId,
+      });
+      return created;
+    }
+    if (event.isSeriesInstance) {
+      throw new CalendarStoreError(
+        'A repeating Outlook or Google event can only move to another calendar one occurrence at a time.',
+      );
+    }
+    const series: ReadonlyArray<EventRecord> = await this.deps.events.series(event.calendarId, event.uid);
+    const master: CalendarEvent | undefined = series.find(
+      (record: EventRecord): boolean =>
+        record.event.recurrence !== undefined && record.event.recurrenceId === undefined,
+    )?.event;
+    if (master === undefined) {
+      const created: CalendarEvent = await this.create(calendar, request.draft);
+      await this.deleteEvent({ eventId: event.id, scope: EditScope.Series });
+      return created;
+    }
+    const uid: string = this.deps.ids.uid();
+    const shift: (value: string) => string = (value: string): string =>
+      master.isAllDay === request.draft.isAllDay
+        ? shiftWithSeries(value, master.start, request.draft.start, master.timeZone)
+        : value;
+    const overrides: ReadonlyArray<EventRecord> = series
+      .filter((record: EventRecord): boolean => record.event.recurrenceId !== undefined)
+      .map((record: EventRecord): EventRecord => ({
+        event: {
+          ...this.shiftedOverride(record.event, shift),
+          id: this.deps.ids.eventId(),
+          calendarId: calendar.id,
+          uid,
+          isReadOnly: false,
+        },
+        syncState: isRemote(calendar) ? SyncState.Pending : SyncState.Synced,
+      }));
+    // Outlook and Google expand a new series themselves from its pattern alone.
+    const carriesExceptions: boolean =
+      calendar.source !== CalendarSourceKind.Microsoft && calendar.source !== CalendarSourceKind.Google;
+    if (carriesExceptions) {
+      await this.deps.events.saveAll(overrides);
+    }
+    const created: CalendarEvent = await this.create(
+      calendar,
+      request.draft,
+      uid,
+      carriesExceptions ? master.exceptionDates.map(shift) : [],
+    );
+    await this.deleteEvent({ eventId: master.id, scope: EditScope.Series });
     return created;
+  }
+
+  /**
+   * "This and following": the series ends just before the chosen occurrence, and a new series
+   * starts from it with the user's changes, taking along the later deleted dates and changed
+   * occurrences (moved as the series moved). Earlier occurrences are untouched. A counted series
+   * keeps its count across the two, unless the user changed the repeat.
+   */
+  private async splitSeries(
+    existing: EventRecord,
+    target: CalendarRecord,
+    request: SaveEventRequest,
+  ): Promise<CalendarEvent> {
+    if (existing.event.isSeriesInstance) {
+      return this.splitProviderSeries(existing, target, request);
+    }
+    const source: CalendarRecord = await this.calendar(existing.event.calendarId);
+    this.writable(source);
+    const series: ReadonlyArray<EventRecord> = await this.deps.events.series(source.id, existing.event.uid);
+    const master: EventRecord | undefined = series.find(
+      (record: EventRecord): boolean =>
+        record.event.recurrence !== undefined && record.event.recurrenceId === undefined,
+    );
+    const occurrenceStart: string | undefined = request.occurrenceStart ?? existing.event.recurrenceId;
+    if (master === undefined || occurrenceStart === undefined || sameStart(occurrenceStart, master.event.start)) {
+      // Nothing before it: the whole series changes.
+      return this.saveEvent({ ...request, eventId: master?.event.id ?? existing.event.id, scope: EditScope.Series });
+    }
+    const rule: RecurrenceRule = master.event.recurrence ?? endedBefore(onceRule, occurrenceStart);
+    const isLater: (value: string) => boolean = (value: string): boolean =>
+      eventTimeRange(value, master.event.timeZone) >= eventTimeRange(occurrenceStart, master.event.timeZone);
+    const shift: (value: string) => string = (value: string): string =>
+      master.event.isAllDay === request.draft.isAllDay
+        ? shiftWithSeries(value, occurrenceStart, request.draft.start, master.event.timeZone)
+        : value;
+    const before: number = occurrencesBefore(master.event, occurrenceStart);
+    const keepsRule: boolean =
+      sameRecurrenceRule(request.draft.recurrence, rule) || request.draft.recurrence === undefined;
+    const newRule: RecurrenceRule | undefined = keepsRule
+      ? rule.count === undefined
+        ? rule
+        : { ...rule, count: Math.max(1, rule.count - before) }
+      : request.draft.recurrence;
+    const uid: string = this.deps.ids.uid();
+    const laterOverrides: ReadonlyArray<EventRecord> = series.filter(
+      (record: EventRecord): boolean => record.event.recurrenceId !== undefined && isLater(record.event.recurrenceId),
+    );
+    const carried: ReadonlyArray<EventRecord> = laterOverrides
+      .filter((record: EventRecord): boolean => !sameStart(record.event.recurrenceId, occurrenceStart))
+      .map((record: EventRecord): EventRecord => ({
+        event: {
+          ...this.shiftedOverride(record.event, shift),
+          id: this.deps.ids.eventId(),
+          calendarId: target.id,
+          uid,
+          isReadOnly: false,
+        },
+        syncState: isRemote(target) ? SyncState.Pending : SyncState.Synced,
+      }));
+    await this.deps.events.saveAll(
+      [],
+      laterOverrides.map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    const ended: CalendarEvent = {
+      ...master.event,
+      recurrence: endedBefore(rule, occurrenceStart),
+      exceptionDates: master.event.exceptionDates.filter((date: string): boolean => !isLater(date)),
+      recurrenceDates: master.event.recurrenceDates?.filter((date: string): boolean => !isLater(date)),
+      updatedAt: this.now(),
+    };
+    await this.store(source, { ...master, event: ended }, OutboxOperation.Update, {
+      scope: EditScope.Series,
+      repeat: { rule: ended.recurrence },
+    });
+    await this.deps.events.saveAll(carried);
+    return this.create(
+      target,
+      { ...request.draft, recurrence: newRule },
+      uid,
+      master.event.exceptionDates.filter(isLater).map(shift),
+    );
+  }
+
+  /**
+   * "This and following" on an Outlook or Google series: the account's series is ended before the
+   * occurrence, and a new series made from it; the account then expands both.
+   */
+  private async splitProviderSeries(
+    existing: EventRecord,
+    target: CalendarRecord,
+    request: SaveEventRequest,
+  ): Promise<CalendarEvent> {
+    const source: CalendarRecord = await this.calendar(existing.event.calendarId);
+    this.writable(source);
+    const occurrenceStart: string = request.occurrenceStart ?? existing.event.start;
+    if (request.draft.recurrence === undefined || existing.seriesRemoteId === undefined) {
+      throw new CalendarStoreError('Orbit needs this series’ repeat from your account first. Try again when online.');
+    }
+    const later: ReadonlyArray<EventRecord> = (await this.deps.events.inCalendar(source.id)).filter(
+      (record: EventRecord): boolean =>
+        record.seriesRemoteId === existing.seriesRemoteId &&
+        eventTimeRange(record.event.start, record.event.timeZone) >=
+          eventTimeRange(occurrenceStart, record.event.timeZone),
+    );
+    await this.deps.events.saveAll(
+      [],
+      later.map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    await this.deps.outbox.add(source.id, existing.event.id, OutboxOperation.EndSeries, {
+      seriesRemoteId: existing.seriesRemoteId,
+      originalStart: occurrenceStart,
+      uid: existing.event.uid,
+      scope: EditScope.Series,
+    });
+    return this.create(target, request.draft);
+  }
+
+  /** Deletes "this and following": the series ends just before the occurrence. */
+  private async endSeriesBefore(
+    existing: EventRecord,
+    calendar: CalendarRecord,
+    occurrenceStart: string | undefined,
+  ): Promise<void> {
+    if (occurrenceStart === undefined) {
+      throw new CalendarStoreError('Say which occurrence the series ends before.');
+    }
+    if (existing.event.isSeriesInstance) {
+      if (existing.seriesRemoteId === undefined) {
+        throw new CalendarStoreError('Orbit can’t find this series in your account.');
+      }
+      const later: ReadonlyArray<EventRecord> = (await this.deps.events.inCalendar(calendar.id)).filter(
+        (record: EventRecord): boolean =>
+          record.seriesRemoteId === existing.seriesRemoteId &&
+          eventTimeRange(record.event.start, record.event.timeZone) >=
+            eventTimeRange(occurrenceStart, record.event.timeZone),
+      );
+      await this.deps.events.saveAll(
+        [],
+        later.map((record: EventRecord): CalendarEventId => record.event.id),
+      );
+      await this.deps.outbox.add(calendar.id, existing.event.id, OutboxOperation.EndSeries, {
+        seriesRemoteId: existing.seriesRemoteId,
+        originalStart: occurrenceStart,
+        uid: existing.event.uid,
+        scope: EditScope.Series,
+      });
+      this.deps.requestSync();
+      this.deps.changed('event');
+      return;
+    }
+    const series: ReadonlyArray<EventRecord> = await this.deps.events.series(calendar.id, existing.event.uid);
+    const master: EventRecord | undefined = series.find(
+      (record: EventRecord): boolean =>
+        record.event.recurrence !== undefined && record.event.recurrenceId === undefined,
+    );
+    if (master === undefined || sameStart(occurrenceStart, master.event.start)) {
+      await this.deleteEvent({ eventId: master?.event.id ?? existing.event.id, scope: EditScope.Series });
+      return;
+    }
+    const isLater: (value: string) => boolean = (value: string): boolean =>
+      eventTimeRange(value, master.event.timeZone) >= eventTimeRange(occurrenceStart, master.event.timeZone);
+    await this.deps.events.saveAll(
+      [],
+      series
+        .filter(
+          (record: EventRecord): boolean =>
+            record.event.recurrenceId !== undefined && isLater(record.event.recurrenceId),
+        )
+        .map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    const ended: CalendarEvent = {
+      ...master.event,
+      recurrence: endedBefore(master.event.recurrence ?? onceRule, occurrenceStart),
+      exceptionDates: master.event.exceptionDates.filter((date: string): boolean => !isLater(date)),
+      recurrenceDates: master.event.recurrenceDates?.filter((date: string): boolean => !isLater(date)),
+      updatedAt: this.now(),
+    };
+    await this.store(calendar, { ...master, event: ended }, OutboxOperation.Update, {
+      scope: EditScope.Series,
+      repeat: { rule: ended.recurrence },
+    });
+  }
+
+  /** A changed occurrence moved with its series: still at its original time, it moves too. */
+  private shiftedOverride(override: CalendarEvent, shift: (value: string) => string): CalendarEvent {
+    const recurrenceId: string = override.recurrenceId ?? '';
+    const isAtOriginalTime: boolean = sameStart(override.start, recurrenceId);
+    return {
+      ...override,
+      recurrenceId: shift(recurrenceId),
+      start: isAtOriginalTime ? shift(override.start) : override.start,
+      end: isAtOriginalTime ? shift(override.end) : override.end,
+      updatedAt: this.now(),
+    };
   }
 
   private async overrideOccurrence(
@@ -676,6 +1037,106 @@ export class CalendarService {
     return override;
   }
 
+  private async discardUnsent(record: UnsentRecord, current: EventRecord | undefined): Promise<void> {
+    if (record.operation === OutboxOperation.Create) {
+      // The account never had it.
+      const series: ReadonlyArray<EventRecord> =
+        current === undefined ? [] : await this.deps.events.series(record.calendarId, current.event.uid);
+      await this.deps.events.saveAll(
+        [],
+        series.map((item: EventRecord): CalendarEventId => item.event.id),
+      );
+      return;
+    }
+    if (current !== undefined) {
+      await this.deps.events.save({ ...current, syncState: SyncState.Synced });
+    }
+    // An incremental sync would not send the event again; a whole fetch brings the account's copy.
+    const calendar: CalendarRecord | undefined = await this.deps.calendars.get(record.calendarId);
+    if (calendar !== undefined) {
+      await this.deps.calendars.save({ ...calendar, syncToken: undefined });
+    }
+  }
+
+  private async keepMine(record: UnsentRecord, current: EventRecord | undefined): Promise<void> {
+    const mine: CalendarEvent | undefined = record.event;
+    if (mine === undefined) {
+      return;
+    }
+    if (current === undefined) {
+      // Deleted on the account meanwhile: the user's version goes back as a new event.
+      await this.deps.events.save({ event: mine, syncState: SyncState.Pending });
+      await this.deps.outbox.add(record.calendarId, mine.id, OutboxOperation.Create, { scope: EditScope.Series });
+      return;
+    }
+    await this.deps.events.save({
+      ...current,
+      event: { ...mine, id: current.event.id, calendarId: current.event.calendarId, updatedAt: this.now() },
+      syncState: SyncState.Pending,
+    });
+    await this.deps.outbox.add(record.calendarId, current.event.id, OutboxOperation.Update, record.payload);
+  }
+
+  /**
+   * When a whole series Orbit expands moves (local and CalDAV calendars), its deleted dates and
+   * changed occurrences move with it, on its own wall clock, so a deleted week stays deleted and a
+   * changed week stays changed. A changed occurrence the user had moved keeps its own times; one
+   * still at its original time moves with the series.
+   * @returns Returns the series with its deleted dates moved; its changed occurrences are saved.
+   */
+  private async moveExceptions(
+    calendar: CalendarRecord,
+    before: CalendarEvent,
+    after: CalendarEvent,
+  ): Promise<CalendarEvent> {
+    if (
+      before.isSeriesInstance ||
+      before.recurrenceId !== undefined ||
+      before.recurrence === undefined ||
+      sameStart(before.start, after.start) ||
+      before.isAllDay !== after.isAllDay
+    ) {
+      return after;
+    }
+    const shift: (value: string) => string = (value: string): string =>
+      shiftWithSeries(value, before.start, after.start, before.timeZone);
+    const overrides: ReadonlyArray<EventRecord> = (await this.deps.events.series(calendar.id, before.uid)).filter(
+      (record: EventRecord): boolean => record.event.recurrenceId !== undefined,
+    );
+    await this.deps.events.saveAll(
+      overrides.map((record: EventRecord): EventRecord => ({
+        ...record,
+        syncState: isRemote(calendar) ? SyncState.Pending : record.syncState,
+        event: this.shiftedOverride(record.event, shift),
+      })),
+    );
+    return {
+      ...after,
+      exceptionDates: after.exceptionDates.map(shift),
+      recurrenceDates: after.recurrenceDates?.map(shift),
+    };
+  }
+
+  /**
+   * How the user changed the repeat, if they did. A changed occurrence has no repeat to change. An
+   * occurrence a provider expanded (Outlook, Google) doesn't know its series' rule, so only a rule
+   * in the draft counts as a change; otherwise the draft is compared with the series' own rule.
+   */
+  private repeatChangeOf(existing: CalendarEvent, request: SaveEventRequest): RepeatChange | undefined {
+    if (existing.recurrenceId !== undefined || (existing.isSeriesInstance && request.scope === EditScope.Occurrence)) {
+      return undefined;
+    }
+    if (existing.isSeriesInstance) {
+      if (request.repeatChanged !== undefined) {
+        return request.repeatChanged ? { rule: request.draft.recurrence } : undefined;
+      }
+      return request.draft.recurrence === undefined ? undefined : { rule: request.draft.recurrence };
+    }
+    return sameRecurrenceRule(existing.recurrence, request.draft.recurrence)
+      ? undefined
+      : { rule: request.draft.recurrence };
+  }
+
   private async store(
     calendar: CalendarRecord,
     record: EventRecord,
@@ -706,6 +1167,8 @@ export class CalendarService {
     | 'timeZone'
     | 'attendees'
     | 'reminderMinutes'
+    | 'showAs'
+    | 'isPrivate'
   > {
     return {
       title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
@@ -725,6 +1188,8 @@ export class CalendarService {
           ResponseStatus.NeedsAction,
       })),
       reminderMinutes: draft.reminderMinutes,
+      showAs: draft.showAs,
+      isPrivate: draft.isPrivate,
     };
   }
 
@@ -743,11 +1208,14 @@ export class CalendarService {
       timeZone: data.timeZone,
       recurrence: data.recurrence,
       exceptionDates: data.exceptionDates,
+      recurrenceDates: data.recurrenceDates,
       recurrenceId: data.recurrenceId,
       isSeriesInstance: false,
       attendees: data.attendees,
       organizer: data.organizer,
       reminderMinutes: data.reminderMinutes,
+      showAs: data.showAs,
+      isPrivate: data.isPrivate,
       myResponse: this.myResponseOf(data),
       isInvitation: data.isInvitation,
       isReadOnly: false,

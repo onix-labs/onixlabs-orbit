@@ -9,6 +9,7 @@ import { weekdayOf } from '../time/weekday-of';
 import type { RecurrenceDay } from '../models/recurrence-day';
 import { RecurrenceFrequency } from '../models/recurrence-frequency';
 import type { RecurrenceRule } from '../models/recurrence-rule';
+import { numberedYearDates } from './numbered-year-dates';
 
 function weekdaysIn(year: number, month: number, weekday: Weekday): ReadonlyArray<CivilDate> {
   const first: CivilDate = { year, month, day: 1 };
@@ -129,7 +130,9 @@ export function candidateDates(rule: RecurrenceRule, first: CivilDate, index: nu
       const year: number = first.year + step;
       const months: ReadonlyArray<number> = rule.byMonth.length > 0 ? rule.byMonth : [first.month];
       let dates: Array<CivilDate>;
-      if (rule.byMonthDay.length > 0) {
+      if ((rule.byWeekNumber ?? []).length > 0 || (rule.byYearDay ?? []).length > 0) {
+        dates = sortedUnique(numberedYearDates(rule, first, year));
+      } else if (rule.byMonthDay.length > 0) {
         dates = sortedUnique(
           months.flatMap((month: number): ReadonlyArray<CivilDate> => monthDays(year, month, rule.byMonthDay)),
         ).filter((date: CivilDate): boolean => matchesWeekday(date, rule.byDay));
@@ -140,9 +143,12 @@ export function candidateDates(rule: RecurrenceRule, first: CivilDate, index: nu
             : byDayInYear(year, rule.byDay),
         );
       } else {
-        dates = months
-          .filter((month: number): boolean => first.day <= daysInMonth(year, month))
-          .map((month: number): CivilDate => ({ year, month, day: first.day }));
+        // BYMONTH may list its months in any order; the dates go in the year's.
+        dates = sortedUnique(
+          months
+            .filter((month: number): boolean => first.day <= daysInMonth(year, month))
+            .map((month: number): CivilDate => ({ year, month, day: first.day })),
+        );
       }
       return applySetPosition(dates, rule.bySetPosition);
     }

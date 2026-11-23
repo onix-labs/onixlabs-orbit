@@ -29,7 +29,12 @@ import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-s
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
+import type { ReminderItem } from '@shared/calendar/models/reminder-item';
+import type { UnsentChange } from '@shared/calendar/models/unsent-change';
+import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -47,6 +52,8 @@ import type { AddCalendarResult } from '../../components/add-calendar-dialog/add
 import { AgendaList } from '../../components/agenda-list/agenda-list';
 import { CalendarList } from '../../components/calendar-list/calendar-list';
 import { CalendarToolbar } from '../../components/calendar-toolbar/calendar-toolbar';
+import { EditCalendarDialog } from '../../components/edit-calendar-dialog/edit-calendar-dialog';
+import type { EditCalendarResult } from '../../components/edit-calendar-dialog/edit-calendar-result';
 import { EventDialog } from '../../components/event-dialog/event-dialog';
 import { EventDialogAction } from '../../components/event-dialog/event-dialog-action';
 import type { EventDialogData } from '../../components/event-dialog/event-dialog-data';
@@ -58,6 +65,8 @@ import { MonthGrid } from '../../components/month-grid/month-grid';
 import { SettingsDialog } from '../../components/settings-dialog/settings-dialog';
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
+import { ReminderList } from '../../components/reminder-list/reminder-list';
+import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
@@ -85,6 +94,8 @@ const tick: number = 30_000;
     MonthGrid,
     Notice,
     TimeGrid,
+    UnsentChanges,
+    ReminderList,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -112,6 +123,9 @@ export class CalendarPage implements OnInit {
   protected readonly isSyncing: Signal<boolean>;
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
+  protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
+  protected readonly isLoadingRange: Signal<boolean>;
+  protected readonly reminders: Signal<ReadonlyArray<ReminderItem>>;
 
   public constructor(
     private readonly store: CalendarViewStore,
@@ -135,6 +149,9 @@ export class CalendarPage implements OnInit {
     this.timeZone = store.timeZone;
     this.settings = store.settings;
     this.error = store.error;
+    this.unsent = store.unsent;
+    this.isLoadingRange = store.isLoadingRange;
+    this.reminders = store.reminders;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
@@ -219,6 +236,31 @@ export class CalendarPage implements OnInit {
     await this.store.syncNow();
   }
 
+  protected async snoozeReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.snoozeReminder(reminder, 15);
+  }
+
+  protected async dismissReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.dismissReminder(reminder);
+  }
+
+  /** Goes to the reminder's day, where its event is. */
+  protected openReminder(reminder: ReminderItem): void {
+    const date: CivilDate =
+      (/^\d{4}-\d{2}-\d{2}$/.test(reminder.start) ? parseCivilDate(reminder.start) : undefined) ??
+      civilDateOf(Date.parse(reminder.start), this.timeZone());
+    this.store.goTo(date);
+    this.store.setView(CalendarViewKind.Day);
+  }
+
+  protected async joinReminder(reminder: ReminderItem): Promise<void> {
+    await this.store.openLink(reminder.onlineMeetingUrl);
+  }
+
+  protected async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
+    await this.store.resolveUnsent(request);
+  }
+
   protected dismissError(): void {
     this.store.dismissError();
   }
@@ -262,6 +304,7 @@ export class CalendarPage implements OnInit {
       isAllDay: occurrence.isAllDay,
       event,
       occurrence,
+      seriesRule: event.isSeriesInstance && !event.isInvitation ? await this.store.getSeriesRule(event.id) : undefined,
     });
   }
 
@@ -339,6 +382,18 @@ export class CalendarPage implements OnInit {
     }
   }
 
+  protected async editCalendar(calendar: CalendarSummary): Promise<void> {
+    const ref: DialogRef<EditCalendarResult, EditCalendarDialog> = this.dialogs.open<
+      EditCalendarResult,
+      CalendarSummary,
+      EditCalendarDialog
+    >(EditCalendarDialog, { data: calendar, label: `Rename or recolour ${calendar.name}` });
+    const result: EditCalendarResult | undefined = await firstValueFrom(ref.closed);
+    if (result !== undefined) {
+      await this.store.restyleCalendar(calendar, result.name, result.color);
+    }
+  }
+
   protected async exportCalendar(calendar: CalendarSummary): Promise<void> {
     const result: ExportResult | undefined = await this.store.exportIcs(calendar.id);
     if (result === undefined) {
@@ -395,7 +450,7 @@ export class CalendarPage implements OnInit {
   }
 
   private async openDialog(
-    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence'>,
+    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule'>,
   ): Promise<void> {
     const defaultCalendarId: CalendarId | undefined =
       this.settings().defaultCalendarId ??

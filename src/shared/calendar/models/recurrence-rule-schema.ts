@@ -18,4 +18,7 @@ export const recurrenceRuleSchema: ZodType<RecurrenceRule> = z.strictObject({
   byMonth: z.array(z.int().min(1).max(12)).max(12),
   bySetPosition: z.array(z.int().min(-366).max(366)).max(10),
   weekStart: z.enum(Weekday),
+  byWeekNumber: z.array(z.int().min(-53).max(53)).max(106).optional(),
+  byYearDay: z.array(z.int().min(-366).max(366)).max(732).optional(),
+  original: z.string().max(2000).optional(),
 });

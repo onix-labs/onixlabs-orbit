@@ -1,7 +1,9 @@
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { recurrenceRuleSchema } from '@shared/calendar/models/recurrence-rule-schema';
 import { z, type ZodType } from 'zod';
 
+import { EventField } from './event-field';
 import type { OutboxPayload } from './outbox-payload';
 
 /**
@@ -14,6 +16,8 @@ export const outboxPayloadSchema: ZodType<OutboxPayload> = z.object({
   uid: z.string().optional(),
   scope: z.enum(EditScope).optional(),
   originalStart: z.string().optional(),
+  repeat: z.object({ rule: recurrenceRuleSchema.optional() }).optional(),
+  fields: z.array(z.enum(EventField)).max(20).optional(),
   response: z.enum(InvitationResponse).optional(),
   comment: z.string().optional(),
 });
