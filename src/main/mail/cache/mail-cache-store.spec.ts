@@ -129,8 +129,45 @@ describe('MailCacheStore', (): void => {
 
     await cache.trim(pretendAccount.id, 3);
 
-    const all: ReadonlyArray<MailMessageSummary> = await cache.search('', undefined, 100);
+    const all: ReadonlyArray<MailMessageSummary> = await cache.search('', pretendAccount.id, 100);
     expect(all.length).toBeLessThanOrEqual(3);
     expect((await cache.listMessages(ref, 50)).length).toBeLessThan(before.length);
+  });
+
+  it('narrows a search by filters, with or without words, and by folder', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(true);
+    const inbox: MailFolder | undefined = (await cache.listFolders())[0];
+    if (inbox === undefined) {
+      throw new Error('No folders.');
+    }
+
+    const unread: ReadonlyArray<MailMessageSummary> = await cache.search('', undefined, 100, {
+      filters: { isUnread: true },
+    });
+    const fromPriya: ReadonlyArray<MailMessageSummary> = await cache.search('roadmap', undefined, 100, {
+      filters: { from: 'PRIYA' },
+    });
+    const withFiles: ReadonlyArray<MailMessageSummary> = await cache.search('', undefined, 100, {
+      folder: { accountId: inbox.accountId, folderId: inbox.id },
+      filters: { hasAttachment: true },
+    });
+
+    expect(unread.length).toBeGreaterThan(0);
+    expect(unread.every((message: MailMessageSummary): boolean => !message.isRead)).toBe(true);
+    expect(fromPriya.every((message: MailMessageSummary): boolean => message.from.address.includes('priya'))).toBe(
+      true,
+    );
+    expect(
+      withFiles.every(
+        (message: MailMessageSummary): boolean => message.hasAttachments && message.folderId === inbox.id,
+      ),
+    ).toBe(true);
+  });
+
+  it('treats a from filter as text, never as a pattern', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(false);
+
+    await expect(cache.search('', undefined, 100, { filters: { from: '%' } })).resolves.toEqual([]);
+    await expect(cache.search('', undefined, 100, { filters: { from: "' OR 1=1 --" } })).resolves.toEqual([]);
   });
 });

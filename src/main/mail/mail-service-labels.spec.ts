@@ -45,6 +45,7 @@ import type { AttachmentContent } from './providers/attachment-content';
 import type { FetchedMessage } from './providers/fetched-message';
 import type { FolderSyncPage } from './providers/folder-sync-page';
 import type { OlderPage } from './providers/older-page';
+import type { SearchHits } from './providers/search-hits';
 import { MailFolderModel } from './providers/mail-folder-model';
 import { MailProvider } from './providers/mail-provider';
 import { MailProviderFactory } from './providers/mail-provider-factory';
@@ -114,6 +115,10 @@ class LabelledProvider extends MailProvider {
     _before: string | undefined,
   ): Promise<OlderPage> {
     return Promise.resolve({ messages: [], cursor: undefined });
+  }
+
+  public async searchServer(): Promise<SearchHits> {
+    return Promise.resolve({ messages: [] });
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {

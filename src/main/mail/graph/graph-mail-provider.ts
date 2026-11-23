@@ -6,6 +6,7 @@ import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
@@ -36,6 +37,8 @@ import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
 import type { OlderPage } from '../providers/older-page';
+import { buildGraphSearch } from '../search/build-graph-search';
+import type { SearchHits } from '../providers/search-hits';
 import { GraphMessageMapper } from './graph-message-mapper';
 import type { GraphAttachmentUploader } from './graph-attachment-uploader';
 
@@ -181,6 +184,34 @@ export class GraphMailProvider extends MailProvider {
       },
     );
     return { messages, cursor: page['@odata.nextLink'] };
+  }
+
+  public async searchServer(
+    query: string,
+    filters: MailSearchFilters | undefined,
+    folder: MailFolder | undefined,
+    limit: number,
+  ): Promise<SearchHits> {
+    const scope: string =
+      folder === undefined ? '/me/messages' : `/me/mailFolders/${encodeURIComponent(folder.id)}/messages`;
+    const page: GraphMessagePageDto = await this.graph.get(
+      `${scope}?$search=${encodeURIComponent(buildGraphSearch(query, filters))}&$top=${String(Math.min(limit, 250))}&$select=${messageSelect}`,
+      graphMessagePageSchema,
+    );
+    // Graph can't search by read or flag state, so those filters apply to what it found.
+    const messages: ReadonlyArray<MailMessageSummary> = page.value
+      .flatMap((item: GraphMessageDto): ReadonlyArray<MailMessageSummary> => {
+        const folderId: string = item.parentFolderId ?? '';
+        const summary: MailMessageSummary | undefined = isMailFolderId(folderId)
+          ? this.mapper.toSummary(this.account.id, item, folderId)
+          : undefined;
+        return summary === undefined ? [] : [summary];
+      })
+      .filter(
+        (summary: MailMessageSummary): boolean =>
+          (filters?.isUnread !== true || !summary.isRead) && (filters?.isFlagged !== true || summary.isFlagged),
+      );
+    return { messages };
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {

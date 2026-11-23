@@ -36,6 +36,7 @@ import { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
 import { PretendSendRefusedError } from '@shared/mail/pretend/pretend-send-refused-error';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
 import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
@@ -77,7 +78,16 @@ export class PreviewMail implements MailApi {
   }
 
   public async search(request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> {
-    return Promise.resolve(this.mailbox.search(request.query, request.limit));
+    return Promise.resolve(
+      this.mailbox.searchAll(request.query, request.filters, request.folder?.folderId, request.limit),
+    );
+  }
+
+  public async searchServer(request: SearchMailRequest): Promise<ServerSearchResult> {
+    return Promise.resolve({
+      messages: this.mailbox.searchAll(request.query, request.filters, request.folder?.folderId, request.limit),
+      isPartial: false,
+    });
   }
 
   public async getMessage(request: MessageRef): Promise<MailMessage> {

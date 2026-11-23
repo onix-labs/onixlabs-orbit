@@ -1,6 +1,7 @@
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
@@ -11,6 +12,7 @@ import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
 import type { OlderPage } from './older-page';
+import type { SearchHits } from './search-hits';
 import { MailFolderModel } from './mail-folder-model';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 
@@ -35,6 +37,22 @@ export abstract class MailProvider {
   public abstract syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage>;
 
   public abstract getMessage(summary: MailMessageSummary): Promise<FetchedMessage>;
+
+  /**
+   * Searches the account itself, with the service's own search, for mail older than what is kept.
+   * What the user typed reaches the service only as quoted text.
+   * @param query What the user typed.
+   * @param filters The filters chosen.
+   * @param folder One folder, or every folder.
+   * @param limit How many, at most.
+   * @returns Returns what it found.
+   */
+  public abstract searchServer(
+    query: string,
+    filters: MailSearchFilters | undefined,
+    folder: MailFolder | undefined,
+    limit: number,
+  ): Promise<SearchHits>;
 
   /**
    * Fetches a page of a folder's older mail, when the user scrolls to the end of what is kept.

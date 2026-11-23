@@ -21,6 +21,7 @@ import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { OlderPage } from '../providers/older-page';
+import type { SearchHits } from '../providers/search-hits';
 import { GmailClient } from './gmail-client';
 import { GmailMailProvider } from './gmail-mail-provider';
 
@@ -498,5 +499,33 @@ describe('GmailMailProvider older mail', (): void => {
     expect(first.messages.map((message: MailMessageSummary): string => message.id)).toEqual(['m1']);
     expect(first.cursor).toBe('t2');
     expect(second).toMatchObject({ messages: [], cursor: undefined });
+  });
+});
+
+describe('GmailMailProvider search', (): void => {
+  it('asks Gmail with the words quoted, the filters as its operators and the folder as a label', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient();
+    const provider: GmailMailProvider = new GmailMailProvider(
+      new GmailClient(http, new FixedTokens(), account.id),
+      account,
+      (): number => 0,
+    );
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/messages\?labelIds=INBOX&maxResults=50&q=/,
+        body: { messages: [{ id: 'm1' }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /messages\/m1\?format=metadata/,
+        body: metadataOf('m1', ['INBOX', 'UNREAD']),
+      });
+
+    const hits: SearchHits = await provider.searchServer('report OR "x', { isUnread: true }, inbox, 50);
+
+    const asked: URL = new URL(http.sent[0]?.url ?? '');
+    expect(asked.searchParams.get('q')).toBe('"report" "OR" "x" is:unread');
+    expect(hits.messages.map((message: MailMessageSummary): string => message.id)).toEqual(['m1']);
   });
 });

@@ -87,3 +87,21 @@ test('scrolls ten thousand rows smoothly, drawing only those on screen', async (
     await orbit.dispose();
   }
 });
+
+test('finds mail older than anything downloaded by asking the account, with filters as chips', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_PRETEND_OLDER_MAIL: '300' });
+  try {
+    await orbit.window.getByTestId('part-mail').click();
+    await expect(orbit.window.getByTestId('message-row').first()).toBeVisible();
+    const search: Locator = orbit.window.getByTestId('mail-search').getByRole('textbox');
+    await search.fill('Message 250 of');
+    await search.press('Enter');
+    await expect(orbit.window.getByTestId('message-row').filter({ hasText: 'Older message 250' })).toHaveCount(1);
+
+    await orbit.window.getByTestId('search-filters-toggle').click();
+    await orbit.window.getByTestId('filter-unread').click();
+    await expect(orbit.window.getByTestId('message-row')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});

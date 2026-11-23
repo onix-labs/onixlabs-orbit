@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
@@ -102,6 +103,20 @@ describe('MailStore', (): void => {
     await store.remove();
 
     expect(store.rows()).toHaveLength(before);
+  });
+
+  it('searches by filters alone, and adds what the accounts find without listing anything twice', async (): Promise<void> => {
+    await store.search('', { filters: { isFlagged: true } });
+
+    const ids: ReadonlyArray<string> = store
+      .rows()
+      .flatMap((row: MailConversation): ReadonlyArray<string> =>
+        row.messages.map((message: MailMessageSummary): string => message.id),
+      );
+    expect(store.heading()).toBe('Results');
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set<string>(ids).size).toBe(ids.length);
+    expect(store.isSearchingServer()).toBe(false);
   });
 
   it('sends what the user wrote', async (): Promise<void> => {

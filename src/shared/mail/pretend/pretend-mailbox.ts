@@ -12,6 +12,7 @@ import { MailBodyKind } from '../mail-body-kind';
 import type { MailFolder } from '../mail-folder';
 import type { MailAddress } from '../mail-address';
 import type { MailFolderId } from '../mail-folder-id';
+import type { MailSearchFilters } from '../mail-search-filters';
 import { MailFolderRole } from '../mail-folder-role';
 import type { MailMessage } from '../mail-message';
 import type { MailMessageId } from '../mail-message-id';
@@ -251,6 +252,56 @@ export class PretendMailbox {
         .join(' ')
         .toLowerCase();
       return words.every((word: string): boolean => haystack.includes(word));
+    });
+    return this.sorted(matches).slice(0, limit);
+  }
+
+  /**
+   * Searches every message the pretend account has, as a service's own search does: words in the
+   * subject, sender or text, and the filters.
+   * @param query The words.
+   * @param filters The filters.
+   * @param folder One folder, or every folder.
+   * @param limit How many, at most.
+   * @returns Returns the messages, newest first.
+   */
+  public searchAll(
+    query: string,
+    filters: MailSearchFilters | undefined,
+    folder: MailFolderId | undefined,
+    limit: number,
+  ): ReadonlyArray<MailMessageSummary> {
+    const words: ReadonlyArray<string> = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((word: string): boolean => word !== '');
+    const matches: Array<PretendEntry> = this.entries.filter((entry: PretendEntry): boolean => {
+      const message: MailMessage = entry.message;
+      const text: string = [
+        message.subject,
+        message.from.name,
+        message.from.address,
+        message.body.kind === MailBodyKind.Html ? htmlToText(message.body.content) : message.body.content,
+      ]
+        .join(' ')
+        .toLowerCase();
+      const sender: string = `${message.from.name} ${message.from.address}`.toLowerCase();
+      const recipients: string = message.to
+        .map((address: MailAddress): string => `${address.name} ${address.address}`)
+        .join(' ')
+        .toLowerCase();
+      const day: string = message.receivedAt.slice(0, 10);
+      return (
+        (folder === undefined || message.folderId === folder) &&
+        words.every((word: string): boolean => text.includes(word)) &&
+        (filters?.from === undefined || sender.includes(filters.from.toLowerCase().trim())) &&
+        (filters?.to === undefined || recipients.includes(filters.to.toLowerCase().trim())) &&
+        (filters?.hasAttachment !== true || message.hasAttachments) &&
+        (filters?.isUnread !== true || !message.isRead) &&
+        (filters?.isFlagged !== true || message.isFlagged) &&
+        (filters?.after === undefined || day >= filters.after) &&
+        (filters?.before === undefined || day < filters.before)
+      );
     });
     return this.sorted(matches).slice(0, limit);
   }

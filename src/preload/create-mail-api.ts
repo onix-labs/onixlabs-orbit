@@ -17,6 +17,7 @@ import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract
 import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-attachment-contract';
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
+import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
@@ -61,6 +62,7 @@ import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
 import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
@@ -86,6 +88,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     listMailMessagesContract,
   );
   const search: Invoker<SearchMailRequest, ReadonlyArray<MailMessageSummary>> = createInvoker(port, searchMailContract);
+  const searchServer: Invoker<SearchMailRequest, ServerSearchResult> = createInvoker(port, searchMailServerContract);
   const getMessage: Invoker<MessageRef, MailMessage> = createInvoker(port, getMailMessageContract);
   const markRead: Invoker<MarkReadRequest, boolean> = createInvoker(port, markMailReadContract);
   const flag: Invoker<FlagMessageRequest, boolean> = createInvoker(port, flagMailMessageContract);
@@ -132,6 +135,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     listMessages: async (request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>> =>
       listMessages(request),
     search: async (request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> => search(request),
+    searchServer: async (request: SearchMailRequest): Promise<ServerSearchResult> => searchServer(request),
     getMessage: async (request: MessageRef): Promise<MailMessage> => getMessage(request),
     markRead: async (request: MarkReadRequest): Promise<boolean> => markRead(request),
     flag: async (request: FlagMessageRequest): Promise<boolean> => flag(request),

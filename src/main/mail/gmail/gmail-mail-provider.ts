@@ -7,6 +7,7 @@ import { isMailMessageId } from '@shared/mail/is-mail-message-id';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
@@ -51,6 +52,9 @@ import type { GmailProfileDto } from './dto/gmail-profile-dto';
 import { gmailProfileSchema } from './dto/gmail-profile-schema';
 import type { GmailClient } from './gmail-client';
 import { GmailMessageMapper } from './gmail-message-mapper';
+import { buildGmailQuery } from '../search/build-gmail-query';
+import type { SearchHits } from '../providers/search-hits';
+import { asGmailFolderId } from './as-gmail-folder-id';
 import type { GmailOutgoing } from './gmail-outgoing';
 
 /** Gmail's system labels Orbit shows as folders, with their roles and names. */
@@ -70,6 +74,8 @@ const systemLabels: ReadonlyMap<string, readonly [MailFolderRole, string]> = new
  * (those are upper-case words or `Label_` and a number), so it is never sent to Gmail as one.
  */
 const allMail: string = 'orbit-all-mail';
+/** Stands for "whichever folder the message is in", for searching every folder. */
+const anyFolderId: MailFolderId = asGmailFolderId('orbit-any-folder');
 /** Messages in these are not in All Mail. */
 const outsideAllMail: ReadonlyArray<string> = ['SPAM', 'TRASH'];
 
@@ -241,6 +247,37 @@ export class GmailMailProvider extends MailProvider {
       ),
       folderIdsOf: labels,
       cursor: list.nextPageToken,
+    };
+  }
+
+  public async searchServer(
+    query: string,
+    filters: MailSearchFilters | undefined,
+    folder: MailFolder | undefined,
+    limit: number,
+  ): Promise<SearchHits> {
+    // The folder goes as a label id, never in the search words, so nothing typed can widen it.
+    const label: string =
+      folder === undefined || folder.id === allMail ? '' : `labelIds=${encodeURIComponent(folder.id)}&`;
+    const list: GmailMessageListDto = await this.gmail.get(
+      `/messages?${label}maxResults=${String(Math.min(limit, 100))}&q=${encodeURIComponent(buildGmailQuery(query, filters))}`,
+      gmailMessageListSchema,
+    );
+    const labels: Map<MailMessageId, ReadonlyArray<MailFolderId>> = new Map<
+      MailMessageId,
+      ReadonlyArray<MailFolderId>
+    >();
+    const found: ReadonlyArray<MailMessageSummary | undefined> = await mapWithConcurrency(
+      list.messages ?? [],
+      5,
+      async (ref: GmailMessageRefDto): Promise<MailMessageSummary | undefined> =>
+        this.fetchSummary(ref.id, folder ?? this.anyFolder(), labels),
+    );
+    return {
+      messages: found.filter(
+        (summary: MailMessageSummary | undefined): summary is MailMessageSummary => summary !== undefined,
+      ),
+      folderIdsOf: labels,
     };
   }
 
@@ -507,10 +544,11 @@ export class GmailMailProvider extends MailProvider {
     const carried: ReadonlyArray<string> = dto.labelIds ?? [];
     const isInAllMail: boolean = !carried.some((label: string): boolean => outsideAllMail.includes(label));
     const folders: ReadonlyArray<MailFolderId> = [...carried, ...(isInAllMail ? [allMail] : [])].filter(isMailFolderId);
-    if (!folders.includes(folder.id)) {
+    const listedIn: MailFolderId | undefined = folder.id === anyFolderId ? folders[0] : folder.id;
+    if (listedIn === undefined || !folders.includes(listedIn)) {
       return undefined;
     }
-    const summary: MailMessageSummary | undefined = this.mapper.toSummary(this.account.id, dto, folder.id);
+    const summary: MailMessageSummary | undefined = this.mapper.toSummary(this.account.id, dto, listedIn);
     if (summary !== undefined) {
       labels.set(summary.id, folders);
     }
@@ -546,6 +584,18 @@ export class GmailMailProvider extends MailProvider {
       }
     }
     return undefined;
+  }
+
+  // A search of every folder lists each message under the first folder it is in.
+  private anyFolder(): MailFolder {
+    return {
+      accountId: this.account.id,
+      id: anyFolderId,
+      name: '',
+      role: MailFolderRole.Other,
+      unreadCount: 0,
+      totalCount: 0,
+    };
   }
 
   private boundary(): string {

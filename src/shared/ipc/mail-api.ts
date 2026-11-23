@@ -26,6 +26,7 @@ import type { MoveMessageRequest } from '../mail/move-message-request';
 import type { OutgoingMail } from '../mail/outgoing-mail';
 import type { SavedAttachment } from '../mail/saved-attachment';
 import type { SearchMailRequest } from '../mail/search-mail-request';
+import type { ServerSearchResult } from '../mail/server-search-result';
 import type { SenderRequest } from '../mail/sender-request';
 import type { SetLabelRequest } from '../mail/set-label-request';
 import type { SuggestAddressesRequest } from '../mail/suggest-addresses-request';
@@ -42,6 +43,8 @@ export interface MailApi {
   listFolders(): Promise<ReadonlyArray<MailFolder>>;
   listMessages(request: ListMessagesRequest): Promise<ReadonlyArray<MailMessageSummary>>;
   search(request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>>;
+  /** Searches the accounts themselves, for mail older than what is kept here. */
+  searchServer(request: SearchMailRequest): Promise<ServerSearchResult>;
   getMessage(request: MessageRef): Promise<MailMessage>;
   markRead(request: MarkReadRequest): Promise<boolean>;
   flag(request: FlagMessageRequest): Promise<boolean>;

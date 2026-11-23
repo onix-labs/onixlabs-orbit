@@ -22,6 +22,7 @@ import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { OlderPage } from '../providers/older-page';
+import type { SearchHits } from '../providers/search-hits';
 import { GraphAttachmentUploader } from './graph-attachment-uploader';
 import { GraphClient } from './graph-client';
 import { GraphMailProvider } from './graph-mail-provider';
@@ -409,5 +410,19 @@ describe('GraphMailProvider', (): void => {
     await expect(provider.fetchOlder(inbox(), 'https://attacker.example/steal', undefined)).rejects.toThrow();
 
     expect(http.sent).toHaveLength(0);
+  });
+
+  it('searches with KQL phrases, and applies the filters Graph can’t search by', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /\/me\/messages\?\$search=/,
+      body: { value: [message, { ...message, id: 'AAMk-2', isRead: true }] },
+    });
+
+    const hits: SearchHits = await provider.searchServer('budget', { isUnread: true }, undefined, 50);
+
+    const asked: URL = new URL(http.sent[0]?.url ?? '');
+    expect(asked.searchParams.get('$search')).toBe('"\\"budget\\""');
+    expect(hits.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
   });
 });

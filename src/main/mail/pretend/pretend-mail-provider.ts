@@ -3,6 +3,7 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
@@ -18,6 +19,7 @@ import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { OlderPage } from '../providers/older-page';
+import type { SearchHits } from '../providers/search-hits';
 import { MailProvider } from '../providers/mail-provider';
 
 /** Messages in one page, as the services give them. */
@@ -69,6 +71,15 @@ export class PretendMailProvider extends MailProvider {
       messages: page,
       cursor: older.length > pageSize ? page[page.length - 1]?.receivedAt : undefined,
     });
+  }
+
+  public async searchServer(
+    query: string,
+    filters: MailSearchFilters | undefined,
+    folder: MailFolder | undefined,
+    limit: number,
+  ): Promise<SearchHits> {
+    return Promise.resolve({ messages: this.mailbox.searchAll(query, filters, folder?.id, limit) });
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {

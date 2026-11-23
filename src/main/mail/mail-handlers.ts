@@ -12,6 +12,7 @@ import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract
 import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-attachment-contract';
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
+import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
 import { sendMailContract } from '@shared/ipc/contracts/send-mail-contract';
 import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contract';
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
@@ -38,6 +39,7 @@ import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { SenderRequest } from '@shared/mail/sender-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
@@ -112,6 +114,9 @@ export class MailHandlers {
     registry.handle(listUnsentMailContract, async (): Promise<ReadonlyArray<UnsentDraft>> => this.mail.listUnsent());
     registry.handle(loadOlderMailContract, async (request: LoadOlderRequest): Promise<LoadOlderResult> =>
       this.mail.loadOlder(request),
+    );
+    registry.handle(searchMailServerContract, async (request: SearchMailRequest): Promise<ServerSearchResult> =>
+      this.mail.searchServer(request),
     );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),

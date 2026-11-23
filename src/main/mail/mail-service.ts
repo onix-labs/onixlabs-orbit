@@ -22,6 +22,7 @@ import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
 import type { DraftRef } from '@shared/mail/draft-ref';
 import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
@@ -43,6 +44,7 @@ import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
 import type { OlderState } from './cache/older-state';
 import type { OlderPage } from './providers/older-page';
+import type { SearchHits } from './providers/search-hits';
 import { createLocalDraftId } from './compose/create-local-draft-id';
 import type { LocalDraftStore } from './compose/local-draft-store';
 import type { MailContactStore } from './contacts/mail-contact-store';
@@ -175,7 +177,48 @@ export class MailService {
   }
 
   public async search(request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> {
-    return this.cache.search(request.query, request.accountId, request.limit);
+    return this.cache.search(request.query, request.folder?.accountId ?? request.accountId, request.limit, {
+      folder: request.folder,
+      filters: request.filters,
+    });
+  }
+
+  /**
+   * Searches the accounts themselves, with each service's own search, for mail older than what is
+   * kept here; what they find is kept, so it can be opened. An account that can't be reached
+   * leaves the result partial rather than failing it.
+   * @param request The search, and where.
+   * @returns Returns what was found, newest first, and whether an account was missed.
+   */
+  public async searchServer(request: SearchMailRequest): Promise<ServerSearchResult> {
+    const accountId: AccountId | undefined = request.folder?.accountId ?? request.accountId;
+    const accounts: ReadonlyArray<Account> =
+      accountId === undefined ? await this.accounts.list(AccountCapability.Mail) : [await this.account(accountId)];
+    const folder: MailFolder | undefined =
+      request.folder === undefined ? undefined : await this.folderOf(request.folder);
+    const found: Array<MailMessageSummary> = [];
+    let isPartial: boolean = false;
+    for (const account of accounts) {
+      try {
+        const hits: SearchHits = await this.provider(account).searchServer(
+          request.query,
+          request.filters,
+          folder,
+          request.limit,
+        );
+        await this.cache.saveFound(account.id, hits);
+        found.push(...hits.messages);
+      } catch (error: unknown) {
+        this.logger.warn('mail', `Searching ${account.id} failed.`, error);
+        isPartial = true;
+      }
+    }
+    return {
+      messages: found
+        .sort((a: MailMessageSummary, b: MailMessageSummary): number => b.receivedAt.localeCompare(a.receivedAt))
+        .slice(0, request.limit),
+      isPartial,
+    };
   }
 
   public async getMessage(ref: MessageRef): Promise<MailMessage> {

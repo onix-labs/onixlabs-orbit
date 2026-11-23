@@ -23,6 +23,9 @@ import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
+import type { SearchMailRequest } from '@shared/mail/search-mail-request';
+import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -39,6 +42,9 @@ import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ComposeOutbox } from './compose-outbox';
 import type { LabelChange } from './label-change';
+import type { SearchOptions } from './search-options';
+import { SearchScope } from './search-scope';
+import { hasFilters } from './has-filters';
 import { readFileBytes } from './read-file-bytes';
 import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
@@ -79,7 +85,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   );
   public readonly rows: Signal<ReadonlyArray<MailConversation>> = computed<ReadonlyArray<MailConversation>>(
     (): ReadonlyArray<MailConversation> =>
-      this.isConversationView() ? groupConversations(this.messageList()) : singleConversations(this.messageList()),
+      this.isConversationView() ? groupConversations(this.listed()) : singleConversations(this.listed()),
   );
   public readonly selectedConversation: Signal<MailConversation | undefined> = computed<MailConversation | undefined>(
     (): MailConversation | undefined => {
@@ -97,6 +103,9 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     const query: string = this.searchQuery();
     if (query !== '') {
       return `Results for “${query}”`;
+    }
+    if (this.isSearchActive()) {
+      return 'Results';
     }
     const folder: MailFolder | undefined = this.selectedFolder();
     return folder === undefined ? 'All inboxes' : folder.name;
@@ -130,6 +139,41 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly shownImages: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
   private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
+  private readonly searchFilters: WritableSignal<MailSearchFilters | undefined> = signal<MailSearchFilters | undefined>(
+    undefined,
+  );
+  private readonly searchScope: WritableSignal<SearchScope> = signal<SearchScope>(SearchScope.Everywhere);
+  /** What the accounts' own searches found for the search showing. */
+  private readonly serverHits: WritableSignal<ReadonlyArray<MailMessageSummary>> = signal<
+    ReadonlyArray<MailMessageSummary>
+  >([]);
+  private readonly searchingServer: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly partial: WritableSignal<boolean> = signal<boolean>(false);
+  private searches: number = 0;
+  /** Whether a search (words or filters) is showing. */
+  public readonly isSearchActive: Signal<boolean> = computed<boolean>(
+    (): boolean => this.searchQuery() !== '' || this.searchFilters() !== undefined,
+  );
+  /** Whether the accounts are being searched, after the mail here was. */
+  public readonly isSearchingServer: Signal<boolean> = this.searchingServer.asReadonly();
+  /** Whether an account couldn't be searched, so only its mail on this computer was. */
+  public readonly isSearchPartial: Signal<boolean> = this.partial.asReadonly();
+  /** The messages listed: those kept here, and during a search those the accounts found too. */
+  private readonly listed: Signal<ReadonlyArray<MailMessageSummary>> = computed<ReadonlyArray<MailMessageSummary>>(
+    (): ReadonlyArray<MailMessageSummary> => {
+      const hits: ReadonlyArray<MailMessageSummary> = this.serverHits();
+      if (hits.length === 0) {
+        return this.messageList();
+      }
+      const seen: Set<string> = new Set<string>(
+        this.messageList().map((message: MailMessageSummary): string => `${message.accountId}/${message.id}`),
+      );
+      return [
+        ...this.messageList(),
+        ...hits.filter((message: MailMessageSummary): boolean => !seen.has(`${message.accountId}/${message.id}`)),
+      ].sort((a: MailMessageSummary, b: MailMessageSummary): number => b.receivedAt.localeCompare(a.receivedAt));
+    },
+  );
   private readonly limit: WritableSignal<number> = signal<number>(pageSize);
   private readonly loadingOlder: WritableSignal<boolean> = signal<boolean>(false);
   private readonly atEnd: WritableSignal<boolean> = signal<boolean>(false);
@@ -193,7 +237,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
 
   public async selectUnified(): Promise<void> {
     this.restartPaging();
-    this.searchQuery.set('');
+    this.endSearch();
     this.chosen.set(unified);
     this.openMessage.set(undefined);
     await this.reload();
@@ -201,17 +245,30 @@ export class MailStore implements OnDestroy, ComposeOutbox {
 
   public async selectFolder(folder: MailFolder): Promise<void> {
     this.restartPaging();
-    this.searchQuery.set('');
+    this.endSearch();
     this.chosen.set({ kind: MailboxKind.Folder, folder: { accountId: folder.accountId, folderId: folder.id } });
     this.openMessage.set(undefined);
     await this.reload();
   }
 
-  public async search(query: string): Promise<void> {
+  /**
+   * Searches: the mail kept here at once, then the accounts themselves, adding what they find.
+   * @param query The words.
+   * @param options Where to look, and the filters.
+   */
+  public async search(query: string, options: SearchOptions = {}): Promise<void> {
     this.restartPaging();
     this.searchQuery.set(query.trim());
+    this.searchFilters.set(hasFilters(options.filters) ? options.filters : undefined);
+    this.searchScope.set(options.scope ?? SearchScope.Everywhere);
     this.openMessage.set(undefined);
+    this.serverHits.set([]);
+    this.partial.set(false);
     await this.reload();
+    const request: SearchMailRequest | undefined = this.searchRequest();
+    if (request !== undefined) {
+      await this.searchAccounts(request);
+    }
   }
 
   /**
@@ -219,7 +276,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    * mail fetched from the account a page at a time, until its oldest.
    */
   public async showMore(): Promise<void> {
-    if (this.loadingOlder() || this.atEnd() || this.searchQuery() !== '') {
+    if (this.loadingOlder() || this.atEnd() || this.isSearchActive()) {
       return;
     }
     if (this.messageList().length >= this.limit()) {
@@ -606,15 +663,61 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   }
 
   private async fetchMessages(): Promise<ReadonlyArray<MailMessageSummary>> {
-    const query: string = this.searchQuery();
-    if (query !== '') {
-      return this.bridge.mail.search({ query, limit: pageSize });
+    const search: SearchMailRequest | undefined = this.searchRequest();
+    if (search !== undefined) {
+      return this.bridge.mail.search(search);
     }
     const selection: MailboxSelection = this.chosen();
     const limit: number = this.limit();
     return this.bridge.mail.listMessages(
       selection.folder === undefined ? { limit } : { folder: selection.folder, limit },
     );
+  }
+
+  // The search showing, as the bridge takes it, scoped to the folder or account showing.
+  private searchRequest(): SearchMailRequest | undefined {
+    if (!this.isSearchActive()) {
+      return undefined;
+    }
+    const folder: MailFolderRef | undefined = this.chosen().folder;
+    const filters: MailSearchFilters | undefined = this.searchFilters();
+    return {
+      query: this.searchQuery(),
+      limit: pageSize,
+      ...(filters === undefined ? {} : { filters }),
+      ...(folder !== undefined && this.searchScope() === SearchScope.Folder ? { folder } : {}),
+      ...(folder !== undefined && this.searchScope() === SearchScope.Account ? { accountId: folder.accountId } : {}),
+    };
+  }
+
+  // Only the latest search's answer is shown, however the answers arrive.
+  private async searchAccounts(request: SearchMailRequest): Promise<void> {
+    const search: number = ++this.searches;
+    this.searchingServer.set(true);
+    try {
+      const result: ServerSearchResult = await this.bridge.mail.searchServer(request);
+      if (search === this.searches) {
+        this.serverHits.set(result.messages);
+        this.partial.set(result.isPartial);
+      }
+    } catch {
+      if (search === this.searches) {
+        this.partial.set(true);
+      }
+    } finally {
+      if (search === this.searches) {
+        this.searchingServer.set(false);
+      }
+    }
+  }
+
+  private endSearch(): void {
+    this.searches++;
+    this.searchQuery.set('');
+    this.searchFilters.set(undefined);
+    this.serverHits.set([]);
+    this.partial.set(false);
+    this.searchingServer.set(false);
   }
 
   private restartPaging(): void {

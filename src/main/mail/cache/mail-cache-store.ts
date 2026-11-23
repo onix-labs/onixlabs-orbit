@@ -2,6 +2,7 @@ import type { AccountId } from '@shared/accounts/account-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { mailFolderSchema } from '@shared/mail/mail-folder-schema';
 import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
@@ -15,6 +16,8 @@ import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { OlderPage } from '../providers/older-page';
+import type { SearchHits } from '../providers/search-hits';
+import type { LocalSearchScope } from './local-search-scope';
 import type { OlderState } from './older-state';
 import type { FolderChange } from './folder-change';
 import { buildFullTextQuery } from './build-full-text-query';
@@ -507,13 +510,47 @@ export class MailCacheStore {
     ]);
   }
 
+  /**
+   * Searches the mail kept here: words in the subject, sender, preview or (once opened) text, and
+   * the filters, in one account or folder or everywhere.
+   * @param query The words; may be empty when there are filters.
+   * @param accountId One account, or every account.
+   * @param limit How many, at most.
+   * @param scope One folder, and the filters.
+   * @returns Returns the messages, newest first.
+   */
   public async search(
     query: string,
     accountId: AccountId | undefined,
     limit: number,
+    scope: LocalSearchScope = {},
   ): Promise<ReadonlyArray<MailMessageSummary>> {
-    const account: string = accountId === undefined ? '' : ' AND m.account_id = ?';
-    const accountParameters: ReadonlyArray<SqliteValue> = accountId === undefined ? [] : [accountId];
+    const conditions: Array<string> = [];
+    const parameters: Array<SqliteValue> = [];
+    if (accountId !== undefined) {
+      conditions.push('m.account_id = ?');
+      parameters.push(accountId);
+    }
+    if (scope.folder !== undefined) {
+      conditions.push(
+        'EXISTS (SELECT 1 FROM mail_message_folders l WHERE l.account_id = m.account_id AND l.message_id = m.id AND l.account_id = ? AND l.folder_id = ?)',
+      );
+      parameters.push(scope.folder.accountId, scope.folder.folderId);
+    }
+    this.filterConditions(scope.filters, conditions, parameters);
+    const words: ReadonlyArray<string> = query.split(/\s+/).filter((word: string): boolean => word !== '');
+    if (words.length === 0) {
+      if (conditions.length === 0) {
+        return [];
+      }
+      const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+        `SELECT ${messageColumns} FROM mail_messages m WHERE ${conditions.join(' AND ')}
+         ORDER BY m.received_at DESC LIMIT ?`,
+        [...parameters, limit],
+      );
+      return this.mapper.toSummaries(rows);
+    }
+    const extra: string = conditions.length === 0 ? '' : ` AND ${conditions.join(' AND ')}`;
     if (this.mode === MailSearchMode.FullText) {
       const match: string | undefined = buildFullTextQuery(query);
       if (match === undefined) {
@@ -521,25 +558,76 @@ export class MailCacheStore {
       }
       const rows: ReadonlyArray<SqliteRow> = await this.database.query(
         `SELECT ${messageColumns} FROM mail_search s JOIN mail_messages m ON m.rowid = s.rowid
-         WHERE mail_search MATCH ?${account} ORDER BY m.received_at DESC LIMIT ?`,
-        [match, ...accountParameters, limit],
+         WHERE mail_search MATCH ?${extra} ORDER BY m.received_at DESC LIMIT ?`,
+        [match, ...parameters, limit],
       );
       return this.mapper.toSummaries(rows);
     }
-    const words: Array<string> = query.split(/\s+/).filter((word: string): boolean => word !== '');
-    if (words.length === 0) {
-      return [];
-    }
     const haystack: string =
       "(m.subject || ' ' || m.from_name || ' ' || m.from_address || ' ' || m.preview || ' ' || COALESCE(b.body_text, ''))";
-    const conditions: string = words.map((): string => `${haystack} LIKE ? ESCAPE '\\'`).join(' AND ');
+    const matches: string = words.map((): string => `${haystack} LIKE ? ESCAPE '\\'`).join(' AND ');
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT ${messageColumns} FROM mail_messages m
        LEFT JOIN mail_bodies b ON b.account_id = m.account_id AND b.message_id = m.id
-       WHERE ${conditions}${account} ORDER BY m.received_at DESC LIMIT ?`,
-      [...words.map((word: string): string => `%${escapeLike(word)}%`), ...accountParameters, limit],
+       WHERE ${matches}${extra} ORDER BY m.received_at DESC LIMIT ?`,
+      [...words.map((word: string): string => `%${escapeLike(word)}%`), ...parameters, limit],
     );
     return this.mapper.toSummaries(rows);
+  }
+
+  /**
+   * Keeps what an account's own search found, so it can be opened: each message in the folders it
+   * is in that Orbit shows.
+   * @param accountId The account.
+   * @param hits What was found.
+   */
+  public async saveFound(accountId: AccountId, hits: SearchHits): Promise<void> {
+    const statements: Array<SqliteStatement> = [];
+    for (const message of hits.messages) {
+      const folderIds: ReadonlyArray<MailFolderId> = hits.folderIdsOf?.get(message.id) ?? [message.folderId];
+      statements.push(
+        this.upsert(message),
+        ...folderIds.map((folderId: MailFolderId): SqliteStatement => this.link(accountId, message.id, folderId)),
+        ...this.indexRow(accountId, message.id),
+      );
+    }
+    if (statements.length > 0) {
+      await this.database.transaction(statements);
+    }
+  }
+
+  private filterConditions(
+    filters: MailSearchFilters | undefined,
+    conditions: Array<string>,
+    parameters: Array<SqliteValue>,
+  ): void {
+    const from: string = filters?.from?.trim().toLowerCase() ?? '';
+    if (from !== '') {
+      conditions.push("(lower(m.from_name) LIKE ? ESCAPE '\\' OR lower(m.from_address) LIKE ? ESCAPE '\\')");
+      parameters.push(`%${escapeLike(from)}%`, `%${escapeLike(from)}%`);
+    }
+    const to: string = filters?.to?.trim().toLowerCase() ?? '';
+    if (to !== '') {
+      conditions.push("lower(m.to_json) LIKE ? ESCAPE '\\'");
+      parameters.push(`%${escapeLike(to)}%`);
+    }
+    if (filters?.hasAttachment === true) {
+      conditions.push('m.has_attachments = 1');
+    }
+    if (filters?.isUnread === true) {
+      conditions.push('m.is_read = 0');
+    }
+    if (filters?.isFlagged === true) {
+      conditions.push('m.is_flagged = 1');
+    }
+    if (filters?.after !== undefined) {
+      conditions.push('m.received_at >= ?');
+      parameters.push(filters.after);
+    }
+    if (filters?.before !== undefined) {
+      conditions.push('m.received_at < ?');
+      parameters.push(filters.before);
+    }
   }
 
   public async unreadInboxCount(): Promise<number> {

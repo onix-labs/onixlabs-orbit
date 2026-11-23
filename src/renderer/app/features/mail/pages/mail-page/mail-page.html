@@ -30,15 +30,85 @@
 
       <section pebbleSplitSecond class="mail__tile mail__list" aria-label="Message list">
         <div class="mail__list-header">
-          <form role="search" class="mail__search" [formGroup]="searchForm" (ngSubmit)="search()">
-            <pebble-text-field
-              label="Search mail"
-              hideLabel
-              icon="search"
-              placeholder="Search mail"
-              data-testid="mail-search"
-              formControlName="query"
-            />
+          <form
+            role="search"
+            class="mail__search"
+            [formGroup]="searchForm"
+            (ngSubmit)="search()"
+            (focusin)="onSearchFocus(true)"
+            (focusout)="onSearchFocus(false)"
+          >
+            <div class="mail__search-row">
+              <pebble-text-field
+                class="mail__search-field"
+                label="Search mail"
+                hideLabel
+                icon="search"
+                placeholder="Search mail"
+                data-testid="mail-search"
+                formControlName="query"
+              />
+              <button
+                type="button"
+                pebble-button
+                title="Filters"
+                data-testid="search-filters-toggle"
+                [attr.aria-expanded]="showFilters()"
+                [size]="small"
+                [variant]="ghost"
+                (click)="showFilters.set(!showFilters())"
+              >
+                <pebble-icon name="filter" label="Filters" />
+              </button>
+            </div>
+            @if (showFilters()) {
+              <div class="mail__filters" data-testid="search-filters">
+                <pebble-select label="Look in" formControlName="scope" [options]="scopeOptions" />
+                <pebble-select label="When" formControlName="period" [options]="periodOptions" />
+                <pebble-text-field label="From" formControlName="from" data-testid="search-from" />
+                <pebble-text-field label="To" formControlName="to" />
+                <div class="mail__filter-chips">
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-unread"
+                    [selected]="unreadOnly()"
+                    (selectedChange)="toggleFilter(unreadOnly)"
+                    >Unread</pebble-chip
+                  >
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-flagged"
+                    [selected]="flaggedOnly()"
+                    (selectedChange)="toggleFilter(flaggedOnly)"
+                    >Flagged</pebble-chip
+                  >
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-attachments"
+                    [selected]="withAttachments()"
+                    (selectedChange)="toggleFilter(withAttachments)"
+                    >Has attachments</pebble-chip
+                  >
+                </div>
+                <button type="submit" pebble-button data-testid="search-apply" [size]="small">Search</button>
+              </div>
+            }
+            @if (isSearchFocused() && searchForm.controls.query.value === '' && recentSearches.list().length > 0) {
+              <div class="mail__recent" data-testid="recent-searches">
+                <pebble-icon name="history" label="Recent searches" />
+                @for (recent of recentSearches.list(); track recent) {
+                  <button
+                    type="button"
+                    class="mail__recent-item"
+                    data-testid="recent-search"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="searchAgain(recent)"
+                  >
+                    {{ recent }}
+                  </button>
+                }
+              </div>
+            }
           </form>
           <div class="mail__list-title">
             <h1 class="mail__heading" data-testid="mail-heading">{{ store.heading() }}</h1>
@@ -100,6 +170,16 @@
             </button>
           </pebble-notice>
         }
+        @if (isSearching() && store.isSearchingServer()) {
+          <p class="mail__search-status" data-testid="searching-accounts" aria-live="polite">
+            Searching your accounts for older mail…
+          </p>
+        }
+        @if (isSearching() && store.isSearchPartial()) {
+          <pebble-notice class="mail__notice" data-testid="search-partial" [intent]="info">
+            Orbit couldn’t reach an account, so only its mail on this computer was searched.
+          </pebble-notice>
+        }
         @if (store.error(); as error) {
           <pebble-notice class="mail__notice" heading="Mail is unavailable" [intent]="danger">
             {{ error }}
@@ -116,11 +196,7 @@
             <pebble-empty-state
               icon="inbox"
               [heading]="emptyHeading()"
-              [text]="
-                isSearching()
-                  ? 'Try other words. Search covers recent mail on this computer.'
-                  : 'No messages in this folder.'
-              "
+              [text]="isSearching() ? 'Try other words, or fewer filters.' : 'No messages in this folder.'"
             />
           } @else {
             <app-message-list

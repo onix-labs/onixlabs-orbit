@@ -26,6 +26,9 @@ import { ScrollArea } from '@pebble/components/scroll-area/scroll-area';
 import { Spinner } from '@pebble/components/spinner/spinner';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { Switch } from '@pebble/components/switch/switch';
+import { Chip } from '@pebble/components/chip/chip';
+import { Select } from '@pebble/components/select/select';
+import type { SelectOption } from '@pebble/components/select/select-option';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { Intent } from '@pebble/core/intent';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
@@ -36,6 +39,7 @@ import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
@@ -64,6 +68,11 @@ import { MailLinkOpener } from '../../services/mail-link-opener';
 import { MailShortcut } from '../../services/mail-shortcut';
 import { mailShortcutForKey } from '../../services/mail-shortcut-for-key';
 import { MailStore } from '../../services/mail-store';
+import { hasFilters } from '../../services/has-filters';
+import { periodStart } from '../../services/period-start';
+import { RecentSearches } from '../../services/recent-searches';
+import { SearchPeriod } from '../../services/search-period';
+import { SearchScope } from '../../services/search-scope';
 import type { SearchFormControls } from './search-form-controls';
 
 /**
@@ -81,6 +90,7 @@ const nearEndPixels: number = 1200;
     ReactiveFormsModule,
     RouterLink,
     Button,
+    Chip,
     EmptyState,
     Icon,
     MailSidebar,
@@ -88,6 +98,7 @@ const nearEndPixels: number = 1200;
     Notice,
     ReadingPane,
     ScrollArea,
+    Select,
     Spinner,
     SplitPane,
     Switch,
@@ -113,6 +124,22 @@ export class MailPage implements OnInit {
   /** The time "Today" and "Yesterday" count from, moved on every minute so they stay true past midnight. */
   protected readonly now: WritableSignal<Date> = signal<Date>(new Date());
   protected readonly searchForm: FormGroup<SearchFormControls>;
+  protected readonly unreadOnly: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly flaggedOnly: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly withAttachments: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly showFilters: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly isSearchFocused: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly scopeOptions: ReadonlyArray<SelectOption> = [
+    { value: SearchScope.Folder, label: 'This folder' },
+    { value: SearchScope.Account, label: 'This account' },
+    { value: SearchScope.Everywhere, label: 'Everywhere' },
+  ];
+  protected readonly periodOptions: ReadonlyArray<SelectOption> = [
+    { value: SearchPeriod.Any, label: 'Any time' },
+    { value: SearchPeriod.Week, label: 'Past week' },
+    { value: SearchPeriod.Month, label: 'Past month' },
+    { value: SearchPeriod.Year, label: 'Past year' },
+  ];
   protected readonly isSearching: Signal<boolean>;
   protected readonly emptyHeading: Signal<string>;
   protected readonly modes: typeof ComposeMode = ComposeMode;
@@ -136,10 +163,17 @@ export class MailPage implements OnInit {
     private readonly route: ActivatedRoute,
     private readonly router: Router,
     private readonly destroyRef: DestroyRef,
+    protected readonly recentSearches: RecentSearches,
     formBuilder: NonNullableFormBuilder,
   ) {
-    this.searchForm = formBuilder.group<SearchFormControls>({ query: formBuilder.control<string>('') });
-    this.isSearching = computed<boolean>((): boolean => store.query() !== '');
+    this.searchForm = formBuilder.group<SearchFormControls>({
+      query: formBuilder.control<string>(''),
+      scope: formBuilder.control<string>(SearchScope.Everywhere),
+      from: formBuilder.control<string>(''),
+      to: formBuilder.control<string>(''),
+      period: formBuilder.control<string>(SearchPeriod.Any),
+    });
+    this.isSearching = computed<boolean>((): boolean => store.isSearchActive());
     this.emptyHeading = computed<string>((): string => (this.isSearching() ? 'No messages found' : 'Nothing here'));
     this.listFooter = computed<string | undefined>((): string | undefined => {
       if (store.isLoadingOlder()) {
@@ -181,20 +215,54 @@ export class MailPage implements OnInit {
   }
 
   protected async search(): Promise<void> {
-    await this.store.search(this.searchForm.controls.query.value);
+    const controls: SearchFormControls = this.searchForm.controls;
+    const after: string | undefined = periodStart(this.periodOf(controls.period.value), new Date());
+    const filters: MailSearchFilters = {
+      ...(controls.from.value.trim() === '' ? {} : { from: controls.from.value.trim() }),
+      ...(controls.to.value.trim() === '' ? {} : { to: controls.to.value.trim() }),
+      ...(this.unreadOnly() ? { isUnread: true } : {}),
+      ...(this.flaggedOnly() ? { isFlagged: true } : {}),
+      ...(this.withAttachments() ? { hasAttachment: true } : {}),
+      ...(after === undefined ? {} : { after }),
+    };
+    const query: string = controls.query.value;
+    if (query.trim() === '' && !hasFilters(filters)) {
+      return;
+    }
+    this.recentSearches.remember(query);
+    await this.store.search(query, { scope: this.scopeOf(controls.scope.value), filters });
+  }
+
+  protected async searchAgain(query: string): Promise<void> {
+    this.searchForm.controls.query.setValue(query);
+    await this.search();
+  }
+
+  protected async toggleFilter(filter: WritableSignal<boolean>): Promise<void> {
+    filter.set(!filter());
+    if (this.isSearching() || this.searchForm.controls.query.value.trim() !== '') {
+      await this.search();
+    }
+  }
+
+  protected onSearchFocus(isFocused: boolean): void {
+    this.isSearchFocused.set(isFocused);
   }
 
   protected async clearSearch(): Promise<void> {
+    this.resetFilters();
     this.searchForm.controls.query.setValue('');
     await this.store.selectUnified();
   }
 
   protected async selectUnified(): Promise<void> {
+    this.resetFilters();
     this.searchForm.controls.query.setValue('');
     await this.store.selectUnified();
   }
 
   protected async selectFolder(folder: MailFolder): Promise<void> {
+    this.resetFilters();
     this.searchForm.controls.query.setValue('');
     await this.store.selectFolder(folder);
   }
@@ -270,6 +338,37 @@ export class MailPage implements OnInit {
           folder.id === message.folderId &&
           folder.role === MailFolderRole.Drafts,
       );
+  }
+
+  private resetFilters(): void {
+    this.unreadOnly.set(false);
+    this.flaggedOnly.set(false);
+    this.withAttachments.set(false);
+    this.searchForm.patchValue({ from: '', to: '', period: SearchPeriod.Any }, { emitEvent: false });
+  }
+
+  private scopeOf(value: string): SearchScope {
+    switch (value) {
+      case 'folder':
+        return SearchScope.Folder;
+      case 'account':
+        return SearchScope.Account;
+      default:
+        return SearchScope.Everywhere;
+    }
+  }
+
+  private periodOf(value: string): SearchPeriod {
+    switch (value) {
+      case 'week':
+        return SearchPeriod.Week;
+      case 'month':
+        return SearchPeriod.Month;
+      case 'year':
+        return SearchPeriod.Year;
+      default:
+        return SearchPeriod.Any;
+    }
   }
 
   private writableAccounts(): ReadonlyArray<ConnectedAccount> {
