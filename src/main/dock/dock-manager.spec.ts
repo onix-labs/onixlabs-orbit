@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { PageViewObserver } from '../browser/page-view-observer';
 import type { PageViewState } from '../browser/page-view-state';
+import type { TabHistory } from '../browser/tab-history';
 import type { ViewBounds } from '../browser/view-bounds';
 import { AppLogger } from '../logging/app-logger';
 import { LogLevel } from '../logging/log-level';
@@ -129,6 +130,18 @@ class FakeDockPage extends DockPage {
 
   public close(): void {
     this.isClosed = true;
+  }
+
+  public confirmClose(onClosable: () => void, _onStayed: () => void): void {
+    onClosable();
+  }
+
+  public history(): TabHistory | undefined {
+    return undefined;
+  }
+
+  public restoreHistory(_history: TabHistory): void {
+    // Docked apps keep no history between runs.
   }
 
   public setMuted(isMuted: boolean): void {

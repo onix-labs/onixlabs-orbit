@@ -38,7 +38,7 @@
         [attr.draggable]="!isLocked()"
         (dragstart)="onDragStart($event, tab.id)"
         (dragover)="onDragOver($event, index)"
-        (dragend)="onDragEnd()"
+        (dragend)="onDragEnd($event)"
         (contextmenu)="onMenu($event, tab.id)"
         (auxclick)="onAuxClick($event, tab.id)"
       >

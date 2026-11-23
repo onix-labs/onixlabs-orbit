@@ -1,6 +1,13 @@
 import type { Suggestion } from '@shared/popups/suggestion';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { resolveAddress } from '@shared/browser/resolve-address';
+import { matchSearchShortcut } from '@shared/browser/match-search-shortcut';
+import { resolveInput } from '@shared/browser/resolve-input';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
+import type { SearchShortcutMatch } from '@shared/browser/search-shortcut-match';
+
+import type { BookmarkMatch } from './bookmark-match';
+import { inlineCompletion } from './inline-completion';
 
 import type { VisitedPage } from '../history/visited-page';
 import type { SuggestionCandidates } from './suggestion-candidates';
@@ -20,19 +27,15 @@ export function rankSuggestions(
   input: string,
   searchUrl: string,
   candidates: SuggestionCandidates,
+  shortcuts: ReadonlyArray<SearchShortcut> = [],
 ): ReadonlyArray<Suggestion> {
   const text: string = input.trim();
   if (text === '') {
     return [];
   }
-  const resolved: string = resolveAddress(text, searchUrl);
-  const isSearch: boolean = resolved === searchUrl.replace('%s', encodeURIComponent(text));
-  const ranked: Array<Suggestion> = [
-    isSearch
-      ? { kind: SuggestionKind.Search, title: text, url: resolved }
-      : { kind: SuggestionKind.Address, title: resolved, url: resolved },
-  ];
-  const seen: Set<string> = new Set<string>([resolved]);
+  const first: Suggestion = firstSuggestion(input, text, searchUrl, candidates, shortcuts);
+  const ranked: Array<Suggestion> = [first];
+  const seen: Set<string> = new Set<string>([first.url]);
   const add: (suggestion: Suggestion) => void = (suggestion: Suggestion): void => {
     if (!seen.has(suggestion.url) && ranked.length < most) {
       seen.add(suggestion.url);
@@ -51,6 +54,37 @@ export function rankSuggestions(
     }
   }
   return ranked;
+}
+
+// What was typed: a search shortcut's search, else the address it completes to, else the address
+// or search it is.
+function firstSuggestion(
+  input: string,
+  text: string,
+  searchUrl: string,
+  candidates: SuggestionCandidates,
+  shortcuts: ReadonlyArray<SearchShortcut>,
+): Suggestion {
+  const shortcut: SearchShortcutMatch | undefined = matchSearchShortcut(text, shortcuts);
+  if (shortcut !== undefined) {
+    return {
+      kind: SuggestionKind.Search,
+      title: `Search ${shortcut.shortcut.name} for ${shortcut.words}`,
+      url: resolveInput(text, searchUrl, shortcuts),
+    };
+  }
+  const completion: { readonly text: string; readonly url: string } | undefined = inlineCompletion(input.trimStart(), [
+    ...candidates.history.map((page: VisitedPage): string => page.url),
+    ...candidates.bookmarks.map((bookmark: BookmarkMatch): string => bookmark.url),
+  ]);
+  if (completion !== undefined) {
+    return { kind: SuggestionKind.Address, title: completion.url, url: completion.url, inline: completion.text };
+  }
+  const resolved: string = resolveAddress(text, searchUrl);
+  const isSearch: boolean = resolved === searchUrl.replace('%s', encodeURIComponent(text));
+  return isSearch
+    ? { kind: SuggestionKind.Search, title: text, url: resolved }
+    : { kind: SuggestionKind.Address, title: resolved, url: resolved };
 }
 
 function titleOf(page: VisitedPage): string {

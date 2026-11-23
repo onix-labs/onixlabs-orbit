@@ -30,13 +30,27 @@ export function describePageError(kind: PageErrorKind, host: string): PageErrorT
         heading: 'This connection isn’t private',
         advice:
           `Orbit can’t confirm this really is ${host}: its security certificate isn’t valid. Someone may be ` +
-          'trying to read what you send it, so Orbit won’t open it.',
+          'trying to read what you send it.',
       };
     case PageErrorKind.Blocked:
       return {
         icon: 'ban',
         heading: 'This page was blocked',
         advice: 'Orbit or your network stopped this page from loading.',
+      };
+    case PageErrorKind.Crashed:
+      return {
+        icon: 'bug',
+        heading: 'This page stopped working',
+        advice: `Something went wrong while ${host} was showing. Reload it to try again.`,
+      };
+    case PageErrorKind.NotSecure:
+      return {
+        icon: 'lock-open',
+        heading: `${host} doesn’t offer a secure connection`,
+        advice:
+          'Orbit tried to open it securely, as you asked, and couldn’t. Anyone on your network could see or ' +
+          'change what you send it, and what it shows you.',
       };
     case PageErrorKind.Other:
       return { icon: 'alert-triangle', heading: 'This page didn’t load', advice: 'Something went wrong. Try again.' };

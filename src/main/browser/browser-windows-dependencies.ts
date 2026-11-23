@@ -1,3 +1,4 @@
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import type { Session } from 'electron';
 
 import type { EventPublisher } from '../ipc/event-publisher';
@@ -6,6 +7,15 @@ import type { PopupHosts } from '../popups/popup-hosts';
 import type { WebSessions } from '../web/web-sessions';
 import type { AppWindows } from '../windows/app-windows';
 import type { PageHandoff } from './actions/page-handoff';
+import type { AppLinkHandler } from './app-links/app-link-handler';
+import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
+import type { CertificateGate } from './certificates/certificate-gate';
+import type { HstsHosts } from './certificates/hsts-hosts';
+import type { FileChooser } from './bookmarks/file-chooser';
+import type { SiteControls } from './cookies/site-controls';
+import type { HttpsUpgrades } from './https-first/https-upgrades';
+import type { BlockingControls } from './blocking/blocking-controls';
+import type { PopupBlocker } from './popup-blocking/popup-blocker';
 import type { BookmarkFiles } from './bookmarks/bookmark-files';
 import type { BookmarkStore } from './bookmarks/bookmark-store';
 import type { BrowsingDataCleaner } from './data/browsing-data-cleaner';
@@ -37,6 +47,34 @@ export interface BrowserWindowsDependencies {
   readonly ids: TabIdSource;
   readonly userAgents: UserAgentPolicy;
   readonly signInWindows: SignInWindowOpener;
+  /** What decides about ordinary windows' links to other apps. */
+  readonly appLinks: AppLinkHandler;
+  /** Makes the same for a private window, remembering its answers in memory only. */
+  readonly privateAppLinks: () => AppLinkHandler;
+  /** Asks the user what pages need them for: HTTP sign-in, leaving a page, a page that is stuck. */
+  readonly prompts: PagePromptHandler;
+  /** The certificates the user chose to trust in ordinary windows, until Orbit quits. */
+  readonly certificates: CertificateGate;
+  /** The sites that asked for secure connections only, which private windows consult too. */
+  readonly hsts: HstsHosts;
+  /** Asks where to save a page. */
+  readonly files: FileChooser;
+  /** Whether the user turned the developer tools on in Settings. */
+  readonly developerTools: () => boolean;
+  /** "Always use secure connections" in ordinary windows: the sites opened over plain `http:` anyway. */
+  readonly httpsUpgrades: HttpsUpgrades;
+  /** What a window's padlock menu shows and changes about a site, in the window's session. */
+  readonly siteControls: (session: Session, isPrivate: boolean) => SiteControls;
+  /** Ad and tracker blocking, as each window's shield menu changes it. */
+  readonly blocking: BlockingControls;
+  /** Blocks ordinary windows' pop-ups without a click. */
+  readonly popupBlocker: PopupBlocker;
+  /** Makes the same for a private window, remembering its allowed sites in memory only. */
+  readonly privatePopups: () => PopupBlocker;
+  /** How long a tab goes unseen before it sleeps, in minutes, or 0 for never. */
+  readonly sleepTabsAfterMinutes: () => number;
+  /** The search shortcuts typed in the address bar (`w cats`). */
+  readonly searchShortcuts: () => ReadonlyArray<SearchShortcut>;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;

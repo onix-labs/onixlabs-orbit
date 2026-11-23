@@ -56,6 +56,16 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       .item(PageMenuCommand.CopyImageAddress, 'Copy Image Address', { icon: 'photo' })
       .separator();
   }
+  const media: string = request.mediaUrl ?? '';
+  if (media !== '') {
+    const noun: string = request.mediaKind === 'audio' ? 'Audio' : 'Video';
+    const isWeb: boolean = isWebUrl(media);
+    menu
+      .item(PageMenuCommand.OpenMediaInNewTab, `Open ${noun} in New Tab`, { icon: 'external-link', disabled: !isWeb })
+      .item(PageMenuCommand.SaveMedia, `Save ${noun} As…`, { icon: 'download', disabled: !isWeb })
+      .item(PageMenuCommand.CopyMediaAddress, `Copy ${noun} Address`, { icon: 'link' })
+      .separator();
+  }
   const selection: string = request.selectionText.trim().replace(/\s+/g, ' ');
   if (request.isEditable) {
     addEditing(menu, request, shortcut);
@@ -65,6 +75,9 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
   if (selection !== '') {
     const quote: string = selection.length > longestQuote ? `${selection.slice(0, longestQuote)}…` : selection;
     menu.item(PageMenuCommand.SearchSelection, `Search the Web for “${quote}”`, { icon: 'search' });
+    if (context.platform === 'darwin') {
+      menu.item(PageMenuCommand.LookUp, `Look Up “${quote}”`, { icon: 'book' });
+    }
   }
   menu
     .separator()
@@ -79,13 +92,21 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       shortcut: shortcut('CmdOrCtrl+]'),
     })
     .item(PageMenuCommand.Reload, 'Reload', { icon: 'refresh', shortcut: shortcut('CmdOrCtrl+R') });
+  if (request.isInFrame === true) {
+    menu.item(PageMenuCommand.ReloadFrame, 'Reload Frame', { icon: 'refresh' });
+  }
   if (isWebUrl(request.pageUrl)) {
+    menu
+      .separator()
+      .item(PageMenuCommand.SavePage, 'Save Page As…', { icon: 'download', shortcut: shortcut('CmdOrCtrl+S') })
+      .item(PageMenuCommand.SavePdf, 'Save as PDF…', { icon: 'file-pdf' })
+      .item(PageMenuCommand.Print, 'Print…', { icon: 'printer', shortcut: shortcut('CmdOrCtrl+P') });
     menu.item(PageMenuCommand.ViewSource, 'View Page Source', {
       icon: 'file-code',
       shortcut: shortcut('Alt+CmdOrCtrl+U'),
     });
   }
-  if (!context.isPackaged) {
+  if (!context.isPackaged || context.allowsDeveloperTools === true) {
     menu.separator().item(PageMenuCommand.Inspect, 'Inspect', { icon: 'code' });
   }
   return menu.build();

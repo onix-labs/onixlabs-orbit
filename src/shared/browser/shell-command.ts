@@ -8,4 +8,6 @@ export enum ShellCommand {
   FindNext = 'find-next',
   FindPrevious = 'find-previous',
   ToggleSidePanel = 'toggle-side-panel',
+  /** Opens tab search: find a tab in any window by its title or address. */
+  SearchTabs = 'search-tabs',
 }

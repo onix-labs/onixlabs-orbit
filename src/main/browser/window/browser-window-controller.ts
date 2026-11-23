@@ -12,13 +12,25 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowLock } from '@shared/browser/window-lock';
 import { DialogButtonRole } from '@shared/popups/dialog-button-role';
+import type { DialogField } from '@shared/popups/dialog-field';
 import { DialogFieldKind } from '@shared/popups/dialog-field-kind';
 import type { DialogOption } from '@shared/popups/dialog-option';
 import type { DialogResult } from '@shared/popups/dialog-result';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { PopupPlacement } from '@shared/popups/popup-placement';
 import type { Suggestion } from '@shared/popups/suggestion';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
 
+import type { AppLinkAnswer } from '../app-links/app-link-answer';
+import type { BlockingControls } from '../blocking/blocking-controls';
+import { AddressMenuCommand } from '../menus/address-menu-command';
+import { buildAddressMenu } from '../menus/build-address-menu';
+import { FieldEdit } from './field-edit';
+import { BlockingMenuCommand } from '../menus/blocking-menu-command';
+import { MenuEntries } from '../menus/menu-entries';
+import type { PromptOutcome } from '../page-prompts/prompt-outcome';
+import type { SignInCredentials } from '../page-prompts/sign-in-credentials';
+import { UnresponsiveChoice } from '../page-prompts/unresponsive-choice';
 import type { BookmarkFolderOption } from '../bookmarks/bookmark-folder-option';
 import { findBookmarkByUrl } from '../bookmarks/find-bookmark-by-url';
 import { flattenBookmarkFolders } from '../bookmarks/flatten-bookmark-folders';
@@ -41,11 +53,24 @@ import type { PageView } from '../page-view';
 import type { ScreenSource } from '../permissions/screen-source';
 import type { SavedTabs } from '../saved-tabs';
 import type { BrowserWindowDependencies } from './browser-window-dependencies';
+import type { SiteControls } from '../cookies/site-controls';
+import { siteOf } from '../cookies/site-of';
+import { SiteMenuCommand } from '../menus/site-menu-command';
+import type { SavedLogin } from '@shared/browser/saved-login';
+import type { SignInFieldBox } from '@shared/browser/sign-in-form-messages';
+import { SaveLoginChoice, type SaveLoginQuestion } from '../passwords/password-prompter';
 
 const zoomNoticeMs: number = 2500;
 const passkeyNoticeMs: number = 12_000;
 const keptNoticeMs: number = 4000;
+const fullScreenNoticeMs: number = 3000;
+const blockedPopupNoticeMs: number = 8000;
+const fullScreenSettleMs: number = 800;
 const statusInset: number = 4;
+// Enough of a link to see where it goes; the rest is the page's to pad.
+const appLinkShown: number = 160;
+// As much of the clipboard as Paste and Go takes.
+const pastedLength: number = 2048;
 
 /**
  * One browser window: its tabs, its pop-ups and its lock, and every menu and prompt it shows over
@@ -58,6 +83,8 @@ export class BrowserWindowController {
   // The arrow keys move through the same suggestions, so they are not fetched again for them.
   private lastInput: string | undefined = undefined;
   private lastSuggestions: ReadonlyArray<Suggestion> = [];
+  // Counts the times the suggestions were put away, so ones that arrive afterwards stay away.
+  private suggestionsHidden: number = 0;
 
   public constructor(private readonly dependencies: BrowserWindowDependencies) {
     this.lock = dependencies.tabs.state.lock;
@@ -111,8 +138,15 @@ export class BrowserWindowController {
     }
     const choice: string | undefined = await this.dependencies.popups.showMenuAtPointer(
       'Tab',
-      buildTabMenu(tab, this.state, this.dependencies.platform),
+      buildTabMenu(tab, this.state, this.dependencies.platform, this.dependencies.commands.windowsToMoveTo(this)),
     );
+    const windowId: number | undefined = moveTargetOf(choice);
+    if (windowId !== undefined) {
+      if (!this.lock.lockTabs) {
+        this.dependencies.commands.moveTabToWindowId(tabId, windowId);
+      }
+      return;
+    }
     await this.runTabMenu(tabId, choice);
   }
 
@@ -124,6 +158,94 @@ export class BrowserWindowController {
       buildBrowserMenu(this.state, this.dependencies.platform),
     );
     await this.runBrowserMenu(choice);
+  }
+
+  /**
+   * Shows the shield's menu under its button: how many ads and trackers were blocked on the page,
+   * and turning blocking off (or back on) for its site, which then reloads.
+   * @param anchor The shield.
+   */
+  public async showBlockingMenu(anchor: PopupAnchor): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.activeTab;
+    const host: string | undefined = tab === undefined || tab.internalPage !== undefined ? undefined : hostOf(tab.url);
+    if (tab === undefined || host === undefined) {
+      return;
+    }
+    const blocking: BlockingControls = this.dependencies.blocking;
+    const isAllowed: boolean = blocking.isAllowedSite(host);
+    const entries: MenuEntries = new MenuEntries();
+    if (!blocking.isEnabled()) {
+      entries.heading('Ad and tracker blocking is off in Settings');
+    } else {
+      entries
+        .heading(isAllowed ? `Blocking is off on ${host}` : describeBlocked(tab.blockedCount))
+        .item(
+          BlockingMenuCommand.Toggle,
+          isAllowed ? `Block Ads and Trackers on ${host}` : `Turn Off Blocking on ${host}`,
+          { icon: isAllowed ? 'shield-check' : 'shield-slash' },
+        );
+    }
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowEnd,
+      'Ad and tracker blocking',
+      entries.build(),
+    );
+    if (choice === BlockingMenuCommand.Toggle) {
+      await blocking.setAllowedSite(host, !isAllowed);
+      this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+    }
+  }
+
+  /**
+   * Shows the padlock's menu: whether the connection is secure, the site's cookies (and clearing
+   * them with its stored data, which reloads it), other sites' cookies let through on it or not,
+   * and Site Permissions.
+   * @param anchor The padlock.
+   */
+  public async showSiteMenu(anchor: PopupAnchor): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.activeTab;
+    const host: string | undefined = tab === undefined || tab.internalPage !== undefined ? undefined : hostOf(tab.url);
+    const site: string | undefined = tab === undefined ? undefined : siteOf(tab.url);
+    if (tab === undefined || host === undefined || site === undefined) {
+      return;
+    }
+    const controls: SiteControls = this.dependencies.site;
+    const cookies: number = await controls.countCookies(site);
+    const isAllowed: boolean = controls.allowsThirdPartyCookies(host);
+    const entries: MenuEntries = new MenuEntries()
+      .heading(tab.url.startsWith('https:') ? 'Connection is secure' : 'Connection is not secure')
+      .heading(cookies === 1 ? `1 cookie from ${site}` : `${String(cookies)} cookies from ${site}`);
+    if (controls.isBlockingThirdPartyCookies() && controls.canChangeExceptions) {
+      entries.item(
+        SiteMenuCommand.ToggleCookies,
+        isAllowed ? `Block Cookies from Other Sites on ${host}` : `Allow Cookies from Other Sites on ${host}`,
+        { icon: 'cookie' },
+      );
+    }
+    entries
+      .item(SiteMenuCommand.ClearSiteData, `Clear Cookies and Site Data for ${site}…`, { icon: 'trash' })
+      .item(SiteMenuCommand.Permissions, 'Site Permissions', { icon: 'adjustments-horizontal' });
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowStart,
+      `About ${host}`,
+      entries.build(),
+    );
+    switch (choice) {
+      case SiteMenuCommand.ToggleCookies:
+        await controls.setAllowsThirdPartyCookies(host, !isAllowed);
+        this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+        return;
+      case SiteMenuCommand.ClearSiteData:
+        await this.clearSiteData(tab, site);
+        return;
+      case SiteMenuCommand.Permissions:
+        this.dependencies.tabs.showInternal(InternalPage.Permissions);
+        return;
+      default:
+        return;
+    }
   }
 
   /**
@@ -148,7 +270,10 @@ export class BrowserWindowController {
       if (choice === undefined || this.lock.lockTabs || tabs.tab(choice.tabId)?.isPinned !== false) {
         return;
       }
-      tabs.close(choice.tabId);
+      // The list shows again once the tab has gone (its page may ask the user first).
+      if (!(await tabs.closeConfirmed(choice.tabId))) {
+        return;
+      }
     }
   }
 
@@ -165,6 +290,7 @@ export class BrowserWindowController {
       'Page',
       buildPageMenu(request, {
         isPackaged: this.dependencies.isPackaged,
+        allowsDeveloperTools: this.dependencies.developerTools?.() === true,
         isPrivate: this.dependencies.isPrivate,
         platform: this.dependencies.platform,
       }),
@@ -195,10 +321,15 @@ export class BrowserWindowController {
   }
 
   public async suggest(input: string, anchor: PopupAnchor, selectedIndex: number): Promise<ReadonlyArray<Suggestion>> {
+    const hidden: number = this.suggestionsHidden;
     const suggestions: ReadonlyArray<Suggestion> =
       input === this.lastInput
         ? this.lastSuggestions
-        : await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate);
+        : this.withOpenTabs(await this.dependencies.suggestions.suggest(input, this.dependencies.isPrivate));
+    // The user went somewhere (or left the field) while these were on their way: show nothing.
+    if (hidden !== this.suggestionsHidden) {
+      return suggestions;
+    }
     this.lastInput = input;
     this.lastSuggestions = suggestions;
     this.dependencies.popups.showSuggestions(anchor, suggestions, selectedIndex, (index: number): void => {
@@ -211,7 +342,57 @@ export class BrowserWindowController {
     return suggestions;
   }
 
+  /**
+   * Shows the address bar's right-click menu at the pointer, and carries out what is chosen: the
+   * editing commands on the field, or Paste and Go, which goes to what the clipboard holds (or
+   * searches for it) in the tab showing.
+   * @param hasSelection Whether text is selected in the field.
+   */
+  public async showAddressMenu(hasSelection: boolean): Promise<void> {
+    const clipboardText: string = await this.dependencies.clipboard.readText();
+    const choice: string | undefined = await this.dependencies.popups.showMenuAtPointer(
+      'Address',
+      buildAddressMenu(hasSelection, clipboardText, this.dependencies.platform),
+    );
+    switch (choice) {
+      case AddressMenuCommand.Cut:
+        this.dependencies.shell.edit(FieldEdit.Cut);
+        return;
+      case AddressMenuCommand.Copy:
+        this.dependencies.shell.edit(FieldEdit.Copy);
+        return;
+      case AddressMenuCommand.Paste:
+        this.dependencies.shell.edit(FieldEdit.Paste);
+        return;
+      case AddressMenuCommand.SelectAll:
+        this.dependencies.shell.edit(FieldEdit.SelectAll);
+        return;
+      case AddressMenuCommand.PasteAndGo:
+        this.pasteAndGo(clipboardText);
+        return;
+      default:
+        return;
+    }
+  }
+
+  // A suggested address already open in another of the window's tabs offers to switch to it.
+  // What was typed itself (the first line) still goes where it says.
+  private withOpenTabs(suggestions: ReadonlyArray<Suggestion>): ReadonlyArray<Suggestion> {
+    const tabs: ReadonlyArray<TabState> = this.state.tabs;
+    const active: TabId | undefined = this.state.activeTabId;
+    return suggestions.map((suggestion: Suggestion, index: number): Suggestion => {
+      const open: TabState | undefined =
+        index === 0 || suggestion.kind === SuggestionKind.Search
+          ? undefined
+          : tabs.find((tab: TabState): boolean => tab.id !== active && tab.url === suggestion.url);
+      return open === undefined
+        ? suggestion
+        : { kind: SuggestionKind.Tab, title: open.title, url: suggestion.url, tabId: open.id };
+    });
+  }
+
   public hideSuggestions(): void {
+    this.suggestionsHidden++;
     this.lastInput = undefined;
     this.dependencies.popups.hideSuggestions();
   }
@@ -365,6 +546,356 @@ export class BrowserWindowController {
     return result?.buttonId === 'continue';
   }
 
+  /**
+   * Whether a page is the one the window shows: its active tab while the browser shows, or the
+   * docked app it shows in place of its tabs.
+   * @param contentsId The page.
+   */
+  public isShowingPage(contentsId: number): boolean {
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const tabId: TabId | undefined = tabs.tabForContents(contentsId);
+    if (tabId !== undefined) {
+      return (
+        tabs.isVisible &&
+        tabId === tabs.state.activeTabId &&
+        this.dependencies.dockedPages.shownIn(this.shellContentsId) === undefined
+      );
+    }
+    return this.dependencies.dockedPages.shownIn(this.shellContentsId) !== undefined;
+  }
+
+  /**
+   * Asks, over the page, whether a link may open in another app.
+   * @param site The site asking.
+   * @param appName The app the system would open it in.
+   * @param url The link.
+   * @returns Returns the answer, or `undefined` when the prompt was dismissed.
+   */
+  public async askAppLink(site: string, appName: string, url: string): Promise<AppLinkAnswer | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Open ${appName}?`,
+        icon: 'external-link',
+        message: `${site} wants to open this link in ${appName}:\n${url.length > appLinkShown ? `${url.slice(0, appLinkShown)}…` : url}`,
+        fields: [
+          {
+            id: 'always',
+            kind: DialogFieldKind.Checkbox,
+            label: `Always open ${appName} links from ${site}`,
+            value: 'false',
+          },
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'open', label: `Open ${appName}`, role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    if (result === undefined) {
+      return undefined;
+    }
+    return {
+      open: result.buttonId === 'open',
+      always: result.buttonId === 'open' && result.values['always'] === 'true',
+    };
+  }
+
+  /**
+   * Asks, over the page, for a user name and password for HTTP sign-in.
+   * @param site Who is asking, as Orbit knows it.
+   * @param realm What the server says the sign-in is for (its words, made safe to show).
+   * @param offerStop Whether to offer "Stop this page asking".
+   * @returns Returns what the user typed, or no value when they cancelled.
+   */
+  public async askSignIn(site: string, realm: string, offerStop: boolean): Promise<PromptOutcome<SignInCredentials>> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Sign in to ${site}`,
+        icon: 'lock',
+        message:
+          `${site} asks for a user name and password. Your connection to it is private only if its ` +
+          `address starts with https.${realm === '' ? '' : `\nThe site says: “${realm}”`}`,
+        fields: [
+          { id: 'username', kind: DialogFieldKind.Text, label: 'User name', value: '' },
+          { id: 'password', kind: DialogFieldKind.Password, label: 'Password', value: '' },
+          ...stopField(offerStop),
+        ],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'sign-in', label: 'Sign In', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const stop: boolean = result?.values['stop'] === 'true';
+    if (result?.buttonId !== 'sign-in' || stop) {
+      return { value: undefined, stop };
+    }
+    return {
+      value: { username: result.values['username'] ?? '', password: result.values['password'] ?? '' },
+      stop,
+    };
+  }
+
+  /**
+   * Asks, over the page, for the line of text a page's `prompt()` wants.
+   * @param site Who is asking, as Orbit knows it.
+   * @param message The page's question (its words, made safe to show).
+   * @param value What the field starts with.
+   * @param offerStop Whether to offer "Stop this page asking".
+   * @returns Returns the text, or no value when the user cancelled.
+   */
+  public async askText(
+    site: string,
+    message: string,
+    value: string,
+    offerStop: boolean,
+  ): Promise<PromptOutcome<string>> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `${site} asks`,
+        icon: 'chat-circle',
+        message: message === '' ? undefined : `“${message}”`,
+        fields: [{ id: 'answer', kind: DialogFieldKind.Text, label: 'Answer', value }, ...stopField(offerStop)],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'ok', label: 'OK', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const stop: boolean = result?.values['stop'] === 'true';
+    return { value: result?.buttonId === 'ok' && !stop ? (result.values['answer'] ?? '') : undefined, stop };
+  }
+
+  /**
+   * Asks, over the page, whether to leave a page that says it has changes not saved.
+   * @param site The site.
+   * @returns Returns `true` to leave.
+   */
+  public async askLeave(site: string): Promise<boolean> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'Leave this page?',
+        icon: 'alert-triangle',
+        message: `${site} says changes you made may not be saved.`,
+        fields: [],
+        buttons: [
+          { id: 'stay', label: 'Stay', role: DialogButtonRole.Cancel },
+          { id: 'leave', label: 'Leave', role: DialogButtonRole.Destructive },
+        ],
+      },
+    );
+    return result?.buttonId === 'leave';
+  }
+
+  /**
+   * Asks, over the page, what to do about a page that has stopped responding.
+   * @param site The site.
+   * @returns Returns the choice, or `undefined` when the prompt was dismissed.
+   */
+  public async askUnresponsive(site: string): Promise<UnresponsiveChoice | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'This page isn’t responding',
+        icon: 'hourglass',
+        message: `${site} has stopped responding. You can wait for it, or stop it and reload it later.`,
+        fields: [],
+        buttons: [
+          { id: UnresponsiveChoice.Stop, label: 'Stop Page', role: DialogButtonRole.Destructive },
+          { id: UnresponsiveChoice.Wait, label: 'Wait', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    return result?.buttonId === UnresponsiveChoice.Stop ? UnresponsiveChoice.Stop : UnresponsiveChoice.Wait;
+  }
+
+  /**
+   * Tells the user something about the page, over it, for a few seconds.
+   * @param title The heading.
+   * @param icon Its icon.
+   * @param message What to say.
+   */
+  public async showPageNotice(title: string, icon: string, message: string): Promise<void> {
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      title,
+      icon,
+      message,
+      buttons: [],
+      durationMs: 8000,
+    });
+  }
+
+  /**
+   * Asks, over the page, which of the user's certificates to send a site that asks for one.
+   * @returns Returns the index of the one chosen, or `undefined` for Don't Send.
+   */
+  public async askClientCertificate(host: string, labels: ReadonlyArray<string>): Promise<number | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'Send a certificate?',
+        icon: 'certificate',
+        message: `${host} asks for one of your certificates, which tells it who you are.`,
+        fields: [
+          {
+            id: 'certificate',
+            kind: DialogFieldKind.Select,
+            label: 'Certificate',
+            value: '0',
+            options: labels.map((label: string, index: number): DialogOption => ({ value: String(index), label })),
+          },
+        ],
+        buttons: [
+          { id: 'none', label: 'Don’t Send', role: DialogButtonRole.Cancel },
+          { id: 'send', label: 'Send', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const index: number = Number(result?.values['certificate']);
+    return result?.buttonId === 'send' && Number.isInteger(index) && index >= 0 && index < labels.length
+      ? index
+      : undefined;
+  }
+
+  /**
+   * Asks, over the page, whether to save (or update) the sign-in the user just sent.
+   * @returns Returns the choice, or `undefined` for Not Now.
+   */
+  public async askSaveLogin(question: SaveLoginQuestion): Promise<SaveLoginChoice | undefined> {
+    const site: string = hostOf(question.origin) ?? question.origin;
+    const who: string = question.username === '' ? 'this site' : question.username;
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTopRight(),
+      PopupPlacement.BelowEnd,
+      {
+        title: question.isUpdate ? 'Update the saved password?' : 'Save password?',
+        icon: 'key',
+        message:
+          `For ${who} on ${site}. Orbit keeps it on this computer, encrypted with the system keychain, and ` +
+          'offers it on this site only.',
+        fields: [],
+        buttons: [
+          { id: 'never', label: 'Never for This Site', role: DialogButtonRole.Secondary },
+          { id: 'not-now', label: 'Not Now', role: DialogButtonRole.Cancel },
+          { id: 'save', label: question.isUpdate ? 'Update' : 'Save', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    switch (result?.buttonId) {
+      case 'save':
+        return SaveLoginChoice.Save;
+      case 'never':
+        return SaveLoginChoice.Never;
+      default:
+        return undefined;
+    }
+  }
+
+  /**
+   * Shows the site's saved sign-ins under the field the user moved into, in this window's tab.
+   * @param box Where the field sits in the page.
+   * @returns Returns the id of the sign-in chosen.
+   */
+  public async chooseLogin(box: SignInFieldBox, logins: ReadonlyArray<SavedLogin>): Promise<string | undefined> {
+    if (!this.pageBounds.isVisible) {
+      return undefined;
+    }
+    const entries: MenuEntries = new MenuEntries().heading('Saved sign-ins');
+    for (const login of logins.slice(0, 20)) {
+      entries.item(login.id, login.username === '' ? '(no username)' : login.username, { icon: 'key' });
+    }
+    const anchor: PopupAnchor = {
+      x: this.pageBounds.x + Math.max(0, box.x),
+      y: this.pageBounds.y + Math.max(0, box.y),
+      width: box.width,
+      height: box.height,
+    };
+    const choice: string | undefined = await this.dependencies.popups.showMenu(
+      anchor,
+      PopupPlacement.BelowStart,
+      'Saved sign-ins',
+      entries.build(),
+    );
+    return logins.some((login: SavedLogin): boolean => login.id === choice) ? choice : undefined;
+  }
+
+  /**
+   * Shows one of the window's tabs and brings the window to the front on the browser, as tab search
+   * does from any window.
+   * @param tabId The tab.
+   */
+  public showTab(tabId: TabId): void {
+    if (this.dependencies.tabs.tab(tabId) === undefined) {
+      return;
+    }
+    this.dependencies.tabs.activate(tabId);
+    this.dependencies.events.showBrowser();
+    this.dependencies.shell.bringToFront();
+  }
+
+  /**
+   * Opens a link another app handed Orbit as a new tab here, and brings the window to the front on
+   * the browser.
+   * @param url The link, already checked.
+   */
+  public openIncomingLink(url: string): void {
+    this.dependencies.tabs.openWhenReady(url);
+    this.dependencies.events.showBrowser();
+    this.dependencies.shell.bringToFront();
+  }
+
+  /**
+   * Takes the window to a new message in Orbit's mail, filled from a `mailto:` link in a page.
+   * @param mailto The link.
+   */
+  public composeMail(mailto: string): void {
+    this.dependencies.events.composeMail(mailto);
+  }
+
+  /**
+   * Tells, over the page, that it tried to open a pop-up without a click.
+   * @param site The site.
+   * @returns Returns `true` when the user chose to always allow the site's pop-ups.
+   */
+  public async explainBlockedPopup(site: string): Promise<boolean> {
+    const choice: string | undefined = await this.dependencies.popups.showNotice(
+      this.pageTopRight(),
+      PopupPlacement.BelowEnd,
+      {
+        title: 'Pop-up blocked',
+        icon: 'app-window',
+        message: `${site} tried to open a window without a click.`,
+        buttons: [{ id: 'allow', label: `Always Allow on ${site}`, role: DialogButtonRole.Secondary }],
+        durationMs: blockedPopupNoticeMs,
+      },
+    );
+    return choice === 'allow';
+  }
+
+  /** Says, over the page gone full screen, how to come back. */
+  public async explainFullScreen(): Promise<void> {
+    // Once the window has grown to the screen: a pop-up shown while it moves is put away.
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, fullScreenSettleMs);
+    });
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      message: 'Press Esc to leave full screen',
+      icon: 'arrows-maximize',
+      buttons: [],
+      durationMs: fullScreenNoticeMs,
+    });
+  }
+
   /** Explains, over the page, why a passkey request was declined. */
   public async explainPasskey(site: string): Promise<void> {
     await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
@@ -378,6 +909,30 @@ export class BrowserWindowController {
     });
   }
 
+  // Asks, then clears a site's cookies (its subdomains' too) and what its page stored, and reloads it.
+  private async clearSiteData(tab: TabState, site: string): Promise<void> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: `Clear data for ${site}?`,
+        icon: 'trash',
+        message: 'Its cookies and what its pages stored on this computer are removed. This signs you out of it.',
+        fields: [],
+        buttons: [
+          { id: 'cancel', label: 'Cancel', role: DialogButtonRole.Cancel },
+          { id: 'clear', label: 'Clear', role: DialogButtonRole.Destructive },
+        ],
+      },
+    );
+    if (result?.buttonId !== 'clear') {
+      return;
+    }
+    const origin: string = new URL(tab.url).origin;
+    await this.dependencies.site.clearSite(site, [origin]);
+    this.dependencies.tabs.run(tab.id, TabCommand.Reload);
+  }
+
   public async clearBrowsingData(): Promise<void> {
     if (this.dependencies.isPrivate) {
       return;
@@ -388,8 +943,17 @@ export class BrowserWindowController {
       {
         title: 'Clear browsing data',
         icon: 'trash',
-        message: 'This clears it from every window. Bookmarks and passwords saved by sites are kept.',
+        message:
+          'This clears it from every window. Bookmarks and passwords saved by sites are kept. Only history ' +
+          'can be cleared by time; the rest is cleared in full.',
         fields: [
+          {
+            id: 'range',
+            kind: DialogFieldKind.Select,
+            label: 'History from',
+            value: 'all',
+            options: clearRanges.map((range: ClearRange): DialogOption => ({ value: range.id, label: range.label })),
+          },
           { id: 'history', kind: DialogFieldKind.Checkbox, label: 'Browsing history', value: 'true' },
           {
             id: 'siteData',
@@ -411,7 +975,11 @@ export class BrowserWindowController {
       return;
     }
     const isChosen: (id: string) => boolean = (id: string): boolean => result.values[id] === 'true';
+    const range: ClearRange | undefined = clearRanges.find(
+      (each: ClearRange): boolean => each.id === result.values['range'],
+    );
     await this.dependencies.commands.clearBrowsingData({
+      historySince: range?.ms === undefined ? undefined : Date.now() - range.ms,
       history: isChosen('history'),
       siteData: isChosen('siteData'),
       cache: isChosen('cache'),
@@ -463,8 +1031,20 @@ export class BrowserWindowController {
       case AppCommand.FindPrevious:
         this.dependencies.events.command(ShellCommand.FindPrevious);
         return;
+      case AppCommand.SavePage: {
+        // Only while the browser shows, and for a web page.
+        const view: PageView | undefined = active === undefined ? undefined : tabs.view(active);
+        const tab: TabState | undefined = active === undefined ? undefined : tabs.tab(active);
+        if (tabs.isVisible && view !== undefined && tab?.internalPage === undefined && tab?.error === undefined) {
+          void this.savePage(view, tab?.title ?? 'Page', false);
+        }
+        return;
+      }
       case AppCommand.ToggleSidePanel:
         this.dependencies.events.command(ShellCommand.ToggleSidePanel);
+        return;
+      case AppCommand.SearchTabs:
+        this.dependencies.events.command(ShellCommand.SearchTabs);
         return;
       case AppCommand.ShowHistory:
         tabs.showInternal(InternalPage.History);
@@ -610,17 +1190,46 @@ export class BrowserWindowController {
     }
   }
 
-  // A tab's page belongs to its window's tab manager and view factory, so the tab is reopened at its
-  // address in a new window of the same kind and closed here, rather than its live page moved: what
-  // the page held (a form half filled, its scroll) is lost, as when a tab is reopened.
-  private moveToNewWindow(tabId: TabId): void {
+  /**
+   * Moves a tab into a new window, its page still running: what it held (a form half filled, a video
+   * playing) goes with it. A private window's tab is reopened at its address in a new private window
+   * instead, as each private window keeps its pages in a session of its own.
+   * @param tabId The tab.
+   * @param at Where on the screen it was dropped, when dragged out of the strip.
+   */
+  public moveToNewWindow(tabId: TabId, at?: { readonly x: number; readonly y: number }): void {
     const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
-    const url: string | undefined = tabs.reopenableUrl(tabId);
-    if (url === undefined || this.lock.lockTabs || tabs.state.tabs.length < 2) {
+    if (this.lock.lockTabs || tabs.state.tabs.length < 2 || tabs.tab(tabId) === undefined) {
       return;
     }
-    this.dependencies.commands.openUrlInNewWindow(url, this.dependencies.isPrivate);
-    tabs.close(tabId);
+    if (!this.dependencies.isPrivate) {
+      this.dependencies.commands.moveTabToNewWindow(this, tabId, at);
+      return;
+    }
+    const url: string | undefined = tabs.reopenableUrl(tabId);
+    if (url !== undefined) {
+      this.dependencies.commands.openUrlInNewWindow(url, true);
+      tabs.close(tabId);
+    }
+  }
+
+  /** Goes back or forward in the tab showing, as the mouse's buttons and a swipe do. */
+  public goInHistory(isBack: boolean): void {
+    const active: TabId | undefined = this.dependencies.tabs.state.activeTabId;
+    if (active !== undefined && this.dependencies.tabs.isVisible) {
+      this.dependencies.tabs.run(active, isBack ? TabCommand.Back : TabCommand.Forward);
+    }
+  }
+
+  /**
+   * Takes in a tab dragged onto this window's strip from another window.
+   * @param tabId The tab.
+   * @param index Where in the strip.
+   */
+  public takeTab(tabId: TabId, index: number): void {
+    if (!this.lock.lockTabs) {
+      this.dependencies.commands.moveTabToWindow(tabId, this, index);
+    }
   }
 
   private async runBrowserMenu(choice: string | undefined): Promise<void> {
@@ -778,6 +1387,15 @@ export class BrowserWindowController {
       case PageMenuCommand.CopyImageAddress:
         this.dependencies.clipboard.writeText(request.imageUrl);
         return true;
+      case PageMenuCommand.OpenMediaInNewTab:
+        tabs.openUrl(request.mediaUrl ?? '', true);
+        return true;
+      case PageMenuCommand.SaveMedia:
+        view?.download(request.mediaUrl ?? '');
+        return true;
+      case PageMenuCommand.CopyMediaAddress:
+        this.dependencies.clipboard.writeText(request.mediaUrl ?? '');
+        return true;
       default:
         return false;
     }
@@ -836,12 +1454,57 @@ export class BrowserWindowController {
         this.viewSource(request.pageUrl);
         return;
       case PageMenuCommand.Inspect:
-        if (!this.dependencies.isPackaged) {
+        if (!this.dependencies.isPackaged || this.dependencies.developerTools?.() === true) {
           tabs.run(tabId, TabCommand.Inspect);
+        }
+        return;
+      case PageMenuCommand.LookUp:
+        view?.lookUpSelection();
+        return;
+      case PageMenuCommand.ReloadFrame:
+        view?.reloadMenuFrame();
+        return;
+      case PageMenuCommand.Print:
+        view?.print();
+        return;
+      case PageMenuCommand.SavePage:
+      case PageMenuCommand.SavePdf:
+        if (view !== undefined) {
+          void this.savePage(view, tabs.tab(tabId)?.title ?? 'Page', choice === PageMenuCommand.SavePdf);
         }
         return;
       default:
         return;
+    }
+  }
+
+  // Save Page As and Save as PDF: asks where, then writes the page there; a notice says if it failed.
+  private async savePage(view: PageView, title: string, isPdf: boolean): Promise<void> {
+    try {
+      await this.dependencies.commands.savePage(view, title, isPdf);
+    } catch {
+      await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+        title: 'Not saved',
+        icon: 'alert-triangle',
+        message: 'Orbit could not save this page. Try again, or choose another folder.',
+        buttons: [],
+        durationMs: keptNoticeMs,
+      });
+    }
+  }
+
+  // What was copied, cut to an address's length, goes where the address bar would take it.
+  private pasteAndGo(text: string): void {
+    const input: string = text.trim().replace(/\s+/g, ' ').slice(0, pastedLength);
+    const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
+    const active: TabId | undefined = tabs.state.activeTabId;
+    if (input === '') {
+      return;
+    }
+    if (active === undefined) {
+      tabs.newTab(input);
+    } else {
+      tabs.navigate(active, input);
     }
   }
 
@@ -870,6 +1533,45 @@ export class BrowserWindowController {
   private pageTopRight(): PopupAnchor {
     return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
   }
+}
+
+// A tab menu's "Move Tab to …" choice names the window it moves to.
+function moveTargetOf(choice: string | undefined): number | undefined {
+  const match: RegExpExecArray | null = /^move-to-window:(\d+)$/.exec(choice ?? '');
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+/** How far back Clear Browsing Data clears history. */
+interface ClearRange {
+  readonly id: string;
+  readonly label: string;
+  /** How far back, or `undefined` for all of it. */
+  readonly ms: number | undefined;
+}
+
+const hourMs: number = 60 * 60 * 1000;
+const clearRanges: ReadonlyArray<ClearRange> = [
+  { id: 'hour', label: 'The last hour', ms: hourMs },
+  { id: 'day', label: 'The last 24 hours', ms: 24 * hourMs },
+  { id: 'week', label: 'The last 7 days', ms: 7 * 24 * hourMs },
+  { id: 'month', label: 'The last 4 weeks', ms: 28 * 24 * hourMs },
+  { id: 'all', label: 'All time', ms: undefined },
+];
+
+function describeBlocked(count: number): string {
+  if (count === 0) {
+    return 'Nothing blocked on this page';
+  }
+  return count === 1
+    ? '1 ad or tracker blocked on this page'
+    : `${String(count)} ads and trackers blocked on this page`;
+}
+
+// From a page's third prompt on, the user may stop it asking (see `PagePromptGuard`).
+function stopField(offerStop: boolean): ReadonlyArray<DialogField> {
+  return offerStop
+    ? [{ id: 'stop', kind: DialogFieldKind.Checkbox, label: 'Stop this page asking', value: 'false' }]
+    : [];
 }
 
 function tabCommandFor(command: AppCommand): TabCommand {

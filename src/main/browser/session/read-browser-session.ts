@@ -3,13 +3,18 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import { windowLockSchema } from '@shared/browser/window-lock-schema';
 import type { ZodSafeParseResult } from 'zod';
 
+import type { ClosedTab } from '../closed-tab';
+import { keepTabHistory, mostHistoryEntries } from '../keep-tab-history';
 import type { SavedTab } from '../saved-tab';
+import type { TabHistory } from '../tab-history';
 import type { BrowserSessionState } from './browser-session-state';
 import type { SavedWindow } from './saved-window';
 import type { WindowPlacement } from './window-placement';
 
 const mostWindows: number = 50;
 const mostTabs: number = 500;
+const mostClosedWindows: number = 10;
+const mostClosedTabs: number = 25;
 
 /**
  * Reads a saved session. Ported from Neo's `session.json` reader: Orbit's own version 2, Neo's
@@ -40,7 +45,15 @@ export function readBrowserSession(value: unknown): BrowserSessionState | undefi
     }
     read.push(window);
   }
-  return { version: 2, windows: read };
+  // Closed windows are a convenience: any that can't be read are left out, never the session.
+  const closed: unknown = value['closedWindows'];
+  const closedWindows: Array<SavedWindow> = (Array.isArray(closed) ? closed.slice(-mostClosedWindows) : []).flatMap(
+    (candidate: unknown): Array<SavedWindow> => {
+      const window: SavedWindow | undefined = isRecord(candidate) ? readWindow(candidate, 'placement') : undefined;
+      return window === undefined ? [] : [window];
+    },
+  );
+  return closedWindows.length === 0 ? { version: 2, windows: read } : { version: 2, windows: read, closedWindows };
 }
 
 function readWindow(value: Readonly<Record<string, unknown>>, placementKey: string): SavedWindow | undefined {
@@ -59,14 +72,57 @@ function readWindow(value: Readonly<Record<string, unknown>>, placementKey: stri
     if (!isRecord(tab) || typeof tab['url'] !== 'string' || typeof tab['title'] !== 'string') {
       return undefined;
     }
-    savedTabs.push({ url: tab['url'], title: tab['title'], isPinned: tab['isPinned'] === true });
+    const saved: SavedTab = { url: tab['url'], title: tab['title'], isPinned: tab['isPinned'] === true };
+    const history: TabHistory | undefined = readHistory(tab['history']);
+    savedTabs.push(history === undefined ? saved : { ...saved, history });
   }
-  return {
+  const closedTabs: ReadonlyArray<ClosedTab> = readClosedTabs(value['closedTabs']);
+  const window: SavedWindow = {
     placement: isPlacement(placement) ? placement : undefined,
     tabs: savedTabs,
     activeIndex,
     lock: readLock(value),
   };
+  return closedTabs.length === 0 ? window : { ...window, closedTabs };
+}
+
+// A tab's back and forward list, kept to web pages; anything odd is dropped, never the tab.
+function readHistory(value: unknown): TabHistory | undefined {
+  if (!isRecord(value) || !Array.isArray(value['entries']) || !isCount(value['index'])) {
+    return undefined;
+  }
+  const entries: Array<{ url: string; title: string }> = [];
+  for (const entry of value['entries'].slice(0, mostHistoryEntries * 2)) {
+    if (!isRecord(entry) || typeof entry['url'] !== 'string' || typeof entry['title'] !== 'string') {
+      return undefined;
+    }
+    entries.push({ url: entry['url'], title: entry['title'] });
+  }
+  return keepTabHistory(entries, value['index']);
+}
+
+function readClosedTabs(value: unknown): ReadonlyArray<ClosedTab> {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.slice(-mostClosedTabs).flatMap((tab: unknown): Array<ClosedTab> => {
+    if (
+      !isRecord(tab) ||
+      typeof tab['url'] !== 'string' ||
+      typeof tab['title'] !== 'string' ||
+      !isCount(tab['index'])
+    ) {
+      return [];
+    }
+    const closed: ClosedTab = {
+      url: tab['url'],
+      title: tab['title'],
+      index: tab['index'],
+      isPinned: tab['isPinned'] === true,
+    };
+    const history: TabHistory | undefined = readHistory(tab['history']);
+    return [history === undefined ? closed : { ...closed, history }];
+  });
 }
 
 function readLock(value: Readonly<Record<string, unknown>>): WindowLock | undefined {

@@ -49,9 +49,17 @@ export class AddressBar {
   public readonly tab: InputSignal<TabState | undefined> = input<TabState | undefined>(undefined);
   public readonly isBookmarked: InputSignal<boolean> = input<boolean>(false);
   public readonly isSidePanelOpen: InputSignal<boolean> = input<boolean>(false);
+  /** Whether reader view is showing the tab's article. */
+  public readonly isReaderOpen: InputSignal<boolean> = input<boolean>(false);
+  /** Reader view on or off, for a page that looks like an article. */
+  public readonly toggleReader: OutputEmitterRef<void> = output();
   public readonly navigate: OutputEmitterRef<string> = output<string>();
   public readonly runCommand: OutputEmitterRef<TabCommand> = output<TabCommand>();
   public readonly openMenu: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
+  /** The shield: what was blocked on the page, and blocking on or off for its site. */
+  public readonly openShield: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
+  /** The padlock: the connection and the site's cookies. */
+  public readonly openSiteMenu: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
   public readonly editBookmark: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
   public readonly toggleSidePanel: OutputEmitterRef<void> = output();
 
@@ -63,6 +71,15 @@ export class AddressBar {
     const tab: TabState | undefined = this.tab();
     return tab !== undefined && tab.internalPage === undefined && tab.error === undefined;
   });
+  protected readonly blockedLabel: Signal<string> = computed<string>((): string => {
+    const count: number = this.tab()?.blockedCount ?? 0;
+    return count === 0
+      ? 'Ad and tracker blocking'
+      : `${String(count)} ${count === 1 ? 'ad or tracker' : 'ads and trackers'} blocked on this page`;
+  });
+  protected readonly isSecure: Signal<boolean> = computed<boolean>(
+    (): boolean => this.tab()?.url.startsWith('https://') === true,
+  );
   protected readonly siteIcon: Signal<string> = computed<string>((): string => {
     const tab: TabState | undefined = this.tab();
     if (tab?.internalPage !== undefined) {
@@ -92,6 +109,10 @@ export class AddressBar {
   private suggestions: ReadonlyArray<Suggestion> = [];
   private selectedIndex: number = -1;
   private typed: string = '';
+  /** The address filled in as the user typed, if any. */
+  private completion: Suggestion | undefined = undefined;
+  /** Counts what is typed, so only the latest key's suggestions fill anything in. */
+  private inputs: number = 0;
 
   public constructor(
     formBuilder: NonNullableFormBuilder,
@@ -116,7 +137,7 @@ export class AddressBar {
     effect((): void => {
       const suggestion: Suggestion | undefined = store.chosenSuggestion();
       if (suggestion !== undefined) {
-        this.go(suggestion.url);
+        this.choose(suggestion);
       }
     });
   }
@@ -154,11 +175,26 @@ export class AddressBar {
     }
   }
 
-  protected async onInput(): Promise<void> {
+  protected async onInput(event?: Event): Promise<void> {
     this.isEditing.set(true);
     this.typed = this.form.controls.address.value;
     this.selectedIndex = -1;
+    this.completion = undefined;
+    const sequence: number = ++this.inputs;
     await this.refresh();
+    // Typing (never deleting) fills in the rest of an address the user has been to, selected, so
+    // the next key replaces it and Backspace takes it away. Only for the latest key: suggestions
+    // for an earlier one may arrive after it.
+    const isTyping: boolean = !(event instanceof InputEvent) || event.inputType.startsWith('insert');
+    if (isTyping && sequence === this.inputs) {
+      this.complete();
+    }
+  }
+
+  protected onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    const element: HTMLInputElement | undefined = this.field()?.nativeElement;
+    void this.store.showAddressMenu(element !== undefined && element.selectionStart !== element.selectionEnd);
   }
 
   protected async onArrow(event: Event, step: number): Promise<void> {
@@ -175,12 +211,60 @@ export class AddressBar {
 
   protected submit(): void {
     const chosen: Suggestion | undefined = this.suggestions[this.selectedIndex];
-    this.go(chosen?.url ?? this.form.controls.address.value.trim());
+    const completion: Suggestion | undefined = this.completion;
+    if (chosen !== undefined) {
+      this.choose(chosen);
+    } else if (completion?.inline !== undefined && this.form.controls.address.value === completion.inline) {
+      this.go(completion.url);
+    } else {
+      this.go(this.form.controls.address.value.trim());
+    }
+  }
+
+  // An address already open in another tab switches to it; anything else goes where it says.
+  private choose(suggestion: Suggestion): void {
+    if (suggestion.tabId === undefined) {
+      this.go(suggestion.url);
+      return;
+    }
+    this.closeSuggestions();
+    this.isEditing.set(false);
+    void this.store.activate(suggestion.tabId);
+    this.field()?.nativeElement.blur();
+  }
+
+  private complete(): void {
+    const first: Suggestion | undefined = this.suggestions[0];
+    const element: HTMLInputElement | undefined = this.field()?.nativeElement;
+    const inline: string | undefined = first?.inline;
+    if (
+      element === undefined ||
+      inline === undefined ||
+      this.form.controls.address.value !== this.typed ||
+      !inline.toLowerCase().startsWith(this.typed.toLowerCase())
+    ) {
+      return;
+    }
+    this.completion = first;
+    this.form.controls.address.setValue(inline);
+    element.setSelectionRange(this.typed.length, inline.length);
   }
 
   protected menu(event: Event): void {
     if (event.currentTarget instanceof Element) {
       this.openMenu.emit(anchorOf(event.currentTarget));
+    }
+  }
+
+  protected padlock(event: Event): void {
+    if (event.currentTarget instanceof Element) {
+      this.openSiteMenu.emit(anchorOf(event.currentTarget));
+    }
+  }
+
+  protected shield(event: Event): void {
+    if (event.currentTarget instanceof Element) {
+      this.openShield.emit(anchorOf(event.currentTarget));
     }
   }
 
@@ -214,5 +298,6 @@ export class AddressBar {
     this.suggestions = [];
     this.selectedIndex = -1;
     this.typed = '';
+    this.completion = undefined;
   }
 }

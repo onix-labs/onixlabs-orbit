@@ -34,4 +34,19 @@
       }
     </ul>
   }
+  @if (topSites().length > 0) {
+    <h2 class="start__subheading">Most visited</h2>
+    <ul class="start__shortcuts" aria-label="Most visited" data-testid="top-sites">
+      @for (site of topSites(); track site.url) {
+        <li>
+          <button type="button" class="start__shortcut" [attr.title]="site.url" (click)="navigate.emit(site.url)">
+            <span class="start__badge"><pebble-icon name="clock" /></span>
+            <span class="start__name">{{ site.title === '' ? hostOf(site.url) : site.title }}</span>
+            <span class="start__host">{{ hostOf(site.url) }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  <ng-content />
 </section>

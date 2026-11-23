@@ -3,8 +3,10 @@ import { classifyLoadError } from '@shared/browser/classify-load-error';
 import { InternalPage } from '@shared/browser/internal-page';
 import { internalPageUrl } from '@shared/browser/internal-page-url';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { PageError } from '@shared/browser/page-error';
+import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { parseInternalPage } from '@shared/browser/parse-internal-page';
-import { resolveAddress } from '@shared/browser/resolve-address';
+import { resolveInput } from '@shared/browser/resolve-input';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
@@ -29,12 +31,16 @@ import type { SavedTab } from './saved-tab';
 import type { SavedTabs } from './saved-tabs';
 import type { TabEntry } from './tab-entry';
 import type { TabManagerDependencies } from './tab-manager-dependencies';
+import { SilentPageViewObserver } from './silent-page-view-observer';
+import type { TabHistory } from './tab-history';
 import { TabObserver } from './tab-observer';
 
 const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
 const closedTabsKept: number = 25;
 // A navigation replaced by another reports this; it is not a failure worth showing.
 const abortedCode: number = -3;
+// Blocked requests come in bursts; the window hears of them once a burst has passed.
+const countDelayMs: number = 250;
 
 const internalTitles: Readonly<Record<InternalPage, string>> = {
   [InternalPage.NewTab]: 'New Tab',
@@ -56,6 +62,8 @@ export class TabManager extends PageReports {
   private lock: WindowLock = unlockedWindow;
   private readonly closed: Array<ClosedTab> = [];
   private pendingRestore: SavedTabs | undefined = undefined;
+  private countTimer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private readonly pendingLinks: Array<string> = [];
 
   public constructor(private readonly dependencies: TabManagerDependencies) {
     super();
@@ -116,12 +124,33 @@ export class TabManager extends PageReports {
     }
     const saved: SavedTabs | undefined = this.pendingRestore;
     this.pendingRestore = undefined;
+    const links: ReadonlyArray<string> = this.pendingLinks.splice(0);
     if (saved !== undefined && saved.tabs.length > 0) {
       this.restore(saved);
-      return this.changed();
+    } else if (links.length === 0) {
+      this.open(this.dependencies.homePage(), { activate: true });
     }
-    this.open(this.dependencies.homePage(), { activate: true });
+    // A link another app handed over opens after what is restored, and shows.
+    for (const link of links) {
+      this.open(link, { activate: true });
+    }
     return this.changed();
+  }
+
+  /**
+   * Opens a web address in a new tab that shows, as a link another app hands over does: at once if
+   * the window has its tabs, else as soon as it asks for them.
+   * @param url The address; only web addresses open.
+   */
+  public openWhenReady(url: string): void {
+    if (!isWebUrl(url)) {
+      return;
+    }
+    if (this.order.length > 0) {
+      this.openUrl(url, false);
+    } else {
+      this.pendingLinks.push(url);
+    }
   }
 
   /**
@@ -172,15 +201,52 @@ export class TabManager extends PageReports {
     return this.changed();
   }
 
+  /**
+   * Closes a tab once its page agrees: at once, unless the page says it has unsaved changes, when
+   * the user is asked first (and the tab stays if they choose to).
+   * @param id The tab.
+   * @returns Returns the window's tabs.
+   */
   public close(id: TabId): BrowserState {
-    if (this.lock.lockTabs) {
-      return this.state;
+    this.closeWhenAllowed(id, (): void => undefined);
+    return this.state;
+  }
+
+  /**
+   * Closes a tab as `close` does, and says once it has closed or its page kept it.
+   * @param id The tab.
+   * @returns Returns whether the tab closed.
+   */
+  public async closeConfirmed(id: TabId): Promise<boolean> {
+    return new Promise<boolean>((resolve: (closed: boolean) => void): void => {
+      this.closeWhenAllowed(id, resolve);
+    });
+  }
+
+  private closeWhenAllowed(id: TabId, done: (closed: boolean) => void): void {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (this.lock.lockTabs || entry === undefined) {
+      done(false);
+      return;
     }
-    this.remove(id);
-    if (this.order.length === 0) {
-      this.openInternal(InternalPage.NewTab);
-    }
-    return this.changed();
+    entry.view.confirmClose(
+      (): void => {
+        // The tab may have gone another way while its page was deciding.
+        if (this.tabs.get(id) !== entry) {
+          done(false);
+          return;
+        }
+        this.remove(id);
+        if (this.order.length === 0) {
+          this.openInternal(InternalPage.NewTab);
+        }
+        this.changed();
+        done(true);
+      },
+      (): void => {
+        done(false);
+      },
+    );
   }
 
   /** Closes every tab but this one and the pinned ones. */
@@ -227,12 +293,44 @@ export class TabManager extends PageReports {
     return entry === undefined ? undefined : (entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url);
   }
 
+  /**
+   * Carries on to a site whose certificate failed, as the user chose on its error page: trusts that
+   * certificate for the site until Orbit quits (or the private window closes), and loads it again.
+   * Refused where the error page offered no such choice, checked again now.
+   * @param id The tab.
+   * @returns Returns the window's tabs.
+   */
+  public proceedPastCertificate(id: TabId): BrowserState {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    const error: PageError | undefined = entry?.state.error;
+    if (entry !== undefined && error?.kind === PageErrorKind.NotSecure) {
+      // A site with no secure connection, opened over plain `http:` as the user chose.
+      this.dependencies.upgrades.allowPlain(error.url);
+      this.loadInto(entry, error.url);
+      return this.changed();
+    }
+    if (entry === undefined || error?.certificate?.canProceed !== true) {
+      return this.state;
+    }
+    if (this.dependencies.certificates.proceed(error.url, error.certificate)) {
+      this.loadInto(entry, error.url);
+    }
+    return this.changed();
+  }
+
   public reopenClosed(): BrowserState {
     const last: ClosedTab | undefined = this.closed.pop();
     if (last === undefined) {
       return this.state;
     }
-    const id: TabId = this.open(last.url, { activate: true, isPinned: last.isPinned, title: last.title });
+    // Its back and forward list comes back with it, as it does after a restart.
+    const id: TabId = this.open(last.url, {
+      activate: true,
+      isPinned: last.isPinned,
+      title: last.title,
+      lazy: true,
+      history: last.history,
+    });
     this.moveTo(id, last.index);
     return this.changed();
   }
@@ -322,7 +420,7 @@ export class TabManager extends PageReports {
       this.placeActive();
       return this.changed();
     }
-    this.loadInto(entry, resolveAddress(input, this.dependencies.searchUrl()));
+    this.loadInto(entry, resolveInput(input, this.dependencies.searchUrl(), this.dependencies.searchShortcuts()));
     return this.changed();
   }
 
@@ -399,6 +497,16 @@ export class TabManager extends PageReports {
     }
   }
 
+  /** The tabs closed in the window, oldest first, as a session keeps them. */
+  public get closedTabs(): ReadonlyArray<ClosedTab> {
+    return [...this.closed];
+  }
+
+  /** Starts from the tabs closed before the last restart, so ⇧⌘T reopens them. */
+  public restoreClosedTabs(tabs: ReadonlyArray<ClosedTab>): void {
+    this.closed.splice(0, this.closed.length, ...tabs.slice(-closedTabsKept));
+  }
+
   /** The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. */
   public snapshot(): SavedTabs {
     const tabs: Array<SavedTab> = this.order.flatMap((id: TabId): Array<SavedTab> => {
@@ -407,12 +515,20 @@ export class TabManager extends PageReports {
         return [];
       }
       const url: string = entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url;
-      return [{ url, title: entry.state.title, isPinned: entry.state.isPinned }];
+      const history: TabHistory | undefined = this.historyOf(entry);
+      return [
+        history === undefined
+          ? { url, title: entry.state.title, isPinned: entry.state.isPinned }
+          : { url, title: entry.state.title, isPinned: entry.state.isPinned, history },
+      ];
     });
     return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, this.order.indexOf(this.activeId)) };
   }
 
   public dispose(): void {
+    if (this.countTimer !== undefined) {
+      clearTimeout(this.countTimer);
+    }
     for (const entry of this.tabs.values()) {
       entry.view.close();
     }
@@ -423,7 +539,13 @@ export class TabManager extends PageReports {
 
   private restore(saved: SavedTabs): void {
     const ids: Array<TabId> = saved.tabs.map((tab: SavedTab): TabId =>
-      this.open(tab.url, { activate: false, isPinned: tab.isPinned, title: tab.title, lazy: true }),
+      this.open(tab.url, {
+        activate: false,
+        isPinned: tab.isPinned,
+        title: tab.title,
+        lazy: true,
+        history: tab.history,
+      }),
     );
     // Pinned tabs come first even if a hand-edited session lists them later.
     this.order = [
@@ -439,7 +561,7 @@ export class TabManager extends PageReports {
   private openInput(input: string, activate: boolean): void {
     const page: InternalPage | undefined = parseInternalPage(input);
     if (page === undefined) {
-      this.open(resolveAddress(input, this.dependencies.searchUrl()), { activate });
+      this.open(resolveInput(input, this.dependencies.searchUrl(), this.dependencies.searchShortcuts()), { activate });
     } else {
       this.openInternal(page);
     }
@@ -462,6 +584,9 @@ export class TabManager extends PageReports {
           ? this.webState(id, url, options.title ?? url, isPinned)
           : this.internalState(id, restoredPage, isPinned),
       pendingUrl: restoredPage === undefined && options.lazy === true ? url : undefined,
+      pendingHistory: restoredPage === undefined && options.lazy === true ? options.history : undefined,
+      lastShownAt: this.dependencies.now(),
+      isBusy: false,
       recordedUrl: undefined,
     };
     this.tabs.set(id, entry);
@@ -491,6 +616,7 @@ export class TabManager extends PageReports {
       isAudible: false,
       isMuted: false,
       zoomFactor: 1,
+      blockedCount: 0,
       internalPage: undefined,
       error: undefined,
     };
@@ -503,8 +629,9 @@ export class TabManager extends PageReports {
     };
   }
 
-  private loadInto(entry: TabEntry, url: string): void {
+  private loadInto(entry: TabEntry, url: string, history?: TabHistory): void {
     entry.pendingUrl = undefined;
+    entry.pendingHistory = undefined;
     // The zoom shown is the site's; it reaches the page once the page shows the site.
     entry.state = {
       ...entry.state,
@@ -514,7 +641,11 @@ export class TabManager extends PageReports {
       isLoading: true,
       zoomFactor: this.zoomFor(url),
     };
-    entry.view.load(url);
+    if (history === undefined) {
+      entry.view.load(url);
+    } else {
+      entry.view.restoreHistory(history);
+    }
     this.placeActive();
   }
 
@@ -571,12 +702,14 @@ export class TabManager extends PageReports {
     }
     const index: number = this.order.indexOf(id);
     if (entry.state.internalPage !== InternalPage.NewTab) {
-      this.closed.push({
+      const history: TabHistory | undefined = this.historyOf(entry);
+      const closedTab: ClosedTab = {
         url: entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url,
         title: entry.state.title,
         index,
         isPinned: entry.state.isPinned,
-      });
+      };
+      this.closed.push(history === undefined ? closedTab : { ...closedTab, history });
       if (this.closed.length > closedTabsKept) {
         this.closed.shift();
       }
@@ -591,6 +724,50 @@ export class TabManager extends PageReports {
         this.show(neighbour);
       }
     }
+  }
+
+  /**
+   * Takes a tab out of this window, its page still running (its form, its scroll, its sound), for
+   * another window's tab manager to adopt. Its neighbour shows in its place.
+   * @param id The tab.
+   * @returns Returns the tab, or `undefined` when it isn't here.
+   */
+  public detach(id: TabId): TabEntry | undefined {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry === undefined) {
+      return undefined;
+    }
+    const index: number = this.order.indexOf(id);
+    entry.view.hide();
+    this.dependencies.views.release(entry.view);
+    this.tabs.delete(id);
+    this.order = this.order.filter((candidate: TabId): boolean => candidate !== id);
+    if (this.activeId === id) {
+      this.activeId = undefined;
+      const neighbour: TabId | undefined = this.order[Math.min(index, this.order.length - 1)];
+      if (neighbour !== undefined) {
+        this.show(neighbour);
+      }
+    }
+    this.changed();
+    return entry;
+  }
+
+  /**
+   * Takes in a tab another window of the same kind detached, page and all, and shows it.
+   * @param entry The tab.
+   * @param index Where it goes in the strip; the end when left out.
+   * @returns Returns the window's tabs.
+   */
+  public adopt(entry: TabEntry, index?: number): BrowserState {
+    const id: TabId = entry.state.id;
+    this.dependencies.views.adopt(entry.view);
+    this.tabs.set(id, entry);
+    this.order.push(id);
+    this.moveTo(id, index ?? this.order.length);
+    entry.view.observe(this.observerFor(entry));
+    this.show(id);
+    return this.changed();
   }
 
   private moveTo(id: TabId, index: number): void {
@@ -611,16 +788,44 @@ export class TabManager extends PageReports {
 
   private show(id: TabId): void {
     if (this.activeId !== undefined && this.activeId !== id) {
-      this.tabs.get(this.activeId)?.view.hide();
+      const leaving: TabEntry | undefined = this.tabs.get(this.activeId);
+      if (leaving !== undefined) {
+        leaving.lastShownAt = this.dependencies.now();
+      }
+      leaving?.view.hide();
       // The link the pointer was on went with the page.
       this.dependencies.events.targetUrlChanged('');
     }
     this.activeId = id;
     const entry: TabEntry | undefined = this.tabs.get(id);
-    if (entry?.pendingUrl !== undefined) {
-      this.loadInto(entry, entry.pendingUrl);
+    if (entry !== undefined) {
+      entry.lastShownAt = this.dependencies.now();
+      this.loadPending(entry);
     }
     this.placeActive();
+  }
+
+  // A restored, reopened or sleeping tab loads when first shown, with its back and forward list
+  // where it has one.
+  private loadPending(entry: TabEntry): void {
+    const url: string | undefined = entry.pendingUrl;
+    const history: TabHistory | undefined = entry.pendingHistory;
+    if (url === undefined) {
+      return;
+    }
+    if (history === undefined) {
+      this.loadInto(entry, url);
+      return;
+    }
+    this.loadInto(entry, url, history);
+  }
+
+  // What a tab's back and forward list is now: the one waiting to load, else its page's.
+  private historyOf(entry: TabEntry): TabHistory | undefined {
+    if (entry.state.internalPage !== undefined) {
+      return undefined;
+    }
+    return entry.pendingUrl === undefined ? entry.view.history() : entry.pendingHistory;
   }
 
   private placeActive(): void {
@@ -651,7 +856,8 @@ export class TabManager extends PageReports {
     const title: string = state.title;
     entry.state = {
       ...entry.state,
-      url: entry.state.error === undefined ? state.url : entry.state.url,
+      // Before its first page arrives a page reports no address; the tab keeps the one it is loading.
+      url: entry.state.error === undefined && state.url !== '' ? state.url : entry.state.url,
       title: entry.state.error === undefined ? title : entry.state.title,
       faviconUrl: state.faviconUrl,
       isLoading: state.isLoading,
@@ -674,6 +880,19 @@ export class TabManager extends PageReports {
     if (failure.code === abortedCode || entry.state.internalPage !== undefined) {
       return;
     }
+    // A secure try of a plain address that failed: the user is told, and may carry on over `http:`.
+    const plain: string | undefined = this.dependencies.upgrades.failedUpgrade(failure.url);
+    if (plain !== undefined) {
+      entry.state = {
+        ...entry.state,
+        url: plain,
+        isLoading: false,
+        error: { kind: PageErrorKind.NotSecure, code: failure.code, description: failure.description, url: plain },
+      };
+      this.placeActive();
+      this.changed();
+      return;
+    }
     entry.state = {
       ...entry.state,
       url: failure.url,
@@ -683,13 +902,143 @@ export class TabManager extends PageReports {
         code: failure.code,
         description: failure.description,
         url: failure.url,
+        certificate: failure.certificate,
       },
     };
     this.placeActive();
     this.changed();
   }
 
+  /**
+   * Shows Orbit's "this page crashed" page in the tab, with Reload, in place of a page whose
+   * renderer went away.
+   */
+  public pageCrashed(entry: TabEntry, reason: string): void {
+    if (entry.state.internalPage !== undefined || this.tabs.get(entry.state.id) !== entry) {
+      return;
+    }
+    entry.state = {
+      ...entry.state,
+      isLoading: false,
+      isAudible: false,
+      error: {
+        kind: PageErrorKind.Crashed,
+        code: 0,
+        description: reason,
+        url: entry.state.error?.url ?? entry.state.url,
+      },
+    };
+    this.placeActive();
+    this.changed();
+  }
+
+  public pageFullScreen(entry: TabEntry, isFullScreen: boolean): void {
+    if (isFullScreen && entry.state.id === this.activeId) {
+      this.dependencies.events.fullScreenEntered();
+    }
+  }
+
+  /**
+   * Puts the tabs not looked at for a while to sleep: their pages are closed, freeing their memory,
+   * and each loads again (with its back and forward list) when next shown. The tab showing, pinned
+   * tabs, tabs playing sound, and pages holding typed text or using a camera, microphone or screen
+   * are left alone, as are Orbit's own pages and error pages.
+   * @param idleMs How long a tab must have gone unseen.
+   * @returns Returns how many tabs went to sleep.
+   */
+  public sleepIdle(idleMs: number): number {
+    const now: number = this.dependencies.now();
+    let slept: number = 0;
+    for (const [id, entry] of this.tabs) {
+      const state: TabState = entry.state;
+      const isResting: boolean =
+        id !== this.activeId &&
+        entry.pendingUrl === undefined &&
+        !entry.isBusy &&
+        !state.isPinned &&
+        !state.isAudible &&
+        state.internalPage === undefined &&
+        state.error === undefined &&
+        now - entry.lastShownAt >= idleMs;
+      if (isResting && isWebUrl(state.url)) {
+        this.sleep(entry);
+        slept++;
+      }
+    }
+    if (slept > 0) {
+      this.changed();
+    }
+    return slept;
+  }
+
+  /**
+   * A page holds something putting it to sleep would lose (text typed into it, a camera, microphone
+   * or screen in use), until it goes to another page.
+   * @param contentsId The page.
+   */
+  public pageBusy(contentsId: number): void {
+    const id: TabId | undefined = this.tabForContents(contentsId);
+    const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
+    if (entry !== undefined) {
+      entry.isBusy = true;
+    }
+  }
+
+  private sleep(entry: TabEntry): void {
+    const history: TabHistory | undefined = entry.view.history();
+    const sleeping: PageView = entry.view;
+    sleeping.observe(new SilentPageViewObserver());
+    sleeping.close();
+    entry.view = this.dependencies.views.create();
+    entry.view.setMuted(entry.state.isMuted);
+    entry.view.observe(this.observerFor(entry));
+    entry.pendingUrl = entry.state.url;
+    entry.pendingHistory = history;
+    entry.state = { ...entry.state, isLoading: false, isAudible: false };
+  }
+
+  /**
+   * Counts a request the blocker stopped for a tab's page, for the shield by the address bar. The
+   * window hears of the count a moment later, once for a burst of them.
+   * @param contentsId The page.
+   */
+  public pageBlocked(contentsId: number): void {
+    const id: TabId | undefined = this.tabForContents(contentsId);
+    const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
+    if (entry === undefined) {
+      return;
+    }
+    entry.state = { ...entry.state, blockedCount: entry.state.blockedCount + 1 };
+    this.countTimer ??= setTimeout((): void => {
+      this.countTimer = undefined;
+      this.changed();
+    }, countDelayMs);
+  }
+
+  /**
+   * Notes whether a tab's page looks like an article, as its preload says once it has loaded, for
+   * the address bar's reader view button.
+   * @param contentsId The page.
+   */
+  public pageReaderable(contentsId: number, isReaderable: boolean): void {
+    const id: TabId | undefined = this.tabForContents(contentsId);
+    const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
+    if (entry === undefined || entry.state.isReaderable === isReaderable || entry.state.internalPage !== undefined) {
+      return;
+    }
+    entry.state = { ...entry.state, isReaderable };
+    this.changed();
+  }
+
   public pageNavigationStarted(entry: TabEntry, url: string): void {
+    // A new page's count starts again, and it holds nothing typed yet.
+    entry.isBusy = false;
+    if (entry.state.isReaderable === true) {
+      entry.state = { ...entry.state, isReaderable: false };
+    }
+    if (entry.state.blockedCount !== 0) {
+      entry.state = { ...entry.state, blockedCount: 0 };
+    }
     if (entry.state.error !== undefined) {
       entry.state = { ...entry.state, error: undefined, url };
       this.placeActive();

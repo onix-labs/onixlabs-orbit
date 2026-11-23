@@ -389,8 +389,32 @@ test('finds text in a page and shows how many matches there are', async (): Prom
     await expect(orbit.window.getByTestId('find-count')).toHaveText(/1\s*(of|\/)\s*3/);
     await orbit.window.getByTestId('find-text').press('Enter');
     await expect(orbit.window.getByTestId('find-count')).toHaveText(/2\s*(of|\/)\s*3/);
+    await orbit.window.getByTestId('find-text').press('Enter');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/3\s*(of|\/)\s*3/);
+    // Shift-Enter goes back the way it came.
+    await orbit.window.getByTestId('find-text').press('Shift+Enter');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/2\s*(of|\/)\s*3/);
     await orbit.window.getByTestId('find-text').fill('nebula');
     await expect(orbit.window.getByTestId('find-count')).toHaveText(/0|No/);
+    // New text starts a fresh search, from its first match.
+    await orbit.window.getByTestId('find-text').fill('comet');
+    await expect(orbit.window.getByTestId('find-count')).toHaveText(/1\s*(of|\/)\s*3/);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('shows an icon a page gives inline in its tab', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/icon'));
+    await expect(tab(orbit, 'Inline icon').locator('img.tab__favicon')).toHaveAttribute(
+      'src',
+      /^data:image\/png;base64,/,
+    );
   } finally {
     await orbit.dispose();
     await site.stop();

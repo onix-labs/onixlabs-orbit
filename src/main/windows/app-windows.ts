@@ -35,9 +35,15 @@ export class AppWindows {
    * Opens a window on one of Orbit's routes.
    * @param route The route inside the app, such as `browser` or `mail`.
    * @param query Extra query parameters for the page, such as `private=1`.
+   * @param prepare Called with the new window before it is announced to `onOpened` listeners, so
+   * whoever opened it can tie what it is for to this window and no other.
    * @returns Returns the window once its page has loaded.
    */
-  public async open(route: string = '', query: Readonly<Record<string, string>> = {}): Promise<BrowserWindow> {
+  public async open(
+    route: string = '',
+    query: Readonly<Record<string, string>> = {},
+    prepare?: (window: BrowserWindow) => void,
+  ): Promise<BrowserWindow> {
     const window: BrowserWindow = this.factory.create({
       width: 1280,
       height: 820,
@@ -46,6 +52,7 @@ export class AppWindows {
     window.once('ready-to-show', (): void => {
       window.show();
     });
+    prepare?.(window);
     for (const listener of this.listeners) {
       listener(window);
     }

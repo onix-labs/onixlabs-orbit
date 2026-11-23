@@ -100,3 +100,10 @@
   color: var(--pebble-text-muted);
   font-size: var(--pebble-text-xs);
 }
+
+.start__subheading {
+  margin: var(--pebble-space-4) 0 var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+}

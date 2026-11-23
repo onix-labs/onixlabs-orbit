@@ -9,4 +9,8 @@ export class ElectronClipboardWriter extends ClipboardWriter {
   public writeText(text: string): void {
     void clipboard.writeText(text);
   }
+
+  public async readText(): Promise<string> {
+    return clipboard.readText();
+  }
 }

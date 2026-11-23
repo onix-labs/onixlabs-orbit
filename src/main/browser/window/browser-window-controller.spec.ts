@@ -7,6 +7,7 @@ import { ShellCommand } from '@shared/browser/shell-command';
 import { SitePermission } from '@shared/browser/site-permission';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
+import { isTabId } from '@shared/browser/is-tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import type { BrowserState } from '@shared/browser/browser-state';
@@ -44,7 +45,17 @@ import { FakePageViewFactory } from '../testing/fake-page-view-factory';
 import { RecordingHistory } from '../testing/recording-history';
 import { RecordingTabEvents } from '../testing/recording-tab-events';
 import { BrowserCommands } from './browser-commands';
+import { InternalPage } from '@shared/browser/internal-page';
+import { BlockingControls } from '../blocking/blocking-controls';
+import { SiteControls } from '../cookies/site-controls';
+import { CertificateGate } from '../certificates/certificate-gate';
+import { HttpsUpgrades } from '../https-first/https-upgrades';
+import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
+import type { MoveTarget } from './move-target';
+import type { PageView } from '../page-view';
+import { SuggestionKind } from '@shared/popups/suggestion-kind';
+import { FieldEdit } from './field-edit';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import { ClipboardWriter } from './clipboard-writer';
 import { DockedAppPages } from './docked-app-pages';
@@ -195,10 +206,23 @@ class FakeShell extends WindowShell {
   public close(): void {
     this.isClosed = true;
   }
+
+  public broughtToFront: number = 0;
+
+  public bringToFront(): void {
+    this.broughtToFront++;
+  }
+
+  public readonly edits: Array<FieldEdit> = [];
+
+  public edit(edit: FieldEdit): void {
+    this.edits.push(edit);
+  }
 }
 
 class RecordingShellEvents extends ShellEvents {
   public readonly commands: Array<ShellCommand> = [];
+  public readonly composed: Array<string> = [];
 
   public stateChanged(_state: BrowserState): void {
     // Not needed here.
@@ -215,6 +239,81 @@ class RecordingShellEvents extends ShellEvents {
   public suggestionChosen(_suggestion: Suggestion): void {
     // Not needed here.
   }
+
+  public composeMail(mailto: string): void {
+    this.composed.push(mailto);
+  }
+
+  public browserShown: number = 0;
+
+  public showBrowser(): void {
+    this.browserShown++;
+  }
+}
+
+class FakeSite extends SiteControls {
+  public isBlocking: boolean = true;
+  public canChangeExceptions: boolean = true;
+  public readonly allowed: Set<string> = new Set<string>();
+  public readonly cleared: Array<{ readonly site: string; readonly origins: ReadonlyArray<string> }> = [];
+  public cookies: number = 2;
+  public readonly counted: Array<string> = [];
+
+  public isBlockingThirdPartyCookies(): boolean {
+    return this.isBlocking;
+  }
+
+  public allowsThirdPartyCookies(host: string): boolean {
+    return this.allowed.has(host);
+  }
+
+  public async setAllowsThirdPartyCookies(host: string, isAllowed: boolean): Promise<void> {
+    if (isAllowed) {
+      this.allowed.add(host);
+    } else {
+      this.allowed.delete(host);
+    }
+    await Promise.resolve();
+  }
+
+  public async countCookies(site: string): Promise<number> {
+    this.counted.push(site);
+    return Promise.resolve(this.cookies);
+  }
+
+  public async clearSite(site: string, origins: ReadonlyArray<string>): Promise<void> {
+    this.cleared.push({ site, origins });
+    await Promise.resolve();
+  }
+}
+
+class FakeBlocking extends BlockingControls {
+  public isOn: boolean = true;
+  public readonly allowed: Set<string> = new Set<string>();
+
+  public isEnabled(): boolean {
+    return this.isOn;
+  }
+
+  public isAllowedSite(host: string): boolean {
+    return this.allowed.has(host);
+  }
+
+  public async setAllowedSite(host: string, isAllowed: boolean): Promise<void> {
+    if (isAllowed) {
+      this.allowed.add(host);
+    } else {
+      this.allowed.delete(host);
+    }
+    await Promise.resolve();
+  }
+}
+
+function tabIdOf(text: string): TabId {
+  if (!isTabId(text)) {
+    throw new Error(`${text} is not a tab id.`);
+  }
+  return text;
 }
 
 class RecordingCommands extends BrowserCommands {
@@ -252,6 +351,35 @@ class RecordingCommands extends BrowserCommands {
     this.kept.push(`todo ${url}`);
     return Promise.resolve(title);
   }
+
+  public readonly moves: Array<string> = [];
+  public targets: ReadonlyArray<MoveTarget> = [];
+
+  public moveTabToNewWindow(_from: BrowserWindowController, tabId: TabId): boolean {
+    this.moves.push(`new window ${tabId}`);
+    return true;
+  }
+
+  public moveTabToWindow(tabId: TabId, _to: BrowserWindowController, index?: number): boolean {
+    this.moves.push(`here ${tabId} at ${String(index)}`);
+    return true;
+  }
+
+  public moveTabToWindowId(tabId: TabId, windowId: number): boolean {
+    this.moves.push(`window ${String(windowId)} ${tabId}`);
+    return true;
+  }
+
+  public readonly savedPages: Array<string> = [];
+
+  public async savePage(_view: PageView, title: string, isPdf: boolean): Promise<boolean> {
+    this.savedPages.push(`${isPdf ? 'pdf' : 'page'} ${title}`);
+    return Promise.resolve(true);
+  }
+
+  public windowsToMoveTo(): ReadonlyArray<MoveTarget> {
+    return this.targets;
+  }
 }
 
 class RecordingClipboard extends ClipboardWriter {
@@ -259,6 +387,12 @@ class RecordingClipboard extends ClipboardWriter {
 
   public writeText(text: string): void {
     this.text = text;
+  }
+
+  public clipboardText: string = '';
+
+  public async readText(): Promise<string> {
+    return Promise.resolve(this.clipboardText);
   }
 }
 
@@ -299,8 +433,12 @@ describe('BrowserWindowController', (): void => {
   let tabs: TabManager;
   let controller: BrowserWindowController;
   let dockedPages: FakeDockedPages;
+  let blocking: FakeBlocking;
+  let site: FakeSite;
 
   beforeEach(async (): Promise<void> => {
+    blocking = new FakeBlocking();
+    site = new FakeSite();
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     bookmarks = new BookmarkStore(database);
@@ -322,11 +460,17 @@ describe('BrowserWindowController', (): void => {
       zoom: new MemoryZoomLevels(),
       siteIcons: new NoSiteIconRecorder(),
       isPrivate: false,
+      certificates: new CertificateGate(new HstsHosts()),
+      upgrades: new HttpsUpgrades(),
+      now: Date.now,
+      searchShortcuts: (): ReadonlyArray<never> => [],
     });
     dockedPages = new FakeDockedPages();
     controller = new BrowserWindowController({
       shell,
       dockedPages,
+      blocking,
+      site,
       tabs,
       popups,
       events,
@@ -359,6 +503,134 @@ describe('BrowserWindowController', (): void => {
     return id;
   }
 
+  describe('the address bar', (): void => {
+    it('pastes and goes to what the clipboard holds, in the tab showing', async (): Promise<void> => {
+      clipboard.clipboardText = '  example.com  ';
+      popups.menuAnswer = 'paste-and-go';
+      await controller.showAddressMenu(false);
+      expect(views.at(0).loaded.at(-1)).toBe('https://example.com/');
+    });
+
+    it('offers only what makes sense, and edits the field as chosen', async (): Promise<void> => {
+      popups.menuAnswer = 'copy';
+      await controller.showAddressMenu(false);
+      const menu: ReadonlyArray<MenuEntry> = popups.menus[0] ?? [];
+      const disabled: ReadonlyArray<string> = menu
+        .filter((entry: MenuEntry): boolean => entry.disabled === true)
+        .map((entry: MenuEntry): string => entry.label);
+      expect(disabled).toEqual(['Cut', 'Copy', 'Paste', 'Paste and Go']);
+      expect(shell.edits).toEqual([FieldEdit.Copy]);
+    });
+
+    it('offers to switch to a suggested page already open in another tab', async (): Promise<void> => {
+      await bookmarks.add({ title: 'Open docs', url: 'https://docs.example/' });
+      tabs.newTab('https://docs.example/');
+      const first: TabId | undefined = tabs.state.tabs[0]?.id;
+      if (first !== undefined) {
+        tabs.activate(first);
+      }
+      const suggested: ReadonlyArray<Suggestion> = await controller.suggest(
+        'open docs',
+        { x: 0, y: 0, width: 0, height: 0 },
+        -1,
+      );
+      expect(
+        suggested.find((suggestion: Suggestion): boolean => suggestion.url === 'https://docs.example/'),
+      ).toMatchObject({
+        kind: SuggestionKind.Tab,
+        tabId: tabs.state.tabs[1]?.id,
+      });
+    });
+  });
+
+  describe('the shield', (): void => {
+    const anchor: PopupAnchor = { x: 1, y: 1, width: 1, height: 1 };
+
+    it('says how many ads and trackers were blocked, and turns blocking off for the site', async (): Promise<void> => {
+      for (let index: number = 0; index < 3; index++) {
+        tabs.pageBlocked(views.at(0).contentsId);
+      }
+      popups.menuAnswer = 'toggle-blocking';
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        '3 ads and trackers blocked on this page',
+        'Turn Off Blocking on home.example',
+      ]);
+      expect(blocking.allowed.has('home.example')).toBe(true);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('turns blocking back on for a site it was off for', async (): Promise<void> => {
+      blocking.allowed.add('home.example');
+      popups.menuAnswer = 'toggle-blocking';
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.[0]?.label).toBe('Blocking is off on home.example');
+      expect(blocking.allowed.has('home.example')).toBe(false);
+    });
+
+    it('says when blocking is off in Settings, and offers nothing to change', async (): Promise<void> => {
+      blocking.isOn = false;
+      await controller.showBlockingMenu(anchor);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        'Ad and tracker blocking is off in Settings',
+      ]);
+    });
+  });
+
+  describe('the padlock', (): void => {
+    const anchor: PopupAnchor = { x: 1, y: 1, width: 1, height: 1 };
+
+    it('says whether the connection is secure and how many cookies the site keeps', async (): Promise<void> => {
+      tabs.navigate(active(), 'http://www.news.example.co.uk/story');
+      await controller.showSiteMenu(anchor);
+      expect(site.counted).toEqual(['example.co.uk']);
+      expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toEqual([
+        'Connection is not secure',
+        '2 cookies from example.co.uk',
+        'Allow Cookies from Other Sites on www.news.example.co.uk',
+        'Clear Cookies and Site Data for example.co.uk…',
+        'Site Permissions',
+      ]);
+    });
+
+    it('lets other sites’ cookies through on the site, and reloads it', async (): Promise<void> => {
+      popups.menuAnswer = 'toggle-third-party-cookies';
+      await controller.showSiteMenu(anchor);
+      expect(site.allowed.has('home.example')).toBe(true);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('offers no exception in a private window, or while other sites’ cookies are allowed', async (): Promise<void> => {
+      site.canChangeExceptions = false;
+      await controller.showSiteMenu(anchor);
+      site.canChangeExceptions = true;
+      site.isBlocking = false;
+      await controller.showSiteMenu(anchor);
+      for (const menu of popups.menus) {
+        expect(menu.map((entry: MenuEntry): string => entry.label)).not.toContain(
+          'Allow Cookies from Other Sites on home.example',
+        );
+      }
+    });
+
+    it('clears the site’s data only once the user confirms, then reloads', async (): Promise<void> => {
+      popups.menuAnswer = 'clear-site-data';
+      popups.dialogAnswer = { buttonId: 'cancel', values: {} };
+      await controller.showSiteMenu(anchor);
+      expect(site.cleared).toEqual([]);
+      popups.dialogAnswer = { buttonId: 'clear', values: {} };
+      await controller.showSiteMenu(anchor);
+      expect(site.cleared).toEqual([{ site: 'home.example', origins: ['https://home.example'] }]);
+      expect(views.at(0).commands).toContain('reload');
+    });
+
+    it('shows nothing for Orbit’s own pages', async (): Promise<void> => {
+      tabs.showInternal(InternalPage.History);
+      await controller.showSiteMenu(anchor);
+      expect(popups.menus).toEqual([]);
+    });
+  });
+
   it('applies the window lock to the window and its tabs', (): void => {
     controller.setLock({ ...unlockedWindow, keepOnTop: true, pinInPlace: true, lockTabs: true });
     expect(shell.isOnTop).toBe(true);
@@ -375,14 +647,31 @@ describe('BrowserWindowController', (): void => {
     expect(tabs.state.tabs).toHaveLength(2);
   });
 
-  it('moves a tab to a new window by reopening it there', async (): Promise<void> => {
-    tabs.newTab('b.example');
+  it('hands a tab, page and all, to a new window, never a window’s only tab', async (): Promise<void> => {
     popups.menuAnswer = 'move-to-new-window';
     await controller.showTabMenu(active());
-    expect(commands.windows).toEqual(['ordinary https://b.example/']);
-    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toEqual(['https://home.example/']);
+    expect(commands.moves).toEqual([]);
+    tabs.newTab('b.example');
     await controller.showTabMenu(active());
-    expect(commands.windows).toHaveLength(1);
+    expect(commands.moves).toEqual([`new window ${active()}`]);
+    // Nothing is reopened: the page itself moves.
+    expect(commands.windows).toEqual([]);
+  });
+
+  it('offers the other windows in the tab menu, and moves the tab to the one chosen', async (): Promise<void> => {
+    commands.targets = [{ windowId: 42, title: 'Inbox' }];
+    popups.menuAnswer = 'move-to-window:42';
+    await controller.showTabMenu(active());
+    expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toContain('Move Tab to “Inbox”');
+    expect(commands.moves).toEqual([`window 42 ${active()}`]);
+  });
+
+  it('takes in a tab dragged onto its strip, unless its tabs are locked', (): void => {
+    const elsewhere: TabId = tabIdOf('tab-999');
+    controller.takeTab(elsewhere, 1);
+    controller.setLock({ ...unlockedWindow, lockTabs: true });
+    controller.takeTab(elsewhere, 1);
+    expect(commands.moves).toEqual(['here tab-999 at 1']);
   });
 
   it('closes the tabs to the right from the tab menu', async (): Promise<void> => {
@@ -454,6 +743,22 @@ describe('BrowserWindowController', (): void => {
     await controller.showPageMenu(active(), request);
     expect(commands.windows).toEqual(['private https://linked.example/']);
     expect(views.at(0).commands).toContain('download:https://linked.example/');
+  });
+
+  it('saves the page, as a PDF too, prints it, and copies a video’s address', async (): Promise<void> => {
+    popups.menuAnswer = 'save-page';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'save-pdf';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'print';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'copy-media-address';
+    await controller.showPageMenu(active(), { ...plainRequest, mediaUrl: 'https://home.example/clip.mp4' });
+    await Promise.resolve();
+    expect(commands.savedPages).toHaveLength(2);
+    expect(commands.savedPages[1]).toMatch(/^pdf /);
+    expect(views.at(0).commands).toContain('print');
+    expect(clipboard.text).toBe('https://home.example/clip.mp4');
   });
 
   it('opens and copies an image from the page menu', async (): Promise<void> => {
@@ -562,6 +867,25 @@ describe('BrowserWindowController', (): void => {
     };
     await controller.clearBrowsingData();
     expect(commands.cleared).toEqual({ history: true, siteData: false, cache: true, permissions: false, zoom: false });
+  });
+
+  it('clears history from the time range chosen', async (): Promise<void> => {
+    popups.dialogAnswer = {
+      buttonId: 'clear',
+      values: {
+        range: 'hour',
+        history: 'true',
+        siteData: 'false',
+        cache: 'false',
+        permissions: 'false',
+        zoom: 'false',
+      },
+    };
+    const before: number = Date.now();
+    await controller.clearBrowsingData();
+    const since: number = commands.cleared?.historySince ?? 0;
+    expect(since).toBeGreaterThanOrEqual(before - 60 * 60 * 1000);
+    expect(since).toBeLessThanOrEqual(Date.now() - 60 * 60 * 1000);
   });
 
   it('carries out keyboard shortcuts', async (): Promise<void> => {

@@ -76,6 +76,7 @@ describe('SettingsPage', (): void => {
       'General',
       'Accounts',
       'Browser',
+      'Shortcuts',
       'To-dos',
       'Downloads',
       'Backup',

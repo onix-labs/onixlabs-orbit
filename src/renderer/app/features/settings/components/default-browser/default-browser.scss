@@ -1,0 +1,19 @@
+:host {
+  display: block;
+  margin-bottom: var(--pebble-space-3);
+}
+
+.default-browser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-3);
+}
+
+.default-browser__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  color: var(--pebble-text);
+}

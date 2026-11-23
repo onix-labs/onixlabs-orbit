@@ -38,6 +38,7 @@ import { NewTabShows } from '@shared/models/new-tab-shows';
 import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
+import { DefaultBrowser } from '../default-browser/default-browser';
 import type { HomePageControls } from './home-page-controls';
 import type { CustomEngineControls } from './custom-engine-controls';
 
@@ -65,7 +66,7 @@ function isSearchEngine(value: string): value is SearchEngine {
  */
 @Component({
   selector: 'app-browser-settings',
-  imports: [ReactiveFormsModule, Button, Card, Icon, Select, Switch, TextField],
+  imports: [ReactiveFormsModule, Button, Card, DefaultBrowser, Icon, Select, Switch, TextField],
   templateUrl: './browser-settings.html',
   styleUrl: './browser-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

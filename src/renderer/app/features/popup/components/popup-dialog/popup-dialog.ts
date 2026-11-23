@@ -23,6 +23,7 @@ import { DialogShell } from '@pebble/components/dialog-shell/dialog-shell';
 import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import { TextField } from '@pebble/components/text-field/text-field';
+import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import type { DialogButton } from '@shared/popups/dialog-button';
 import { DialogButtonRole } from '@shared/popups/dialog-button-role';
 import type { DialogField } from '@shared/popups/dialog-field';
@@ -46,6 +47,8 @@ export class PopupDialog {
   public readonly content: InputSignal<DialogPopupContent> = input.required<DialogPopupContent>();
 
   protected readonly fieldKinds: typeof DialogFieldKind = DialogFieldKind;
+  protected readonly passwordType: TextFieldType = TextFieldType.Password;
+  protected readonly textType: TextFieldType = TextFieldType.Text;
   protected readonly texts: FormRecord<FormControl<string>>;
   protected readonly checks: FormRecord<FormControl<boolean>>;
   // Stand-ins for a field whose control is not built yet; the form is rebuilt before it renders.

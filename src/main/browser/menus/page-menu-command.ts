@@ -27,4 +27,12 @@ export enum PageMenuCommand {
   Reload = 'reload',
   ViewSource = 'view-source',
   Inspect = 'inspect',
+  OpenMediaInNewTab = 'open-media-in-new-tab',
+  SaveMedia = 'save-media',
+  CopyMediaAddress = 'copy-media-address',
+  LookUp = 'look-up',
+  SavePage = 'save-page',
+  SavePdf = 'save-pdf',
+  Print = 'print',
+  ReloadFrame = 'reload-frame',
 }

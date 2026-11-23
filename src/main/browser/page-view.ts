@@ -1,4 +1,5 @@
 import type { PageViewObserver } from './page-view-observer';
+import type { TabHistory } from './tab-history';
 import type { ViewBounds } from './view-bounds';
 
 /**
@@ -26,7 +27,15 @@ export abstract class PageView {
 
   public abstract focus(): void;
 
+  /** Closes the page straight away, without asking it. */
   public abstract close(): void;
+
+  /**
+   * Asks the page whether it may close (it may say it has unsaved changes, when the user is asked).
+   * @param onClosable Called once it may.
+   * @param onStayed Called instead when the user chose to stay.
+   */
+  public abstract confirmClose(onClosable: () => void, onStayed: () => void): void;
 
   public abstract setMuted(isMuted: boolean): void;
 
@@ -64,8 +73,36 @@ export abstract class PageView {
   /** Downloads an address the page shows, such as an image, as if the user saved it. */
   public abstract download(url: string): void;
 
+  // Pages that can't do these (a docked app's) refuse or do nothing.
+
+  /** Saves the page to a file: with its pictures and styles, or the HTML alone. */
+  public async savePage(_path: string, _isComplete: boolean): Promise<void> {
+    return Promise.reject(new Error('This page can’t be saved.'));
+  }
+
+  /** The page as a PDF. */
+  public async printToPdf(): Promise<Uint8Array> {
+    return Promise.reject(new Error('This page can’t be saved as a PDF.'));
+  }
+
+  /** Shows the Mac's dictionary for the selected word. */
+  public lookUpSelection(): void {
+    // Nothing to look up in.
+  }
+
+  /** Reloads the frame inside the page that was right-clicked last. */
+  public reloadMenuFrame(): void {
+    // No frame to reload.
+  }
+
   /** Opens the developer tools for the page. Only offered when Orbit is not packaged. */
   public abstract inspect(): void;
 
   public abstract observe(observer: PageViewObserver): void;
+
+  /** The page's back and forward list, as a tab keeps it, or `undefined` when it has none. */
+  public abstract history(): TabHistory | undefined;
+
+  /** Loads a kept back and forward list, showing its page, as a restored or woken tab does. */
+  public abstract restoreHistory(history: TabHistory): void;
 }

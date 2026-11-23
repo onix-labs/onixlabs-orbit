@@ -72,4 +72,13 @@ describe('HistoryStore', (): void => {
     await store.clear();
     expect(await store.search({ text: '', limit: 10 })).toEqual([]);
   });
+
+  it('clears the visits from a time on, keeping the earlier ones', async (): Promise<void> => {
+    await store.add('https://a.example/', 'A');
+    await store.add('https://b.example/', 'B');
+    await store.add('https://a.example/', 'A again');
+    const [newest] = await store.search({ text: '', limit: 1 });
+    await store.clear(newest?.visitedAt ?? 0);
+    expect(titles(await store.search({ text: '', limit: 10 }))).toEqual(['B', 'A']);
+  });
 });

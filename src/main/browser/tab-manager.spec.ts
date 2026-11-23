@@ -1,4 +1,5 @@
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { CertificateProblem } from '@shared/browser/certificate-problem';
 import { InternalPage } from '@shared/browser/internal-page';
 import { PageErrorKind } from '@shared/browser/page-error-kind';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -7,6 +8,11 @@ import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { CertificateGate } from './certificates/certificate-gate';
+import { HttpsUpgrades } from './https-first/https-upgrades';
+import type { TabHistory } from './tab-history';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
+import { HstsHosts } from './certificates/hsts-hosts';
 import { MemoryZoomLevels } from './memory-zoom-levels';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { TabIdSource } from './tab-id-source';
@@ -27,14 +33,18 @@ describe('TabManager', (): void => {
   let siteIcons: RecordingSiteIcons;
   let tabs: TabManager;
   let newTabUrl: string | undefined;
+  let time: number;
+  let upgrades: HttpsUpgrades;
 
   beforeEach((): void => {
+    upgrades = new HttpsUpgrades();
     views = new FakePageViewFactory();
     events = new RecordingTabEvents();
     history = new RecordingHistory();
     zoom = new MemoryZoomLevels();
     siteIcons = new RecordingSiteIcons();
     newTabUrl = undefined;
+    time = 0;
     tabs = new TabManager({
       views,
       ids: new TabIdSource(),
@@ -46,6 +56,12 @@ describe('TabManager', (): void => {
       zoom,
       siteIcons,
       isPrivate: false,
+      certificates: new CertificateGate(new HstsHosts()),
+      upgrades,
+      now: (): number => time,
+      searchShortcuts: (): ReadonlyArray<SearchShortcut> => [
+        { keyword: 'w', name: 'Wikipedia', url: 'https://en.wikipedia.org/w/index.php?search=%s' },
+      ],
     });
   });
 
@@ -108,6 +124,32 @@ describe('TabManager', (): void => {
       const state: BrowserState = tabs.close(id(1));
       expect(views.at(1).isClosed).toBe(true);
       expect(state.activeTabId).toBe(id(0));
+    });
+
+    it('keeps a tab whose page holds it up until the user chooses Leave', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(1).agreesToClose = false;
+      tabs.close(id(1));
+      expect(tabs.state.tabs).toHaveLength(2);
+      expect(views.at(1).isClosed).toBe(false);
+      views.at(1).agreeToClose();
+      expect(tabs.state.tabs).toHaveLength(1);
+      expect(views.at(1).isClosed).toBe(true);
+      expect(events.states.at(-1)?.tabs).toHaveLength(1);
+    });
+
+    it('says whether a tab closed or its page kept it', async (): Promise<void> => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(1).agreesToClose = false;
+      const kept: Promise<boolean> = tabs.closeConfirmed(id(1));
+      views.at(1).stay();
+      expect(await kept).toBe(false);
+      expect(tabs.state.tabs).toHaveLength(2);
+      views.at(1).agreesToClose = true;
+      expect(await tabs.closeConfirmed(id(1))).toBe(true);
+      expect(tabs.state.tabs).toHaveLength(1);
     });
 
     it('opens the new tab page when the last tab closes', (): void => {
@@ -308,6 +350,86 @@ describe('TabManager', (): void => {
       expect(events.states.at(-1)?.tabs[0]).toMatchObject({ title: 'Welcome', canGoBack: true, isAudible: true });
     });
 
+    it('opens a link from another app once the window has its tabs, in place of the home page', (): void => {
+      tabs.openWhenReady('https://link.example/');
+      tabs.openWhenReady('file:///etc/passwd');
+      expect(views.views).toHaveLength(0);
+      tabs.ensureTab();
+      expect(urls()).toEqual(['https://link.example/']);
+      tabs.openWhenReady('https://second.example/');
+      expect(urls()).toEqual(['https://link.example/', 'https://second.example/']);
+      expect(tabs.activeTab?.url).toBe('https://second.example/');
+    });
+
+    describe('sleeping tabs', (): void => {
+      const history: TabHistory = {
+        entries: [
+          { url: 'https://a.example/', title: 'A' },
+          { url: 'https://b.example/', title: 'B' },
+        ],
+        index: 1,
+      };
+
+      it('puts a tab not looked at to sleep, and wakes it with its history when shown', (): void => {
+        tabs.ensureTab();
+        views.at(0).keptHistory = history;
+        tabs.newTab('b.example');
+        time = 60_000;
+        expect(tabs.sleepIdle(30_000)).toBe(1);
+        expect(views.at(0).isClosed).toBe(true);
+        expect(views.views).toHaveLength(3);
+        expect(views.at(2).loaded).toEqual([]);
+        tabs.activate(id(0));
+        expect(views.at(2).restored).toEqual([history]);
+        expect(tabs.state.tabs[0]?.url).toBe(home);
+      });
+
+      it('leaves the tab showing, pinned tabs, sound, typed text and devices alone', (): void => {
+        tabs.ensureTab();
+        tabs.newTab('pinned.example');
+        tabs.setPinned(id(1), true);
+        tabs.newTab('sound.example');
+        views.at(2).report({ url: 'https://sound.example/', isAudible: true });
+        tabs.newTab('typed.example');
+        tabs.pageBusy(views.at(3).contentsId);
+        tabs.newTab('showing.example');
+        time = 60_000;
+        // Only the home page's tab sleeps.
+        expect(tabs.sleepIdle(30_000)).toBe(1);
+        expect(views.at(0).isClosed).toBe(true);
+        expect([1, 2, 3, 4].map((index: number): boolean => views.at(index).isClosed)).toEqual([
+          false,
+          false,
+          false,
+          false,
+        ]);
+      });
+
+      it('lets a tab rest until it has gone unseen long enough', (): void => {
+        tabs.ensureTab();
+        tabs.newTab('b.example');
+        time = 10_000;
+        expect(tabs.sleepIdle(30_000)).toBe(0);
+      });
+    });
+
+    it('reopens a closed tab with its back and forward list, and keeps that list in the session', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      const history: TabHistory = { entries: [{ url: 'https://b.example/', title: 'B' }], index: 0 };
+      views.at(1).keptHistory = history;
+      expect(tabs.snapshot().tabs[1]?.history).toEqual(history);
+      tabs.close(id(1));
+      tabs.reopenClosed();
+      expect(views.at(2).restored).toEqual([history]);
+    });
+
+    it('keeps the address it is loading while the page has none yet', (): void => {
+      tabs.ensureTab();
+      views.at(0).report({ url: '', title: '', isLoading: true });
+      expect(tabs.state.tabs[0]?.url).toBe(home);
+    });
+
     it('mutes a tab', (): void => {
       tabs.ensureTab();
       tabs.run(id(0), TabCommand.Mute);
@@ -340,6 +462,157 @@ describe('TabManager', (): void => {
       expect(views.at(0).loaded.at(-1)).toBe('https://nowhere.example/');
       expect(tabs.state.tabs[0]?.error).toBeUndefined();
       expect(views.at(0).visibleAt).toEqual(bounds);
+    });
+
+    it('carries on past a certificate only where its error page offered it', (): void => {
+      tabs.ensureTab();
+      const problem: CertificateProblem = {
+        error: 'net::ERR_CERT_AUTHORITY_INVALID',
+        subject: 'router.home',
+        issuer: 'router.home',
+        validFrom: 0,
+        validUntil: 1,
+        fingerprint: 'sha256/AAAA',
+        canProceed: false,
+      };
+      views.at(0).observer?.loadFailed({
+        code: -202,
+        description: 'ERR_CERT_AUTHORITY_INVALID',
+        url: 'https://router.home/',
+        certificate: problem,
+      });
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home]);
+
+      views.at(0).observer?.loadFailed({
+        code: -202,
+        description: 'ERR_CERT_AUTHORITY_INVALID',
+        url: 'https://router.home/',
+        certificate: { ...problem, canProceed: true },
+      });
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home, 'https://router.home/']);
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
+    });
+
+    it('says when a plain page’s secure try failed, and carries on over http only when asked', (): void => {
+      tabs.ensureTab();
+      const secure: string | undefined = upgrades.upgrade('http://old.example/page');
+      expect(secure).toBe('https://old.example/page');
+      views.at(0).observer?.loadFailed({ code: -102, description: 'ERR_CONNECTION_REFUSED', url: secure ?? '' });
+      expect(tabs.state.tabs[0]?.error).toMatchObject({
+        kind: PageErrorKind.NotSecure,
+        url: 'http://old.example/page',
+      });
+      expect(tabs.state.tabs[0]?.url).toBe('http://old.example/page');
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded.at(-1)).toBe('http://old.example/page');
+      expect(upgrades.upgrade('http://old.example/other')).toBeUndefined();
+    });
+
+    it('fails an ordinary secure page as itself, never offering plain http', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.loadFailed({
+        code: -102,
+        description: 'ERR_CONNECTION_REFUSED',
+        url: 'https://bank.example/',
+      });
+      expect(tabs.state.tabs[0]?.error?.kind).toBe(PageErrorKind.Unreachable);
+      tabs.proceedPastCertificate(id(0));
+      expect(views.at(0).loaded).toEqual([home]);
+      expect(upgrades.upgrade('http://bank.example/')).toBe('https://bank.example/');
+    });
+
+    it('counts what was blocked on a page, and starts again on the next', (): void => {
+      tabs.ensureTab();
+      tabs.pageBlocked(views.at(0).contentsId);
+      tabs.pageBlocked(views.at(0).contentsId);
+      tabs.pageBlocked(4242);
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(2);
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(0);
+      tabs.dispose();
+    });
+
+    it('hands a tab, its running page and all, to another window', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      const moving: TabId = id(1);
+      const otherViews: FakePageViewFactory = new FakePageViewFactory();
+      const other: TabManager = new TabManager({
+        views: otherViews,
+        ids: new TabIdSource(),
+        homePage: (): string => home,
+        newTabUrl: (): string | undefined => undefined,
+        searchUrl: (): string => 'https://search.example/?q=%s',
+        events: new RecordingTabEvents(),
+        history: new RecordingHistory(),
+        zoom: new MemoryZoomLevels(),
+        siteIcons: new RecordingSiteIcons(),
+        isPrivate: false,
+        certificates: new CertificateGate(new HstsHosts()),
+        upgrades: new HttpsUpgrades(),
+        now: (): number => time,
+        searchShortcuts: (): ReadonlyArray<SearchShortcut> => [],
+      });
+      other.ensureTab();
+
+      const entry: ReturnType<TabManager['detach']> = tabs.detach(moving);
+      expect(urls()).toEqual([home]);
+      expect(tabs.state.activeTabId).toBe(id(0));
+      expect(views.released).toEqual([views.at(1)]);
+      if (entry === undefined) {
+        throw new Error('The tab did not leave.');
+      }
+      other.adopt(entry, 0);
+      expect(other.state.tabs.map((tab: TabState): TabId => tab.id)[0]).toBe(moving);
+      expect(other.state.activeTabId).toBe(moving);
+      expect(otherViews.adopted).toEqual([views.at(1)]);
+      // Not reloaded: the page that was running is the one now shown.
+      expect(views.at(1).loaded).toEqual(['https://b.example/']);
+      // What the page reports now reaches its new window only.
+      views.at(1).observer?.changed({
+        url: 'https://b.example/next',
+        title: 'Next',
+        faviconUrl: undefined,
+        isLoading: false,
+        canGoBack: true,
+        canGoForward: false,
+        isAudible: true,
+      });
+      expect(other.tab(moving)?.title).toBe('Next');
+      expect(tabs.tab(moving)).toBeUndefined();
+      expect(tabs.detach(moving)).toBeUndefined();
+    });
+
+    it('offers reader view while the page looks like an article, until the next page', (): void => {
+      tabs.ensureTab();
+      tabs.pageReaderable(views.at(0).contentsId, true);
+      tabs.pageReaderable(4242, true);
+      expect(tabs.state.tabs[0]?.isReaderable).toBe(true);
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      expect(tabs.state.tabs[0]?.isReaderable).toBe(false);
+    });
+
+    it('says how to leave full screen only for the tab showing', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      views.at(0).observer?.fullScreenChanged(true);
+      expect(events.fullScreens).toBe(0);
+      views.at(1).observer?.fullScreenChanged(true);
+      views.at(1).observer?.fullScreenChanged(false);
+      expect(events.fullScreens).toBe(1);
+    });
+
+    it('shows a crashed page in its place, and reloads it', (): void => {
+      tabs.ensureTab();
+      tabs.setBounds(bounds);
+      views.at(0).observer?.crashed('crashed');
+      expect(tabs.state.tabs[0]?.error).toMatchObject({ kind: PageErrorKind.Crashed, url: home });
+      expect(views.at(0).visibleAt).toBeUndefined();
+      tabs.run(id(0), TabCommand.Reload);
+      expect(views.at(0).loaded.at(-1)).toBe(home);
+      expect(tabs.state.tabs[0]?.error).toBeUndefined();
     });
 
     it('ignores a load replaced by another', (): void => {

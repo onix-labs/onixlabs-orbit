@@ -23,6 +23,7 @@
           @default {
             <pebble-text-field
               [label]="field.label"
+              [type]="field.kind === fieldKinds.Password ? passwordType : textType"
               [required]="field.required ?? false"
               [formControl]="textControl(field.id)"
               [attr.data-testid]="'field-' + field.id"

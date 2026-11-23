@@ -31,8 +31,16 @@ import { AccountsSettings } from '../../components/accounts-settings/accounts-se
 import { BackupSettings } from '../../components/backup-settings/backup-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
+import { BlockingSettings } from '../../components/blocking-settings/blocking-settings';
+import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
+import { SearchShortcuts } from '../../components/search-shortcuts/search-shortcuts';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
 import { TodoSettings } from '../../components/todo-settings/todo-settings';
+import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
+import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
+import { PasswordSettings } from '../../components/password-settings/password-settings';
+import { OtherBrowserImport } from '../../components/other-browser-import/other-browser-import';
+import { ShortcutSettings } from '../../components/shortcut-settings/shortcut-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -59,10 +67,18 @@ import { SettingsSection } from './settings-section';
     Tabs,
     AccountsSettings,
     BackupSettings,
+    BlockingSettings,
     BrowserSettings,
     NeoImport,
+    PdfSettings,
+    SearchShortcuts,
     SiteCompatibility,
     TodoSettings,
+    SleepSettings,
+    PrivacySettings,
+    PasswordSettings,
+    OtherBrowserImport,
+    ShortcutSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

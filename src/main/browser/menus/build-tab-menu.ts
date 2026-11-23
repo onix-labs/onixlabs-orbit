@@ -5,6 +5,7 @@ import type { MenuEntry } from '@shared/popups/menu-entry';
 import { formatShortcut } from './format-shortcut';
 import { MenuEntries } from './menu-entries';
 import { TabMenuCommand } from './tab-menu-command';
+import type { MoveTarget } from '../window/move-target';
 
 /**
  * The menu for a right-click on a tab. Closing and moving are not offered while the window's tabs
@@ -14,7 +15,12 @@ import { TabMenuCommand } from './tab-menu-command';
  * @param platform The platform, for the shortcuts.
  * @returns Returns the menu's lines.
  */
-export function buildTabMenu(tab: TabState, state: BrowserState, platform: string): ReadonlyArray<MenuEntry> {
+export function buildTabMenu(
+  tab: TabState,
+  state: BrowserState,
+  platform: string,
+  moveTargets: ReadonlyArray<MoveTarget> = [],
+): ReadonlyArray<MenuEntry> {
   const isLocked: boolean = state.lock.lockTabs;
   const hasOthers: boolean = state.tabs.some((other: TabState): boolean => other.id !== tab.id && !other.isPinned);
   const index: number = state.tabs.findIndex((other: TabState): boolean => other.id === tab.id);
@@ -30,7 +36,15 @@ export function buildTabMenu(tab: TabState, state: BrowserState, platform: strin
     .item(TabMenuCommand.MoveToNewWindow, 'Move Tab to New Window', {
       icon: 'app-window',
       disabled: isLocked || state.tabs.length < 2,
-    })
+    });
+  // Into another window, page and all: "Move Tab to “Inbox”", named by the tab it shows.
+  for (const target of moveTargets.slice(0, 10)) {
+    menu.item(`move-to-window:${String(target.windowId)}`, `Move Tab to “${target.title.slice(0, 40)}”`, {
+      icon: 'arrow-square-out',
+      disabled: isLocked,
+    });
+  }
+  menu
     .item(tab.isPinned ? TabMenuCommand.Unpin : TabMenuCommand.Pin, tab.isPinned ? 'Unpin' : 'Pin', { icon: 'pin' })
     .item(tab.isMuted ? TabMenuCommand.Unmute : TabMenuCommand.Mute, tab.isMuted ? 'Unmute Site' : 'Mute Site', {
       icon: tab.isMuted ? 'volume' : 'volume-off',

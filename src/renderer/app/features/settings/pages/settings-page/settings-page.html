@@ -66,8 +66,18 @@
 
     <pebble-tab [value]="sections.Browser" label="Browser" icon="world">
       <app-browser-settings />
+      <app-blocking-settings class="settings__next-card" />
+      <app-privacy-settings class="settings__next-card" />
+      <app-password-settings class="settings__next-card" />
+      <app-sleep-settings class="settings__next-card" />
+      <app-search-shortcuts class="settings__next-card" />
       <app-site-compatibility class="settings__next-card" />
+      <app-other-browser-import class="settings__next-card" />
       <app-neo-import class="settings__next-card" />
+    </pebble-tab>
+
+    <pebble-tab [value]="sections.Shortcuts" label="Shortcuts" icon="keyboard">
+      <app-shortcut-settings />
     </pebble-tab>
 
     <pebble-tab [value]="sections.Todos" label="To-dos" icon="checkbox">
@@ -85,6 +95,7 @@
           Choose the folder, whether Orbit asks where to save each file, and whether documents and pictures open when
           done, on the downloads page.
         </p>
+        <app-pdf-settings />
         <div class="settings__links">
           <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
             <pebble-icon name="download" /> Open downloads

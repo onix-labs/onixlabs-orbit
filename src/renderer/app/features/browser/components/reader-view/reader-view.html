@@ -1,0 +1,107 @@
+@let shown = article();
+<section [class]="classes()" data-testid="reader-view" aria-label="Reader view">
+  <div class="reader__tools" role="toolbar" aria-label="Reader view">
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Smaller text"
+      data-testid="reader-smaller"
+      [disabled]="style().size <= 1"
+      (click)="smaller()"
+    >
+      A−
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Larger text"
+      data-testid="reader-larger"
+      [disabled]="style().size >= 5"
+      (click)="larger()"
+    >
+      A+
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-pressed]="style().font === fonts.Serif"
+      data-testid="reader-serif"
+      (click)="setFont(fonts.Serif)"
+    >
+      Serif
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      [attr.aria-pressed]="style().font === fonts.Sans"
+      data-testid="reader-sans"
+      (click)="setFont(fonts.Sans)"
+    >
+      Sans
+    </button>
+    @for (choice of themes; track choice.theme) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        [attr.aria-pressed]="style().theme === choice.theme"
+        [attr.data-testid]="'reader-theme-' + choice.theme"
+        (click)="setTheme(choice.theme)"
+      >
+        {{ choice.label }}
+      </button>
+    }
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Close reader view"
+      data-testid="reader-close"
+      (click)="closed.emit()"
+    >
+      <pebble-icon name="x" />
+    </button>
+  </div>
+  <article class="reader__article" [attr.lang]="shown.lang ?? null" [attr.dir]="shown.isRightToLeft ? 'rtl' : 'ltr'">
+    <p class="reader__site">{{ shown.siteName ?? host() }}</p>
+    <h1 class="reader__title">{{ shown.title }}</h1>
+    @if (shown.byline; as byline) {
+      <p class="reader__byline">{{ byline }}</p>
+    }
+    @for (block of shown.blocks; track $index) {
+      @switch (block.kind) {
+        @case (kinds.Heading) {
+          @if (block.level === 1) {
+            <h2 class="reader__heading">{{ block.text }}</h2>
+          } @else if (block.level === 2) {
+            <h3 class="reader__heading">{{ block.text }}</h3>
+          } @else {
+            <h4 class="reader__heading">{{ block.text }}</h4>
+          }
+        }
+        @case (kinds.Quote) {
+          <blockquote class="reader__quote">{{ block.text }}</blockquote>
+        }
+        @case (kinds.ListItem) {
+          <p class="reader__item">{{ block.text }}</p>
+        }
+        @case (kinds.Code) {
+          <pre class="reader__code">{{ block.text }}</pre>
+        }
+        @default {
+          <p class="reader__paragraph">{{ block.text }}</p>
+        }
+      }
+    }
+  </article>
+</section>

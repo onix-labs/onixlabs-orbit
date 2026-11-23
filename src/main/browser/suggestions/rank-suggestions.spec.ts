@@ -7,11 +7,44 @@ import { rankSuggestions } from './rank-suggestions';
 const search: string = 'https://duckduckgo.com/?q=%s';
 
 describe('rankSuggestions', (): void => {
-  it('offers to search for words first, then bookmarks, history and phrases', (): void => {
+  it('completes a site the user has been to first, then bookmarks and phrases', (): void => {
     const ranked: ReadonlyArray<Suggestion> = rankSuggestions('orbit', search, {
       bookmarks: [{ title: 'Orbit docs', url: 'https://docs.orbit.example/' }],
       history: [{ url: 'https://orbit.example/', title: 'Orbit', visits: 3, lastVisitedAt: 1 }],
-      phrases: ['orbit', 'orbit browser'],
+      phrases: ['orbit browser'],
+    });
+    expect(ranked[0]).toEqual({
+      kind: SuggestionKind.Address,
+      title: 'https://orbit.example/',
+      url: 'https://orbit.example/',
+      inline: 'orbit.example',
+    });
+    expect(ranked.map((suggestion: Suggestion): SuggestionKind => suggestion.kind)).toEqual([
+      SuggestionKind.Address,
+      SuggestionKind.Bookmark,
+      SuggestionKind.Search,
+    ]);
+  });
+
+  it('offers a search shortcut’s search first', (): void => {
+    const ranked: ReadonlyArray<Suggestion> = rankSuggestions(
+      'w cats',
+      search,
+      { bookmarks: [], history: [], phrases: [] },
+      [{ keyword: 'w', name: 'Wikipedia', url: 'https://en.wikipedia.org/w/index.php?search=%s' }],
+    );
+    expect(ranked[0]).toEqual({
+      kind: SuggestionKind.Search,
+      title: 'Search Wikipedia for cats',
+      url: 'https://en.wikipedia.org/w/index.php?search=cats',
+    });
+  });
+
+  it('offers to search for words first, then bookmarks, history and phrases', (): void => {
+    const ranked: ReadonlyArray<Suggestion> = rankSuggestions('the orbit', search, {
+      bookmarks: [{ title: 'Orbit docs', url: 'https://docs.orbit.example/' }],
+      history: [{ url: 'https://orbit.example/', title: 'Orbit', visits: 3, lastVisitedAt: 1 }],
+      phrases: ['the orbit', 'orbit browser'],
     });
     expect(ranked.map((suggestion: Suggestion): SuggestionKind => suggestion.kind)).toEqual([
       SuggestionKind.Search,

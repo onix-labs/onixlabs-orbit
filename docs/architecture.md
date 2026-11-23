@@ -184,7 +184,7 @@ window reports.
   hover from the page. The zoom, when not 100%, is a button in the address bar that resets it: it
   must take clicks, and the address bar is the one place over the page area the page never covers.
 - **Orbit's own pages** (`orbit://new-tab`, `history`, `bookmarks`, `permissions`) and error pages
-  are drawn by the window in the page's place. Certificate errors can't be bypassed.
+  are drawn by the window in the page's place.
 - **Identity**: Orbit's honest User-Agent and matching client hints, per-site overrides by header
   rewriting, so a form post is never re-sent as a plain load. A site can be given Orbit's,
   Chromium's (without Orbit's name), Chrome's or Safari's identity (Safari's sends no client hints).
@@ -200,6 +200,170 @@ window reports.
   picks a screen or window from `desktopCapturer` in Orbit's prompt, and that choice answers the
   display-media request. Every request asks; nothing is remembered. Browser, private and docked-app
   sessions all get it (`BrowserSessionSetup.applyPermissions`).
+- **Links to other apps** (`app-links/`): the page view stops every navigation, frame navigation,
+  redirect and new window to something a tab can't show. `mailto:` opens a new message in mail
+  (the window gets `app:menu-command` New Message with the link; `parseMailtoUrl` in
+  `src/shared/web/` drops `bcc=` and line breaks). Another app's link asks "Open Zoom?" naming the
+  frame's own site, with "always" remembered per site and scheme (migration 109; cleared with site
+  permissions), then goes to `shell.openExternal`. Files, scripts, Chromium's and Orbit's pages,
+  network shares and links no installed app takes are refused. A link only goes anywhere after a
+  real key or pointer press in that page (the preloads report trusted `pointerdown`/`keydown`),
+  within 5 s, and uses the press up, from the page in front of the focused window; one question at
+  a time. Docked apps borrow the same gate (`AppLinksSlot`). The preloads run in the top frame
+  only (`nodeIntegrationInSubFrames` stays off), so a press inside a frame isn't seen and a link
+  a frame follows needs a press in the page itself.
+- **Page prompts** (`page-prompts/`, from the over-the-page pop-ups): HTTP sign-in for sites and
+  proxies (`login`), `prompt()` (Electron has none; the page preload gives the top frame one that
+  waits on `answerPages`, a synchronous page question), "Leave this page?" (closing a tab now asks
+  the page first, `PageView.confirmClose`; a held-up reload or address is done again on Leave), "This
+  page isn't responding" (Wait or Stop Page) and Orbit's "This page stopped working" screen with
+  Reload after a crash. Each names who asks by host, and the page it sits on when that is another
+  site; a page's own words are shown quoted, on one line and cut short; only the page in front
+  asks, one prompt at a time, and from a page's third prompt the user may stop it asking
+  (`PagePromptGuard`). Docked apps borrow them (`PagePromptsSlot`).
+- **Certificates** (`certificates/`): a main page's certificate error shows Orbit's error page with
+  the certificate (issued to and by, dates, SHA-256 fingerprint, the problem). For an unknown
+  authority, a wrong name or an out-of-date certificate it offers "Continue to … (unsafe)", which
+  trusts that certificate for that site until Orbit quits (a private window's choice goes with the
+  window). Never for revoked, weak or pinned-against certificates, a frame's, a docked app's, or a
+  site that asked for secure connections only: Electron doesn't expose Chromium's HSTS list, so
+  Orbit keeps the `Strict-Transport-Security` headers ordinary windows see (migration 110, cleared
+  with site data) and treats Chromium's secure-only top-level domains (`.dev`, `.app`, …) as such.
+- **Full screen, PDFs and pop-out video**: a page going full screen (a video's button) fills the
+  whole window and the window the screen, with a notice "Press Esc to leave full screen"; Esc (which
+  Electron handles) brings the page back to its place and the window to its size. Pages run with
+  `plugins` on for Chromium's PDF viewer only (`pageWebPreferences`, its spec holds the rest of
+  the page's settings in place); Settings › Downloads › PDF links can make PDFs download instead
+  (the tab's own PDF response is marked as an attachment; a framed PDF never is). Picture-in-picture
+  works as Chromium has it.
+- **Ad and tracker blocking** (`blocking/`): EasyList and EasyPrivacy (CC BY-SA, `lists/NOTICE.txt`)
+  ship with Orbit, kept to their network rules (Orbit never changes pages, so element-hiding rules
+  are dropped), and are matched by Ghostery's engine (`@ghostery/adblocker`, MPL-2.0) in each
+  browser session's `onBeforeRequest`. The engine is built on its own thread
+  (`filter-engine-worker.js`, about 370 ms) and taken in about 8 ms; a request is matched in about
+  0.014 ms. Newer lists are fetched in a cookie-less session once the kept ones are four days old,
+  given up on past 10 MB, and used only when they check out as the whole list; a kept copy is
+  checked again before use. The page itself always loads. The shield by the address bar counts
+  what was blocked and turns blocking off or on for the site (migration 112); Settings › Browser
+  turns it off, or on for docked apps (off at first).
+- **Default browser**: the packaged app declares `http` and `https` (`electron-builder.yml`
+  `protocols`); Settings › Browser shows whether Orbit is the default and asks macOS to make it so
+  (only the installed app can). Links from other apps arrive through `IncomingLinks`
+  (`src/main/system/`, on `FeatureContext`): macOS's `open-url` (listened for before Orbit is
+  ready, held until its window opens) and a second launch's command line. Each part takes its
+  schemes (the browser `http:` and `https:`; mail can take `mailto:`, and `DefaultApps` makes Orbit
+  the default for any scheme); anything else is refused and logged. The browser opens a link
+  (web addresses only, no user name or password in it) as a tab of the ordinary window used last,
+  else any open window (taken to the browser), else a new one; never a private window.
+- **Sleeping tabs and fuller restore**: a tab not shown for a while (Settings › Browser › Tabs; an
+  hour at first, or never) sleeps: its page is closed and a fresh one loads its back and forward
+  list (`navigationHistory.restore`) when it is next shown. The tab showing, pinned tabs, and tabs
+  playing sound, holding typed text (the page preload says once, never what) or using a camera,
+  microphone or screen never sleep. Sessions keep each tab's back and forward list (web pages and
+  titles only, never what the pages held), each window's closed tabs (⇧⌘T works after a restart)
+  and the last ten closed windows (History › Reopen Closed Window).
+- **Tab search** (⇧⌘A, Tab › Search Tabs…): a dialog in the window (the page steps aside) finds a
+  tab by title or address among the window's own tabs and every ordinary window's (never another
+  private window's), and shows it in its window.
+- **Address bar**: typing fills in the rest of a site the user has been to or bookmarked
+  (`inlineCompletion`; a private window completes from bookmarks only), selected so the next key
+  replaces it and Backspace removes it; a suggestion already open in another tab switches to it;
+  the field's right-click menu (drawn by the main process) has Paste and Go; and search shortcuts
+  (`w cats`, editable in Settings › Browser, kept with the browser's preferences) search one site.
+- **Pop-up blocking**: a new window or tab opens only after a key or pointer press in the page (a
+  link with a target, a sign-in button) or on a site the user allowed (migration 113; a private
+  window's are in memory); otherwise a notice says so, with "Always Allow", which opens it. Docked
+  apps aren't blocked.
+- **Privacy** (`cookies/`, `https-first/`, Settings › Browser › Privacy, both off by default):
+  "Block cookies from other sites" drops the `Cookie` header from, and `Set-Cookie` from the answer
+  to, every request whose site (registrable domain, by `tldts-experimental` with private suffixes)
+  isn't the tab's, except on sites the user allows from the padlock (migration 114; a private
+  window can't add one). Only HTTP cookies are held back: Electron has no switch for a frame's
+  `document.cookie`, so a third-party frame's script can still use its own. "Always use secure
+  connections" redirects a tab's plain `http:` page to `https:` (never this computer's own
+  addresses); a failed try shows "doesn't offer a secure connection" with "Continue (not secure)",
+  which allows the host over `http:` until Orbit quits (a private window keeps its own). The padlock
+  menu says whether the connection is secure, counts the site's cookies, and clears its cookies and
+  stored data (after asking); Settings lists every site keeping cookies, each clearable. Clear
+  Browsing Data can clear history from the last hour, day, week or four weeks; Electron can't clear
+  cookies, cache or storage by time, so those are cleared in full and the dialog says so.
+- **Passwords** (`passwords/`, `src/preload/page-passwords/`, Settings › Browser › Passwords): Orbit's
+  own store, not the Keychain's item list: usernames and exact origins in SQLite (migration 115),
+  each password a secret in `src/main/secrets/` (encrypted by `safeStorage` with the system keychain's
+  key). The page preload, in the isolated world of the top document only, reports a sign-in form the
+  user sent (counted only after a real key or pointer press, `UserActivations`) and a sign-in field
+  the user clicked or tabbed into (empty, visible, one password field in its form). Main checks
+  Electron's address for the page, never the page's word: the frame and the tab must show the same
+  origin. "Save password?" comes once the page moves on (a navigation, or the form going away), with
+  Never for This Site; private windows never save. Saved sign-ins are offered by the field only on
+  their exact origin (scheme, host, port); nothing is filled until the user picks one, and then only
+  into the field still focused and the visible fields of its form. Settings shows a password after
+  Touch ID (Electron can't ask for the Mac's password instead, so without Touch ID passwords can be
+  changed or deleted but not shown), and imports Chrome, Safari, 1Password, Bitwarden and Firefox CSV
+  files. Frames, sign-in windows' fields and docked apps get no offers (no preload, or no anchor).
+- **Import from another browser** (`browser-import/`, Settings › Browser, and once on the new tab
+  page): finds Chrome, Edge, Brave, Arc, Vivaldi, Chromium and Firefox profiles in
+  `~/Library/Application Support` (named as the browser names them) and imports bookmarks (into an
+  "Imported from …" folder, leaving out addresses Orbit has) and the newest 50,000 visits. Databases
+  are read from a copy in a temporary folder (with their write-ahead log), with extensions off,
+  `trusted_schema` off and `query_only` on, so the other browser's files are never opened or
+  changed and may be in use; every row is checked (web addresses only, lengths, depth, loops). The
+  window names a profile by the id the list gave it, never a path. Safari's files are protected by
+  macOS, so it is listed with how to export instead; passwords come from a CSV file (Passwords ›
+  Import); cookies aren't imported (Chrome's are locked with a Keychain key macOS would ask for).
+  Test profiles are in `browser-import/fixtures/`, as SQL and JSON.
+- **Reader view** (address bar's book button, `src/preload/page-article/`, `src/main/web/page-article/`):
+  once a tab's page has loaded, its preload asks Mozilla's Readability (Apache-2.0) whether it looks
+  like an article, and the button shows if so. Opening it asks the preload (token-checked, top
+  document only, like page text) to pull the article out of a copy of the document and turn it into
+  plain-text blocks (headings, paragraphs, quotes, list items, code); no HTML, links, pictures or
+  styles leave the page, and Orbit's window shows the blocks as text in the page's place, in the
+  font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
+  `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
+  article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
+  it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
+  text untrusted), which needs the assistant page to take a prepared question.
+- **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
+  one window's tab manager to another's (`TabManager.detach`/`adopt`, the view re-parented by
+  `PageViewFactory.release`/`adopt`), so a form half filled or a video playing goes with it. Move Tab
+  to New Window, Move Tab to “…” (each other ordinary window), dragging a tab onto another window's
+  strip (with the drop marker), and dragging it out where no window takes it (a new window opens
+  there) all do this; a window left with no tabs closes and isn't offered for reopening. A drop
+  moves a tab only when Orbit's own strip started that drag (`TabDrags`), so drag data a web page
+  makes up moves nothing. Private windows' tabs never move into another window (each private window
+  has its own session); Move Tab to New Window there reopens the address in a new private window.
+- **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
+  Copy Address; Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
+  and Print. The mouse's back and forward buttons go back and forward (the page preload reports a
+  real press; Windows and Linux send `app-command`), as does the Mac's three-finger swipe (Electron
+  hears no two-finger swipe). A web link dropped on the tab strip opens in a new tab (never a file).
+  The new tab page lists the eight pages visited most (none in a private window). Settings ›
+  Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
+  proxy. A site asking for a client certificate gets one only after the user picks it (Electron
+  would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
+  and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
+  a spell-check language picker (macOS uses its own checker and languages).
+- **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
+  the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
+  side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a
+  private window; ⇧⌘] and ⇧⌘[ (hidden second shortcuts) and ⌃Tab change tab. The user's own
+  shortcuts are kept with the browser's preferences (by command id, `''` for none) and laid over
+  the menu each time it is built; a change is checked (it needs ⌘, ⌃ or ⌥, or a function key) and
+  refused when another item, Electron's own (Copy, Quit…) included, has it. While Settings takes new
+  keys the menu's shortcuts are lifted so the keys reach it. The page and tab pop-up menus still
+  show the default shortcuts beside their items.
+- **Location** (#21, `location/`, `src/native/location/`): when a page's site is allowed the
+  location, Orbit asks the Mac's own location service through `orbit-location`, a small Swift
+  helper built at packaging (`scripts/build-location-helper.mjs`, skipped without Swift; macOS only)
+  and shipped in the app's resources, and hands the page the position through Chromium's
+  geolocation override (the DevTools protocol over Electron's `debugger`); nothing goes to Google.
+  The first time, a notice says macOS will ask too; with no location (another system, no helper,
+  macOS refusing) the page gets a refusal and a notice says why. Private windows ask every time.
+  `NSLocationUsageDescription` is in `electron-builder.yml`. Signing with the hardened runtime will
+  need the `com.apple.security.personal-information.location` entitlement.
+- **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
+  address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
+  filter lists and certificate checks instead. A user decision if wanted later.
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
@@ -214,8 +378,11 @@ window reports.
   times, leaving out addresses already bookmarked and visits already recorded, so a second import
   adds nothing. Neo's docked websites not docked yet are offered back to the window, which docks the
   ones ticked.
-- **Storage** (100–107): history, the bookmark tree, permission answers, zoom per site, the session,
-  how to search (`SearchSettingsStore`), the user's User-Agent rules, and the side panel's layout.
+- **Storage** (100–112): history, the bookmark tree, permission answers, zoom per site, the session,
+  how to search (`SearchSettingsStore`), the user's User-Agent rules, the side panel's layout, site icons (108), the sites
+  allowed to open other apps (109), the sites that asked for secure connections only (110) and the
+  browser's preferences (111, `BrowserPreferencesStore`: PDFs, ad blocking) and the sites ad blocking
+  is off for (112).
 - **Search**: the engine (DuckDuckGo, Google, Bing, Brave, Ecosia, Startpage, or a custom address
   with `%s`) is read at each search by the address bar, the page menu's "Search for" and
   `browser.search-web`. Suggestions come from the chosen engine's OpenSearch endpoint
@@ -229,7 +396,8 @@ window reports.
 
 | Chromium permission | Orbit |
 |---|---|
-| camera and microphone, geolocation, notifications, clipboard-read, MIDI, window-management, idle-detection, openExternal | asked once per site (`PermissionGate`), the answer remembered (private windows: in memory) |
+| camera and microphone, geolocation, notifications, clipboard-read, MIDI, window-management, idle-detection | asked once per site (`PermissionGate`), the answer remembered (private windows: in memory) |
+| openExternal | refused: the page view stops every link to another app first and `AppLinkGate` decides (below) |
 | fullscreen, pointer lock, keyboard lock, clipboard write, speaker selection, storage access | allowed: they follow from something the user did |
 | display-capture (screen sharing) | asked every time (`ScreenShareGate`): macOS 15's picker after Orbit confirms the site, elsewhere Orbit's picker |
 | notifications in a docked app | refused: the dock's preload gives the site Orbit's own notifications |
@@ -451,6 +619,7 @@ and Linux).
 | ⌘S | Show or hide the browser's side panel |
 | ⌥⌘U | View the page's source |
 | ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
+| ⇧⌘A | Search tabs in every window |
 | ⌘, | Settings |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |

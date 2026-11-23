@@ -17,10 +17,15 @@ const paths: Readonly<Record<MenuCommand, string>> = {
 
 /**
  * Where a menu command goes. The window navigates there; the main process opens a window there when
- * none is open. New Message asks mail to start a message with `compose=new`.
+ * none is open. New Message asks mail to start a message with `compose=new`, filled from `mailto=`
+ * when a link gave one.
  * @param command The command.
+ * @param mailto For New Message, the `mailto:` link to fill it from.
  * @returns Returns the route and query.
  */
-export function targetOfMenuCommand(command: MenuCommand): MenuCommandTarget {
-  return { path: paths[command], query: command === MenuCommand.NewMessage ? { compose: 'new' } : {} };
+export function targetOfMenuCommand(command: MenuCommand, mailto?: string): MenuCommandTarget {
+  if (command !== MenuCommand.NewMessage) {
+    return { path: paths[command], query: {} };
+  }
+  return { path: paths[command], query: mailto === undefined ? { compose: 'new' } : { compose: 'new', mailto } };
 }

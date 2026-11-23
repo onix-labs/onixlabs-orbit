@@ -44,8 +44,6 @@ export function classifyPermission(permission: string, mediaTypes: ReadonlyArray
       return ask(SitePermission.WindowManagement);
     case 'idle-detection':
       return ask(SitePermission.IdleDetection);
-    case 'openExternal':
-      return ask(SitePermission.OpenExternal);
     // These follow from something the user did on the page, as in other browsers.
     case 'fullscreen':
     case 'pointerLock':
@@ -55,6 +53,10 @@ export function classifyPermission(permission: string, mediaTypes: ReadonlyArray
     case 'storage-access':
     case 'top-level-storage-access':
       return allow;
+    // Links to other apps never reach Chromium's own handling: the page view stops each one and
+    // Orbit's app-link gate asks about it (`AppLinkGate`), so anything that still gets here is
+    // refused.
+    case 'openExternal':
     default:
       return deny;
   }

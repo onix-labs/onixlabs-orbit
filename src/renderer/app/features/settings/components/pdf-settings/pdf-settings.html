@@ -1,0 +1,8 @@
+<pebble-select
+  label="PDF links"
+  hint="Open shows the PDF in its tab, with zoom, pages, print and download."
+  data-testid="pdf-handling"
+  [options]="options"
+  [value]="pdfs()"
+  (valueChange)="choose($event)"
+/>

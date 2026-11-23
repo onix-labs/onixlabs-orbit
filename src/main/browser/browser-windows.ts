@@ -29,6 +29,23 @@ import { ElectronClipboardWriter } from './window/electron-clipboard-writer';
 import { ElectronWindowShell } from './window/electron-window-shell';
 import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
+import { CertificateGate } from './certificates/certificate-gate';
+import { HttpsUpgrades } from './https-first/https-upgrades';
+import type { MovingTab, WindowRequest } from './window-request';
+import type { TabEntry } from './tab-entry';
+import type { TabId } from '@shared/browser/tab-id';
+import type { MoveTarget } from './window/move-target';
+import type { PageView } from './page-view';
+import { TabCommand } from '@shared/browser/tab-command';
+import { SitePermission } from '@shared/browser/site-permission';
+import { writeFile } from 'node:fs/promises';
+import type { TabListing } from '@shared/browser/tab-listing';
+import type { TabState } from '@shared/browser/tab-state';
+import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import { WindowRequests } from './window-requests';
+
+/** How often tabs are looked at for sleeping. */
+const sleepCheckMs: number = 60_000;
 
 /**
  * Every browser window: makes each one's tabs, pop-ups and (for private windows) session the
@@ -38,12 +55,12 @@ import { PublishedShellEvents } from './window/published-shell-events';
 export class BrowserWindows extends BrowserCommands {
   private readonly entries: Map<number, BrowserWindowEntry> = new Map<number, BrowserWindowEntry>();
   private readonly privateWindows: Set<number> = new Set<number>();
-  private readonly pendingRestore: Map<number, SavedWindow> = new Map<number, SavedWindow>();
-  private readonly pendingUrls: Map<number, string> = new Map<number, string>();
-  private restoreQueue: Array<SavedWindow> = [];
-  private nextIsPrivate: boolean = false;
-  private nextUrl: string | undefined = undefined;
+  // What each window was opened for, from its request to its tabs: never a shared "next" field,
+  // which two windows opened close together could swap.
+  private readonly requests: WindowRequests = new WindowRequests();
+  private isRestoring: boolean = false;
   private lastFocusedId: number | undefined = undefined;
+  private sleepTimer: ReturnType<typeof setInterval> | undefined = undefined;
   /** Where every ordinary window's visits go. */
   private readonly history: StoredHistoryRecorder;
 
@@ -54,7 +71,12 @@ export class BrowserWindows extends BrowserCommands {
 
   /** Starts adopting the windows the app opens. */
   public start(saved: BrowserSessionState | undefined): void {
-    this.restoreQueue = [...(saved?.windows ?? [])];
+    this.sleepTimer = setInterval((): void => {
+      this.sleepIdleTabs();
+    }, sleepCheckMs);
+    this.sleepTimer.unref();
+    this.requests.start(saved?.windows ?? []);
+    this.dependencies.recorder.restoreClosedWindows(saved?.closedWindows ?? []);
     this.dependencies.windows.onOpened((window: BrowserWindow): void => {
       this.adopt(window);
     });
@@ -62,6 +84,9 @@ export class BrowserWindows extends BrowserCommands {
 
   /** Writes the session and stops following changes (and recording visits), as the app quits. */
   public async quit(): Promise<void> {
+    if (this.sleepTimer !== undefined) {
+      clearInterval(this.sleepTimer);
+    }
     // Pages still load while the windows close, after the database has gone.
     this.history.stop();
     await this.dependencies.recorder.quit();
@@ -85,6 +110,95 @@ export class BrowserWindows extends BrowserCommands {
       throw new Error('The request did not come from a browser window.');
     }
     return this.create(window).controller;
+  }
+
+  /**
+   * Opens a link another app handed Orbit, as a tab of the ordinary window used last: else of an
+   * ordinary window that is open (whatever part it shows), else of a new one. Never a private
+   * window's.
+   * @param url The link, already checked.
+   */
+  public async openIncomingLink(url: string): Promise<void> {
+    let controller: BrowserWindowController | undefined = this.lastUsedOrdinary();
+    if (controller === undefined) {
+      const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
+        (window: BrowserWindow): boolean =>
+          !window.isDestroyed() && window.getParentWindow() === null && !this.privateWindows.has(window.webContents.id),
+      );
+      controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
+    }
+    controller.openIncomingLink(url);
+  }
+
+  /**
+   * The tabs tab search finds among for a window: every ordinary window's, and its own. A private
+   * window's tabs are never listed in another window.
+   * @param asking The window that asks.
+   */
+  public listEveryTab(asking: BrowserWindowController): ReadonlyArray<TabListing> {
+    const windows: ReadonlyArray<BrowserWindowController> = [
+      asking,
+      ...this.ordinary().filter((controller: BrowserWindowController): boolean => controller !== asking),
+    ];
+    return windows.flatMap((controller: BrowserWindowController): ReadonlyArray<TabListing> =>
+      controller.state.tabs.map((tab: TabState): TabListing => ({
+        windowId: controller.shellContentsId,
+        tabId: tab.id,
+        title: tab.title,
+        url: tab.url,
+        faviconUrl: tab.faviconUrl,
+        isThisWindow: controller === asking,
+      })),
+    );
+  }
+
+  /**
+   * Shows a tab tab search found: in the asking window, or in an ordinary one, never another
+   * private window's.
+   * @param asking The window that asks.
+   * @param request The tab and its window.
+   */
+  public showTabAnywhere(asking: BrowserWindowController, request: WindowTabRequest): void {
+    const target: BrowserWindowController | undefined = this.entries.get(request.windowId)?.controller;
+    if (target === undefined || (target !== asking && target.isPrivate)) {
+      return;
+    }
+    target.showTab(request.tabId);
+  }
+
+  /** Puts every window's tabs not looked at for a while to sleep, as the user chose. */
+  public sleepIdleTabs(): void {
+    const minutes: number = this.dependencies.sleepTabsAfterMinutes();
+    if (minutes <= 0) {
+      return;
+    }
+    for (const entry of this.entries.values()) {
+      entry.controller.tabs.sleepIdle(minutes * 60_000);
+    }
+  }
+
+  /** A page holds typed text or uses a camera, microphone or screen: it doesn't sleep. */
+  public pageBusy(contentsId: number): void {
+    this.controllerForPage(contentsId)?.tabs.pageBusy(contentsId);
+  }
+
+  /** The mouse's back or forward button was pressed in a tab's page. */
+  public pageHistoryButton(contentsId: number, isBack: boolean): void {
+    const controller: BrowserWindowController | undefined = this.controllerForPage(contentsId);
+    const tabId: TabId | undefined = controller?.tabs.tabForContents(contentsId);
+    if (controller !== undefined && tabId !== undefined) {
+      controller.tabs.run(tabId, isBack ? TabCommand.Back : TabCommand.Forward);
+    }
+  }
+
+  /** Notes whether a tab's page looks like an article. */
+  public pageReaderable(contentsId: number, isReaderable: boolean): void {
+    this.controllerForPage(contentsId)?.tabs.pageReaderable(contentsId, isReaderable);
+  }
+
+  /** Counts a request the blocker stopped for a tab's page. */
+  public pageBlocked(contentsId: number): void {
+    this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId);
   }
 
   /** The window whose tab (or sign-in window) shows a page. */
@@ -131,6 +245,10 @@ export class BrowserWindows extends BrowserCommands {
    * @param position The tab, for `ShowTab`.
    */
   public async runAppCommand(command: AppCommand, position: number): Promise<void> {
+    if (command === AppCommand.ReopenClosedWindow) {
+      this.reopenClosedWindow();
+      return;
+    }
     const focused: BrowserWindow | null = BrowserWindow.getFocusedWindow();
     const window: BrowserWindow | null = focused?.getParentWindow() ?? focused;
     const controller: BrowserWindowController | undefined =
@@ -147,14 +265,135 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   public openWindow(isPrivate: boolean): void {
-    this.nextIsPrivate = isPrivate;
-    // The window is announced to `adopt` before `open` first waits, so the flag reaches it.
-    void this.openQuietly(isPrivate);
+    void this.openQuietly({ isPrivate, url: undefined, saved: undefined });
+  }
+
+  /** Opens again the ordinary window closed last, with its tabs, as History › Reopen Closed Window does. */
+  public reopenClosedWindow(): void {
+    const saved: SavedWindow | undefined = this.dependencies.recorder.takeClosedWindow();
+    if (saved !== undefined) {
+      void this.openQuietly({ isPrivate: false, url: undefined, saved });
+    }
+  }
+
+  /**
+   * Moves a tab, its page still running, out of its window into a new ordinary window (opened where
+   * it was dropped, when dragged out). A window left with no tabs closes. Private windows' tabs never
+   * move: each private window keeps its pages in a session of its own.
+   * @param from The tab's window.
+   * @param tabId The tab.
+   * @param at Where on the screen it was dropped.
+   * @returns Returns whether it moved.
+   */
+  public moveTabToNewWindow(
+    from: BrowserWindowController,
+    tabId: TabId,
+    at?: { readonly x: number; readonly y: number },
+  ): boolean {
+    if (from.isPrivate || from.tabs.state.tabs.length < 2) {
+      return false;
+    }
+    const entry: TabEntry | undefined = from.tabs.detach(tabId);
+    if (entry === undefined) {
+      return false;
+    }
+    let hasArrived: boolean = false;
+    const moving: MovingTab = {
+      entry,
+      at,
+      arrived: (): void => {
+        hasArrived = true;
+      },
+    };
+    void this.dependencies.windows
+      .open('browser', {}, (window: BrowserWindow): void => {
+        this.requests.prepare(window.webContents.id, { isPrivate: false, url: undefined, saved: undefined, moving });
+      })
+      .catch((error: unknown): void => {
+        this.dependencies.logger.warn('browser', 'Could not open a window for a tab; it stays.', error);
+        if (!hasArrived) {
+          from.tabs.adopt(entry);
+        }
+      });
+    return true;
+  }
+
+  /**
+   * Moves a tab, its page still running, from whichever ordinary window has it into another, at a
+   * place in its strip, as a tab dragged onto another window's strip does. The window it leaves
+   * closes when it has no tabs left. Never to or from a private window.
+   * @param tabId The tab.
+   * @param to The window it goes to.
+   * @param index Where in the strip.
+   * @returns Returns whether it moved.
+   */
+  public moveTabToWindow(tabId: TabId, to: BrowserWindowController, index?: number): boolean {
+    const from: BrowserWindowController | undefined = [...this.entries.values()]
+      .map((entry: BrowserWindowEntry): BrowserWindowController => entry.controller)
+      .find((controller: BrowserWindowController): boolean => controller.tabs.tab(tabId) !== undefined);
+    if (from === undefined || from === to || from.isPrivate || to.isPrivate || from.state.lock.lockTabs) {
+      return false;
+    }
+    const entry: TabEntry | undefined = from.tabs.detach(tabId);
+    if (entry === undefined) {
+      return false;
+    }
+    to.tabs.adopt(entry, index);
+    if (from.tabs.state.tabs.length === 0) {
+      void from.runAppCommand(AppCommand.CloseWindow, 0);
+    }
+    return true;
+  }
+
+  /** The other ordinary windows a tab of this window can move to, each named by its tab showing. */
+  public windowsToMoveTo(asking: BrowserWindowController): ReadonlyArray<MoveTarget> {
+    if (asking.isPrivate) {
+      return [];
+    }
+    return [...this.entries.entries()].flatMap(([id, entry]: [number, BrowserWindowEntry]): Array<MoveTarget> => {
+      const controller: BrowserWindowController = entry.controller;
+      if (controller === asking || controller.isPrivate) {
+        return [];
+      }
+      const state: BrowserState = controller.state;
+      const active: TabState | undefined = state.tabs.find((tab: TabState): boolean => tab.id === state.activeTabId);
+      return [{ windowId: id, title: active?.title ?? 'Browser window' }];
+    });
+  }
+
+  /** Moves a tab to one of {@link windowsToMoveTo}, at the end of its strip. */
+  public moveTabToWindowId(tabId: TabId, windowId: number): boolean {
+    const to: BrowserWindowController | undefined = this.entries.get(windowId)?.controller;
+    return to !== undefined && this.moveTabToWindow(tabId, to);
+  }
+
+  public async savePage(view: PageView, title: string, isPdf: boolean): Promise<boolean> {
+    // A file name from the page's title, without the characters file systems refuse.
+    const name: string = `${
+      title
+        .replace(/[\\/:*?"<>|]+/g, ' ')
+        .trim()
+        .slice(0, 100) || 'Page'
+    }.${isPdf ? 'pdf' : 'html'}`;
+    const path: string | undefined = await this.dependencies.files.chooseToSave(
+      isPdf ? 'Save as PDF' : 'Save Page As',
+      name,
+      [isPdf ? 'pdf' : 'html'],
+      isPdf ? 'PDF' : 'Web page',
+    );
+    if (path === undefined) {
+      return false;
+    }
+    if (isPdf) {
+      await writeFile(path, await view.printToPdf());
+    } else {
+      await view.savePage(path, true);
+    }
+    return true;
   }
 
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
-    this.nextUrl = url;
-    this.openWindow(isPrivate);
+    void this.openQuietly({ isPrivate, url, saved: undefined });
   }
 
   public async importBookmarks(): Promise<number> {
@@ -181,9 +420,15 @@ export class BrowserWindows extends BrowserCommands {
     return this.lastFocusedId === undefined ? undefined : this.entries.get(this.lastFocusedId)?.controller;
   }
 
-  private async openQuietly(isPrivate: boolean): Promise<void> {
+  private async openQuietly(request: WindowRequest): Promise<void> {
     try {
-      await this.dependencies.windows.open('browser', isPrivate ? { private: '1' } : {});
+      await this.dependencies.windows.open(
+        'browser',
+        request.isPrivate ? { private: '1' } : {},
+        (window: BrowserWindow): void => {
+          this.requests.prepare(window.webContents.id, request);
+        },
+      );
     } catch (error: unknown) {
       this.dependencies.logger.warn('browser', 'Could not open a window.', error);
     }
@@ -192,29 +437,29 @@ export class BrowserWindows extends BrowserCommands {
   // Called for every window the app opens, before its page loads.
   private adopt(window: BrowserWindow): void {
     const id: number = window.webContents.id;
-    const isPrivate: boolean = this.nextIsPrivate;
-    this.nextIsPrivate = false;
-    if (this.nextUrl !== undefined) {
-      this.pendingUrls.set(id, this.nextUrl);
-      this.nextUrl = undefined;
-    }
-    if (isPrivate) {
+    const request: WindowRequest = this.requests.adopt(id);
+    window.once('closed', (): void => {
+      this.requests.forget(id);
+    });
+    if (request.isPrivate) {
       this.privateWindows.add(id);
       return;
     }
-    const saved: SavedWindow | undefined = this.restoreQueue.shift();
-    if (saved === undefined) {
-      return;
+    const at: { readonly x: number; readonly y: number } | undefined = request.moving?.at;
+    if (at !== undefined) {
+      // A tab dragged out of a window opens its window where it was dropped.
+      window.setPosition(Math.round(at.x) - 80, Math.max(0, Math.round(at.y) - 16));
     }
-    this.pendingRestore.set(id, saved);
-    if (saved.placement !== undefined) {
+    const saved: SavedWindow | undefined = request.saved;
+    if (saved?.placement !== undefined) {
       window.setBounds(saved.placement);
       if (saved.placement.isMaximized) {
         window.maximize();
       }
     }
     // The app opens one window; the rest of the last session's windows open after it.
-    if (this.restoreQueue.length > 0) {
+    if (saved !== undefined && this.requests.hasSavedWindows && !this.isRestoring) {
+      this.isRestoring = true;
       queueMicrotask((): void => {
         void this.openRestored();
       });
@@ -222,16 +467,19 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   private async openRestored(): Promise<void> {
-    while (this.restoreQueue.length > 0) {
-      await this.openQuietly(false);
+    let saved: SavedWindow | undefined = this.requests.nextSaved();
+    while (saved !== undefined) {
+      await this.openQuietly({ isPrivate: false, url: undefined, saved });
+      saved = this.requests.nextSaved();
     }
   }
 
   private create(window: BrowserWindow): BrowserWindowEntry {
     const id: number = window.webContents.id;
+    const request: WindowRequest = this.requests.take(id);
     const isPrivate: boolean = this.privateWindows.has(id);
-    const privateSession: Session | undefined = isPrivate ? this.makePrivateSession() : undefined;
-    const session: Session = privateSession ?? this.dependencies.session;
+    const privateSession: PrivateSession | undefined = isPrivate ? this.makePrivateSession() : undefined;
+    const session: Session = privateSession?.session ?? this.dependencies.session;
     const shellEvents: PublishedShellEvents = new PublishedShellEvents(this.dependencies.events, id);
     const shell: ElectronWindowShell = new ElectronWindowShell(window);
     const popups: PopupHost = new PopupHost(
@@ -244,12 +492,23 @@ export class BrowserWindows extends BrowserCommands {
     const tabEvents: ControllerTabEvents = new ControllerTabEvents(shellEvents, (state: BrowserState): void => {
       this.record(id, state);
     });
+    // A private window's choices to carry on past a certificate go with it.
+    const certificates: CertificateGate = isPrivate
+      ? new CertificateGate(this.dependencies.hsts)
+      : this.dependencies.certificates;
+    const upgrades: HttpsUpgrades = privateSession?.upgrades ?? this.dependencies.httpsUpgrades;
     const tabs: TabManager = new TabManager({
       views: new ElectronPageViewFactory(
         window,
         session,
         this.dependencies.userAgents,
         this.dependencies.signInWindows,
+        {
+          appLinks: isPrivate ? this.dependencies.privateAppLinks() : this.dependencies.appLinks,
+          prompts: this.dependencies.prompts,
+          certificates,
+          popups: isPrivate ? this.dependencies.privatePopups() : this.dependencies.popupBlocker,
+        },
         this.dependencies.logger,
       ),
       ids: this.dependencies.ids,
@@ -261,6 +520,10 @@ export class BrowserWindows extends BrowserCommands {
       zoom: isPrivate ? new MemoryZoomLevels() : this.dependencies.zoom,
       siteIcons: isPrivate ? new NoSiteIconRecorder() : this.dependencies.siteIcons,
       isPrivate,
+      certificates,
+      upgrades,
+      now: Date.now,
+      searchShortcuts: this.dependencies.searchShortcuts,
     });
     const controller: BrowserWindowController = new BrowserWindowController({
       shell,
@@ -272,25 +535,30 @@ export class BrowserWindows extends BrowserCommands {
       clipboard: new ElectronClipboardWriter(),
       commands: this,
       dockedPages: this.dependencies.dockedPages,
+      blocking: this.dependencies.blocking,
+      site: this.dependencies.siteControls(session, isPrivate),
       searchUrl: this.dependencies.searchUrl,
       isPrivate,
       isPackaged: this.dependencies.isPackaged,
+      developerTools: this.dependencies.developerTools,
       platform: this.dependencies.platform,
     });
     tabEvents.controller = controller;
-    const entry: BrowserWindowEntry = { window, controller, popups, privateSession };
+    const entry: BrowserWindowEntry = { window, controller, popups, privateSession: privateSession?.session };
     this.entries.set(id, entry);
     this.lastFocusedId = id;
-    const saved: SavedWindow | undefined = this.pendingRestore.get(id);
-    this.pendingRestore.delete(id);
-    if (saved !== undefined) {
+    const { saved, url } = request;
+    if (saved !== undefined && !isPrivate) {
       tabs.restoreOnStart({ tabs: saved.tabs, activeIndex: saved.activeIndex });
+      tabs.restoreClosedTabs(saved.closedTabs ?? []);
       controller.setLock(saved.lock ?? unlockedWindow);
     }
-    const url: string | undefined = this.pendingUrls.get(id);
-    this.pendingUrls.delete(id);
     if (url !== undefined) {
       tabs.restoreOnStart({ tabs: [{ url, title: url, isPinned: false }], activeIndex: 0 });
+    }
+    if (request.moving !== undefined && !isPrivate) {
+      tabs.adopt(request.moving.entry);
+      request.moving.arrived();
     }
     this.watch(entry, id);
     return entry;
@@ -306,6 +574,18 @@ export class BrowserWindows extends BrowserCommands {
     };
     window.on('resize', placed);
     window.on('move', placed);
+    // The mouse's back and forward buttons (Windows and Linux), and a swipe on the trackpad (the
+    // Mac's three-finger swipe; Electron hears no two-finger one).
+    window.on('app-command', (_event: Electron.Event, command: string): void => {
+      if (command === 'browser-backward' || command === 'browser-forward') {
+        controller.goInHistory(command === 'browser-backward');
+      }
+    });
+    window.on('swipe', (_event: Electron.Event, direction: string): void => {
+      if (direction === 'left' || direction === 'right') {
+        controller.goInHistory(direction === 'left');
+      }
+    });
     window.once('closed', (): void => {
       this.entries.delete(id);
       this.privateWindows.delete(id);
@@ -337,19 +617,28 @@ export class BrowserWindows extends BrowserCommands {
       tabs: snapshot.tabs,
       activeIndex: snapshot.activeIndex,
       lock: state.lock,
+      closedTabs: entry.controller.tabs.closedTabs,
     });
   }
 
   // A private window's session lives in memory only (no `persist:` prefix), and is cleared when the
   // window closes in case Chromium keeps anything until the app quits.
-  private makePrivateSession(): Session {
+  private makePrivateSession(): PrivateSession {
     const session: Session = sessions.fromPartition(`orbit-private-${randomUUID()}`);
+    // Its choice to open a site over plain `http:` goes with it.
+    const upgrades: HttpsUpgrades = new HttpsUpgrades();
     this.dependencies.sessionSetup.apply(
       session,
-      new PermissionGate(new MemorySitePermissionAnswers(), this.dependencies.prompter),
+      // A private window asks about the location every time.
+      new PermissionGate(
+        new MemorySitePermissionAnswers(),
+        this.dependencies.prompter,
+        new Set<SitePermission>([SitePermission.Location]),
+      ),
+      upgrades,
     );
     this.dependencies.webSessions.register({ session, kind: WebSessionKind.Private, label: 'Private window' });
-    return session;
+    return { session, upgrades };
   }
 
   private async forget(session: Session): Promise<void> {
@@ -359,4 +648,10 @@ export class BrowserWindows extends BrowserCommands {
       this.dependencies.logger.warn('browser', 'Could not clear a private window’s data.', error);
     }
   }
+}
+
+/** A private window's own session, and its own record of sites opened over plain `http:`. */
+interface PrivateSession {
+  readonly session: Session;
+  readonly upgrades: HttpsUpgrades;
 }

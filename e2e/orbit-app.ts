@@ -38,9 +38,13 @@ export class OrbitApp {
    * @param env Extra environment, such as `ORBIT_FAKE_AI=1` for the echo AI provider. Only honoured
    * by an unpackaged build, as `ORBIT_USER_DATA_DIR` is.
    */
-  public static async launch(dataFolder?: string, env: Readonly<Record<string, string>> = {}): Promise<OrbitApp> {
+  public static async launch(
+    dataFolder?: string,
+    env: Readonly<Record<string, string>> = {},
+    switches: ReadonlyArray<string> = [],
+  ): Promise<OrbitApp> {
     const folder: string = dataFolder ?? (await mkdtemp(join(tmpdir(), 'orbit-e2e-')));
-    const args: Array<string> = process.env['CI'] === undefined ? ['.'] : ['.', '--no-sandbox'];
+    const args: Array<string> = [...(process.env['CI'] === undefined ? ['.'] : ['.', '--no-sandbox']), ...switches];
     const inherited: Record<string, string> = {};
     for (const [name, value] of Object.entries(process.env)) {
       if (value !== undefined && !droppedVariables.includes(name)) {

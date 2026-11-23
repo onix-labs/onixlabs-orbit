@@ -3,6 +3,8 @@ import type { FindResult } from '@shared/browser/find-result';
 import type { ShellCommand } from '@shared/browser/shell-command';
 import { browserStateChangedContract } from '@shared/ipc/contracts/browser-state-changed-contract';
 import { findResultContract } from '@shared/ipc/contracts/find-result-contract';
+import { menuCommandContract } from '@shared/ipc/contracts/menu-command-contract';
+import { MenuCommand } from '@shared/menus/menu-command';
 import { shellCommandContract } from '@shared/ipc/contracts/shell-command-contract';
 import { suggestionChosenContract } from '@shared/ipc/contracts/suggestion-chosen-contract';
 import type { Suggestion } from '@shared/popups/suggestion';
@@ -35,5 +37,14 @@ export class PublishedShellEvents extends ShellEvents {
 
   public suggestionChosen(suggestion: Suggestion): void {
     this.events.publishTo(suggestionChosenContract, this.contentsId, suggestion);
+  }
+
+  // As File › New Message does, with the link to fill the message from; the window goes to mail.
+  public showBrowser(): void {
+    this.events.publishTo(menuCommandContract, this.contentsId, { command: MenuCommand.GoBrowser });
+  }
+
+  public composeMail(mailto: string): void {
+    this.events.publishTo(menuCommandContract, this.contentsId, { command: MenuCommand.NewMessage, mailto });
   }
 }

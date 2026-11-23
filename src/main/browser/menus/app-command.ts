@@ -9,6 +9,7 @@ export enum AppCommand {
   CloseTab = 'close-tab',
   CloseWindow = 'close-window',
   ReopenClosedTab = 'reopen-closed-tab',
+  ReopenClosedWindow = 'reopen-closed-window',
   FocusAddress = 'focus-address',
   Find = 'find',
   FindNext = 'find-next',
@@ -28,6 +29,9 @@ export enum AppCommand {
   NextTab = 'next-tab',
   PreviousTab = 'previous-tab',
   ShowTab = 'show-tab',
+  SearchTabs = 'search-tabs',
   ViewSource = 'view-source',
   InspectPage = 'inspect-page',
+  /** Save Page As (⌘S, while the browser shows). */
+  SavePage = 'save-page',
 }

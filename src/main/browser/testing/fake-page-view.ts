@@ -1,6 +1,7 @@
 import { PageView } from '../page-view';
 import type { PageViewObserver } from '../page-view-observer';
 import type { PageViewState } from '../page-view-state';
+import type { TabHistory } from '../tab-history';
 import type { ViewBounds } from '../view-bounds';
 
 /**
@@ -55,6 +56,44 @@ export class FakePageView extends PageView {
     this.isClosed = true;
   }
 
+  /** What `history` answers. */
+  public keptHistory: TabHistory | undefined = undefined;
+  public readonly restored: Array<TabHistory> = [];
+
+  public history(): TabHistory | undefined {
+    return this.keptHistory;
+  }
+
+  public restoreHistory(history: TabHistory): void {
+    this.restored.push(history);
+  }
+
+  /** Whether the page agrees to close; when not, the close waits until `agreeToClose`. */
+  public agreesToClose: boolean = true;
+  private onClosable: (() => void) | undefined = undefined;
+  private onStayed: (() => void) | undefined = undefined;
+
+  public confirmClose(onClosable: () => void, onStayed: () => void): void {
+    if (this.agreesToClose) {
+      onClosable();
+    } else {
+      this.onClosable = onClosable;
+      this.onStayed = onStayed;
+    }
+  }
+
+  /** The user chose Leave. */
+  public agreeToClose(): void {
+    this.onClosable?.();
+    this.onClosable = undefined;
+  }
+
+  /** The user chose Stay. */
+  public stay(): void {
+    this.onStayed?.();
+    this.onStayed = undefined;
+  }
+
   public setMuted(isMuted: boolean): void {
     this.isMuted = isMuted;
   }
@@ -101,6 +140,26 @@ export class FakePageView extends PageView {
 
   public selectAll(): void {
     this.commands.push('select-all');
+  }
+
+  public readonly saved: Array<string> = [];
+
+  public override async savePage(path: string, isComplete: boolean): Promise<void> {
+    this.saved.push(`${isComplete ? 'complete' : 'html'} ${path}`);
+    await Promise.resolve();
+  }
+
+  public override async printToPdf(): Promise<Uint8Array> {
+    this.commands.push('pdf');
+    return Promise.resolve(new Uint8Array([37, 80, 68, 70]));
+  }
+
+  public override lookUpSelection(): void {
+    this.commands.push('look-up');
+  }
+
+  public override reloadMenuFrame(): void {
+    this.commands.push('reload-frame');
   }
 
   public copyImageAt(x: number, y: number): void {

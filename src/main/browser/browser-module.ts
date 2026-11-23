@@ -23,7 +23,92 @@ import { NewTabShows } from '@shared/models/new-tab-shows';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { PageText } from '@shared/browser/page-text';
 import type { SearchSettings } from '@shared/browser/search-settings';
+import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import type { MenuCommand } from '@shared/menus/menu-command';
+import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
+import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
+import { CertificateGate } from './certificates/certificate-gate';
+import { MemoryPopupSites } from './popup-blocking/memory-popup-sites';
+import { PopupBlocker } from './popup-blocking/popup-blocker';
+import { PopupSiteStore } from './popup-blocking/popup-site-store';
+import { CookieExceptionStore } from './cookies/cookie-exception-store';
+import { CookiePolicy } from './cookies/cookie-policy';
+import type { SiteControls } from './cookies/site-controls';
+import { SessionSiteControls } from './cookies/session-site-controls';
+import { SiteDataHandlers } from './cookies/site-data-handlers';
+import { PageArticleReader } from '../web/page-article/page-article-reader';
+import { ElectronPageArticleSender } from '../web/page-article/electron-page-article-sender';
+import { pageArticleContract, pageReaderableContract } from '@shared/ipc/contracts/page-article-contracts';
+import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
+import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
+import { TabDrags } from './window/tab-drags';
+import { LocationSupply } from './location/location-supply';
+import { ElectronLocationOverride } from './location/electron-location-override';
+import { WindowLocationNotices } from './location/window-location-notices';
+import {
+  FixedLocationProvider,
+  HelperLocationProvider,
+  type LocationProvider,
+  UnavailableLocationProvider,
+} from './location/location-provider';
+import { type ClientCertificate, ClientCertificateChooser } from './certificates/client-certificate-chooser';
+import { listTopSitesContract, type TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import type { VisitedPage } from './history/visited-page';
+import { type PageHistoryButton, pageHistoryButtonContract } from '@shared/ipc/contracts/page-history-button-contract';
+import type { PageArticle } from '@shared/web/page-article';
+import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
+import type { TabRequest } from '@shared/browser/tab-request';
+import type { IpcInvocation } from '../ipc/ipc-invocation';
+import { OtherBrowserImporter } from './browser-import/other-browser-importer';
+import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
+import type {
+  OtherBrowserImportRequest,
+  OtherBrowserImportResult,
+  OtherBrowserProfile,
+} from '@shared/browser/other-browser-profile';
+import { LoginStore } from './passwords/login-store';
+import { PasswordManager } from './passwords/password-manager';
+import { WindowPasswordPrompter } from './passwords/window-password-prompter';
+import { ElectronLoginPages } from './passwords/electron-login-pages';
+import { PasswordHandlers } from './passwords/password-handlers';
+import { TestUserCheck, TouchIdUserCheck } from './passwords/user-check';
+import {
+  pageSignInFocusedContract,
+  pageSignInSettledContract,
+  pageSignInSubmittedContract,
+} from '@shared/ipc/contracts/page-sign-in-contracts';
+import type { SignInFieldBox, SignInSubmission } from '@shared/browser/sign-in-form-messages';
+import { HttpsUpgrades } from './https-first/https-upgrades';
+import { WindowPopupNotifier } from './popup-blocking/window-popup-notifier';
+import { BlockingExceptionStore } from './blocking/blocking-exception-store';
+import { ContentBlocker } from './blocking/content-blocker';
+import { ElectronFilterListFetcher } from './blocking/electron-filter-list-fetcher';
+import { filterListSources } from './blocking/filter-list-sources';
+import { FilterListUpdater } from './blocking/filter-list-updater';
+import { NodeFilterListFiles } from './blocking/node-filter-list-files';
+import { StoredBlockingControls } from './blocking/stored-blocking-controls';
+import { WorkerFilterEngineBuilder } from './blocking/worker-filter-engine-builder';
+import { HstsHostStore } from './certificates/hsts-host-store';
+import { BrowserPreferencesStore } from './preferences/browser-preferences-store';
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
+import { AppLinkGate } from './app-links/app-link-gate';
+import type { AppLinksSlot } from './app-links/app-links-slot';
+import { ElectronAppLauncher } from './app-links/electron-app-launcher';
+import { MemoryAppLinkAnswers } from './app-links/memory-app-link-answers';
+import { UserActivations } from './app-links/user-activations';
+import { WindowAppLinkPrompter } from './app-links/window-app-link-prompter';
+import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
+import { pageTypedContract } from '@shared/ipc/contracts/page-typed-contract';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
+import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
+import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
+import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
+import { PagePromptGuard } from './page-prompts/page-prompt-guard';
+import { PagePrompts } from './page-prompts/page-prompts';
+import type { PagePromptsSlot } from './page-prompts/page-prompts-slot';
+import { WindowPagePrompter } from './page-prompts/window-page-prompter';
 import { SiteIcons } from './icons/site-icons';
 import { SiteIconStore } from './icons/site-icon-store';
 import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
@@ -51,6 +136,15 @@ import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { SiteIcon } from '@shared/browser/site-icon';
 import type { AppCommand } from './menus/app-command';
 import { buildAppMenu } from './menus/build-app-menu';
+import type { AppMenuItem } from './menus/app-menu-item';
+import { listShortcuts, shortcutProblem, withoutShortcuts } from './menus/shortcuts';
+import {
+  changeShortcutContract,
+  listShortcutsContract,
+  pauseShortcutsContract,
+  resetShortcutsContract,
+} from '@shared/ipc/contracts/shortcut-contracts';
+import type { ShortcutChange, ShortcutChangeResult, ShortcutEntry, ShortcutPause } from '@shared/menus/shortcut-entry';
 import { collectAccelerators } from './menus/collect-accelerators';
 import { ElectronAppMenu } from './menus/electron-app-menu';
 import { ElectronPageTextSender } from './page-text/electron-page-text-sender';
@@ -92,16 +186,21 @@ export class BrowserModule extends FeatureModule {
   public readonly name: string = 'browser';
   public readonly migrations: ReadonlyArray<Migration> = browserMigrations;
   private windows: BrowserWindows | undefined = undefined;
+  private filterLists: FilterListUpdater | undefined = undefined;
 
   /**
    * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
    * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
    * @param dockedPages The apps the dock shows in the browser's windows, lent by the dock.
+   * @param sharedAppLinks Where the browser lends its handling of links to other apps to the dock.
+   * @param sharedPrompts Where the browser lends its page prompts to the dock.
    */
   public constructor(
     private readonly sharedSignInWindows: SignInWindowsSlot,
     private readonly sharedMenus: WindowMenusSlot,
     private readonly dockedPages: DockedAppPages,
+    private readonly sharedAppLinks: AppLinksSlot,
+    private readonly sharedPrompts: PagePromptsSlot,
   ) {
     super();
   }
@@ -122,6 +221,13 @@ export class BrowserModule extends FeatureModule {
     const history: HistoryStore = new HistoryStore(context.database);
     const bookmarks: BookmarkStore = new BookmarkStore(context.database);
     const permissions: SitePermissionStore = new SitePermissionStore(context.database);
+    const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
+    const hsts: HstsHostStore = new HstsHostStore(context.database);
+    const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
+    const blockingExceptions: BlockingExceptionStore = new BlockingExceptionStore(context.database);
+    const popupSites: PopupSiteStore = new PopupSiteStore(context.database);
+    const cookieExceptions: CookieExceptionStore = new CookieExceptionStore(context.database);
+    const blocker: ContentBlocker = new ContentBlocker((host: string): boolean => blockingExceptions.has(host));
     const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
@@ -136,6 +242,12 @@ export class BrowserModule extends FeatureModule {
       siteIcons.load(),
       bookmarks.load(),
       permissions.load(),
+      appLinkAnswers.load(),
+      hsts.load(),
+      preferences.load(),
+      blockingExceptions.load(),
+      popupSites.load(),
+      cookieExceptions.load(),
       zoom.load(),
       search.load(),
       userAgentRules.load(),
@@ -173,6 +285,18 @@ export class BrowserModule extends FeatureModule {
     const prompter: WindowPermissionPrompter = new WindowPermissionPrompter(
       (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
     );
+    // Pages' location, from the Mac's own location service (the orbit-location helper).
+    const location: LocationSupply = new LocationSupply(
+      locationProviderFor(context.appInfo.isPackaged),
+      new ElectronLocationOverride(),
+      new WindowLocationNotices((contentsId: number): BrowserWindowController | undefined =>
+        this.windowOf(contentsId, signInWindows),
+      ),
+      (): boolean => preferences.preferences.locationExplained,
+      async (): Promise<void> => {
+        await preferences.update({ ...preferences.preferences, locationExplained: true });
+      },
+    );
     const sessionSetup: BrowserSessionSetup = new BrowserSessionSetup(
       userAgents,
       { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
@@ -187,15 +311,123 @@ export class BrowserModule extends FeatureModule {
         context.logger,
       ),
       context.logger,
+      (): BrowserPreferences => preferences.preferences,
+      blocker,
+      (contentsId: number): void => {
+        this.windows?.pageBlocked(contentsId);
+      },
+      (contentsId: number): void => {
+        this.windows?.pageBusy(contentsId);
+      },
+      new CookiePolicy(
+        (): boolean => preferences.preferences.blockThirdPartyCookies,
+        (host: string): boolean => cookieExceptions.has(host),
+      ),
+      location,
     );
+    const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
-    sessionSetup.apply(browserSession, gate);
+    // Links to other apps follow only a key or pointer press the page preload saw.
+    const activations: UserActivations = new UserActivations();
+    const appLinkPrompter: WindowAppLinkPrompter = new WindowAppLinkPrompter(
+      (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+      (): BrowserWindowController | undefined => this.focusedWindow(),
+    );
+    const launcher: ElectronAppLauncher = new ElectronAppLauncher();
+    const appLinks: AppLinkGate = new AppLinkGate(
+      activations,
+      appLinkAnswers,
+      appLinkPrompter,
+      launcher,
+      context.logger,
+    );
+    this.sharedAppLinks.provide(appLinks);
+    const popupNotifier: WindowPopupNotifier = new WindowPopupNotifier(
+      (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+    );
+    const pagePrompts: PagePrompts = new PagePrompts(
+      new WindowPagePrompter(
+        (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+        (): BrowserWindowController | undefined => this.focusedWindow(),
+      ),
+      new PagePromptGuard(),
+      context.logger,
+    );
+    this.sharedPrompts.provide(pagePrompts);
+    context.ipc.answerPages(
+      pagePromptContract,
+      async (question: PagePromptQuestion, message: PageMessage): Promise<string | null> => {
+        const page: WebContents | undefined = webContents.fromId(message.senderId);
+        if (page === undefined || page.isDestroyed() || message.frameUrl === undefined) {
+          return null;
+        }
+        return (
+          (await pagePrompts.text(
+            message.senderId,
+            message.frameUrl,
+            page.getURL(),
+            question.message,
+            question.value,
+          )) ?? null
+        );
+      },
+    );
+    context.ipc.listenToPages(pageActivatedContract, (_payload: undefined, message: PageMessage): void => {
+      activations.record(message.senderId);
+    });
+    context.ipc.listenToPages(pageTypedContract, (_payload: undefined, message: PageMessage): void => {
+      this.windows?.pageBusy(message.senderId);
+    });
+    // Sites' sign-ins: saved when the user sends one, filled when the user picks one by its field.
+    const logins: LoginStore = new LoginStore(context.database, context.secrets);
+    const passwords: PasswordManager = new PasswordManager(
+      logins,
+      new WindowPasswordPrompter(
+        (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+        (contentsId: number): BrowserWindowController | undefined => this.windows?.controllerForPage(contentsId),
+      ),
+      new ElectronLoginPages(
+        // A page in no known window counts as private: nothing of it is saved.
+        (contentsId: number): boolean => this.windowOf(contentsId, signInWindows)?.isPrivate ?? true,
+      ),
+      activations,
+      context.logger,
+    );
+    context.ipc.listenToPages(
+      pageSignInSubmittedContract,
+      (submission: SignInSubmission, message: PageMessage): void => {
+        passwords.submitted(message, submission);
+      },
+    );
+    context.ipc.listenToPages(pageSignInSettledContract, (_payload: undefined, message: PageMessage): void => {
+      passwords.settled(message);
+    });
+    context.ipc.listenToPages(pageSignInFocusedContract, (box: SignInFieldBox, message: PageMessage): void => {
+      void passwords.focused(message, box).catch((error: unknown): void => {
+        context.logger.warn('browser', 'Could not offer saved sign-ins.', error);
+      });
+    });
+    new PasswordHandlers(
+      logins,
+      // Only an unpackaged app run by the end-to-end tests may skip Touch ID.
+      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_USER_CHECK'] === '1'
+        ? new TestUserCheck()
+        : new TouchIdUserCheck(),
+      new ElectronFileChooser(),
+      context.logger,
+    ).register(context.ipc);
+    sessionSetup.apply(browserSession, gate, httpsUpgrades, hsts);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
     // window showing them, and share the browser's remembered answers for their sites.
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
       if (entry.kind === WebSessionKind.DockApp) {
         sessionSetup.applyPermissions(entry.session, gate, refusedForDockedApps);
+        // Off for docked apps unless the user turns it on: web apps break more easily.
+        sessionSetup.applyBlocking(
+          entry.session,
+          (): boolean => preferences.preferences.blockAds && preferences.preferences.blockAdsInDockedApps,
+        );
       }
     });
     this.sharedSignInWindows.provide(signInWindows);
@@ -213,6 +445,28 @@ export class BrowserModule extends FeatureModule {
       ids: new TabIdSource(),
       userAgents,
       signInWindows,
+      appLinks,
+      privateAppLinks: (): AppLinkGate =>
+        new AppLinkGate(activations, new MemoryAppLinkAnswers(), appLinkPrompter, launcher, context.logger),
+      prompts: pagePrompts,
+      certificates: new CertificateGate(hsts),
+      hsts,
+      httpsUpgrades,
+      files: new ElectronFileChooser(),
+      developerTools: (): boolean => preferences.preferences.developerTools,
+      siteControls: (session: Session, isPrivate: boolean): SiteControls =>
+        new SessionSiteControls(
+          session,
+          (): BrowserPreferences => preferences.preferences,
+          cookieExceptions,
+          !isPrivate,
+        ),
+      popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
+      privatePopups: (): PopupBlocker =>
+        new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
+      sleepTabsAfterMinutes: (): number => preferences.preferences.sleepTabsAfterMinutes,
+      searchShortcuts: (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
+      blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
       history,
       bookmarks,
       bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
@@ -227,10 +481,21 @@ export class BrowserModule extends FeatureModule {
           context.logger,
         ),
         (): SearchSettings => search.settings,
+        (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
       ),
       zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
-      cleaner: new BrowsingDataCleaner(browserSession, history, permissions, zoom, siteIcons, context.logger),
+      cleaner: new BrowsingDataCleaner(
+        browserSession,
+        history,
+        permissions,
+        appLinkAnswers,
+        popupSites,
+        hsts,
+        zoom,
+        siteIcons,
+        context.logger,
+      ),
       siteIcons,
       handoff: new PageHandoff(context.actions),
       homePage: (): string => context.settings.settings.homePage,
@@ -246,17 +511,173 @@ export class BrowserModule extends FeatureModule {
     this.sharedMenus.provide(windowMenus);
     new WindowMenuHandlers(windowMenus).register(context.ipc);
     windows.start(await sessionStore.load());
+    // Links clicked in other apps, with Orbit as the default browser.
+    context.incomingLinks.handle(['http:', 'https:'], (url: string): void => {
+      if (!isAcceptableIncomingLink(url)) {
+        context.logger.warn('browser', `Refused a link from outside Orbit: ${url.slice(0, 200)}`);
+        return;
+      }
+      void windows.openIncomingLink(url).catch((error: unknown): void => {
+        context.logger.warn('browser', 'Could not open a link from outside Orbit.', error);
+      });
+    });
+    const defaultBrowserState: () => DefaultBrowserState = (): DefaultBrowserState => ({
+      isDefault: context.defaultApps.isDefaultFor('https') && context.defaultApps.isDefaultFor('http'),
+      canChange: context.appInfo.isPackaged,
+    });
+    context.ipc.handle(getDefaultBrowserContract, async (): Promise<DefaultBrowserState> =>
+      Promise.resolve(defaultBrowserState()),
+    );
+    context.ipc.handle(makeDefaultBrowserContract, async (): Promise<DefaultBrowserState> => {
+      // Only the installed app declares the schemes; an unpackaged run would register Electron itself.
+      if (context.appInfo.isPackaged) {
+        context.defaultApps.makeDefaultFor('http');
+        context.defaultApps.makeDefaultFor('https');
+      }
+      return Promise.resolve(defaultBrowserState());
+    });
+    // The lists load on a thread of their own; until they have, nothing is blocked.
+    this.filterLists = new FilterListUpdater(
+      filterListSources,
+      new NodeFilterListFiles(join(__dirname, 'filter-lists'), join(context.userDataPath, 'Filter Lists')),
+      new ElectronFilterListFetcher(sessions.fromPartition('orbit-filter-lists')),
+      new WorkerFilterEngineBuilder(join(__dirname, 'filter-engine-worker.js')),
+      blocker,
+      context.logger,
+    );
+    void this.filterLists.start().catch((error: unknown): void => {
+      context.logger.warn('browser', 'Could not load the filter lists.', error);
+    });
 
     new PopupHandlers(popupHosts).register(context.ipc);
     context.ipc.handle(getSiteIconsContract, async (): Promise<ReadonlyArray<SiteIcon>> =>
       Promise.resolve(siteIcons.icons),
     );
     siteIcons.fillFor(bookmarkUrls(bookmarks.bookmarks));
-    new BrowserHandlers(windows, history, bookmarks, permissions, search, userAgentRules, layout, neo).register(
-      context.ipc,
+    new BrowserHandlers(
+      windows,
+      history,
+      bookmarks,
+      permissions,
+      search,
+      userAgentRules,
+      layout,
+      neo,
+      preferences,
+      blockingExceptions,
+    ).register(context.ipc);
+    const otherBrowsers: OtherBrowserImporter = new OtherBrowserImporter(
+      bookmarks,
+      history,
+      // The end-to-end tests point it at a made-up home folder; a packaged Orbit looks in the user's.
+      context.appInfo.isPackaged || (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? '') === ''
+        ? app.getPath('home')
+        : (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? ''),
+      context.logger,
     );
+    context.ipc.handle(listOtherBrowsersContract, async (): Promise<ReadonlyArray<OtherBrowserProfile>> =>
+      otherBrowsers.profiles(),
+    );
+    context.ipc.handle(
+      importOtherBrowserContract,
+      async (request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> => otherBrowsers.import(request),
+    );
+    new SiteDataHandlers(
+      browserSession,
+      new SessionSiteControls(
+        browserSession,
+        (): BrowserPreferences => preferences.preferences,
+        cookieExceptions,
+        true,
+      ),
+      cookieExceptions,
+    ).register(context.ipc);
     signInWindows.register(context.ipc);
 
+    context.ipc.listenToPages(pageHistoryButtonContract, (button: PageHistoryButton, message: PageMessage): void => {
+      windows.pageHistoryButton(message.senderId, button.isBack);
+    });
+    // A site asking for one of the user's certificates: asked about, never sent without asking.
+    const clientCertificates: ClientCertificateChooser = new ClientCertificateChooser(
+      async (host: string, certificates: ReadonlyArray<ClientCertificate>): Promise<ClientCertificate | undefined> => {
+        const window: BrowserWindowController | undefined = this.focusedWindow() ?? windows.lastUsedOrdinary();
+        const index: number | undefined = await window?.askClientCertificate(
+          host,
+          certificates.map((certificate: ClientCertificate): string =>
+            `${certificate.subjectName} (from ${certificate.issuerName})`.slice(0, 200),
+          ),
+        );
+        return index === undefined ? undefined : certificates[index];
+      },
+    );
+    app.on(
+      'select-client-certificate',
+      (
+        event: Electron.Event,
+        _contents: WebContents | null,
+        url: string,
+        list: Array<Electron.Certificate>,
+        callback: (certificate?: Electron.Certificate) => void,
+      ): void => {
+        event.preventDefault();
+        void clientCertificates
+          .choose(url, list)
+          .then((chosen: ClientCertificate | undefined): void => {
+            callback(list.find((certificate: Electron.Certificate): boolean => certificate === chosen));
+          })
+          .catch((): void => {
+            callback();
+          });
+      },
+    );
+    // The new tab page's most visited pages: none in a private window.
+    context.ipc.handle(
+      listTopSitesContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TopSite>> =>
+        windows.forSender(sender.senderId).isPrivate
+          ? []
+          : (await history.mostVisited('', 8)).map((page: VisitedPage): TopSite => ({
+              url: page.url,
+              title: page.title,
+            })),
+    );
+    // Tabs dragged between windows: only a drag Orbit's own strip started moves a tab.
+    const tabDrags: TabDrags = new TabDrags();
+    context.ipc.handle(startTabDragContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {
+      if (windows.forSender(sender.senderId).tabs.tab(request.tabId) !== undefined) {
+        tabDrags.started(request.tabId);
+      }
+      return Promise.resolve(undefined);
+    });
+    context.ipc.handle(dropTabContract, async (request: TabDrop, sender: IpcInvocation): Promise<undefined> => {
+      if (tabDrags.finish(request.tabId)) {
+        windows.forSender(sender.senderId).takeTab(request.tabId, request.index);
+      }
+      return Promise.resolve(undefined);
+    });
+    context.ipc.handle(dragTabOutContract, async (request: TabDragOut, sender: IpcInvocation): Promise<undefined> => {
+      if (tabDrags.finish(request.tabId)) {
+        windows.forSender(sender.senderId).moveToNewWindow(request.tabId, { x: request.x, y: request.y });
+      }
+      return Promise.resolve(undefined);
+    });
+    // Reader view: a tab's article, read by its preload, and whether its page looks like one.
+    const articles: PageArticleReader = new PageArticleReader(new ElectronPageArticleSender());
+    context.ipc.listenToPages(pageArticleContract, (answer: PageArticleAnswer, message: PageMessage): void => {
+      articles.receive(answer, message);
+    });
+    context.ipc.listenToPages(pageReaderableContract, (answer: PageReaderable, message: PageMessage): void => {
+      if (message.isTopFrame) {
+        windows.pageReaderable(message.senderId, answer.isReaderable);
+      }
+    });
+    context.ipc.handle(
+      readArticleContract,
+      async (request: TabRequest, sender: IpcInvocation): Promise<PageArticle | null> => {
+        const contentsId: number | undefined = windows.forSender(sender.senderId).tabs.view(request.tabId)?.contentsId;
+        return contentsId === undefined ? null : ((await articles.read(contentsId)) ?? null);
+      },
+    );
     const reader: PageTextReader = new PageTextReader(new ElectronPageTextSender());
     context.ipc.listenToPages(pageTextContract, (text: PageText, message: PageMessage): void => {
       reader.receive(text, message);
@@ -285,9 +706,58 @@ export class BrowserModule extends FeatureModule {
         void sender.send(command);
       },
     );
+    // The menu (and so the keyboard shortcuts) with the user's own shortcuts in place.
+    const menuWith: (shortcuts: Readonly<Record<string, string>>) => ReadonlyArray<AppMenuItem> = (
+      shortcuts: Readonly<Record<string, string>>,
+    ): ReadonlyArray<AppMenuItem> =>
+      buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged, context.menu, shortcuts);
+    let isPaused: boolean = false;
     const installMenu: () => void = (): void => {
-      appMenu.install(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged, context.menu));
+      const menu: ReadonlyArray<AppMenuItem> = menuWith(preferences.preferences.shortcuts);
+      appMenu.install(isPaused ? withoutShortcuts(menu) : menu);
     };
+    context.ipc.handle(pauseShortcutsContract, async (pause: ShortcutPause): Promise<undefined> => {
+      isPaused = pause.isPaused;
+      installMenu();
+      return Promise.resolve(undefined);
+    });
+    const shortcutList: () => ReadonlyArray<ShortcutEntry> = (): ReadonlyArray<ShortcutEntry> =>
+      listShortcuts(menuWith({}), preferences.preferences.shortcuts);
+    context.ipc.handle(listShortcutsContract, async (): Promise<ReadonlyArray<ShortcutEntry>> =>
+      Promise.resolve(shortcutList()),
+    );
+    context.ipc.handle(changeShortcutContract, async (change: ShortcutChange): Promise<ShortcutChangeResult> => {
+      const known: boolean = shortcutList().some((entry: ShortcutEntry): boolean => entry.id === change.id);
+      if (!known) {
+        return { shortcuts: shortcutList(), problem: 'That command isn’t in the menu.' };
+      }
+      // The default back: the user's own shortcut for it goes.
+      const kept: Record<string, string> = Object.fromEntries(
+        Object.entries(preferences.preferences.shortcuts).filter(([id]: [string, string]): boolean => id !== change.id),
+      );
+      if (change.accelerator !== null) {
+        if (change.accelerator !== '') {
+          const problem: string | undefined = shortcutProblem(
+            change.id,
+            change.accelerator,
+            menuWith(preferences.preferences.shortcuts),
+            process.platform,
+          );
+          if (problem !== undefined) {
+            return { shortcuts: shortcutList(), problem };
+          }
+        }
+        kept[change.id] = change.accelerator;
+      }
+      await preferences.update({ ...preferences.preferences, shortcuts: kept });
+      installMenu();
+      return { shortcuts: shortcutList() };
+    });
+    context.ipc.handle(resetShortcutsContract, async (): Promise<ReadonlyArray<ShortcutEntry>> => {
+      await preferences.update({ ...preferences.preferences, shortcuts: {} });
+      installMenu();
+      return shortcutList();
+    });
     context.menu.reserve(
       collectAccelerators(buildAppMenu(context.appInfo.name, process.platform, context.appInfo.isPackaged)),
     );
@@ -296,6 +766,7 @@ export class BrowserModule extends FeatureModule {
   }
 
   public override async stop(): Promise<void> {
+    this.filterLists?.stop();
     await this.windows?.quit();
   }
 
@@ -310,6 +781,14 @@ export class BrowserModule extends FeatureModule {
     return parent === undefined ? undefined : this.windows?.controllerForWindow(parent);
   }
 
+  // The browser window the user is working in: the focused window, or the one under a focused
+  // pop-up or sign-in window.
+  private focusedWindow(): BrowserWindowController | undefined {
+    const focused: BrowserWindow | null = BrowserWindow.getFocusedWindow();
+    const window: BrowserWindow | null = focused?.getParentWindow() ?? focused;
+    return window === null ? undefined : this.windows?.controllerForWindow(window);
+  }
+
   private ownerOf(contentsId: number): BrowserWindow | undefined {
     const contents: WebContents | undefined = webContents.fromId(contentsId);
     if (contents === undefined || contents.isDestroyed()) {
@@ -317,4 +796,22 @@ export class BrowserModule extends FeatureModule {
     }
     return BrowserWindow.fromWebContents(contents) ?? undefined;
   }
+}
+
+// The Mac's own location service, by the helper packaged with Orbit (or built beside it for a run
+// from the source); a made-up place for the end-to-end tests; elsewhere, a refusal.
+function locationProviderFor(isPackaged: boolean): LocationProvider {
+  const fake: string = isPackaged ? '' : (process.env['ORBIT_FAKE_LOCATION'] ?? '');
+  const [latitude, longitude] = fake.split(',').map(Number);
+  if (fake !== '' && latitude !== undefined && longitude !== undefined && Number.isFinite(latitude + longitude)) {
+    return new FixedLocationProvider({ latitude, longitude, accuracy: 25 });
+  }
+  if (process.platform !== 'darwin') {
+    return new UnavailableLocationProvider('Orbit can find your location on a Mac only, for now.');
+  }
+  return new HelperLocationProvider(
+    isPackaged
+      ? join(process.resourcesPath, 'native', 'orbit-location')
+      : join(app.getAppPath(), 'build', 'native', 'orbit-location'),
+  );
 }

@@ -7,6 +7,7 @@ export enum SettingsSection {
   Accounts = 'accounts',
   Browser = 'browser',
   Todos = 'todos',
+  Shortcuts = 'shortcuts',
   Downloads = 'downloads',
   Backup = 'backup',
   Assistant = 'assistant',

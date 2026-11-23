@@ -1,4 +1,5 @@
 import type { WindowPlacement } from '../session/window-placement';
+import type { FieldEdit } from './field-edit';
 
 /**
  * The Orbit window a browser lives in, as far as the browser needs it. An abstraction over
@@ -17,4 +18,10 @@ export abstract class WindowShell {
   public abstract placement(): WindowPlacement | undefined;
 
   public abstract close(): void;
+
+  /** Edits the text field the window's own page has focused, as its right-click menu asks. */
+  public abstract edit(edit: FieldEdit): void;
+
+  /** Brings the window in front of the user's others, as a link from another app does. */
+  public abstract bringToFront(): void;
 }
