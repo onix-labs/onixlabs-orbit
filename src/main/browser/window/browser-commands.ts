@@ -1,4 +1,8 @@
+import type { TabId } from '@shared/browser/tab-id';
+
+import type { BrowserWindowController } from './browser-window-controller';
 import type { BrowsingDataChoice } from './browsing-data-choice';
+import type { MoveTarget } from './move-target';
 
 /**
  * What a browser window asks of the browser as a whole.
@@ -8,6 +12,22 @@ export abstract class BrowserCommands {
 
   /** Opens a new window of the same kind (private or not) with one tab on an address. */
   public abstract openUrlInNewWindow(url: string, isPrivate: boolean): void;
+
+  /** Moves a tab, its page still running, into a new window (where it was dropped, if dragged out). */
+  public abstract moveTabToNewWindow(
+    from: BrowserWindowController,
+    tabId: TabId,
+    at?: { readonly x: number; readonly y: number },
+  ): boolean;
+
+  /** Moves a tab, its page still running, into another window, at a place in its strip. */
+  public abstract moveTabToWindow(tabId: TabId, to: BrowserWindowController, index?: number): boolean;
+
+  /** Moves a tab to one of {@link windowsToMoveTo}. */
+  public abstract moveTabToWindowId(tabId: TabId, windowId: number): boolean;
+
+  /** The other windows a tab of this window can move to. */
+  public abstract windowsToMoveTo(asking: BrowserWindowController): ReadonlyArray<MoveTarget>;
 
   /** Asks for a bookmarks file and imports it; answers with how many were imported. */
   public abstract importBookmarks(): Promise<number>;

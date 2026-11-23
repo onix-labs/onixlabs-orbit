@@ -7,6 +7,7 @@ import { ShellCommand } from '@shared/browser/shell-command';
 import { SitePermission } from '@shared/browser/site-permission';
 import { TabCommand } from '@shared/browser/tab-command';
 import type { TabId } from '@shared/browser/tab-id';
+import { isTabId } from '@shared/browser/is-tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
 import type { BrowserState } from '@shared/browser/browser-state';
@@ -51,6 +52,7 @@ import { CertificateGate } from '../certificates/certificate-gate';
 import { HttpsUpgrades } from '../https-first/https-upgrades';
 import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
+import type { MoveTarget } from './move-target';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { FieldEdit } from './field-edit';
 import type { BrowsingDataChoice } from './browsing-data-choice';
@@ -306,6 +308,13 @@ class FakeBlocking extends BlockingControls {
   }
 }
 
+function tabIdOf(text: string): TabId {
+  if (!isTabId(text)) {
+    throw new Error(`${text} is not a tab id.`);
+  }
+  return text;
+}
+
 class RecordingCommands extends BrowserCommands {
   public readonly windows: Array<string> = [];
   public cleared: BrowsingDataChoice | undefined = undefined;
@@ -340,6 +349,28 @@ class RecordingCommands extends BrowserCommands {
   public async addPageAsTodo(title: string, url: string): Promise<string> {
     this.kept.push(`todo ${url}`);
     return Promise.resolve(title);
+  }
+
+  public readonly moves: Array<string> = [];
+  public targets: ReadonlyArray<MoveTarget> = [];
+
+  public moveTabToNewWindow(_from: BrowserWindowController, tabId: TabId): boolean {
+    this.moves.push(`new window ${tabId}`);
+    return true;
+  }
+
+  public moveTabToWindow(tabId: TabId, _to: BrowserWindowController, index?: number): boolean {
+    this.moves.push(`here ${tabId} at ${String(index)}`);
+    return true;
+  }
+
+  public moveTabToWindowId(tabId: TabId, windowId: number): boolean {
+    this.moves.push(`window ${String(windowId)} ${tabId}`);
+    return true;
+  }
+
+  public windowsToMoveTo(): ReadonlyArray<MoveTarget> {
+    return this.targets;
   }
 }
 
@@ -608,14 +639,31 @@ describe('BrowserWindowController', (): void => {
     expect(tabs.state.tabs).toHaveLength(2);
   });
 
-  it('moves a tab to a new window by reopening it there', async (): Promise<void> => {
-    tabs.newTab('b.example');
+  it('hands a tab, page and all, to a new window, never a window’s only tab', async (): Promise<void> => {
     popups.menuAnswer = 'move-to-new-window';
     await controller.showTabMenu(active());
-    expect(commands.windows).toEqual(['ordinary https://b.example/']);
-    expect(tabs.state.tabs.map((tab: TabState): string => tab.url)).toEqual(['https://home.example/']);
+    expect(commands.moves).toEqual([]);
+    tabs.newTab('b.example');
     await controller.showTabMenu(active());
-    expect(commands.windows).toHaveLength(1);
+    expect(commands.moves).toEqual([`new window ${active()}`]);
+    // Nothing is reopened: the page itself moves.
+    expect(commands.windows).toEqual([]);
+  });
+
+  it('offers the other windows in the tab menu, and moves the tab to the one chosen', async (): Promise<void> => {
+    commands.targets = [{ windowId: 42, title: 'Inbox' }];
+    popups.menuAnswer = 'move-to-window:42';
+    await controller.showTabMenu(active());
+    expect(popups.menus[0]?.map((entry: MenuEntry): string => entry.label)).toContain('Move Tab to “Inbox”');
+    expect(commands.moves).toEqual([`window 42 ${active()}`]);
+  });
+
+  it('takes in a tab dragged onto its strip, unless its tabs are locked', (): void => {
+    const elsewhere: TabId = tabIdOf('tab-999');
+    controller.takeTab(elsewhere, 1);
+    controller.setLock({ ...unlockedWindow, lockTabs: true });
+    controller.takeTab(elsewhere, 1);
+    expect(commands.moves).toEqual(['here tab-999 at 1']);
   });
 
   it('closes the tabs to the right from the tab menu', async (): Promise<void> => {

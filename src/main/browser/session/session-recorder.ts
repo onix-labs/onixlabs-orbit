@@ -38,6 +38,11 @@ export class SessionRecorder {
       return;
     }
     this.windows.delete(id);
+    // A window whose last tab moved to another window has nothing to reopen.
+    if (window.tabs.length === 0) {
+      this.schedule();
+      return;
+    }
     this.closedWindows.push(window);
     this.closedWindows.splice(0, Math.max(0, this.closedWindows.length - closedWindowsKept));
     this.schedule();

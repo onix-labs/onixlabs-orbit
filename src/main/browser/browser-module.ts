@@ -40,6 +40,9 @@ import { PageArticleReader } from '../web/page-article/page-article-reader';
 import { ElectronPageArticleSender } from '../web/page-article/electron-page-article-sender';
 import { pageArticleContract, pageReaderableContract } from '@shared/ipc/contracts/page-article-contracts';
 import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
+import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
+import { TabDrags } from './window/tab-drags';
 import type { PageArticle } from '@shared/web/page-article';
 import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
 import type { TabRequest } from '@shared/browser/tab-request';
@@ -554,6 +557,26 @@ export class BrowserModule extends FeatureModule {
     ).register(context.ipc);
     signInWindows.register(context.ipc);
 
+    // Tabs dragged between windows: only a drag Orbit's own strip started moves a tab.
+    const tabDrags: TabDrags = new TabDrags();
+    context.ipc.handle(startTabDragContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {
+      if (windows.forSender(sender.senderId).tabs.tab(request.tabId) !== undefined) {
+        tabDrags.started(request.tabId);
+      }
+      return Promise.resolve(undefined);
+    });
+    context.ipc.handle(dropTabContract, async (request: TabDrop, sender: IpcInvocation): Promise<undefined> => {
+      if (tabDrags.finish(request.tabId)) {
+        windows.forSender(sender.senderId).takeTab(request.tabId, request.index);
+      }
+      return Promise.resolve(undefined);
+    });
+    context.ipc.handle(dragTabOutContract, async (request: TabDragOut, sender: IpcInvocation): Promise<undefined> => {
+      if (tabDrags.finish(request.tabId)) {
+        windows.forSender(sender.senderId).moveToNewWindow(request.tabId, { x: request.x, y: request.y });
+      }
+      return Promise.resolve(undefined);
+    });
     // Reader view: a tab's article, read by its preload, and whether its page looks like one.
     const articles: PageArticleReader = new PageArticleReader(new ElectronPageArticleSender());
     context.ipc.listenToPages(pageArticleContract, (answer: PageArticleAnswer, message: PageMessage): void => {

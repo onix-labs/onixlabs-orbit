@@ -6,6 +6,7 @@ import type { BookmarksListener } from '../browser/bookmarks-listener';
 import type { BrowserState } from '../browser/browser-state';
 import type { CookieSite } from '../browser/cookie-site';
 import type { PageArticle } from '../web/page-article';
+import type { TabDragOut, TabDrop } from '../browser/tab-drag';
 import type { PasswordImportResult } from '../browser/password-import-result';
 import type {
   OtherBrowserImportRequest,
@@ -142,6 +143,10 @@ export interface BrowserApi {
   listOtherBrowsers(): Promise<ReadonlyArray<OtherBrowserProfile>>;
   /** A tab's article, for reader view, or `null` when its page has none. */
   readArticle(request: TabRequest): Promise<PageArticle | null>;
+  /** Tabs dragged between windows, and out of them into new ones, pages still running. */
+  startTabDrag(request: TabRequest): Promise<void>;
+  dropTab(request: TabDrop): Promise<void>;
+  dragTabOut(request: TabDragOut): Promise<void>;
   importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;
   /** The sites other sites' cookies are let through on. */
   listCookieExceptions(): Promise<ReadonlyArray<string>>;

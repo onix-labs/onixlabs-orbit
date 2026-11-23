@@ -31,7 +31,10 @@ import { NoSiteIconRecorder } from './icons/no-site-icon-recorder';
 import { PublishedShellEvents } from './window/published-shell-events';
 import { CertificateGate } from './certificates/certificate-gate';
 import { HttpsUpgrades } from './https-first/https-upgrades';
-import type { WindowRequest } from './window-request';
+import type { MovingTab, WindowRequest } from './window-request';
+import type { TabEntry } from './tab-entry';
+import type { TabId } from '@shared/browser/tab-id';
+import type { MoveTarget } from './window/move-target';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
@@ -260,6 +263,97 @@ export class BrowserWindows extends BrowserCommands {
     }
   }
 
+  /**
+   * Moves a tab, its page still running, out of its window into a new ordinary window (opened where
+   * it was dropped, when dragged out). A window left with no tabs closes. Private windows' tabs never
+   * move: each private window keeps its pages in a session of its own.
+   * @param from The tab's window.
+   * @param tabId The tab.
+   * @param at Where on the screen it was dropped.
+   * @returns Returns whether it moved.
+   */
+  public moveTabToNewWindow(
+    from: BrowserWindowController,
+    tabId: TabId,
+    at?: { readonly x: number; readonly y: number },
+  ): boolean {
+    if (from.isPrivate || from.tabs.state.tabs.length < 2) {
+      return false;
+    }
+    const entry: TabEntry | undefined = from.tabs.detach(tabId);
+    if (entry === undefined) {
+      return false;
+    }
+    let hasArrived: boolean = false;
+    const moving: MovingTab = {
+      entry,
+      at,
+      arrived: (): void => {
+        hasArrived = true;
+      },
+    };
+    void this.dependencies.windows
+      .open('browser', {}, (window: BrowserWindow): void => {
+        this.requests.prepare(window.webContents.id, { isPrivate: false, url: undefined, saved: undefined, moving });
+      })
+      .catch((error: unknown): void => {
+        this.dependencies.logger.warn('browser', 'Could not open a window for a tab; it stays.', error);
+        if (!hasArrived) {
+          from.tabs.adopt(entry);
+        }
+      });
+    return true;
+  }
+
+  /**
+   * Moves a tab, its page still running, from whichever ordinary window has it into another, at a
+   * place in its strip, as a tab dragged onto another window's strip does. The window it leaves
+   * closes when it has no tabs left. Never to or from a private window.
+   * @param tabId The tab.
+   * @param to The window it goes to.
+   * @param index Where in the strip.
+   * @returns Returns whether it moved.
+   */
+  public moveTabToWindow(tabId: TabId, to: BrowserWindowController, index?: number): boolean {
+    const from: BrowserWindowController | undefined = [...this.entries.values()]
+      .map((entry: BrowserWindowEntry): BrowserWindowController => entry.controller)
+      .find((controller: BrowserWindowController): boolean => controller.tabs.tab(tabId) !== undefined);
+    if (from === undefined || from === to || from.isPrivate || to.isPrivate || from.state.lock.lockTabs) {
+      return false;
+    }
+    const entry: TabEntry | undefined = from.tabs.detach(tabId);
+    if (entry === undefined) {
+      return false;
+    }
+    to.tabs.adopt(entry, index);
+    if (from.tabs.state.tabs.length === 0) {
+      void from.runAppCommand(AppCommand.CloseWindow, 0);
+    }
+    return true;
+  }
+
+  /** The other ordinary windows a tab of this window can move to, each named by its tab showing. */
+  public windowsToMoveTo(asking: BrowserWindowController): ReadonlyArray<MoveTarget> {
+    if (asking.isPrivate) {
+      return [];
+    }
+    return [...this.entries.entries()].flatMap(([id, entry]: [number, BrowserWindowEntry]): Array<MoveTarget> => {
+      const controller: BrowserWindowController = entry.controller;
+      if (controller === asking || controller.isPrivate) {
+        return [];
+      }
+      const state: BrowserState = controller.state;
+      const active: TabState | undefined = state.tabs.find((tab: TabState): boolean => tab.id === state.activeTabId);
+      return [{ windowId: id, title: active?.title ?? 'Browser window' }];
+    });
+  }
+
+  /** Moves a tab to one of {@link windowsToMoveTo}, at the end of its strip. */
+  public moveTabToWindowId(tabId: TabId, windowId: number): boolean {
+    const to: BrowserWindowController | undefined = this.entries.get(windowId)?.controller;
+    return to !== undefined && this.moveTabToWindow(tabId, to);
+  }
+
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
     void this.openQuietly({ isPrivate, url, saved: undefined });
   }
@@ -312,6 +406,11 @@ export class BrowserWindows extends BrowserCommands {
     if (request.isPrivate) {
       this.privateWindows.add(id);
       return;
+    }
+    const at: { readonly x: number; readonly y: number } | undefined = request.moving?.at;
+    if (at !== undefined) {
+      // A tab dragged out of a window opens its window where it was dropped.
+      window.setPosition(Math.round(at.x) - 80, Math.max(0, Math.round(at.y) - 16));
     }
     const saved: SavedWindow | undefined = request.saved;
     if (saved?.placement !== undefined) {
@@ -417,6 +516,10 @@ export class BrowserWindows extends BrowserCommands {
     }
     if (url !== undefined) {
       tabs.restoreOnStart({ tabs: [{ url, title: url, isPinned: false }], activeIndex: 0 });
+    }
+    if (request.moving !== undefined && !isPrivate) {
+      tabs.adopt(request.moving.entry);
+      request.moving.arrived();
     }
     this.watch(entry, id);
     return entry;

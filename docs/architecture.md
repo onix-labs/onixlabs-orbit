@@ -323,6 +323,15 @@ window reports.
   article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
   it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
   text untrusted), which needs the assistant page to take a prepared question.
+- **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
+  one window's tab manager to another's (`TabManager.detach`/`adopt`, the view re-parented by
+  `PageViewFactory.release`/`adopt`), so a form half filled or a video playing goes with it. Move Tab
+  to New Window, Move Tab to “…” (each other ordinary window), dragging a tab onto another window's
+  strip (with the drop marker), and dragging it out where no window takes it (a new window opens
+  there) all do this; a window left with no tabs closes and isn't offered for reopening. A drop
+  moves a tab only when Orbit's own strip started that drag (`TabDrags`), so drag data a web page
+  makes up moves nothing. Private windows' tabs never move into another window (each private window
+  has its own session); Move Tab to New Window there reopens the address in a new private window.
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

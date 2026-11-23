@@ -534,6 +534,57 @@ describe('TabManager', (): void => {
       tabs.dispose();
     });
 
+    it('hands a tab, its running page and all, to another window', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      const moving: TabId = id(1);
+      const otherViews: FakePageViewFactory = new FakePageViewFactory();
+      const other: TabManager = new TabManager({
+        views: otherViews,
+        ids: new TabIdSource(),
+        homePage: (): string => home,
+        newTabUrl: (): string | undefined => undefined,
+        searchUrl: (): string => 'https://search.example/?q=%s',
+        events: new RecordingTabEvents(),
+        history: new RecordingHistory(),
+        zoom: new MemoryZoomLevels(),
+        siteIcons: new RecordingSiteIcons(),
+        isPrivate: false,
+        certificates: new CertificateGate(new HstsHosts()),
+        upgrades: new HttpsUpgrades(),
+        now: (): number => time,
+        searchShortcuts: (): ReadonlyArray<SearchShortcut> => [],
+      });
+      other.ensureTab();
+
+      const entry: ReturnType<TabManager['detach']> = tabs.detach(moving);
+      expect(urls()).toEqual([home]);
+      expect(tabs.state.activeTabId).toBe(id(0));
+      expect(views.released).toEqual([views.at(1)]);
+      if (entry === undefined) {
+        throw new Error('The tab did not leave.');
+      }
+      other.adopt(entry, 0);
+      expect(other.state.tabs.map((tab: TabState): TabId => tab.id)[0]).toBe(moving);
+      expect(other.state.activeTabId).toBe(moving);
+      expect(otherViews.adopted).toEqual([views.at(1)]);
+      // Not reloaded: the page that was running is the one now shown.
+      expect(views.at(1).loaded).toEqual(['https://b.example/']);
+      // What the page reports now reaches its new window only.
+      views.at(1).observer?.changed({
+        url: 'https://b.example/next',
+        title: 'Next',
+        faviconUrl: undefined,
+        isLoading: false,
+        canGoBack: true,
+        canGoForward: false,
+        isAudible: true,
+      });
+      expect(other.tab(moving)?.title).toBe('Next');
+      expect(tabs.tab(moving)).toBeUndefined();
+      expect(tabs.detach(moving)).toBeUndefined();
+    });
+
     it('offers reader view while the page looks like an article, until the next page', (): void => {
       tabs.ensureTab();
       tabs.pageReaderable(views.at(0).contentsId, true);

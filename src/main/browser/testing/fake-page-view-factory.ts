@@ -1,3 +1,4 @@
+import type { PageView } from '../page-view';
 import { PageViewFactory } from '../page-view-factory';
 import { FakePageView } from './fake-page-view';
 
@@ -11,6 +12,18 @@ export class FakePageViewFactory extends PageViewFactory {
     const view: FakePageView = new FakePageView(1000 + this.views.length);
     this.views.push(view);
     return view;
+  }
+
+  /** The pages taken in from another window, and let go of. */
+  public readonly adopted: Array<PageView> = [];
+  public readonly released: Array<PageView> = [];
+
+  public adopt(view: PageView): void {
+    this.adopted.push(view);
+  }
+
+  public release(view: PageView): void {
+    this.released.push(view);
   }
 
   public at(index: number): FakePageView {

@@ -10,6 +10,9 @@
     (menu)="showTabMenu($event)"
     (toggleMute)="toggleMute($event)"
     (move)="moveTab($event)"
+    (dragStarted)="startTabDrag($event)"
+    (take)="takeTab($event)"
+    (dragOut)="dragTabOut($event)"
     (allTabs)="showAllTabs($event)"
   />
 </ng-template>

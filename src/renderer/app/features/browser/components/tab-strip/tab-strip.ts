@@ -13,6 +13,8 @@ import {
 import { Badge } from '@pebble/components/badge/badge';
 import { Icon } from '@pebble/components/icon/icon';
 import { Intent } from '@pebble/core/intent';
+import { isTabId } from '@shared/browser/is-tab-id';
+import { type TabDragOut, tabDragType, type TabDrop } from '@shared/browser/tab-drag';
 import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
@@ -49,6 +51,12 @@ export class TabStrip {
   public readonly menu: OutputEmitterRef<TabId> = output<TabId>();
   public readonly toggleMute: OutputEmitterRef<TabState> = output<TabState>();
   public readonly move: OutputEmitterRef<TabMove> = output<TabMove>();
+  /** A tab began dragging, so another window may take it. */
+  public readonly dragStarted: OutputEmitterRef<TabId> = output<TabId>();
+  /** A tab from another window was dropped on this strip. */
+  public readonly take: OutputEmitterRef<TabDrop> = output<TabDrop>();
+  /** One of this strip's tabs was dropped outside every window, at a point on the screen. */
+  public readonly dragOut: OutputEmitterRef<TabDragOut> = output<TabDragOut>();
   /** The chevron at the end of the strip was pressed: list every tab, from under it. */
   public readonly allTabs: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
 
@@ -81,14 +89,17 @@ export class TabStrip {
       return;
     }
     event.dataTransfer?.setData('text/plain', tabId);
+    // Another window's strip reads this one; the main process checks the drag started here.
+    event.dataTransfer?.setData(tabDragType, tabId);
     if (event.dataTransfer !== null) {
       event.dataTransfer.effectAllowed = 'move';
     }
     this.dragging.set(tabId);
+    this.dragStarted.emit(tabId);
   }
 
   protected onDragOver(event: DragEvent, index: number): void {
-    if (this.dragging() === undefined) {
+    if (this.dragging() === undefined && !isForeignTab(event)) {
       return;
     }
     event.preventDefault();
@@ -102,8 +113,17 @@ export class TabStrip {
     event.preventDefault();
     const tabId: TabId | undefined = this.dragging();
     const index: number | undefined = this.dropIndex();
-    this.onDragEnd();
-    if (tabId === undefined || index === undefined) {
+    this.dragging.set(undefined);
+    this.dropIndex.set(undefined);
+    if (tabId === undefined) {
+      // A tab from another window: it moves here, at the place shown.
+      const foreign: string = event.dataTransfer?.getData(tabDragType) ?? '';
+      if (isTabId(foreign) && !this.isLocked()) {
+        this.take.emit({ tabId: foreign, index: index ?? this.tabs().length });
+      }
+      return;
+    }
+    if (index === undefined) {
       return;
     }
     const from: number = this.tabs().findIndex((tab: TabState): boolean => tab.id === tabId);
@@ -114,8 +134,31 @@ export class TabStrip {
     }
   }
 
-  protected onDragEnd(): void {
+  protected onDragEnd(event?: DragEvent): void {
+    const tabId: TabId | undefined = this.dragging();
     this.dragging.set(undefined);
     this.dropIndex.set(undefined);
+    // Dropped where nothing took it, outside the window: the tab gets a window of its own there.
+    if (tabId !== undefined && event?.dataTransfer?.dropEffect === 'none' && isOutsideWindow(event)) {
+      this.dragOut.emit({ tabId, x: event.screenX, y: event.screenY });
+    }
   }
+}
+
+// Another window's tab being dragged over this strip.
+function isForeignTab(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes(tabDragType) === true;
+}
+
+function isOutsideWindow(event: DragEvent): boolean {
+  const view: Window | null = event.view;
+  if (view === null) {
+    return false;
+  }
+  return (
+    event.screenX < view.screenX ||
+    event.screenY < view.screenY ||
+    event.screenX > view.screenX + view.outerWidth ||
+    event.screenY > view.screenY + view.outerHeight
+  );
 }

@@ -23,6 +23,18 @@ export class ElectronPageViewFactory extends PageViewFactory {
     super();
   }
 
+  public adopt(view: PageView): void {
+    if (view instanceof ElectronPageView) {
+      view.moveTo(this.window);
+    }
+  }
+
+  public release(view: PageView): void {
+    if (view instanceof ElectronPageView) {
+      view.moveTo(undefined);
+    }
+  }
+
   public create(): PageView {
     return new ElectronPageView(
       this.window,

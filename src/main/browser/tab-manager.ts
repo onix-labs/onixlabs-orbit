@@ -726,6 +726,50 @@ export class TabManager extends PageReports {
     }
   }
 
+  /**
+   * Takes a tab out of this window, its page still running (its form, its scroll, its sound), for
+   * another window's tab manager to adopt. Its neighbour shows in its place.
+   * @param id The tab.
+   * @returns Returns the tab, or `undefined` when it isn't here.
+   */
+  public detach(id: TabId): TabEntry | undefined {
+    const entry: TabEntry | undefined = this.tabs.get(id);
+    if (entry === undefined) {
+      return undefined;
+    }
+    const index: number = this.order.indexOf(id);
+    entry.view.hide();
+    this.dependencies.views.release(entry.view);
+    this.tabs.delete(id);
+    this.order = this.order.filter((candidate: TabId): boolean => candidate !== id);
+    if (this.activeId === id) {
+      this.activeId = undefined;
+      const neighbour: TabId | undefined = this.order[Math.min(index, this.order.length - 1)];
+      if (neighbour !== undefined) {
+        this.show(neighbour);
+      }
+    }
+    this.changed();
+    return entry;
+  }
+
+  /**
+   * Takes in a tab another window of the same kind detached, page and all, and shows it.
+   * @param entry The tab.
+   * @param index Where it goes in the strip; the end when left out.
+   * @returns Returns the window's tabs.
+   */
+  public adopt(entry: TabEntry, index?: number): BrowserState {
+    const id: TabId = entry.state.id;
+    this.dependencies.views.adopt(entry.view);
+    this.tabs.set(id, entry);
+    this.order.push(id);
+    this.moveTo(id, index ?? this.order.length);
+    entry.view.observe(this.observerFor(entry));
+    this.show(id);
+    return this.changed();
+  }
+
   private moveTo(id: TabId, index: number): void {
     const isPinned: boolean = this.tabs.get(id)?.state.isPinned === true;
     const rest: Array<TabId> = this.order.filter((candidate: TabId): boolean => candidate !== id);

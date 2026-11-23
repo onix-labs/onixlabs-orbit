@@ -138,8 +138,15 @@ export class BrowserWindowController {
     }
     const choice: string | undefined = await this.dependencies.popups.showMenuAtPointer(
       'Tab',
-      buildTabMenu(tab, this.state, this.dependencies.platform),
+      buildTabMenu(tab, this.state, this.dependencies.platform, this.dependencies.commands.windowsToMoveTo(this)),
     );
+    const windowId: number | undefined = moveTargetOf(choice);
+    if (windowId !== undefined) {
+      if (!this.lock.lockTabs) {
+        this.dependencies.commands.moveTabToWindowId(tabId, windowId);
+      }
+      return;
+    }
     await this.runTabMenu(tabId, choice);
   }
 
@@ -1124,17 +1131,38 @@ export class BrowserWindowController {
     }
   }
 
-  // A tab's page belongs to its window's tab manager and view factory, so the tab is reopened at its
-  // address in a new window of the same kind and closed here, rather than its live page moved: what
-  // the page held (a form half filled, its scroll) is lost, as when a tab is reopened.
-  private moveToNewWindow(tabId: TabId): void {
+  /**
+   * Moves a tab into a new window, its page still running: what it held (a form half filled, a video
+   * playing) goes with it. A private window's tab is reopened at its address in a new private window
+   * instead, as each private window keeps its pages in a session of its own.
+   * @param tabId The tab.
+   * @param at Where on the screen it was dropped, when dragged out of the strip.
+   */
+  public moveToNewWindow(tabId: TabId, at?: { readonly x: number; readonly y: number }): void {
     const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
-    const url: string | undefined = tabs.reopenableUrl(tabId);
-    if (url === undefined || this.lock.lockTabs || tabs.state.tabs.length < 2) {
+    if (this.lock.lockTabs || tabs.state.tabs.length < 2 || tabs.tab(tabId) === undefined) {
       return;
     }
-    this.dependencies.commands.openUrlInNewWindow(url, this.dependencies.isPrivate);
-    tabs.close(tabId);
+    if (!this.dependencies.isPrivate) {
+      this.dependencies.commands.moveTabToNewWindow(this, tabId, at);
+      return;
+    }
+    const url: string | undefined = tabs.reopenableUrl(tabId);
+    if (url !== undefined) {
+      this.dependencies.commands.openUrlInNewWindow(url, true);
+      tabs.close(tabId);
+    }
+  }
+
+  /**
+   * Takes in a tab dragged onto this window's strip from another window.
+   * @param tabId The tab.
+   * @param index Where in the strip.
+   */
+  public takeTab(tabId: TabId, index: number): void {
+    if (!this.lock.lockTabs) {
+      this.dependencies.commands.moveTabToWindow(tabId, this, index);
+    }
   }
 
   private async runBrowserMenu(choice: string | undefined): Promise<void> {
@@ -1399,6 +1427,12 @@ export class BrowserWindowController {
   private pageTopRight(): PopupAnchor {
     return { x: this.pageBounds.x + this.pageBounds.width - 8, y: this.pageBounds.y, width: 0, height: 0 };
   }
+}
+
+// A tab menu's "Move Tab to …" choice names the window it moves to.
+function moveTargetOf(choice: string | undefined): number | undefined {
+  const match: RegExpExecArray | null = /^move-to-window:(\d+)$/.exec(choice ?? '');
+  return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
 /** How far back Clear Browsing Data clears history. */

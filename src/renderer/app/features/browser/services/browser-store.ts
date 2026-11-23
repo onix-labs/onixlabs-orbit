@@ -171,6 +171,19 @@ export class BrowserStore implements OnDestroy {
     await this.bridge.browser.showSiteMenu({ anchor });
   }
 
+  /** Tabs dragged between windows: started here, dropped here from elsewhere, or dragged out. */
+  public async startTabDrag(tabId: TabId): Promise<void> {
+    await this.bridge.browser.startTabDrag({ tabId });
+  }
+
+  public async dropTab(tabId: TabId, index: number): Promise<void> {
+    await this.bridge.browser.dropTab({ tabId, index });
+  }
+
+  public async dragTabOut(tabId: TabId, x: number, y: number): Promise<void> {
+    await this.bridge.browser.dragTabOut({ tabId, x, y });
+  }
+
   /** A tab's article, for reader view, or `null` when its page has none. */
   public async readArticle(tabId: TabId): Promise<PageArticle | null> {
     return this.bridge.browser.readArticle({ tabId });

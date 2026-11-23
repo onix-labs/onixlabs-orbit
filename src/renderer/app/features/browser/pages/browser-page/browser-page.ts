@@ -51,6 +51,7 @@ import { NewTabPage } from '../../components/new-tab-page/new-tab-page';
 import { ImportOffer } from '../../components/import-offer/import-offer';
 import { ReaderView } from '../../components/reader-view/reader-view';
 import type { PageArticle } from '@shared/web/page-article';
+import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import type { ReaderStyle } from '@shared/browser/reader-style';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import { PageArea } from '../../components/page-area/page-area';
@@ -233,6 +234,18 @@ export class BrowserPage implements OnInit {
 
   protected async toggleMute(tab: TabState): Promise<void> {
     await this.store.runOn(tab.id, tab.isMuted ? TabCommand.Unmute : TabCommand.Mute);
+  }
+
+  protected async startTabDrag(tabId: TabId): Promise<void> {
+    await this.store.startTabDrag(tabId);
+  }
+
+  protected async takeTab(drop: TabDrop): Promise<void> {
+    await this.store.dropTab(drop.tabId, drop.index);
+  }
+
+  protected async dragTabOut(out: TabDragOut): Promise<void> {
+    await this.store.dragTabOut(out.tabId, out.x, out.y);
   }
 
   protected async moveTab(move: TabMove): Promise<void> {
