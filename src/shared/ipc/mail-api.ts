@@ -1,3 +1,4 @@
+import type { DefaultBrowserState } from '../browser/default-browser-state';
 import type { HeldSendRef } from '../mail/held-send-ref';
 import type { ScheduledMail } from '../mail/scheduled-mail';
 import type { CancelScheduledRequest } from '../mail/cancel-scheduled-request';
@@ -148,6 +149,9 @@ export interface MailApi {
   snooze(request: SnoozeRequest): Promise<boolean>;
   listSnoozed(): Promise<ReadonlyArray<SnoozedMail>>;
   unsnooze(ref: MessageRef): Promise<boolean>;
+  /** Whether Orbit is the Mac's mail app. */
+  getDefaultMailApp(): Promise<DefaultBrowserState>;
+  makeDefaultMailApp(): Promise<DefaultBrowserState>;
   /** A change made offline couldn't be made, and was put back. */
   onOutboxRefused(listener: OutboxNoticeListener): Unsubscribe;
   /** How far attachments this window asked for have got. */

@@ -372,6 +372,15 @@ export class MailPage implements OnInit {
     const writable: ReadonlyArray<ConnectedAccount> = this.store
       .mailAccounts()
       .filter((account: ConnectedAccount): boolean => !account.needsSignIn);
+    if (writable.length === 0) {
+      this.toasts.show('Add a mail account to write messages from Orbit.', Intent.Neutral, {
+        label: 'Add an account',
+        run: (): void => {
+          void this.router.navigate(['/', this.settingsPath], { queryParams: { section: 'accounts' } });
+        },
+      });
+      return;
+    }
     const account: Account | undefined =
       this.store.accountOf(message) ??
       writable.find(

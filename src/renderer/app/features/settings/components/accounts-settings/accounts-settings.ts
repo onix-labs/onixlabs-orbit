@@ -1,3 +1,4 @@
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
@@ -101,6 +102,10 @@ export class AccountsSettings implements OnInit {
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   /** Mail replies go below the quoted original rather than above it. */
   protected readonly replyBelowQuote: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether Orbit is the Mac's mail app, and whether it can become it from here. */
+  protected readonly defaultMailApp: WritableSignal<DefaultBrowserState | undefined> = signal<
+    DefaultBrowserState | undefined
+  >(undefined);
   /** How long a sent message is held for Undo, in seconds, as the select names it. */
   protected readonly undoSend: WritableSignal<string> = signal<string>('0');
   protected readonly undoSendOptions: ReadonlyArray<SelectOption> = [
@@ -282,6 +287,7 @@ export class AccountsSettings implements OnInit {
       const settings: ComposeSettings = await this.bridge.mail.getComposeSettings();
       this.replyBelowQuote.set(settings.isReplyBelowQuote);
       this.undoSend.set(String(settings.undoSendSeconds));
+      this.defaultMailApp.set(await this.bridge.mail.getDefaultMailApp());
     } catch {
       // The switch shows the default; changing it tries again.
     }
@@ -294,6 +300,14 @@ export class AccountsSettings implements OnInit {
     } catch {
       this.replyBelowQuote.set(!isReplyBelowQuote);
       this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
+    }
+  }
+
+  protected async makeDefaultMailApp(): Promise<void> {
+    try {
+      this.defaultMailApp.set(await this.bridge.mail.makeDefaultMailApp());
+    } catch {
+      this.toasts.show('Orbit could not become your mail app.', Intent.Danger);
     }
   }
 

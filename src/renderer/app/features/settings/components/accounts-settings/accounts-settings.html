@@ -60,6 +60,27 @@
     Write mail replies below the quoted message
   </pebble-switch>
 
+  @if (defaultMailApp(); as mailApp) {
+    <div class="accounts__mail-app" data-testid="default-mail-app">
+      @if (mailApp.isDefault) {
+        <span>Orbit is your Mac’s mail app: email links in other apps open a new message here.</span>
+      } @else if (mailApp.canChange) {
+        <span>Email links in other apps open another mail app.</span>
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          data-testid="make-default-mail-app"
+          (click)="makeDefaultMailApp()"
+        >
+          Make Orbit your default mail app
+        </button>
+      } @else {
+        <span>Only the installed Orbit can become your Mac’s mail app.</span>
+      }
+    </div>
+  }
+
   <pebble-select
     class="accounts__undo-send"
     label="Undo Send: hold each message for"

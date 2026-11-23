@@ -284,6 +284,8 @@ export enum IpcChannel {
   MailSnooze = 'mail:snooze',
   MailListSnoozed = 'mail:list-snoozed',
   MailUnsnooze = 'mail:unsnooze',
+  MailGetDefaultMailApp = 'mail:get-default-mail-app',
+  MailMakeDefaultMailApp = 'mail:make-default-mail-app',
   CalendarListCalendars = 'calendar:list-calendars',
   CalendarListOccurrences = 'calendar:list-occurrences',
   CalendarListInvitations = 'calendar:list-invitations',

@@ -1,3 +1,8 @@
+import { IncomingMailLinks } from './links/incoming-mail-links';
+import { ElectronMailLinkComposer } from './links/electron-mail-link-composer';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { getDefaultMailAppContract } from '@shared/ipc/contracts/get-default-mail-app-contract';
+import { makeDefaultMailAppContract } from '@shared/ipc/contracts/make-default-mail-app-contract';
 import { MailScheduledStore } from './outbox/mail-scheduled-store';
 import { MailSnoozeStore } from './outbox/mail-snooze-store';
 import { MailLaterHandlers } from './outbox/mail-later-handlers';
@@ -278,6 +283,28 @@ export class MailModule extends FeatureModule {
       async (): Promise<number> => (await composeSettings.read()).undoSendSeconds,
     ).register(context.ipc);
     new MailLaterHandlers(service).register(context.ipc);
+    // Email links from other apps (Orbit as the Mac's mail app) start a message; nothing more.
+    const mailLinks: IncomingMailLinks = new IncomingMailLinks(
+      new ElectronMailLinkComposer(context.windows, context.events, context.logger),
+      context.logger,
+    );
+    context.incomingLinks.handle(['mailto:'], (url: string): void => {
+      void mailLinks.receive(url);
+    });
+    const defaultMailApp: () => DefaultBrowserState = (): DefaultBrowserState => ({
+      isDefault: context.defaultApps.isDefaultFor('mailto'),
+      canChange: context.appInfo.isPackaged,
+    });
+    context.ipc.handle(getDefaultMailAppContract, async (): Promise<DefaultBrowserState> =>
+      Promise.resolve(defaultMailApp()),
+    );
+    context.ipc.handle(makeDefaultMailAppContract, async (): Promise<DefaultBrowserState> => {
+      // Only the installed app declares the scheme; an unpackaged run would register Electron itself.
+      if (context.appInfo.isPackaged) {
+        context.defaultApps.makeDefaultFor('mailto');
+      }
+      return Promise.resolve(defaultMailApp());
+    });
     new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
     new MailStorageHandlers(service).register(context.ipc);
     new MailAttachmentHandlers(

@@ -1,3 +1,4 @@
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import type { HeldSendRef } from '@shared/mail/held-send-ref';
 import type { ScheduledMail } from '@shared/mail/scheduled-mail';
 import type { CancelScheduledRequest } from '@shared/mail/cancel-scheduled-request';
@@ -470,6 +471,14 @@ export class PreviewMail implements MailApi {
   private readonly scheduledMail: Array<{ readonly id: number; readonly mail: OutgoingMail }> = [];
   private readonly snoozedMail: Array<SnoozedMail> = [];
   private nextScheduled: number = 1;
+
+  public async getDefaultMailApp(): Promise<DefaultBrowserState> {
+    return Promise.resolve({ isDefault: false, canChange: false });
+  }
+
+  public async makeDefaultMailApp(): Promise<DefaultBrowserState> {
+    return Promise.resolve({ isDefault: false, canChange: false });
+  }
 
   public async cancelHeld(_ref: HeldSendRef): Promise<boolean> {
     return Promise.resolve(true);

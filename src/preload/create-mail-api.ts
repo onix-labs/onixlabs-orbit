@@ -1,3 +1,6 @@
+import { getDefaultMailAppContract } from '@shared/ipc/contracts/get-default-mail-app-contract';
+import { makeDefaultMailAppContract } from '@shared/ipc/contracts/make-default-mail-app-contract';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import { cancelHeldMailContract } from '@shared/ipc/contracts/cancel-held-mail-contract';
 import { listScheduledMailContract } from '@shared/ipc/contracts/list-scheduled-mail-contract';
 import { cancelScheduledMailContract } from '@shared/ipc/contracts/cancel-scheduled-mail-contract';
@@ -236,6 +239,8 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const snooze: Invoker<SnoozeRequest, boolean> = createInvoker(port, snoozeMailContract);
   const listSnoozed: Invoker<undefined, ReadonlyArray<SnoozedMail>> = createInvoker(port, listSnoozedMailContract);
   const unsnooze: Invoker<MessageRef, boolean> = createInvoker(port, unsnoozeMailContract);
+  const getDefaultMailApp: Invoker<undefined, DefaultBrowserState> = createInvoker(port, getDefaultMailAppContract);
+  const makeDefaultMailApp: Invoker<undefined, DefaultBrowserState> = createInvoker(port, makeDefaultMailAppContract);
   const onAttachmentProgress: Subscriber<AttachmentProgress> = createSubscriber(port, mailAttachmentProgressContract);
   const print: Invoker<PrintRequest, boolean> = createInvoker(port, printMailContract);
   const savePdf: Invoker<PrintRequest, SavedAttachment> = createInvoker(port, saveMailPdfContract);
@@ -319,6 +324,8 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     snooze: async (request: SnoozeRequest): Promise<boolean> => snooze(request),
     listSnoozed: async (): Promise<ReadonlyArray<SnoozedMail>> => listSnoozed(undefined),
     unsnooze: async (ref: MessageRef): Promise<boolean> => unsnooze(ref),
+    getDefaultMailApp: async (): Promise<DefaultBrowserState> => getDefaultMailApp(undefined),
+    makeDefaultMailApp: async (): Promise<DefaultBrowserState> => makeDefaultMailApp(undefined),
     onAttachmentProgress: (listener: AttachmentProgressListener): Unsubscribe => onAttachmentProgress(listener),
     print: async (request: PrintRequest): Promise<boolean> => print(request),
     savePdf: async (request: PrintRequest): Promise<SavedAttachment> => savePdf(request),
