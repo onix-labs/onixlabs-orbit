@@ -104,14 +104,13 @@ export class HistoryStore {
 
   /**
    * Clears history.
-   * @param since Clears only the pages visited from this time on (ms since the epoch); a page
-   * visited before and since goes with them.
+   * @param since Clears only the visits from this time on (ms since the epoch); earlier visits stay.
    */
   public async clear(since?: number): Promise<void> {
     await this.database.transaction([
       since === undefined
         ? { sql: 'DELETE FROM history_visits', parameters: [] }
-        : { sql: 'DELETE FROM history_visits WHERE last_visited_at >= ?', parameters: [since] },
+        : { sql: 'DELETE FROM history_visits WHERE visited_at >= ?', parameters: [since] },
     ]);
   }
 
