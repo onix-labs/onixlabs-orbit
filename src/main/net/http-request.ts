@@ -15,4 +15,8 @@ export interface HttpRequest {
    * each redirect goes before sending its credentials on.
    */
   readonly manualRedirects?: boolean | undefined;
+  /** Reads the answer as bytes (`HttpResponse.bytes`) rather than text, for files. */
+  readonly asBytes?: boolean | undefined;
+  /** Stops the request, as when the user cancels a download. */
+  readonly signal?: AbortSignal | undefined;
 }

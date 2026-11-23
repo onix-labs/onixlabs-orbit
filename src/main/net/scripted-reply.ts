@@ -1,3 +1,4 @@
+import type { HttpRequest } from './http-request';
 import type { HttpMethod } from './http-method';
 
 /**
@@ -13,4 +14,6 @@ export interface ScriptedReply {
   readonly body?: unknown;
   /** Answer every matching request, not just the first. */
   readonly repeat?: boolean | undefined;
+  /** Bytes, for a request that asked for them; or a function of the request, to answer ranges. */
+  readonly bytes?: Uint8Array | ((request: HttpRequest) => Uint8Array) | undefined;
 }

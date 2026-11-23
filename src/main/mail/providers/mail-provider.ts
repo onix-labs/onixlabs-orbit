@@ -1,3 +1,5 @@
+import type { AttachmentWriter } from './attachment-writer';
+import { attachmentPieceBytes } from './attachment-piece-bytes';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
@@ -73,6 +75,28 @@ export abstract class MailProvider {
   ): Promise<OlderPage>;
 
   public abstract getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent>;
+
+  /**
+   * Fetches an attachment's content a piece at a time, handing each piece on as it comes, so a
+   * large file is never held whole. By default the content comes whole from `getAttachment` (the
+   * service gives no pieces) and is handed on in pieces.
+   * @param messageId The message.
+   * @param attachment The attachment, with its size.
+   * @param write Takes each piece.
+   * @param signal Stops it.
+   */
+  public async downloadAttachment(
+    messageId: MailMessageId,
+    attachment: MailAttachment,
+    write: AttachmentWriter,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const content: AttachmentContent = await this.getAttachment(messageId, attachment.id);
+    for (let start: number = 0; start < content.bytes.length; start += attachmentPieceBytes) {
+      signal.throwIfAborted();
+      await write(content.bytes.subarray(start, start + attachmentPieceBytes));
+    }
+  }
 
   /**
    * A message as it was sent: its headers and body in MIME, for View Source.

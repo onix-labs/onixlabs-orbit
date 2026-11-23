@@ -1,3 +1,19 @@
+import { previewMailAttachmentContract } from '@shared/ipc/contracts/preview-mail-attachment-contract';
+import { prepareMailAttachmentDragContract } from '@shared/ipc/contracts/prepare-mail-attachment-drag-contract';
+import { dragMailAttachmentContract } from '@shared/ipc/contracts/drag-mail-attachment-contract';
+import type { AttachmentPreview } from '@shared/mail/attachment-preview';
+import { saveAllMailAttachmentsContract } from '@shared/ipc/contracts/save-all-mail-attachments-contract';
+import { saveMailAttachmentAsContract } from '@shared/ipc/contracts/save-mail-attachment-as-contract';
+import { openMailAttachmentContract } from '@shared/ipc/contracts/open-mail-attachment-contract';
+import { cancelMailAttachmentContract } from '@shared/ipc/contracts/cancel-mail-attachment-contract';
+import { mailAttachmentProgressContract } from '@shared/ipc/contracts/mail-attachment-progress-contract';
+import type { SavedAttachments } from '@shared/mail/saved-attachments';
+import type { SaveAsResult } from '@shared/mail/save-as-result';
+import type { OpenAttachmentRequest } from '@shared/mail/open-attachment-request';
+import type { OpenAttachmentResult } from '@shared/mail/open-attachment-result';
+import type { TransferRef } from '@shared/mail/transfer-ref';
+import type { AttachmentProgress } from '@shared/mail/attachment-progress';
+import type { AttachmentProgressListener } from '@shared/mail/attachment-progress-listener';
 import { addMailInvitationContract } from '@shared/ipc/contracts/add-mail-invitation-contract';
 import { answerMailInvitationContract } from '@shared/ipc/contracts/answer-mail-invitation-contract';
 import { createTodoFromMailContract } from '@shared/ipc/contracts/create-todo-from-mail-contract';
@@ -169,6 +185,23 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const onOpenRequested: Subscriber<MessageRef> = createSubscriber(port, mailOpenRequestedContract);
   const unsubscribe: Invoker<MessageRef, boolean> = createInvoker(port, unsubscribeMailContract);
   const getSource: Invoker<MessageRef, string> = createInvoker(port, getMailSourceContract);
+  const saveAllAttachments: Invoker<MessageRef, SavedAttachments> = createInvoker(port, saveAllMailAttachmentsContract);
+  const saveAttachmentAs: Invoker<AttachmentRequest, SaveAsResult> = createInvoker(port, saveMailAttachmentAsContract);
+  const openAttachment: Invoker<OpenAttachmentRequest, OpenAttachmentResult> = createInvoker(
+    port,
+    openMailAttachmentContract,
+  );
+  const cancelAttachment: Invoker<TransferRef, boolean> = createInvoker(port, cancelMailAttachmentContract);
+  const previewAttachment: Invoker<AttachmentRequest, AttachmentPreview> = createInvoker(
+    port,
+    previewMailAttachmentContract,
+  );
+  const prepareAttachmentDrag: Invoker<AttachmentRequest, boolean> = createInvoker(
+    port,
+    prepareMailAttachmentDragContract,
+  );
+  const dragAttachment: Invoker<AttachmentRequest, boolean> = createInvoker(port, dragMailAttachmentContract);
+  const onAttachmentProgress: Subscriber<AttachmentProgress> = createSubscriber(port, mailAttachmentProgressContract);
   const print: Invoker<PrintRequest, boolean> = createInvoker(port, printMailContract);
   const savePdf: Invoker<PrintRequest, SavedAttachment> = createInvoker(port, saveMailPdfContract);
   const getConversation: Invoker<MessageRef, ReadonlyArray<MailMessageSummary>> = createInvoker(
@@ -234,6 +267,14 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     getConversation: async (ref: MessageRef): Promise<ReadonlyArray<MailMessageSummary>> => getConversation(ref),
     unsubscribe: async (ref: MessageRef): Promise<boolean> => unsubscribe(ref),
     getSource: async (ref: MessageRef): Promise<string> => getSource(ref),
+    saveAllAttachments: async (ref: MessageRef): Promise<SavedAttachments> => saveAllAttachments(ref),
+    saveAttachmentAs: async (request: AttachmentRequest): Promise<SaveAsResult> => saveAttachmentAs(request),
+    openAttachment: async (request: OpenAttachmentRequest): Promise<OpenAttachmentResult> => openAttachment(request),
+    cancelAttachment: async (transfer: TransferRef): Promise<boolean> => cancelAttachment(transfer),
+    previewAttachment: async (request: AttachmentRequest): Promise<AttachmentPreview> => previewAttachment(request),
+    prepareAttachmentDrag: async (request: AttachmentRequest): Promise<boolean> => prepareAttachmentDrag(request),
+    dragAttachment: async (request: AttachmentRequest): Promise<boolean> => dragAttachment(request),
+    onAttachmentProgress: (listener: AttachmentProgressListener): Unsubscribe => onAttachmentProgress(listener),
     print: async (request: PrintRequest): Promise<boolean> => print(request),
     savePdf: async (request: PrintRequest): Promise<SavedAttachment> => savePdf(request),
     getNotificationSettings: async (): Promise<MailNotificationSettings> => getNotificationSettings(undefined),

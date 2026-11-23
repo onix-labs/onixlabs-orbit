@@ -1,0 +1,8 @@
+<pebble-dialog data-testid="attachment-preview" [heading]="preview.name">
+  @if (preview.kind === image && preview.dataUrl !== undefined) {
+    <img class="preview__image" data-testid="attachment-preview-image" [src]="preview.dataUrl" [alt]="preview.name" />
+  } @else if (preview.kind === text) {
+    <pre class="preview__text" data-testid="attachment-preview-text">{{ preview.text }}</pre>
+  }
+  <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="close()">Done</button>
+</pebble-dialog>

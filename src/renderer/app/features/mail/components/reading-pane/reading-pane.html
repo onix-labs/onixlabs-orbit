@@ -271,19 +271,92 @@
   @if (files().length > 0) {
     <ul class="reading__attachments" aria-label="Attachments">
       @for (file of files(); track file.id) {
+        <li
+          class="reading__attachment"
+          data-testid="attachment"
+          role="group"
+          draggable="true"
+          [attr.aria-label]="file.name"
+          [title]="'Drag ' + file.name + ' to Finder or another app'"
+          (pointerdown)="pressAttachment.emit(file)"
+          (dragstart)="onAttachmentDrag($event, file)"
+        >
+          <pebble-icon name="paperclip" />
+          <span class="reading__file">{{ file.name }}</span>
+          <span class="reading__muted">{{ sizeOf(file) }}</span>
+          @if (transfers().get(file.id); as transfer) {
+            <span class="reading__muted" data-testid="attachment-progress" aria-live="polite"
+              >{{ transfer.percent }}%</span
+            >
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-cancel"
+              [size]="small"
+              [variant]="ghost"
+              (click)="cancelTransfer.emit(file)"
+            >
+              Cancel
+            </button>
+          } @else {
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-preview"
+              [title]="'Preview ' + file.name"
+              [size]="small"
+              [variant]="ghost"
+              (click)="previewAttachment.emit(file)"
+            >
+              <pebble-icon name="eye" [label]="'Preview ' + file.name" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-open"
+              [title]="'Open ' + file.name"
+              [size]="small"
+              [variant]="ghost"
+              (click)="openAttachment.emit(file)"
+            >
+              <pebble-icon name="arrow-square-out" [label]="'Open ' + file.name" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-save"
+              [title]="'Save ' + file.name + ' to Downloads'"
+              [size]="small"
+              [variant]="ghost"
+              (click)="saveAttachment.emit(file)"
+            >
+              <pebble-icon name="download" [label]="'Save ' + file.name + ' to Downloads'" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-save-as"
+              [title]="'Save ' + file.name + ' as…'"
+              [size]="small"
+              [variant]="ghost"
+              (click)="saveAttachmentAs.emit(file)"
+            >
+              <pebble-icon name="floppy-disk" [label]="'Save ' + file.name + ' as…'" />
+            </button>
+          }
+        </li>
+      }
+      @if (files().length > 1) {
         <li>
           <button
             type="button"
             pebble-button
-            data-testid="attachment"
+            data-testid="attachments-save-all"
             [size]="small"
-            [title]="'Save ' + file.name + ' to Downloads'"
-            (click)="saveAttachment.emit(file)"
+            [variant]="ghost"
+            (click)="saveAllAttachments.emit()"
           >
-            <pebble-icon name="paperclip" />
-            <span class="reading__file">{{ file.name }}</span>
-            <span class="reading__muted">{{ sizeOf(file) }}</span>
-            <pebble-icon name="download" />
+            <pebble-icon name="download" /> Save all
           </button>
         </li>
       }

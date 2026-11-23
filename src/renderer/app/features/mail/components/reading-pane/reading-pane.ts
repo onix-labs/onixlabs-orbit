@@ -1,3 +1,5 @@
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import type { AttachmentTransfer } from '../../services/attachment-transfer';
 import { escapeHtml } from '@shared/mail/escape-html';
 import {
   ChangeDetectionStrategy,
@@ -90,6 +92,18 @@ export class ReadingPane {
   public readonly showImages: OutputEmitterRef<void> = output();
   public readonly alwaysShowImages: OutputEmitterRef<void> = output();
   public readonly saveAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly saveAttachmentAs: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly openAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly saveAllAttachments: OutputEmitterRef<void> = output();
+  public readonly previewAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  /** The user pressed on an attachment, which may be about to be dragged out. */
+  public readonly pressAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly dragAttachment: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  public readonly cancelTransfer: OutputEmitterRef<MailAttachment> = output<MailAttachment>();
+  /** Attachments being fetched, with how far each has got. */
+  public readonly transfers: InputSignal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>> = input<
+    ReadonlyMap<MailAttachmentId, AttachmentTransfer>
+  >(new Map<MailAttachmentId, AttachmentTransfer>());
   public readonly addToCalendar: OutputEmitterRef<void> = output();
   /** The user answered the attached invitation; the pane says this sends a reply. */
   public readonly answerInvitation: OutputEmitterRef<InvitationResponse> = output<InvitationResponse>();
@@ -246,6 +260,12 @@ export class ReadingPane {
         this.newLabel.setValue('', { emitEvent: false });
       }
     });
+  }
+
+  // The window drags the file itself, once it is fetched, so the page's own drag doesn't start.
+  protected onAttachmentDrag(event: DragEvent, file: MailAttachment): void {
+    event.preventDefault();
+    this.dragAttachment.emit(file);
   }
 
   protected zoomBy(step: number): void {

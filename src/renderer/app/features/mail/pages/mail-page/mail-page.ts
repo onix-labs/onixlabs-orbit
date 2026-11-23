@@ -1,3 +1,8 @@
+import type { AttachmentPreview } from '@shared/mail/attachment-preview';
+import { AttachmentPreviewKind } from '@shared/mail/attachment-preview-kind';
+import { AttachmentPreviewDialog } from '../../components/attachment-preview-dialog/attachment-preview-dialog';
+import type { OpenAttachmentResult } from '@shared/mail/open-attachment-result';
+import { AttachmentOpenRisk } from '@shared/mail/attachment-open-risk';
 import { Dialog, DialogConfig, type DialogRef } from '@angular/cdk/dialog';
 import { Overlay } from '@angular/cdk/overlay';
 import {
@@ -752,6 +757,46 @@ export class MailPage implements OnInit {
         await this.links.open(way.web);
       }
     }
+  }
+
+  /**
+   * Opens an attachment in its default app; one that could run programs, or isn't what its name
+   * says, only after asking.
+   */
+  protected async openAttachment(attachment: MailAttachment): Promise<void> {
+    const first: OpenAttachmentResult | undefined = await this.store.openAttachment(attachment, false);
+    if (first === undefined || first.isOpened) {
+      return;
+    }
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Open “${first.fileName}”?`,
+      message:
+        first.risk === AttachmentOpenRisk.Mismatch
+          ? 'This file isn’t the kind of file its name says. It was saved to Downloads; open it only if you trust the sender.'
+          : 'This kind of file can run programs or install software on your Mac. It was saved to Downloads; open it only if you trust the sender.',
+      confirmLabel: 'Open',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.store.openAttachment(attachment, true);
+    }
+  }
+
+  /** Previews an attachment: a picture or text in a dialog, a PDF in a window of its own. */
+  protected async previewAttachment(attachment: MailAttachment): Promise<void> {
+    const preview: AttachmentPreview | undefined = await this.store.previewAttachment(attachment);
+    if (preview === undefined || preview.kind === AttachmentPreviewKind.Pdf) {
+      return;
+    }
+    if (preview.kind === AttachmentPreviewKind.None) {
+      this.toasts.show(`Orbit can’t preview ${attachment.name}. Open or save it instead.`, Intent.Neutral);
+      return;
+    }
+    this.dialogs.open<undefined, AttachmentPreview, AttachmentPreviewDialog>(AttachmentPreviewDialog, {
+      data: preview,
+      label: preview.name,
+      width: '48rem',
+    });
   }
 
   protected async saveAttachment(attachment: MailAttachment): Promise<void> {

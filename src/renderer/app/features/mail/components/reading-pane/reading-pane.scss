@@ -121,6 +121,16 @@
   list-style: none;
 }
 
+.reading__attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding: 0 var(--pebble-space-1) 0 var(--pebble-space-2);
+  border: 1px solid var(--pebble-border);
+  border-radius: var(--pebble-radius-md);
+  font-size: var(--pebble-text-sm);
+}
+
 .reading__file {
   max-width: 16rem;
   overflow: hidden;

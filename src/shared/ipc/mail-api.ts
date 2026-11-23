@@ -1,3 +1,10 @@
+import type { AttachmentPreview } from '../mail/attachment-preview';
+import type { SavedAttachments } from '../mail/saved-attachments';
+import type { SaveAsResult } from '../mail/save-as-result';
+import type { OpenAttachmentRequest } from '../mail/open-attachment-request';
+import type { OpenAttachmentResult } from '../mail/open-attachment-result';
+import type { TransferRef } from '../mail/transfer-ref';
+import type { AttachmentProgressListener } from '../mail/attachment-progress-listener';
 import type { PrintRequest } from '../mail/print-request';
 import type { InlineImage } from '../mail/inline-image';
 import type { MailNotificationSettings } from '../mail/mail-notification-settings';
@@ -115,5 +122,15 @@ export interface MailApi {
   getSource(ref: MessageRef): Promise<string>;
   print(request: PrintRequest): Promise<boolean>;
   savePdf(request: PrintRequest): Promise<SavedAttachment>;
+  saveAllAttachments(ref: MessageRef): Promise<SavedAttachments>;
+  saveAttachmentAs(request: AttachmentRequest): Promise<SaveAsResult>;
+  openAttachment(request: OpenAttachmentRequest): Promise<OpenAttachmentResult>;
+  cancelAttachment(transfer: TransferRef): Promise<boolean>;
+  previewAttachment(request: AttachmentRequest): Promise<AttachmentPreview>;
+  /** Fetches an attachment pressed on, ready to drag out. */
+  prepareAttachmentDrag(request: AttachmentRequest): Promise<boolean>;
+  dragAttachment(request: AttachmentRequest): Promise<boolean>;
+  /** How far attachments this window asked for have got. */
+  onAttachmentProgress(listener: AttachmentProgressListener): Unsubscribe;
   saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;
 }

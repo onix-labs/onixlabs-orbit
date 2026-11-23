@@ -1,3 +1,4 @@
+import { transferIdSchema } from './transfer-id-schema';
 import { z, type ZodType } from 'zod';
 
 import { accountIdSchema } from '../accounts/account-id-schema';
@@ -12,4 +13,5 @@ export const attachmentRequestSchema: ZodType<AttachmentRequest> = z.strictObjec
   accountId: accountIdSchema,
   messageId: mailMessageIdSchema,
   attachmentId: mailAttachmentIdSchema,
+  transferId: transferIdSchema.optional(),
 });

@@ -1,3 +1,8 @@
+import { ElectronAttachmentViewer } from './attachments/electron-attachment-viewer';
+import { ShellFileOpener } from './attachments/shell-file-opener';
+import { MailAttachmentHandlers } from './attachments/mail-attachment-handlers';
+import { AttachmentTransfers } from './attachments/attachment-transfers';
+import { ElectronSaveLocationPicker } from './attachments/electron-save-location-picker';
 import { HttpOneClickUnsubscriber } from './unsubscribe/http-one-click-unsubscriber';
 import { ElectronMailPrinter } from './printing/electron-mail-printer';
 import { MailPrintHandlers } from './printing/mail-print-handlers';
@@ -180,16 +185,17 @@ export class MailModule extends FeatureModule {
     );
     this.scheduler = scheduler;
     new ElectronActivityWatch().start(new MailSyncPace(scheduler, now));
+    const saver: FolderAttachmentSaver = new FolderAttachmentSaver(
+      (): string => app.getPath('downloads'),
+      new XattrFileQuarantine(process.platform, context.logger),
+    );
     const service: MailService = new MailService(
       directory,
       cache,
       providers,
       details,
       synchronizer,
-      new FolderAttachmentSaver(
-        (): string => app.getPath('downloads'),
-        new XattrFileQuarantine(process.platform, context.logger),
-      ),
+      saver,
       async (): Promise<void> => scheduler.runNow(),
       (): void => {
         scheduler.requestSoon();
@@ -201,6 +207,9 @@ export class MailModule extends FeatureModule {
       localDrafts,
       context.logger,
       new HttpOneClickUnsubscriber(http),
+      new ShellFileOpener(),
+      new ElectronAttachmentViewer(),
+      new XattrFileQuarantine(process.platform, context.logger),
     );
 
     const signatures: MailSignatureStore = new MailSignatureStore(context.database);
@@ -218,6 +227,13 @@ export class MailModule extends FeatureModule {
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
     new MailHandlers(service, context.logger).register(context.ipc);
     new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
+    new MailAttachmentHandlers(
+      service,
+      new AttachmentTransfers(),
+      new ElectronSaveLocationPicker((): string => app.getPath('downloads')),
+      context.events,
+      now,
+    ).register(context.ipc);
     new MailNotificationHandlers(notificationSettings, async (): Promise<void> => {
       await showBadge(await cache.unreadInboxCount());
     }).register(context.ipc);

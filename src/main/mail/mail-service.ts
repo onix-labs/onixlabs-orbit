@@ -1,3 +1,23 @@
+import { writeFile, open, type FileHandle } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { AttachmentViewer } from './attachments/attachment-viewer';
+import type { FileQuarantine } from '../security/file-quarantine';
+import type { AttachmentPreview } from '@shared/mail/attachment-preview';
+import { AttachmentPreviewKind } from '@shared/mail/attachment-preview-kind';
+import { sniffImageType } from '@shared/mail/sniff-image-type';
+import { previewLimits } from './attachments/preview-limits';
+import { readableText } from './attachments/readable-text';
+import { startsWithPdf } from './attachments/starts-with-pdf';
+import type { AttachmentWriter } from './providers/attachment-writer';
+import type { TransferProgress } from './attachments/transfer-progress';
+import type { FileOpener } from './attachments/file-opener';
+import { riskOfAttachment } from './attachments/risk-of-attachment';
+import { AttachmentRisk } from './attachments/attachment-risk';
+import type { SavedForOpening } from './attachments/saved-for-opening';
+import type { SavedAttachments } from '@shared/mail/saved-attachments';
+import type { OpenAttachmentRequest } from '@shared/mail/open-attachment-request';
+import type { OpenAttachmentResult } from '@shared/mail/open-attachment-result';
+import { AttachmentOpenRisk } from '@shared/mail/attachment-open-risk';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { OneClickUnsubscriber } from './unsubscribe/one-click-unsubscriber';
 import type { Account } from '@shared/accounts/account';
@@ -113,7 +133,16 @@ export class MailService {
     private readonly localDrafts: LocalDraftStore,
     private readonly logger: AppLogger,
     private readonly oneClick?: OneClickUnsubscriber,
+    private readonly fileOpener?: FileOpener,
+    private readonly viewer?: AttachmentViewer,
+    private readonly quarantine?: FileQuarantine,
   ) {}
+
+  /** Attachments fetched to be dragged out, by attachment. */
+  private readonly dragFiles: Map<string, Promise<string>> = new Map<string, Promise<string>>();
+
+  /** Attachments saved to be opened, so confirming a risky one opens the same file. */
+  private readonly savedForOpening: Map<string, SavedForOpening> = new Map<string, SavedForOpening>();
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
     let folders: ReadonlyArray<MailFolder> = await this.cache.listFolders();
@@ -637,7 +666,258 @@ export class MailService {
     return id;
   }
 
-  public async saveAttachment(request: AttachmentRequest): Promise<SavedAttachment> {
+  /**
+   * Saves an attachment to Downloads, fetched a piece at a time, so a large file is never held
+   * whole; a fetch that fails or is cancelled leaves no file behind.
+   * @param request The attachment.
+   * @param progress Hears how far it has got.
+   * @param signal Cancels it.
+   * @returns Returns the name of the file written.
+   */
+  public async saveAttachment(
+    request: AttachmentRequest,
+    progress: TransferProgress = (): void => undefined,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<SavedAttachment> {
+    const [provider, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(request);
+    const fileName: string = await this.saver.saveStreamed(
+      attachment.name,
+      async (write: AttachmentWriter): Promise<void> =>
+        this.fetchInto(provider, request, attachment, write, progress, signal),
+    );
+    return { fileName };
+  }
+
+  /**
+   * Saves an attachment where the user chose, a piece at a time.
+   * @param request The attachment.
+   * @param path Where, from the system's save dialog.
+   * @param progress Hears how far it has got.
+   * @param signal Cancels it.
+   */
+  public async saveAttachmentTo(
+    request: AttachmentRequest,
+    path: string,
+    progress: TransferProgress,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const [provider, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(request);
+    await this.saver.saveStreamedTo(path, async (write: AttachmentWriter): Promise<void> =>
+      this.fetchInto(provider, request, attachment, write, progress, signal),
+    );
+  }
+
+  /**
+   * Saves every file attached to a message (the pictures in its body aside) to Downloads.
+   * @param ref The message.
+   * @returns Returns the names of the files written.
+   */
+  public async saveAllAttachments(ref: MessageRef): Promise<SavedAttachments> {
+    const account: Account = await this.account(ref.accountId);
+    const detail: MailMessageDetail = await this.details.load(account, await this.summary(ref));
+    const fileNames: Array<string> = [];
+    for (const attachment of detail.attachments.filter((candidate: MailAttachment): boolean => !candidate.isInline)) {
+      fileNames.push((await this.saveAttachment({ ...ref, attachmentId: attachment.id })).fileName);
+    }
+    return { fileNames };
+  }
+
+  /**
+   * Opens an attachment in its default app, saved to Downloads (and marked as from the internet)
+   * first. One that could run programs, or whose content isn't what its name says, opens only once
+   * the user has confirmed it: the first ask answers with the risk instead.
+   * @param request The attachment, and whether the user already confirmed.
+   * @param progress Hears how far fetching it has got.
+   * @param signal Cancels fetching it.
+   * @returns Returns whether it opened, and the risk when it didn't.
+   */
+  public async openAttachment(
+    request: OpenAttachmentRequest,
+    progress: TransferProgress,
+    signal: AbortSignal,
+  ): Promise<OpenAttachmentResult> {
+    const ref: AttachmentRequest = request.attachment;
+    const key: string = `${ref.accountId}/${ref.messageId}/${ref.attachmentId}`;
+    let saved: SavedForOpening | undefined = this.savedForOpening.get(key);
+    if (saved === undefined) {
+      const [provider, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(ref);
+      let head: Uint8Array = new Uint8Array();
+      const fileName: string = await this.saver.saveStreamed(
+        attachment.name,
+        async (write: AttachmentWriter): Promise<void> =>
+          this.fetchInto(
+            provider,
+            ref,
+            attachment,
+            async (piece: Uint8Array): Promise<void> => {
+              if (head.length < 512) {
+                head = Buffer.concat([head, piece.subarray(0, 512 - head.length)]);
+              }
+              await write(piece);
+            },
+            progress,
+            signal,
+          ),
+      );
+      saved = { fileName, risk: riskOfAttachment(attachment.name, attachment.contentType, head) };
+      this.savedForOpening.set(key, saved);
+    }
+    const risk: AttachmentOpenRisk | undefined =
+      saved.risk === undefined
+        ? undefined
+        : saved.risk === AttachmentRisk.Dangerous
+          ? AttachmentOpenRisk.Dangerous
+          : AttachmentOpenRisk.Mismatch;
+    if (risk !== undefined && !request.isConfirmed) {
+      return { isOpened: false, fileName: saved.fileName, risk };
+    }
+    if (this.fileOpener === undefined) {
+      throw new MailUnsupportedError('Opening files is not set up.');
+    }
+    await this.fileOpener.open(this.saver.pathOf(saved.fileName));
+    return { isOpened: true, fileName: saved.fileName, ...(risk === undefined ? {} : { risk }) };
+  }
+
+  /**
+   * An attachment to preview inside Orbit: a picture (only what is really a PNG, JPEG, GIF or WebP)
+   * or text to show, or a PDF opened in a window of its own. Anything larger than a preview should
+   * hold, or of another kind, answers that it can't be previewed.
+   * @param request The attachment.
+   * @returns Returns what to show.
+   */
+  public async previewAttachment(request: AttachmentRequest): Promise<AttachmentPreview> {
+    const [provider, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(request);
+    const none: AttachmentPreview = { kind: AttachmentPreviewKind.None, name: attachment.name };
+    if (attachment.size > previewLimits.pdf) {
+      return none;
+    }
+    const bytes: Uint8Array | undefined = await this.fetchUpTo(provider, request, attachment, previewLimits.pdf);
+    if (bytes === undefined) {
+      return none;
+    }
+    const picture: string | undefined = sniffImageType(bytes);
+    if (picture !== undefined && bytes.length <= previewLimits.image) {
+      return {
+        kind: AttachmentPreviewKind.Image,
+        name: attachment.name,
+        dataUrl: `data:${picture};base64,${Buffer.from(bytes).toString('base64')}`,
+      };
+    }
+    if (startsWithPdf(bytes)) {
+      if (this.viewer === undefined) {
+        return none;
+      }
+      const path: string = join(await this.viewer.newFolder(), safeFileName(attachment.name));
+      await writeFile(path, bytes);
+      await this.viewer.showPdf(path, attachment.name);
+      return { kind: AttachmentPreviewKind.Pdf, name: attachment.name };
+    }
+    const text: string | undefined = bytes.length <= previewLimits.text ? readableText(attachment, bytes) : undefined;
+    return text === undefined ? none : { kind: AttachmentPreviewKind.Text, name: attachment.name, text };
+  }
+
+  /**
+   * Fetches an attachment the user pressed on into a folder of Orbit's own, ready to drag out.
+   * @param request The attachment.
+   * @returns Returns the file's path.
+   */
+  public async prepareDrag(request: AttachmentRequest): Promise<string> {
+    const key: string = `${request.accountId}/${request.messageId}/${request.attachmentId}`;
+    const ready: Promise<string> | undefined = this.dragFiles.get(key);
+    if (ready !== undefined) {
+      return ready;
+    }
+    if (this.viewer === undefined) {
+      throw new MailUnsupportedError('Dragging attachments out is not set up.');
+    }
+    const viewer: AttachmentViewer = this.viewer;
+    const fetching: Promise<string> = (async (): Promise<string> => {
+      const [provider, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(request);
+      const path: string = join(await viewer.newFolder(), safeFileName(attachment.name));
+      const file: FileHandle = await open(path, 'wx');
+      try {
+        await this.fetchInto(
+          provider,
+          request,
+          attachment,
+          async (piece: Uint8Array): Promise<void> => {
+            await file.write(piece);
+          },
+          (): void => undefined,
+          new AbortController().signal,
+        );
+      } finally {
+        await file.close();
+      }
+      await this.quarantine?.mark(path);
+      return path;
+    })();
+    this.dragFiles.set(key, fetching);
+    fetching.catch((): void => {
+      this.dragFiles.delete(key);
+    });
+    return fetching;
+  }
+
+  /**
+   * Drags an attachment out of the window that asked, as a file (marked as from the internet).
+   * @param request The attachment.
+   * @param senderId The window.
+   * @returns Returns `true`.
+   */
+  public async dragAttachment(request: AttachmentRequest, senderId: number): Promise<boolean> {
+    const path: string = await this.prepareDrag(request);
+    this.viewer?.startDrag(path, senderId);
+    return true;
+  }
+
+  // An attachment whole, when it is no larger than a preview holds.
+  private async fetchUpTo(
+    provider: MailProvider,
+    request: AttachmentRequest,
+    attachment: MailAttachment,
+    limit: number,
+  ): Promise<Uint8Array | undefined> {
+    const pieces: Array<Uint8Array> = [];
+    let size: number = 0;
+    const controller: AbortController = new AbortController();
+    try {
+      await this.fetchInto(
+        provider,
+        request,
+        attachment,
+        async (piece: Uint8Array): Promise<void> => {
+          size += piece.length;
+          if (size > limit) {
+            controller.abort();
+            return;
+          }
+          pieces.push(piece);
+          await Promise.resolve();
+        },
+        (): void => undefined,
+        controller.signal,
+      );
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return undefined;
+      }
+      throw error;
+    }
+    return Buffer.concat(pieces);
+  }
+
+  /**
+   * An attachment's name, as the sender gave it (untrusted), for Save As to start from.
+   * @param request The attachment.
+   * @returns Returns the name.
+   */
+  public async attachmentName(request: AttachmentRequest): Promise<string> {
+    const [, attachment]: readonly [MailProvider, MailAttachment] = await this.attachmentOf(request);
+    return attachment.name;
+  }
+
+  private async attachmentOf(request: AttachmentRequest): Promise<readonly [MailProvider, MailAttachment]> {
     const account: Account = await this.account(request.accountId);
     const summary: MailMessageSummary = await this.summary(request);
     const detail: MailMessageDetail = await this.details.load(account, summary);
@@ -647,11 +927,30 @@ export class MailService {
     if (attachment === undefined) {
       throw new MailNotFoundError('There is no such attachment.');
     }
-    const content: AttachmentContent = await this.provider(account).getAttachment(
+    return [this.provider(account), attachment];
+  }
+
+  // Hands each piece on as it comes, telling how far it has got.
+  private async fetchInto(
+    provider: MailProvider,
+    request: AttachmentRequest,
+    attachment: MailAttachment,
+    write: AttachmentWriter,
+    progress: TransferProgress,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let received: number = 0;
+    await provider.downloadAttachment(
       request.messageId,
-      request.attachmentId,
+      attachment,
+      async (piece: Uint8Array): Promise<void> => {
+        signal.throwIfAborted();
+        await write(piece);
+        received += piece.length;
+        progress(received, attachment.size);
+      },
+      signal,
     );
-    return { fileName: await this.saver.save(attachment.name, content.bytes) };
   }
 
   /**

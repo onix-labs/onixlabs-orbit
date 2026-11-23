@@ -1,3 +1,7 @@
+import type { AttachmentWriter } from '../providers/attachment-writer';
+import { attachmentPieceBytes } from '../providers/attachment-piece-bytes';
+import type { HttpResponse } from '../../net/http-response';
+import { totalOfRange } from './total-of-range';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { Account } from '@shared/accounts/account';
 import { ComposeMode } from '@shared/mail/compose-mode';
@@ -261,6 +265,35 @@ export class GraphMailProvider extends MailProvider {
       contentType: dto.contentType ?? 'application/octet-stream',
       bytes: Buffer.from(dto.contentBytes, 'base64'),
     };
+  }
+
+  // Graph gives a file attachment's raw content at `$value`, and answers ranges of it, so a large file
+  // comes four megabytes at a time. A service that sends the whole file anyway is still written in turn.
+  public override async downloadAttachment(
+    messageId: MailMessageId,
+    attachment: MailAttachment,
+    write: AttachmentWriter,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const path: string = `/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachment.id)}/$value`;
+    let start: number = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      const end: number = start + attachmentPieceBytes - 1;
+      const answer: HttpResponse = await this.graph.getBytes(
+        path,
+        { range: `bytes=${String(start)}-${String(end)}` },
+        signal,
+      );
+      const piece: Uint8Array = answer.bytes ?? new Uint8Array();
+      await write(piece);
+      const total: number | undefined = totalOfRange(answer.headers.get('content-range'));
+      start += piece.length;
+      // A whole answer (200), an empty piece or the last range ends it.
+      if (answer.status !== 206 || piece.length === 0 || total === undefined || start >= total) {
+        return;
+      }
+    }
   }
 
   public override async getSource(message: MailMessageSummary): Promise<string> {

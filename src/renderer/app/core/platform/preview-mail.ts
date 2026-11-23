@@ -1,3 +1,13 @@
+import type { AttachmentPreview } from '@shared/mail/attachment-preview';
+import { AttachmentPreviewKind } from '@shared/mail/attachment-preview-kind';
+import type { SavedAttachments } from '@shared/mail/saved-attachments';
+import type { SaveAsResult } from '@shared/mail/save-as-result';
+import type { OpenAttachmentRequest } from '@shared/mail/open-attachment-request';
+import type { OpenAttachmentResult } from '@shared/mail/open-attachment-result';
+import { AttachmentOpenRisk } from '@shared/mail/attachment-open-risk';
+import type { TransferRef } from '@shared/mail/transfer-ref';
+import type { AttachmentProgressListener } from '@shared/mail/attachment-progress-listener';
+import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { PrintRequest } from '@shared/mail/print-request';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import type { MailApi } from '@shared/ipc/mail-api';
@@ -350,6 +360,73 @@ export class PreviewMail implements MailApi {
     }
     this.savedAttachments.push(file.name);
     return Promise.resolve({ fileName: file.name });
+  }
+
+  public async saveAllAttachments(ref: MessageRef): Promise<SavedAttachments> {
+    const files: ReadonlyArray<string> = (this.mailbox.message(ref.messageId)?.attachments ?? [])
+      .filter((attachment: MailAttachment): boolean => !attachment.isInline)
+      .map((attachment: MailAttachment): string => attachment.name);
+    this.savedAttachments.push(...files);
+    return Promise.resolve({ fileNames: files });
+  }
+
+  public async saveAttachmentAs(request: AttachmentRequest): Promise<SaveAsResult> {
+    const saved: SavedAttachment = await this.saveAttachment(request);
+    return { isSaved: true, fileName: saved.fileName };
+  }
+
+  /** Attachments opened in their default apps, for tests. */
+  public readonly openedAttachments: Array<string> = [];
+
+  public async openAttachment(request: OpenAttachmentRequest): Promise<OpenAttachmentResult> {
+    const file: PretendFile | undefined = this.mailbox.attachment(
+      request.attachment.messageId,
+      request.attachment.attachmentId,
+    );
+    if (file === undefined) {
+      return Promise.reject(new Error('There is no such attachment.'));
+    }
+    const isRisky: boolean = /\.(app|exe|pkg|dmg|sh|command)$/i.test(file.name);
+    if (isRisky && !request.isConfirmed) {
+      return { isOpened: false, fileName: file.name, risk: AttachmentOpenRisk.Dangerous };
+    }
+    this.openedAttachments.push(file.name);
+    return { isOpened: true, fileName: file.name };
+  }
+
+  public async previewAttachment(request: AttachmentRequest): Promise<AttachmentPreview> {
+    const file: PretendFile | undefined = this.mailbox.attachment(request.messageId, request.attachmentId);
+    if (file === undefined) {
+      return Promise.reject(new Error('There is no such attachment.'));
+    }
+    const bytes: Uint8Array = file.bytes ?? new TextEncoder().encode(file.content);
+    const picture: string | undefined = sniffImageType(bytes);
+    if (picture !== undefined) {
+      const text: string = Array.from(bytes, (byte: number): string => String.fromCharCode(byte)).join('');
+      return { kind: AttachmentPreviewKind.Image, name: file.name, dataUrl: `data:${picture};base64,${btoa(text)}` };
+    }
+    if (file.content.startsWith('%PDF')) {
+      return { kind: AttachmentPreviewKind.Pdf, name: file.name };
+    }
+    return file.contentType.startsWith('text/')
+      ? { kind: AttachmentPreviewKind.Text, name: file.name, text: file.content }
+      : { kind: AttachmentPreviewKind.None, name: file.name };
+  }
+
+  public async prepareAttachmentDrag(_request: AttachmentRequest): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  public async dragAttachment(_request: AttachmentRequest): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  public async cancelAttachment(_transfer: TransferRef): Promise<boolean> {
+    return Promise.resolve(false);
+  }
+
+  public onAttachmentProgress(_listener: AttachmentProgressListener): Unsubscribe {
+    return (): void => undefined;
   }
 
   public async allowSenderImages(request: SenderRequest): Promise<boolean> {

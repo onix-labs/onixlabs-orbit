@@ -30,6 +30,8 @@ import { createSilentLogger } from './create-silent-logger';
 import { MaskingEncryption } from './masking-encryption';
 import { RecordingMailNotifier } from './recording-mail-notifier';
 import { RecordingMailOpener } from './recording-mail-opener';
+import { RecordingFileOpener } from './recording-file-opener';
+import { RecordingAttachmentViewer } from './recording-attachment-viewer';
 import { NewMailNotifications } from '../mail/notifications/new-mail-notifications';
 import { mailNotificationDefaults } from '@shared/mail/mail-notification-defaults';
 import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
@@ -40,9 +42,16 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 class RecordingSaver extends AttachmentSaver {
   public readonly saved: Array<string> = [];
 
-  public async save(fileName: string, _bytes: Uint8Array): Promise<string> {
+  public readonly bytes: Map<string, Uint8Array> = new Map<string, Uint8Array>();
+
+  public async save(fileName: string, bytes: Uint8Array): Promise<string> {
     this.saved.push(fileName);
+    this.bytes.set(fileName, bytes);
     return Promise.resolve(fileName);
+  }
+
+  public pathOf(fileName: string): string {
+    return `/downloads/${fileName}`;
   }
 }
 
@@ -59,6 +68,8 @@ export class MailTestRig {
     public readonly saver: RecordingSaver,
     public readonly notifier: RecordingMailNotifier,
     public readonly opener: RecordingMailOpener,
+    public readonly files: RecordingFileOpener,
+    public readonly viewer: RecordingAttachmentViewer,
     private readonly notificationSettings: { current: MailNotificationSettings },
   ) {}
 
@@ -124,6 +135,8 @@ export class MailTestRig {
         notifications.arrived(account, folder, messages),
     );
     const saver: RecordingSaver = new RecordingSaver();
+    const files: RecordingFileOpener = new RecordingFileOpener();
+    const viewer: RecordingAttachmentViewer = new RecordingAttachmentViewer();
     const service: MailService = new MailService(
       directory,
       cache,
@@ -142,6 +155,9 @@ export class MailTestRig {
       contacts,
       new LocalDraftStore(database),
       createSilentLogger(),
+      undefined,
+      files,
+      viewer,
     );
     const posted: Array<OrbitEvent> = [];
     events.listen(undefined, (event: OrbitEvent): void => {
@@ -156,6 +172,8 @@ export class MailTestRig {
       saver,
       notifier,
       opener,
+      files,
+      viewer,
       notificationSettings,
     );
   }

@@ -236,6 +236,10 @@ class NoSaver extends AttachmentSaver {
   public async save(fileName: string, _bytes: Uint8Array): Promise<string> {
     return Promise.resolve(fileName);
   }
+
+  public pathOf(fileName: string): string {
+    return fileName;
+  }
 }
 
 describe('MailService with Gmail labels', (): void => {

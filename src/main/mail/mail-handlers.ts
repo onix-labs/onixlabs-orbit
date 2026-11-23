@@ -9,7 +9,6 @@ import { listMailMessagesContract } from '@shared/ipc/contracts/list-mail-messag
 import { markMailReadContract } from '@shared/ipc/contracts/mark-mail-read-contract';
 import { moveMailMessageContract } from '@shared/ipc/contracts/move-mail-message-contract';
 import { refreshMailContract } from '@shared/ipc/contracts/refresh-mail-contract';
-import { saveMailAttachmentContract } from '@shared/ipc/contracts/save-mail-attachment-contract';
 import { saveMailDraftContract } from '@shared/ipc/contracts/save-mail-draft-contract';
 import { searchMailContract } from '@shared/ipc/contracts/search-mail-contract';
 import { searchMailServerContract } from '@shared/ipc/contracts/search-mail-server-contract';
@@ -39,7 +38,6 @@ import { autosaveMailDraftContract } from '@shared/ipc/contracts/autosave-mail-d
 import { discardMailDraftContract } from '@shared/ipc/contracts/discard-mail-draft-contract';
 import { listUnsentMailContract } from '@shared/ipc/contracts/list-unsent-mail-contract';
 import { loadOlderMailContract } from '@shared/ipc/contracts/load-older-mail-contract';
-import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
 import type { LoadOlderRequest } from '@shared/mail/load-older-request';
@@ -54,7 +52,6 @@ import type { MarkReadRequest } from '@shared/mail/mark-read-request';
 import type { MessageRef } from '@shared/mail/message-ref';
 import type { MoveMessageRequest } from '@shared/mail/move-message-request';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
-import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { ServerSearchResult } from '@shared/mail/server-search-result';
 import type { BulkMailRequest } from '@shared/mail/bulk-mail-request';
@@ -169,9 +166,6 @@ export class MailHandlers {
     registry.handle(sendMailContract, async (mail: OutgoingMail): Promise<MailSendResult> => this.send(mail));
     registry.handle(saveMailDraftContract, async (mail: OutgoingMail): Promise<MailMessageId> =>
       this.mail.saveDraft(mail),
-    );
-    registry.handle(saveMailAttachmentContract, async (request: AttachmentRequest): Promise<SavedAttachment> =>
-      this.mail.saveAttachment(request),
     );
     registry.handle(allowSenderImagesContract, async (request: SenderRequest): Promise<boolean> =>
       this.mail.allowSenderImages(request.address),

@@ -46,6 +46,21 @@ export class GraphClient {
     return (await this.request(HttpMethod.Get, path, undefined, { accept: 'text/plain' })).body;
   }
 
+  /**
+   * Bytes, such as a piece of an attachment's content.
+   * @param path The path.
+   * @param headers More headers, such as a `Range`.
+   * @param signal Stops it.
+   * @returns Returns the answer, its bytes in `bytes`.
+   */
+  public async getBytes(
+    path: string,
+    headers: Readonly<Record<string, string>>,
+    signal: AbortSignal | undefined,
+  ): Promise<HttpResponse> {
+    return this.request(HttpMethod.Get, path, undefined, { accept: '*/*', ...headers }, true, signal);
+  }
+
   public async post<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
     const response: HttpResponse = await this.request(HttpMethod.Post, path, body, {});
     return parseJsonBody(response, schema, 'Microsoft Graph response');
@@ -68,6 +83,8 @@ export class GraphClient {
     pathOrUrl: string,
     body: unknown,
     headers: Readonly<Record<string, string>>,
+    asBytes: boolean = false,
+    signal?: AbortSignal,
   ): Promise<HttpResponse> {
     const url: string = this.resolve(pathOrUrl);
     const send: AuthorizedSend = async (token: string): Promise<HttpResponse> =>
@@ -81,6 +98,8 @@ export class GraphClient {
           ...headers,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        ...(asBytes ? { asBytes } : {}),
+        ...(signal === undefined ? {} : { signal }),
       });
     const response: HttpResponse = await this.sendSignedIn(send);
     if (response.status === 429 || response.status === 503) {

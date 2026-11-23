@@ -1,3 +1,11 @@
+import type { AttachmentPreview } from '@shared/mail/attachment-preview';
+import type { AttachmentRequest } from '@shared/mail/attachment-request';
+import type { SaveAsResult } from '@shared/mail/save-as-result';
+import type { SavedAttachments } from '@shared/mail/saved-attachments';
+import type { OpenAttachmentResult } from '@shared/mail/open-attachment-result';
+import type { AttachmentProgress } from '@shared/mail/attachment-progress';
+import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import type { AttachmentTransfer } from './attachment-transfer';
 import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
 import { Intent } from '@pebble/core/intent';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
@@ -169,6 +177,8 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   public readonly inlineImages: Signal<ReadonlyMap<string, string>>;
   /** The open message's whole conversation, oldest first, the user's own replies among them. */
   public readonly thread: Signal<ReadonlyArray<MailMessageSummary>>;
+  /** Attachments being fetched, by id, with how far each has got. */
+  public readonly transfers: Signal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>>;
 
   private readonly accountList: WritableSignal<ReadonlyArray<ConnectedAccount>> = signal<
     ReadonlyArray<ConnectedAccount>
@@ -191,6 +201,9 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly threadList: WritableSignal<ReadonlyArray<MailMessageSummary>> = signal<
     ReadonlyArray<MailMessageSummary>
   >([]);
+  private readonly transferList: WritableSignal<ReadonlyMap<MailAttachmentId, AttachmentTransfer>> = signal<
+    ReadonlyMap<MailAttachmentId, AttachmentTransfer>
+  >(new Map<MailAttachmentId, AttachmentTransfer>());
   private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
   private readonly selected: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
@@ -275,6 +288,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.imagesShown = this.shownImages.asReadonly();
     this.inlineImages = this.ownPictures.asReadonly();
     this.thread = this.threadList.asReadonly();
+    this.transfers = this.transferList.asReadonly();
     this.selectedRows = this.selected.asReadonly();
     this.view = this.listView.asReadonly();
   }
@@ -287,6 +301,9 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.subscriptions.push(
       this.bridge.accounts.onChanged((accounts: ReadonlyArray<ConnectedAccount>): void => {
         this.accountList.set(accounts);
+      }),
+      this.bridge.mail.onAttachmentProgress((progress: AttachmentProgress): void => {
+        this.onProgress(progress);
       }),
       this.bridge.mail.onChanged((): void => {
         void this.reload();
@@ -824,20 +841,146 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     }
   }
 
+  /** Saves an attachment to Downloads, following its progress. */
   public async saveAttachment(attachment: MailAttachment): Promise<void> {
-    const message: MailMessage | undefined = this.openMessage();
-    if (message === undefined) {
+    await this.transfer(attachment, async (request: AttachmentRequest): Promise<void> => {
+      const saved: SavedAttachment = await this.bridge.mail.saveAttachment(request);
+      this.toasts.show(`Saved ${saved.fileName} to Downloads`, Intent.Success);
+    });
+  }
+
+  /** Saves an attachment where the user chooses. */
+  public async saveAttachmentAs(attachment: MailAttachment): Promise<void> {
+    await this.transfer(attachment, async (request: AttachmentRequest): Promise<void> => {
+      const result: SaveAsResult = await this.bridge.mail.saveAttachmentAs(request);
+      if (result.isSaved) {
+        this.toasts.show(`Saved ${result.fileName}`, Intent.Success);
+      }
+    });
+  }
+
+  /** Saves every file attached to the open message to Downloads. */
+  public async saveAllAttachments(): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
       return;
     }
     try {
-      const saved: SavedAttachment = await this.bridge.mail.saveAttachment({
-        accountId: message.accountId,
-        messageId: message.id,
-        attachmentId: attachment.id,
-      });
-      this.toasts.show(`Saved ${saved.fileName} to Downloads`, Intent.Success);
+      const saved: SavedAttachments = await this.bridge.mail.saveAllAttachments(ref);
+      this.toasts.show(
+        saved.fileNames.length === 1
+          ? `Saved ${saved.fileNames[0] ?? ''} to Downloads`
+          : `Saved ${String(saved.fileNames.length)} files to Downloads`,
+        Intent.Success,
+      );
     } catch {
-      this.toasts.show(`Orbit could not save ${attachment.name}.`, Intent.Danger);
+      this.toasts.show('Orbit could not save the attachments. Check your connection, then try again.', Intent.Danger);
+    }
+  }
+
+  /**
+   * Opens an attachment in its default app. A risky one comes back unopened, with its risk, for the
+   * page to ask about and ask again with `isConfirmed`.
+   * @param attachment The attachment.
+   * @param isConfirmed Whether the user confirmed a risk already named.
+   * @returns Returns how it went, or `undefined` when it failed.
+   */
+  public async openAttachment(
+    attachment: MailAttachment,
+    isConfirmed: boolean,
+  ): Promise<OpenAttachmentResult | undefined> {
+    let result: OpenAttachmentResult | undefined;
+    await this.transfer(attachment, async (request: AttachmentRequest): Promise<void> => {
+      result = await this.bridge.mail.openAttachment({ attachment: request, isConfirmed });
+    });
+    return result;
+  }
+
+  /**
+   * An attachment to preview, or `undefined` when it couldn't be fetched. A PDF opens in a window of
+   * its own and answers that it did.
+   */
+  public async previewAttachment(attachment: MailAttachment): Promise<AttachmentPreview | undefined> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return undefined;
+    }
+    try {
+      return await this.bridge.mail.previewAttachment({ ...ref, attachmentId: attachment.id });
+    } catch {
+      this.toasts.show(`Orbit could not fetch ${attachment.name}.`, Intent.Danger);
+      return undefined;
+    }
+  }
+
+  /** Fetches an attachment the user pressed on, ready to drag out. */
+  public prepareDrag(attachment: MailAttachment): void {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref !== undefined) {
+      void this.bridge.mail.prepareAttachmentDrag({ ...ref, attachmentId: attachment.id }).catch((): boolean => false);
+    }
+  }
+
+  /** Drags an attachment out of the window, as a file. */
+  public async dragAttachment(attachment: MailAttachment): Promise<void> {
+    const ref: MessageRef | undefined = this.openRef();
+    if (ref === undefined) {
+      return;
+    }
+    try {
+      await this.bridge.mail.dragAttachment({ ...ref, attachmentId: attachment.id });
+    } catch {
+      this.toasts.show(`Orbit could not fetch ${attachment.name} to drag it.`, Intent.Danger);
+    }
+  }
+
+  /** Stops fetching an attachment. */
+  public async cancelTransfer(attachment: MailAttachment): Promise<void> {
+    const transferId: string | undefined = this.transferList().get(attachment.id)?.transferId;
+    if (transferId !== undefined) {
+      await this.bridge.mail.cancelAttachment({ transferId });
+    }
+  }
+
+  // Runs a fetch of an attachment the user can follow (a percentage on its button) and cancel.
+  private async transfer(
+    attachment: MailAttachment,
+    run: (request: AttachmentRequest) => Promise<void>,
+  ): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message === undefined || this.transferList().has(attachment.id)) {
+      return;
+    }
+    const transferId: string = crypto.randomUUID();
+    this.setTransfer(attachment.id, { transferId, percent: 0 });
+    try {
+      await run({ accountId: message.accountId, messageId: message.id, attachmentId: attachment.id, transferId });
+    } catch {
+      this.toasts.show(`Orbit could not fetch ${attachment.name}, or it was cancelled.`, Intent.Danger);
+    } finally {
+      this.setTransfer(attachment.id, undefined);
+    }
+  }
+
+  private setTransfer(id: MailAttachmentId, transfer: AttachmentTransfer | undefined): void {
+    const next: Map<MailAttachmentId, AttachmentTransfer> = new Map<MailAttachmentId, AttachmentTransfer>(
+      this.transferList(),
+    );
+    if (transfer === undefined) {
+      next.delete(id);
+    } else {
+      next.set(id, transfer);
+    }
+    this.transferList.set(next);
+  }
+
+  private onProgress(progress: AttachmentProgress): void {
+    for (const [id, transfer] of this.transferList()) {
+      if (transfer.transferId === progress.transferId) {
+        const percent: number =
+          progress.total === 0 ? 0 : Math.min(99, Math.floor((progress.received / progress.total) * 100));
+        this.setTransfer(id, { transferId: transfer.transferId, percent });
+      }
     }
   }
 
