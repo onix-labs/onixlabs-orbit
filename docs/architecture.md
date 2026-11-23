@@ -332,6 +332,17 @@ window reports.
   moves a tab only when Orbit's own strip started that drag (`TabDrags`), so drag data a web page
   makes up moves nothing. Private windows' tabs never move into another window (each private window
   has its own session); Move Tab to New Window there reopens the address in a new private window.
+- **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
+  Copy Address; Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
+  and Print. The mouse's back and forward buttons go back and forward (the page preload reports a
+  real press; Windows and Linux send `app-command`), as does the Mac's three-finger swipe (Electron
+  hears no two-finger swipe). A web link dropped on the tab strip opens in a new tab (never a file).
+  The new tab page lists the eight pages visited most (none in a private window). Settings ›
+  Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
+  proxy. A site asking for a client certificate gets one only after the user picks it (Electron
+  would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
+  and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
+  a spell-check language picker (macOS uses its own checker and languages).
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

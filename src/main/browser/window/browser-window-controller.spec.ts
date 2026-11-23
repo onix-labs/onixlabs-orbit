@@ -53,6 +53,7 @@ import { HttpsUpgrades } from '../https-first/https-upgrades';
 import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
 import type { MoveTarget } from './move-target';
+import type { PageView } from '../page-view';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { FieldEdit } from './field-edit';
 import type { BrowsingDataChoice } from './browsing-data-choice';
@@ -367,6 +368,13 @@ class RecordingCommands extends BrowserCommands {
   public moveTabToWindowId(tabId: TabId, windowId: number): boolean {
     this.moves.push(`window ${String(windowId)} ${tabId}`);
     return true;
+  }
+
+  public readonly savedPages: Array<string> = [];
+
+  public async savePage(_view: PageView, title: string, isPdf: boolean): Promise<boolean> {
+    this.savedPages.push(`${isPdf ? 'pdf' : 'page'} ${title}`);
+    return Promise.resolve(true);
   }
 
   public windowsToMoveTo(): ReadonlyArray<MoveTarget> {
@@ -735,6 +743,22 @@ describe('BrowserWindowController', (): void => {
     await controller.showPageMenu(active(), request);
     expect(commands.windows).toEqual(['private https://linked.example/']);
     expect(views.at(0).commands).toContain('download:https://linked.example/');
+  });
+
+  it('saves the page, as a PDF too, prints it, and copies a video’s address', async (): Promise<void> => {
+    popups.menuAnswer = 'save-page';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'save-pdf';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'print';
+    await controller.showPageMenu(active(), plainRequest);
+    popups.menuAnswer = 'copy-media-address';
+    await controller.showPageMenu(active(), { ...plainRequest, mediaUrl: 'https://home.example/clip.mp4' });
+    await Promise.resolve();
+    expect(commands.savedPages).toHaveLength(2);
+    expect(commands.savedPages[1]).toMatch(/^pdf /);
+    expect(views.at(0).commands).toContain('print');
+    expect(clipboard.text).toBe('https://home.example/clip.mp4');
   });
 
   it('opens and copies an image from the page menu', async (): Promise<void> => {

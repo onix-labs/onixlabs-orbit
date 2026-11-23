@@ -3,6 +3,7 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { BrowserWindowController } from './browser-window-controller';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import type { MoveTarget } from './move-target';
+import type { PageView } from '../page-view';
 
 /**
  * What a browser window asks of the browser as a whole.
@@ -25,6 +26,12 @@ export abstract class BrowserCommands {
 
   /** Moves a tab to one of {@link windowsToMoveTo}. */
   public abstract moveTabToWindowId(tabId: TabId, windowId: number): boolean;
+
+  /**
+   * Asks where, then saves a page: as a web page (with its pictures and styles) or as a PDF.
+   * @returns Returns `false` when the user cancelled.
+   */
+  public abstract savePage(view: PageView, title: string, isPdf: boolean): Promise<boolean>;
 
   /** The other windows a tab of this window can move to. */
   public abstract windowsToMoveTo(asking: BrowserWindowController): ReadonlyArray<MoveTarget>;

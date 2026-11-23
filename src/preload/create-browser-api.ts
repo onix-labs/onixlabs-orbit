@@ -56,6 +56,7 @@ import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-bl
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
 import { showSiteMenuContract } from '@shared/ipc/contracts/show-site-menu-contract';
 import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import { listTopSitesContract } from '@shared/ipc/contracts/list-top-sites-contract';
 import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
 import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
 import {
@@ -153,6 +154,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     listOtherBrowsers: createEmptyInvoker(port, listOtherBrowsersContract),
     readArticle: createInvoker(port, readArticleContract),
     startTabDrag: createInvoker(port, startTabDragContract),
+    listTopSites: createEmptyInvoker(port, listTopSitesContract),
     dropTab: createInvoker(port, dropTabContract),
     dragTabOut: createInvoker(port, dragTabOutContract),
     importOtherBrowser: createInvoker(port, importOtherBrowserContract),

@@ -3,6 +3,7 @@ import type { BrowserState } from '@shared/browser/browser-state';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { ReaderStyle } from '@shared/browser/reader-style';
 import type { PageArticle } from '@shared/web/page-article';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import type { FindResult } from '@shared/browser/find-result';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
@@ -169,6 +170,11 @@ export class BrowserStore implements OnDestroy {
 
   public async showSiteMenu(anchor: PopupAnchor): Promise<void> {
     await this.bridge.browser.showSiteMenu({ anchor });
+  }
+
+  /** The pages visited most, for the new tab page. */
+  public async topSites(): Promise<ReadonlyArray<TopSite>> {
+    return this.bridge.browser.listTopSites();
   }
 
   /** Tabs dragged between windows: started here, dropped here from elsewhere, or dragged out. */

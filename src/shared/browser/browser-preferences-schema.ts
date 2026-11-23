@@ -29,6 +29,7 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   blockThirdPartyCookies: z.boolean(),
   httpsFirst: z.boolean(),
   importOffered: z.boolean(),
+  developerTools: z.boolean(),
   reader: z.strictObject({
     font: z.enum(ReaderFont),
     size: z.number().int().min(1).max(5),

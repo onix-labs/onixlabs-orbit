@@ -290,6 +290,7 @@ export class BrowserWindowController {
       'Page',
       buildPageMenu(request, {
         isPackaged: this.dependencies.isPackaged,
+        allowsDeveloperTools: this.dependencies.developerTools?.() === true,
         isPrivate: this.dependencies.isPrivate,
         platform: this.dependencies.platform,
       }),
@@ -715,6 +716,39 @@ export class BrowserWindowController {
       },
     );
     return result?.buttonId === UnresponsiveChoice.Stop ? UnresponsiveChoice.Stop : UnresponsiveChoice.Wait;
+  }
+
+  /**
+   * Asks, over the page, which of the user's certificates to send a site that asks for one.
+   * @returns Returns the index of the one chosen, or `undefined` for Don't Send.
+   */
+  public async askClientCertificate(host: string, labels: ReadonlyArray<string>): Promise<number | undefined> {
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'Send a certificate?',
+        icon: 'certificate',
+        message: `${host} asks for one of your certificates, which tells it who you are.`,
+        fields: [
+          {
+            id: 'certificate',
+            kind: DialogFieldKind.Select,
+            label: 'Certificate',
+            value: '0',
+            options: labels.map((label: string, index: number): DialogOption => ({ value: String(index), label })),
+          },
+        ],
+        buttons: [
+          { id: 'none', label: 'Don’t Send', role: DialogButtonRole.Cancel },
+          { id: 'send', label: 'Send', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    const index: number = Number(result?.values['certificate']);
+    return result?.buttonId === 'send' && Number.isInteger(index) && index >= 0 && index < labels.length
+      ? index
+      : undefined;
   }
 
   /**
@@ -1154,6 +1188,14 @@ export class BrowserWindowController {
     }
   }
 
+  /** Goes back or forward in the tab showing, as the mouse's buttons and a swipe do. */
+  public goInHistory(isBack: boolean): void {
+    const active: TabId | undefined = this.dependencies.tabs.state.activeTabId;
+    if (active !== undefined && this.dependencies.tabs.isVisible) {
+      this.dependencies.tabs.run(active, isBack ? TabCommand.Back : TabCommand.Forward);
+    }
+  }
+
   /**
    * Takes in a tab dragged onto this window's strip from another window.
    * @param tabId The tab.
@@ -1320,6 +1362,15 @@ export class BrowserWindowController {
       case PageMenuCommand.CopyImageAddress:
         this.dependencies.clipboard.writeText(request.imageUrl);
         return true;
+      case PageMenuCommand.OpenMediaInNewTab:
+        tabs.openUrl(request.mediaUrl ?? '', true);
+        return true;
+      case PageMenuCommand.SaveMedia:
+        view?.download(request.mediaUrl ?? '');
+        return true;
+      case PageMenuCommand.CopyMediaAddress:
+        this.dependencies.clipboard.writeText(request.mediaUrl ?? '');
+        return true;
       default:
         return false;
     }
@@ -1378,12 +1429,42 @@ export class BrowserWindowController {
         this.viewSource(request.pageUrl);
         return;
       case PageMenuCommand.Inspect:
-        if (!this.dependencies.isPackaged) {
+        if (!this.dependencies.isPackaged || this.dependencies.developerTools?.() === true) {
           tabs.run(tabId, TabCommand.Inspect);
+        }
+        return;
+      case PageMenuCommand.LookUp:
+        view?.lookUpSelection();
+        return;
+      case PageMenuCommand.ReloadFrame:
+        view?.reloadMenuFrame();
+        return;
+      case PageMenuCommand.Print:
+        view?.print();
+        return;
+      case PageMenuCommand.SavePage:
+      case PageMenuCommand.SavePdf:
+        if (view !== undefined) {
+          void this.savePage(view, tabs.tab(tabId)?.title ?? 'Page', choice === PageMenuCommand.SavePdf);
         }
         return;
       default:
         return;
+    }
+  }
+
+  // Save Page As and Save as PDF: asks where, then writes the page there; a notice says if it failed.
+  private async savePage(view: PageView, title: string, isPdf: boolean): Promise<void> {
+    try {
+      await this.dependencies.commands.savePage(view, title, isPdf);
+    } catch {
+      await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+        title: 'Not saved',
+        icon: 'alert-triangle',
+        message: 'Orbit could not save this page. Try again, or choose another folder.',
+        buttons: [],
+        durationMs: keptNoticeMs,
+      });
     }
   }
 

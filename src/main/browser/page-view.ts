@@ -73,6 +73,28 @@ export abstract class PageView {
   /** Downloads an address the page shows, such as an image, as if the user saved it. */
   public abstract download(url: string): void;
 
+  // Pages that can't do these (a docked app's) refuse or do nothing.
+
+  /** Saves the page to a file: with its pictures and styles, or the HTML alone. */
+  public async savePage(_path: string, _isComplete: boolean): Promise<void> {
+    return Promise.reject(new Error('This page can’t be saved.'));
+  }
+
+  /** The page as a PDF. */
+  public async printToPdf(): Promise<Uint8Array> {
+    return Promise.reject(new Error('This page can’t be saved as a PDF.'));
+  }
+
+  /** Shows the Mac's dictionary for the selected word. */
+  public lookUpSelection(): void {
+    // Nothing to look up in.
+  }
+
+  /** Reloads the frame inside the page that was right-clicked last. */
+  public reloadMenuFrame(): void {
+    // No frame to reload.
+  }
+
   /** Opens the developer tools for the page. Only offered when Orbit is not packaged. */
   public abstract inspect(): void;
 

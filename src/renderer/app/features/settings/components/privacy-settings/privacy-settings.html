@@ -12,6 +12,17 @@
     Always use secure connections
     <span class="privacy__muted">(Orbit asks before opening a site that has none)</span>
   </pebble-switch>
+  <pebble-switch
+    data-testid="developer-tools"
+    [value]="preferences().developerTools"
+    (valueChange)="setDeveloperTools($event)"
+  >
+    Offer Inspect for pages
+    <span class="privacy__muted">(the developer tools, which can read and change everything in a page)</span>
+  </pebble-switch>
+  <p class="privacy__muted" data-testid="proxy-note">
+    Orbit uses this computer’s network settings, including any proxy set in System Settings › Network.
+  </p>
   <h3 class="privacy__subheading">Sites that may use other sites’ cookies</h3>
   @if (exceptions().length === 0) {
     <p class="privacy__muted" data-testid="cookie-exceptions-empty">

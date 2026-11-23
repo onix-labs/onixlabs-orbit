@@ -142,6 +142,26 @@ export class FakePageView extends PageView {
     this.commands.push('select-all');
   }
 
+  public readonly saved: Array<string> = [];
+
+  public override async savePage(path: string, isComplete: boolean): Promise<void> {
+    this.saved.push(`${isComplete ? 'complete' : 'html'} ${path}`);
+    await Promise.resolve();
+  }
+
+  public override async printToPdf(): Promise<Uint8Array> {
+    this.commands.push('pdf');
+    return Promise.resolve(new Uint8Array([37, 80, 68, 70]));
+  }
+
+  public override lookUpSelection(): void {
+    this.commands.push('look-up');
+  }
+
+  public override reloadMenuFrame(): void {
+    this.commands.push('reload-frame');
+  }
+
   public copyImageAt(x: number, y: number): void {
     this.commands.push(`copy-image:${String(x)},${String(y)}`);
   }

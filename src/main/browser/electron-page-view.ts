@@ -56,6 +56,7 @@ export class ElectronPageView extends PageView {
   // The document the page is on its way to, until it arrives or fails.
   private arrivingUrl: string | undefined = undefined;
   private readonly unload: PageUnloadGuard;
+  private menuFrame: Electron.WebFrameMain | undefined = undefined;
 
   /**
    * @param window The window the page is drawn in, or `undefined` for a docked app's page that runs
@@ -243,6 +244,25 @@ export class ElectronPageView extends PageView {
     this.contents.print();
   }
 
+  public override async savePage(path: string, isComplete: boolean): Promise<void> {
+    await this.contents.savePage(path, isComplete ? 'HTMLComplete' : 'HTMLOnly');
+  }
+
+  public override async printToPdf(): Promise<Uint8Array> {
+    return new Uint8Array(await this.contents.printToPDF({ printBackground: true }));
+  }
+
+  public override lookUpSelection(): void {
+    this.contents.showDefinitionForSelection();
+  }
+
+  public override reloadMenuFrame(): void {
+    const frame: Electron.WebFrameMain | undefined = this.menuFrame;
+    if (frame !== undefined && !frame.isDestroyed() && frame !== this.contents.mainFrame) {
+      frame.reload();
+    }
+  }
+
   public copy(): void {
     this.contents.copy();
   }
@@ -412,7 +432,12 @@ export class ElectronPageView extends PageView {
         canSelectAll: params.editFlags.canSelectAll,
         canGoBack: this.contents.navigationHistory.canGoBack(),
         canGoForward: this.contents.navigationHistory.canGoForward(),
+        mediaUrl: params.mediaType === 'video' || params.mediaType === 'audio' ? params.srcURL : '',
+        mediaKind: params.mediaType === 'video' || params.mediaType === 'audio' ? params.mediaType : undefined,
+        isInFrame: params.frame !== null && params.frame !== this.contents.mainFrame,
       });
+      // The frame right-clicked, for Reload Frame.
+      this.menuFrame = params.frame ?? undefined;
     });
     this.contents.on('update-target-url', (_event: Electron.Event, url: string): void => {
       this.observer?.targetUrlChanged(url);

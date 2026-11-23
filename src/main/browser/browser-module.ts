@@ -43,6 +43,10 @@ import { readArticleContract } from '@shared/ipc/contracts/read-article-contract
 import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import { TabDrags } from './window/tab-drags';
+import { type ClientCertificate, ClientCertificateChooser } from './certificates/client-certificate-chooser';
+import { listTopSitesContract, type TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import type { VisitedPage } from './history/visited-page';
+import { type PageHistoryButton, pageHistoryButtonContract } from '@shared/ipc/contracts/page-history-button-contract';
 import type { PageArticle } from '@shared/web/page-article';
 import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
 import type { TabRequest } from '@shared/browser/tab-request';
@@ -417,6 +421,8 @@ export class BrowserModule extends FeatureModule {
       certificates: new CertificateGate(hsts),
       hsts,
       httpsUpgrades,
+      files: new ElectronFileChooser(),
+      developerTools: (): boolean => preferences.preferences.developerTools,
       siteControls: (session: Session, isPrivate: boolean): SiteControls =>
         new SessionSiteControls(
           session,
@@ -557,6 +563,53 @@ export class BrowserModule extends FeatureModule {
     ).register(context.ipc);
     signInWindows.register(context.ipc);
 
+    context.ipc.listenToPages(pageHistoryButtonContract, (button: PageHistoryButton, message: PageMessage): void => {
+      windows.pageHistoryButton(message.senderId, button.isBack);
+    });
+    // A site asking for one of the user's certificates: asked about, never sent without asking.
+    const clientCertificates: ClientCertificateChooser = new ClientCertificateChooser(
+      async (host: string, certificates: ReadonlyArray<ClientCertificate>): Promise<ClientCertificate | undefined> => {
+        const window: BrowserWindowController | undefined = this.focusedWindow() ?? windows.lastUsedOrdinary();
+        const index: number | undefined = await window?.askClientCertificate(
+          host,
+          certificates.map((certificate: ClientCertificate): string =>
+            `${certificate.subjectName} (from ${certificate.issuerName})`.slice(0, 200),
+          ),
+        );
+        return index === undefined ? undefined : certificates[index];
+      },
+    );
+    app.on(
+      'select-client-certificate',
+      (
+        event: Electron.Event,
+        _contents: WebContents | null,
+        url: string,
+        list: Array<Electron.Certificate>,
+        callback: (certificate?: Electron.Certificate) => void,
+      ): void => {
+        event.preventDefault();
+        void clientCertificates
+          .choose(url, list)
+          .then((chosen: ClientCertificate | undefined): void => {
+            callback(list.find((certificate: Electron.Certificate): boolean => certificate === chosen));
+          })
+          .catch((): void => {
+            callback();
+          });
+      },
+    );
+    // The new tab page's most visited pages: none in a private window.
+    context.ipc.handle(
+      listTopSitesContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TopSite>> =>
+        windows.forSender(sender.senderId).isPrivate
+          ? []
+          : (await history.mostVisited('', 8)).map((page: VisitedPage): TopSite => ({
+              url: page.url,
+              title: page.title,
+            })),
+    );
     // Tabs dragged between windows: only a drag Orbit's own strip started moves a tab.
     const tabDrags: TabDrags = new TabDrags();
     context.ipc.handle(startTabDragContract, async (request: TabRequest, sender: IpcInvocation): Promise<undefined> => {

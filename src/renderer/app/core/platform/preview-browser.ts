@@ -30,6 +30,7 @@ import type { NewBookmarkRequest } from '@shared/browser/new-bookmark-request';
 import type { NewTabRequest } from '@shared/browser/new-tab-request';
 import type { CookieSite } from '@shared/browser/cookie-site';
 import type { PageArticle } from '@shared/web/page-article';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import type { PasswordImportResult } from '@shared/browser/password-import-result';
 import type {
@@ -101,6 +102,7 @@ export class PreviewBrowser implements BrowserApi {
   public savedLogins: ReadonlyArray<SavedLogin> = [];
   public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
   public article: PageArticle | null = null;
+  public topSites: ReadonlyArray<TopSite> = [];
   public readonly tabDrops: Array<TabDrop> = [];
   public readonly tabDragsOut: Array<TabDragOut> = [];
   public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
@@ -524,6 +526,10 @@ export class PreviewBrowser implements BrowserApi {
 
   public async importPasswords(): Promise<PasswordImportResult> {
     return Promise.resolve({ isCancelled: false, imported: 0, skipped: 0 });
+  }
+
+  public async listTopSites(): Promise<ReadonlyArray<TopSite>> {
+    return Promise.resolve(this.topSites);
   }
 
   public async startTabDrag(_request: TabRequest): Promise<void> {

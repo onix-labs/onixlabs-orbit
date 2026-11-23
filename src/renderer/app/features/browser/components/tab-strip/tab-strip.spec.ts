@@ -78,6 +78,18 @@ describe('TabStrip', (): void => {
     expect(drops).toEqual([{ tabId: 'tab-9', index: 0 }]);
   });
 
+  it('opens a web link dropped on the strip in a new tab, and never a file', (): void => {
+    const opened: Array<string> = [];
+    fixture.componentInstance.openDropped.subscribe((url: string): void => {
+      opened.push(url);
+    });
+    const strip: HTMLElement | undefined = queryByTestId(fixture, 'tab-strip');
+    strip?.dispatchEvent(dragEvent('drop', { 'text/uri-list': '# a comment\nhttps://dropped.example/page' }));
+    strip?.dispatchEvent(dragEvent('drop', { 'text/uri-list': 'file:///etc/passwd' }));
+    strip?.dispatchEvent(dragEvent('drop', { 'text/plain': 'javascript:alert(1)' }));
+    expect(opened).toEqual(['https://dropped.example/page']);
+  });
+
   it('gives a tab dropped outside every window a window of its own', (): void => {
     const started: Array<TabId> = [];
     const outs: Array<unknown> = [];

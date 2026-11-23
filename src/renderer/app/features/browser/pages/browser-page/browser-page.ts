@@ -52,6 +52,7 @@ import { ImportOffer } from '../../components/import-offer/import-offer';
 import { ReaderView } from '../../components/reader-view/reader-view';
 import type { PageArticle } from '@shared/web/page-article';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
+import type { TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import type { ReaderStyle } from '@shared/browser/reader-style';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import { PageArea } from '../../components/page-area/page-area';
@@ -114,6 +115,7 @@ export class BrowserPage implements OnInit {
   protected readonly narrowestPanel: number = SidePanelWidths.Narrowest;
   protected readonly widestPanel: number = SidePanelWidths.Widest;
   protected readonly isFindOpen: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly topSites: WritableSignal<ReadonlyArray<TopSite>> = signal<ReadonlyArray<TopSite>>([]);
   protected readonly readerStyle: WritableSignal<ReaderStyle> = signal<ReaderStyle>(defaultBrowserPreferences.reader);
   /** The article reader view shows, for the tab and address it was read from. */
   private readonly reader: WritableSignal<ReaderArticle | undefined> = signal<ReaderArticle | undefined>(undefined);
@@ -167,6 +169,16 @@ export class BrowserPage implements OnInit {
       }
       // Pages are drawn over the window, so they must be hidden explicitly when the browser goes.
       void store.placePage(hiddenBounds);
+    });
+    effect((): void => {
+      // Each new tab page shows the pages visited most, as they are now.
+      if (this.activeTab()?.internalPage === InternalPage.NewTab) {
+        untracked((): void => {
+          void this.store.topSites().then((sites: ReadonlyArray<TopSite>): void => {
+            this.topSites.set(sites);
+          });
+        });
+      }
     });
     effect((): void => {
       // Leaving the article (another tab, another page) puts the page back.
@@ -234,6 +246,10 @@ export class BrowserPage implements OnInit {
 
   protected async toggleMute(tab: TabState): Promise<void> {
     await this.store.runOn(tab.id, tab.isMuted ? TabCommand.Unmute : TabCommand.Mute);
+  }
+
+  protected async openDropped(url: string): Promise<void> {
+    await this.store.newTab(url);
   }
 
   protected async startTabDrag(tabId: TabId): Promise<void> {

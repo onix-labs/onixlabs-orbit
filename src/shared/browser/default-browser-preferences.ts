@@ -16,5 +16,6 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   blockThirdPartyCookies: false,
   httpsFirst: false,
   importOffered: false,
+  developerTools: false,
   reader: { font: ReaderFont.Serif, size: 3, theme: ReaderTheme.Auto },
 };

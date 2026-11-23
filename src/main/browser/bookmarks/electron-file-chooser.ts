@@ -30,11 +30,16 @@ export class ElectronFileChooser extends FileChooser {
     return result.canceled ? undefined : result.filePaths[0];
   }
 
-  public async chooseToSave(title: string, defaultName: string): Promise<string | undefined> {
+  public async chooseToSave(
+    title: string,
+    defaultName: string,
+    extensions: ReadonlyArray<string> = ['html'],
+    kind: string = 'Bookmarks',
+  ): Promise<string | undefined> {
     const options: Electron.SaveDialogOptions = {
       title,
       defaultPath: defaultName,
-      filters: [{ name: 'Bookmarks', extensions: ['html'] }],
+      filters: [{ name: kind, extensions: [...extensions] }],
     };
     const window: BrowserWindow | null = BrowserWindow.getFocusedWindow();
     const result: SaveDialogReturnValue =

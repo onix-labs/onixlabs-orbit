@@ -17,12 +17,14 @@ import { reportTyping } from './page-activation/report-typing';
 import { providePrompt } from './page-prompt/provide-prompt';
 import { watchSignInForms } from './page-passwords/watch-sign-in-forms';
 import { answerArticleRequests } from './page-article/answer-article-requests';
+import { reportHistoryButtons } from './page-activation/report-history-buttons';
 
 reportUserActivation();
 reportTyping();
 providePrompt();
 watchSignInForms(ipcRenderer);
 answerArticleRequests(ipcRenderer);
+reportHistoryButtons(ipcRenderer);
 
 ipcRenderer.on(pageReadTextContract.channel, (_event: IpcRendererEvent, payload: unknown): void => {
   const request: ZodSafeParseResult<ReadTextRequest> = pageReadTextContract.payload.safeParse(payload);

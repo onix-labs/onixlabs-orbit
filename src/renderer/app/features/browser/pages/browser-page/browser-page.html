@@ -13,6 +13,7 @@
     (dragStarted)="startTabDrag($event)"
     (take)="takeTab($event)"
     (dragOut)="dragTabOut($event)"
+    (openDropped)="openDropped($event)"
     (allTabs)="showAllTabs($event)"
   />
 </ng-template>
@@ -96,7 +97,12 @@
     } @else {
       @switch (shown?.internalPage) {
         @case (pages.NewTab) {
-          <app-new-tab-page class="browser__own" [bookmarks]="bookmarks()" (navigate)="navigate($event)">
+          <app-new-tab-page
+            class="browser__own"
+            [bookmarks]="bookmarks()"
+            [topSites]="topSites()"
+            (navigate)="navigate($event)"
+          >
             <app-import-offer />
           </app-new-tab-page>
         }

@@ -32,5 +32,7 @@ export interface BrowserWindowDependencies {
   readonly searchUrl: () => string;
   readonly isPrivate: boolean;
   readonly isPackaged: boolean;
+  /** Whether the user turned the developer tools on in Settings (offered in a packaged Orbit then). */
+  readonly developerTools?: (() => boolean) | undefined;
   readonly platform: string;
 }

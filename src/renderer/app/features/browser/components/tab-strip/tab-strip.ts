@@ -57,6 +57,8 @@ export class TabStrip {
   public readonly take: OutputEmitterRef<TabDrop> = output<TabDrop>();
   /** One of this strip's tabs was dropped outside every window, at a point on the screen. */
   public readonly dragOut: OutputEmitterRef<TabDragOut> = output<TabDragOut>();
+  /** A link (from a page, another app or the desktop) was dropped on the strip: it opens in a new tab. */
+  public readonly openDropped: OutputEmitterRef<string> = output<string>();
   /** The chevron at the end of the strip was pressed: list every tab, from under it. */
   public readonly allTabs: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
 
@@ -118,8 +120,16 @@ export class TabStrip {
     if (tabId === undefined) {
       // A tab from another window: it moves here, at the place shown.
       const foreign: string = event.dataTransfer?.getData(tabDragType) ?? '';
-      if (isTabId(foreign) && !this.isLocked()) {
-        this.take.emit({ tabId: foreign, index: index ?? this.tabs().length });
+      if (isTabId(foreign)) {
+        if (!this.isLocked()) {
+          this.take.emit({ tabId: foreign, index: index ?? this.tabs().length });
+        }
+        return;
+      }
+      // A link: only web addresses open (the main process checks again); a file opens nothing.
+      const link: string = droppedLink(event);
+      if (link !== '') {
+        this.openDropped.emit(link);
       }
       return;
     }
@@ -161,4 +171,21 @@ function isOutsideWindow(event: DragEvent): boolean {
     event.screenX > view.screenX + view.outerWidth ||
     event.screenY > view.screenY + view.outerHeight
   );
+}
+
+// The first web address a drop carries, from its link list or its text.
+function droppedLink(event: DragEvent): string {
+  const list: string = event.dataTransfer?.getData('text/uri-list') ?? '';
+  const text: string = event.dataTransfer?.getData('text/plain') ?? '';
+  const candidates: ReadonlyArray<string> = [
+    ...list.split(/\r?\n/).filter((line: string): boolean => !line.startsWith('#')),
+    text,
+  ];
+  for (const candidate of candidates) {
+    const trimmed: string = candidate.trim();
+    if (/^https?:\/\/\S+$/i.test(trimmed) && trimmed.length <= 8192) {
+      return trimmed;
+    }
+  }
+  return '';
 }

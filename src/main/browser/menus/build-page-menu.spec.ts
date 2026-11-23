@@ -34,10 +34,36 @@ function ids(entries: ReadonlyArray<MenuEntry>): ReadonlyArray<string> {
 describe('buildPageMenu', (): void => {
   it('offers back, forward, reload and the source on a plain page', (): void => {
     const menu: ReadonlyArray<MenuEntry> = buildPageMenu(plain, released);
-    expect(ids(menu)).toEqual(['back', 'forward', 'reload', 'view-source']);
+    expect(ids(menu)).toEqual([
+      'back',
+      'forward',
+      'reload',
+      'separator-0',
+      'save-page',
+      'save-pdf',
+      'print',
+      'view-source',
+    ]);
     expect(menu[1]?.disabled).toBe(true);
     expect(menu[0]?.shortcut).toBe('⌘[');
-    expect(menu[3]?.shortcut).toBe('⌥⌘U');
+    expect(menu[7]?.shortcut).toBe('⌥⌘U');
+  });
+
+  it('offers what can be done with a video, reloading a frame, and looking up a word on a Mac', (): void => {
+    const video: ReadonlyArray<string> = ids(
+      buildPageMenu({ ...plain, mediaUrl: 'https://page.example/clip.mp4', mediaKind: 'video' }, released),
+    );
+    expect(video.slice(0, 3)).toEqual(['open-media-in-new-tab', 'save-media', 'copy-media-address']);
+    expect(ids(buildPageMenu({ ...plain, isInFrame: true }, released))).toContain('reload-frame');
+    expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, released))).toContain('look-up');
+    expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, { ...released, platform: 'linux' }))).not.toContain(
+      'look-up',
+    );
+  });
+
+  it('offers Inspect in a released Orbit only when the user turned the developer tools on', (): void => {
+    expect(ids(buildPageMenu(plain, released))).not.toContain('inspect');
+    expect(ids(buildPageMenu(plain, { ...released, allowsDeveloperTools: true }))).toContain('inspect');
   });
 
   it('offers no source for a page that is not a website', (): void => {

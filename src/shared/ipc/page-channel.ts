@@ -33,6 +33,8 @@ export enum PageChannel {
   Article = 'page:article',
   /** Page to main process: whether the page looks like an article. */
   Readerable = 'page:readerable',
+  /** Page to main process: the mouse's back or forward button was pressed in the page. */
+  HistoryButton = 'page:history-button',
   /** Docked app's page to main process: the site showed a notification. */
   DockPageNotification = 'dock-page:notification',
   /** Docked app's page to main process: the site set or cleared its app badge. */

@@ -25,4 +25,9 @@ export interface PageContextMenuRequest {
   readonly canSelectAll: boolean;
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
+  /** The video or sound under the pointer, or empty. */
+  readonly mediaUrl?: string | undefined;
+  readonly mediaKind?: 'video' | 'audio' | undefined;
+  /** Whether the pointer was in a frame inside the page, rather than the page itself. */
+  readonly isInFrame?: boolean | undefined;
 }

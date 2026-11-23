@@ -35,6 +35,9 @@ import type { MovingTab, WindowRequest } from './window-request';
 import type { TabEntry } from './tab-entry';
 import type { TabId } from '@shared/browser/tab-id';
 import type { MoveTarget } from './window/move-target';
+import type { PageView } from './page-view';
+import { TabCommand } from '@shared/browser/tab-command';
+import { writeFile } from 'node:fs/promises';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
@@ -176,6 +179,15 @@ export class BrowserWindows extends BrowserCommands {
   /** A page holds typed text or uses a camera, microphone or screen: it doesn't sleep. */
   public pageBusy(contentsId: number): void {
     this.controllerForPage(contentsId)?.tabs.pageBusy(contentsId);
+  }
+
+  /** The mouse's back or forward button was pressed in a tab's page. */
+  public pageHistoryButton(contentsId: number, isBack: boolean): void {
+    const controller: BrowserWindowController | undefined = this.controllerForPage(contentsId);
+    const tabId: TabId | undefined = controller?.tabs.tabForContents(contentsId);
+    if (controller !== undefined && tabId !== undefined) {
+      controller.tabs.run(tabId, isBack ? TabCommand.Back : TabCommand.Forward);
+    }
   }
 
   /** Notes whether a tab's page looks like an article. */
@@ -354,6 +366,31 @@ export class BrowserWindows extends BrowserCommands {
     return to !== undefined && this.moveTabToWindow(tabId, to);
   }
 
+  public async savePage(view: PageView, title: string, isPdf: boolean): Promise<boolean> {
+    // A file name from the page's title, without the characters file systems refuse.
+    const name: string = `${
+      title
+        .replace(/[\\/:*?"<>|]+/g, ' ')
+        .trim()
+        .slice(0, 100) || 'Page'
+    }.${isPdf ? 'pdf' : 'html'}`;
+    const path: string | undefined = await this.dependencies.files.chooseToSave(
+      isPdf ? 'Save as PDF' : 'Save Page As',
+      name,
+      [isPdf ? 'pdf' : 'html'],
+      isPdf ? 'PDF' : 'Web page',
+    );
+    if (path === undefined) {
+      return false;
+    }
+    if (isPdf) {
+      await writeFile(path, await view.printToPdf());
+    } else {
+      await view.savePage(path, true);
+    }
+    return true;
+  }
+
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
     void this.openQuietly({ isPrivate, url, saved: undefined });
   }
@@ -502,6 +539,7 @@ export class BrowserWindows extends BrowserCommands {
       searchUrl: this.dependencies.searchUrl,
       isPrivate,
       isPackaged: this.dependencies.isPackaged,
+      developerTools: this.dependencies.developerTools,
       platform: this.dependencies.platform,
     });
     tabEvents.controller = controller;
@@ -535,6 +573,18 @@ export class BrowserWindows extends BrowserCommands {
     };
     window.on('resize', placed);
     window.on('move', placed);
+    // The mouse's back and forward buttons (Windows and Linux), and a swipe on the trackpad (the
+    // Mac's three-finger swipe; Electron hears no two-finger one).
+    window.on('app-command', (_event: Electron.Event, command: string): void => {
+      if (command === 'browser-backward' || command === 'browser-forward') {
+        controller.goInHistory(command === 'browser-backward');
+      }
+    });
+    window.on('swipe', (_event: Electron.Event, direction: string): void => {
+      if (direction === 'left' || direction === 'right') {
+        controller.goInHistory(direction === 'left');
+      }
+    });
     window.once('closed', (): void => {
       this.entries.delete(id);
       this.privateWindows.delete(id);

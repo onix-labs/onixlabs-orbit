@@ -175,6 +175,7 @@ export enum IpcChannel {
   BrowserStartTabDrag = 'browser:start-tab-drag',
   BrowserDropTab = 'browser:drop-tab',
   BrowserDragTabOut = 'browser:drag-tab-out',
+  BrowserListTopSites = 'browser:list-top-sites',
   BrowserListCookieSites = 'browser:list-cookie-sites',
   BrowserClearCookieSite = 'browser:clear-cookie-site',
   BrowserListCookieExceptions = 'browser:list-cookie-exceptions',

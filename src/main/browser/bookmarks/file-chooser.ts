@@ -15,6 +15,15 @@ export abstract class FileChooser {
   /** Answers with the chosen folder, or `undefined` when cancelled. */
   public abstract chooseFolder(title: string): Promise<string | undefined>;
 
-  /** Answers with where to save, or `undefined` when cancelled. */
-  public abstract chooseToSave(title: string, defaultName: string): Promise<string | undefined>;
+  /**
+   * Answers with where to save, or `undefined` when cancelled.
+   * @param extensions The file types offered (HTML when left out).
+   * @param kind What the files are called in the chooser.
+   */
+  public abstract chooseToSave(
+    title: string,
+    defaultName: string,
+    extensions?: ReadonlyArray<string>,
+    kind?: string,
+  ): Promise<string | undefined>;
 }

@@ -7,6 +7,7 @@ import type { BrowserState } from '../browser/browser-state';
 import type { CookieSite } from '../browser/cookie-site';
 import type { PageArticle } from '../web/page-article';
 import type { TabDragOut, TabDrop } from '../browser/tab-drag';
+import type { TopSite } from './contracts/list-top-sites-contract';
 import type { PasswordImportResult } from '../browser/password-import-result';
 import type {
   OtherBrowserImportRequest,
@@ -145,6 +146,8 @@ export interface BrowserApi {
   readArticle(request: TabRequest): Promise<PageArticle | null>;
   /** Tabs dragged between windows, and out of them into new ones, pages still running. */
   startTabDrag(request: TabRequest): Promise<void>;
+  /** The pages visited most, for the new tab page. */
+  listTopSites(): Promise<ReadonlyArray<TopSite>>;
   dropTab(request: TabDrop): Promise<void>;
   dragTabOut(request: TabDragOut): Promise<void>;
   importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;

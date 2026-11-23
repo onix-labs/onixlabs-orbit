@@ -64,6 +64,10 @@ export class PrivacySettings implements OnInit {
     await this.update({ httpsFirst: isOn });
   }
 
+  protected async setDeveloperTools(isOn: boolean): Promise<void> {
+    await this.update({ developerTools: isOn });
+  }
+
   protected async blockAgain(host: string): Promise<void> {
     this.exceptions.set(await this.bridge.browser.removeCookieException({ host }));
   }

@@ -24,4 +24,6 @@ export interface BrowserPreferences {
   readonly importOffered: boolean;
   /** How reader view shows articles. */
   readonly reader: ReaderStyle;
+  /** Whether Inspect (the developer tools) is offered for pages in a packaged Orbit. */
+  readonly developerTools: boolean;
 }
