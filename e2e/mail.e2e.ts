@@ -103,7 +103,7 @@ test('moves through the list with J and K, and marks what it opens as read', asy
   }
 });
 
-test('writes and sends a message, which lands in Sent', async (): Promise<void> => {
+test('writes a formatted message and sends it, arriving in Sent formatted', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await openMail(orbit);
@@ -112,11 +112,203 @@ test('writes and sends a message, which lands in Sent', async (): Promise<void> 
     await expect(dialog).toBeVisible();
     await dialog.getByLabel('To', { exact: true }).fill('Ada Lovelace <ada@example.com>');
     await dialog.getByLabel('Subject').fill('Engines');
-    await dialog.getByLabel('Message', { exact: true }).fill('Hello **Ada**,\n\nHow is the engine?');
+    const editor: Locator = dialog.getByLabel('Message', { exact: true });
+    await editor.fill('How is the engine?');
+    await editor.press('ControlOrMeta+a');
+    await dialog.getByTestId('editor-bold').click();
     await dialog.getByTestId('compose-send').click();
     await expect(orbit.window.getByText('Message sent')).toBeVisible();
     await orbit.window.getByTestId('folder-sent').click();
-    await expect(row(orbit, 'Engines')).toHaveCount(1);
+    await row(orbit, 'Engines').click();
+    await expect(frame(orbit).locator('strong')).toHaveText('How is the engine?');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('sends a message with two attachments, which arrive with it in Sent', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await dialog.getByLabel('Subject').fill('Two files');
+    await dialog.getByTestId('compose-file-input').setInputFiles([
+      { name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('The plan') },
+      { name: 'budget.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') },
+    ]);
+    await expect(dialog.getByTestId('compose-file')).toHaveCount(2);
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Two files').click();
+    await expect(orbit.window.getByTestId('attachment')).toHaveCount(2);
+    await expect(orbit.window.getByTestId('attachment').first()).toContainText('plan.txt');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('suggests people the user has heard from as an address is typed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    const to: Locator = dialog.getByLabel('To', { exact: true });
+    await to.pressSequentially('sam');
+    await expect(dialog.getByTestId('address-suggestion').first()).toContainText('sam.rivera@fastmail.example');
+    await to.press('Enter');
+    await expect(dialog.getByTestId('address-chip')).toHaveText(['Sam Rivera <sam.rivera@fastmail.example>']);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('sends formatting, a picture in place and two attachments together', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await dialog.getByLabel('Subject').fill('Everything at once');
+    const editor: Locator = dialog.getByLabel('Message', { exact: true });
+    await editor.fill('The results');
+    await editor.press('ControlOrMeta+a');
+    await dialog.getByTestId('editor-bold').click();
+    await editor.press('End');
+    // A one-pixel PNG, pasted as a screenshot would be.
+    await editor.evaluate((element: HTMLElement): void => {
+      const pixel: string =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const bytes: Uint8Array<ArrayBuffer> = Uint8Array.from(atob(pixel), (character: string): number =>
+        character.charCodeAt(0),
+      );
+      const data: DataTransfer = new DataTransfer();
+      data.items.add(new File([bytes], 'chart.png', { type: 'image/png' }));
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(editor.locator('img')).toHaveCount(1);
+    await dialog.getByTestId('compose-file-input').setInputFiles([
+      { name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+      { name: 'two.txt', mimeType: 'text/plain', buffer: Buffer.from('two') },
+    ]);
+    await expect(dialog.getByTestId('compose-file')).toHaveCount(2);
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Everything at once').click();
+    await expect(frame(orbit).locator('strong')).toHaveText('The results');
+    await expect(orbit.window.getByTestId('attachment')).toHaveCount(2);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('forwards a message with its attachment, which the user could remove', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await row(orbit, 'Invoice').first().click();
+    await orbit.window.getByTestId('forward').click();
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog.getByTestId('compose-forwarded-file')).toContainText('INV-2026-1042.pdf');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('Forwarded message');
+    await dialog.getByLabel('To', { exact: true }).fill('books@example.com');
+    await dialog.getByTestId('compose-send').click();
+    await expect(orbit.window.getByText('Message sent')).toBeVisible();
+
+    await orbit.window.getByTestId('folder-sent').click();
+    await row(orbit, 'Fwd:').first().click();
+    await expect(orbit.window.getByTestId('attachment')).toContainText('INV-2026-1042.pdf');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('keeps a message being written through a quit, as one draft, and carries on with it', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await openMail(first);
+  await first.window.locator('body').press('c');
+  const dialog: Locator = first.window.getByTestId('compose-dialog');
+  await dialog.getByLabel('Subject').fill('Written before a quit');
+  await dialog.getByLabel('Message', { exact: true }).fill('Half of it');
+  await expect(dialog.getByTestId('compose-draft-status')).toHaveText('Saved');
+  await dialog.getByLabel('Message', { exact: true }).fill('Half of it, and more');
+  await expect(dialog.getByTestId('compose-draft-status')).toHaveText('Saved');
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await openMail(second);
+    await expect(second.window.getByTestId('unsent-notice')).toContainText('Written before a quit');
+    await second.window.getByTestId('unsent-carry-on').click();
+    const again: Locator = second.window.getByTestId('compose-dialog');
+    await expect(again.getByTestId('mail-editor')).toContainText('Half of it, and more');
+    await again.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await again.getByTestId('compose-send').click();
+    await expect(second.window.getByText('Message sent')).toBeVisible();
+    await second.window.getByTestId('folder-drafts').click();
+    await expect(row(second, 'Written before a quit')).toHaveCount(0);
+  } finally {
+    await second.dispose();
+  }
+});
+
+test('keeps the compose window open while other mail is read', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('Subject').fill('Still writing');
+    await row(orbit, 'Dinner on Saturday?').click();
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Dinner on Saturday?');
+    await expect(dialog.getByLabel('Subject')).toHaveValue('Still writing');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('keeps a message whose send failed, says why, and saves it as a draft', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    // The pretend inbox refuses .invalid addresses, as a real service refuses one it can't deliver to.
+    await dialog.getByLabel('To', { exact: true }).fill('nobody@bounce.invalid');
+    await dialog.getByLabel('Subject').fill('Undeliverable');
+    await dialog.getByLabel('Message', { exact: true }).fill('This will not go.');
+    await dialog.getByTestId('compose-send').click();
+    await expect(dialog.getByTestId('compose-failure')).toContainText('would not send this message');
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveText('This will not go.');
+
+    await dialog.getByTestId('compose-failure-save-draft').click();
+    await expect(dialog).toHaveCount(0);
+    await orbit.window.getByTestId('folder-drafts').click();
+    await expect(row(orbit, 'Undeliverable')).toHaveCount(1);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('asks before discarding a message with something written', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await dialog.getByLabel('Message', { exact: true }).fill('Half a thought');
+    await dialog.getByTestId('compose-discard').click();
+    await orbit.window.getByTestId('confirm-cancel').click();
+    await expect(dialog.getByLabel('Message', { exact: true })).toHaveText('Half a thought');
+    await dialog.getByTestId('compose-discard').click();
+    await orbit.window.getByTestId('confirm-ok').click();
+    await expect(dialog).toHaveCount(0);
   } finally {
     await orbit.dispose();
   }
@@ -129,8 +321,10 @@ test('replies with the original sender and subject filled in', async (): Promise
     await row(orbit, 'Dinner on Saturday?').click();
     await orbit.window.getByTestId('reply').click();
     const dialog: Locator = orbit.window.getByTestId('compose-dialog');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('Sam Rivera <sam.rivera@fastmail.example>');
+    await expect(dialog.getByTestId('address-chip')).toHaveText(['Sam Rivera <sam.rivera@fastmail.example>']);
     await expect(dialog.getByLabel('Subject')).toHaveValue('Re: Dinner on Saturday?');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('Sam Rivera');
+    await expect(dialog.getByTestId('mail-editor').locator('blockquote')).toContainText('Saturday');
     await dialog.getByTestId('compose-discard').click();
     await expect(dialog).toHaveCount(0);
   } finally {
@@ -176,6 +370,25 @@ test('lists accounts in Settings and says Microsoft needs no registration of you
     await expect(orbit.window.getByTestId('account-pretend')).toContainText('you@orbit.example');
     await expect(orbit.window.getByTestId('built-in-microsoft')).toContainText('its own Microsoft registration');
     await expect(orbit.window.getByTestId('sign-in-setup')).toContainText('http://localhost');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('sets a signature in Settings, which new messages end with', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
+    await orbit.window.getByTestId('signature-pretend').click();
+    const dialog: Locator = orbit.window.getByTestId('signature-dialog');
+    await dialog.getByLabel('Signature', { exact: true }).fill('Ada Lovelace\nAnalytical Engines');
+    await dialog.getByTestId('signature-save').click();
+    await expect(orbit.window.getByText('Signature saved')).toBeVisible();
+
+    await openMail(orbit);
+    await orbit.window.locator('body').press('c');
+    await expect(orbit.window.getByTestId('mail-editor')).toContainText('Analytical Engines');
   } finally {
     await orbit.dispose();
   }

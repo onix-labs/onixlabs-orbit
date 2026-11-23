@@ -1,3 +1,4 @@
+import { MailCategory } from '@shared/mail/mail-category';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
@@ -6,6 +7,7 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccessTokenSource } from '../../accounts/access-token-source';
@@ -20,6 +22,11 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { BatchOutcome } from '../providers/batch-outcome';
+import type { InlinePart } from '../providers/inline-part';
+import type { OlderPage } from '../providers/older-page';
+import type { SearchHits } from '../providers/search-hits';
+import { GraphAttachmentUploader } from './graph-attachment-uploader';
 import { GraphClient } from './graph-client';
 import { GraphMailProvider } from './graph-mail-provider';
 
@@ -49,6 +56,7 @@ const message: Readonly<Record<string, unknown>> = {
   flag: { flagStatus: 'flagged' },
   hasAttachments: true,
   parentFolderId: 'inbox-id',
+  inferenceClassification: 'other',
 };
 
 describe('GraphMailProvider', (): void => {
@@ -57,8 +65,12 @@ describe('GraphMailProvider', (): void => {
 
   beforeEach((): void => {
     http = new ScriptedHttpClient();
-    provider = new GraphMailProvider(new GraphClient(http, new FixedTokens(), account.id), account, (): number =>
-      Date.parse('2026-11-20T09:00:00Z'),
+    const graph: GraphClient = new GraphClient(http, new FixedTokens(), account.id);
+    provider = new GraphMailProvider(
+      graph,
+      account,
+      (): number => Date.parse('2026-11-20T09:00:00Z'),
+      new GraphAttachmentUploader(graph, http),
     );
   });
 
@@ -102,8 +114,9 @@ describe('GraphMailProvider', (): void => {
     expect(folders.map((folder: MailFolder): string => `${folder.role}:${folder.name}`)).toEqual([
       'inbox:Inbox',
       'sent:Sent Items',
-      'other:Inbox / Receipts',
+      'other:Receipts',
     ]);
+    expect(folders[2]?.parentId).toBe('inbox-id');
     expect(http.sent[0]?.headers['authorization']).toBe('Bearer graph-token');
   });
 
@@ -128,7 +141,9 @@ describe('GraphMailProvider', (): void => {
       isRead: false,
       isFlagged: true,
       from: { address: 'sam@example.com' },
+      category: MailCategory.Other,
     });
+    expect(decodeURIComponent(http.sent[0]?.url ?? '')).toContain('inferenceClassification');
     expect(first.hasMore).toBe(true);
     expect(decodeURIComponent(http.sent[0]?.url ?? '')).toContain('receivedDateTime ge 2026-10-21');
     expect(http.sent[0]?.headers['prefer']).toBe('odata.maxpagesize=50');
@@ -226,37 +241,382 @@ describe('GraphMailProvider', (): void => {
     expect(http.sent[0]?.headers['prefer']).toBe('outlook.body-content-type="html"');
   });
 
-  it('replies with the markdown body rendered as HTML', async (): Promise<void> => {
-    http.reply({ method: HttpMethod.Post, url: /AAMk-1\/replyAll$/, status: 202, body: '' });
-    const original: MailMessageSummary = {
+  const original: MailMessageSummary = {
+    accountId: account.id,
+    id: asMessageId('AAMk-1'),
+    folderId: asFolderId('inbox-id'),
+    threadId: asThreadId('conv-1'),
+    from: { name: 'Sam', address: 'sam@example.com' },
+    to: [],
+    subject: 'Hello',
+    preview: '',
+    receivedAt: '2026-11-20T08:00:00.000Z',
+    isRead: true,
+    isFlagged: false,
+    hasAttachments: false,
+  };
+
+  function answer(mode: ComposeMode, subject: string): OutgoingMail {
+    return {
       accountId: account.id,
-      id: asMessageId('AAMk-1'),
-      folderId: asFolderId('inbox-id'),
-      threadId: asThreadId('conv-1'),
-      from: { name: 'Sam', address: 'sam@example.com' },
-      to: [],
-      subject: 'Hello',
-      preview: '',
-      receivedAt: '2026-11-20T08:00:00.000Z',
-      isRead: true,
-      isFlagged: false,
-      hasAttachments: false,
+      mode,
+      original: original.id,
+      to: [{ name: 'Sam', address: 'sam@example.com' }],
+      cc: [],
+      bcc: [],
+      subject,
+      body: 'Thanks **Sam**, see [the plan](https://example.com/plan)',
     };
-    await provider.send(
+  }
+
+  function draftReplies(action: string): void {
+    http
+      .reply({
+        method: HttpMethod.Post,
+        url: new RegExp(`AAMk-1/${action}$`),
+        status: 201,
+        body: {
+          id: 'draft-1',
+          body: { contentType: 'html', content: '<html><body><div>Quoted original</div></body></html>' },
+        },
+      })
+      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} })
+      .reply({ method: HttpMethod.Get, url: /messages\/draft-1\/attachments/, body: { value: copied } });
+  }
+
+  let copied: ReadonlyArray<Readonly<Record<string, string>>> = [];
+
+  function patched(): unknown {
+    const request: HttpRequest | undefined = http.sent.find(
+      (sent: HttpRequest): boolean => sent.method === HttpMethod.Patch,
+    );
+    return JSON.parse(request?.body ?? '{}');
+  }
+
+  it('replies by making a draft, giving it the subject and HTML body, then sending it', async (): Promise<void> => {
+    draftReplies('createReplyAll');
+    http.reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.ReplyAll, 'Re: Hello (edited)'), original);
+
+    expect(
+      http.sent.map((request: HttpRequest): string => `${request.method} ${new URL(request.url).pathname}`),
+    ).toEqual([
+      'POST /v1.0/me/messages/AAMk-1/createReplyAll',
+      'PATCH /v1.0/me/messages/draft-1',
+      'GET /v1.0/me/messages/draft-1/attachments',
+      'POST /v1.0/me/messages/draft-1/send',
+    ]);
+    expect(JSON.parse(http.sent[0]?.body ?? '')).toEqual({});
+    expect(patched()).toMatchObject({
+      subject: 'Re: Hello (edited)',
+      body: { contentType: 'HTML' },
+      toRecipients: [{ emailAddress: { name: 'Sam', address: 'sam@example.com' } }],
+    });
+    const html: string = JSON.stringify(patched());
+    expect(html).toContain('<strong>Sam</strong>');
+    expect(html).toContain('href=\\"https://example.com/plan\\"');
+    // The compose window quoted the original; Microsoft's own quote would be a second one.
+    expect(html).not.toContain('Quoted original');
+    expect(html).not.toContain('comment');
+  });
+
+  it('forwards the same way, from a createForward draft', async (): Promise<void> => {
+    draftReplies('createForward');
+    http.reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.Forward, 'Fwd: Hello'), original);
+
+    expect(patched()).toMatchObject({ subject: 'Fwd: Hello' });
+    expect(http.sentTo(/draft-1\/send$/)).toHaveLength(1);
+  });
+
+  it('forwards only the files the user kept, in place of the ones Microsoft copied', async (): Promise<void> => {
+    copied = [{ id: 'copied-1' }];
+    draftReplies('createForward');
+    http
+      .reply({ method: HttpMethod.Delete, url: /draft-1\/attachments\/copied-1$/, status: 204, body: '' })
+      .reply({ method: HttpMethod.Post, url: /draft-1\/attachments$/, status: 201, body: {} })
+      .reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 202, body: '' });
+
+    await provider.send(answer(ComposeMode.Forward, 'Fwd: Hello'), original, [
+      { name: 'kept.pdf', contentType: 'application/pdf', bytes: new Uint8Array([1]) },
+    ]);
+
+    expect(http.sentTo(/attachments\/copied-1$/)).toHaveLength(1);
+    expect(http.sentTo(/draft-1\/attachments$/).map((request: HttpRequest): string => request.method)).toEqual([
+      HttpMethod.Post,
+    ]);
+    copied = [];
+  });
+
+  it('deletes the draft when sending it fails, so no stray draft is left behind', async (): Promise<void> => {
+    draftReplies('createReply');
+    http
+      .reply({ method: HttpMethod.Post, url: /messages\/draft-1\/send$/, status: 400, body: {} })
+      .reply({ method: HttpMethod.Delete, url: /messages\/draft-1$/, status: 204, body: '' });
+
+    await expect(provider.send(answer(ComposeMode.Reply, 'Re: Hello'), original)).rejects.toBeInstanceOf(
+      UnexpectedResponseError,
+    );
+
+    expect(http.sent.filter((request: HttpRequest): boolean => request.method === HttpMethod.Delete)).toHaveLength(1);
+  });
+
+  it('saves a reply as a draft with its subject and HTML body, never as a plain comment', async (): Promise<void> => {
+    draftReplies('createReply');
+
+    await expect(provider.saveDraft(answer(ComposeMode.Reply, 'Re: Hello'), original)).resolves.toBe('draft-1');
+
+    expect(patched()).toMatchObject({ subject: 'Re: Hello', body: { contentType: 'HTML' } });
+    expect(http.sentTo(/send$/)).toHaveLength(0);
+  });
+
+  it('refuses a draft id from Graph that is not one', async (): Promise<void> => {
+    http.reply({ method: HttpMethod.Post, url: /AAMk-1\/createReply$/, status: 201, body: { id: 'bad id\r\nX: 1' } });
+
+    await expect(provider.saveDraft(answer(ComposeMode.Reply, 'Re: Hello'), original)).rejects.toThrow();
+
+    expect(http.sent).toHaveLength(1);
+  });
+
+  it('updates a draft in place, and makes it again when it is gone', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} })
+      .reply({ method: HttpMethod.Get, url: /messages\/draft-1\/attachments/, body: { value: [] } });
+
+    await expect(
+      provider.updateDraft(asMessageId('draft-1'), answer(ComposeMode.New, 'Plans'), undefined),
+    ).resolves.toBe('draft-1');
+
+    http
+      .reply({ method: HttpMethod.Patch, url: /messages\/gone$/, status: 404, body: {} })
+      .reply({ method: HttpMethod.Post, url: /\/me\/messages$/, status: 201, body: { id: 'draft-2' } });
+    await expect(provider.updateDraft(asMessageId('gone'), answer(ComposeMode.New, 'Plans'), undefined)).resolves.toBe(
+      'draft-2',
+    );
+  });
+
+  it('fetches older mail before the oldest kept, then follows Graph’s next link', async (): Promise<void> => {
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\/inbox-id\/messages\?.*orderby=receivedDateTime desc.*filter=receivedDateTime%20lt%202026-11-01/,
+        body: { value: [message], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/next-page' },
+      })
+      .reply({ method: HttpMethod.Get, url: 'https://graph.microsoft.com/v1.0/me/next-page', body: { value: [] } });
+
+    const first: OlderPage = await provider.fetchOlder(inbox(), undefined, '2026-11-01T00:00:00.000Z');
+    const second: OlderPage = await provider.fetchOlder(inbox(), first.cursor, undefined);
+
+    expect(first.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
+    expect(second.cursor).toBeUndefined();
+  });
+
+  it('never follows an older-mail link away from Graph', async (): Promise<void> => {
+    await expect(provider.fetchOlder(inbox(), 'https://attacker.example/steal', undefined)).rejects.toThrow();
+
+    expect(http.sent).toHaveLength(0);
+  });
+
+  it('searches with KQL phrases, and applies the filters Graph can’t search by', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /\/me\/messages\?\$search=/,
+      body: { value: [message, { ...message, id: 'AAMk-2', isRead: true }] },
+    });
+
+    const hits: SearchHits = await provider.searchServer('budget', { isUnread: true }, undefined, 50);
+
+    const asked: URL = new URL(http.sent[0]?.url ?? '');
+    expect(asked.searchParams.get('$search')).toBe('"\\"budget\\""');
+    expect(hits.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
+  });
+
+  it('moves fifty messages in batches of twenty, noting the ones Graph refused', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Post,
+      url: /\/\$batch$/,
+      repeat: true,
+      body: {
+        responses: Array.from({ length: 20 }, (_unused: unknown, index: number): unknown => ({
+          id: String(index),
+          status: index === 3 ? 403 : 201,
+          body: { id: `moved-${String(index)}` },
+        })),
+      },
+    });
+    const fifty: ReadonlyArray<MailMessageSummary> = Array.from(
+      { length: 50 },
+      (_unused: unknown, index: number): MailMessageSummary => ({
+        ...summaryOf(message),
+        id: asMessageId(`AAMk-${String(index)}`),
+      }),
+    );
+
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.archiveMany(fifty);
+
+    expect(http.sentTo(/\$batch$/)).toHaveLength(3);
+    const first: unknown = JSON.parse(http.sent[0]?.body ?? '{}');
+    expect(first).toHaveProperty('requests.0', {
+      id: '0',
+      method: 'POST',
+      url: '/me/messages/AAMk-0/move',
+      body: { destinationId: 'archive' },
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(outcomes.filter((outcome: BatchOutcome): boolean => outcome.newId === undefined)).toHaveLength(3);
+  });
+
+  it('lists folders at every level, each under its parent', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /mailFolders\/[a-z]+\?\$select=id$/, status: 404, repeat: true })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\?\$top/,
+        body: { value: [{ id: 'projects-id', displayName: 'Projects', childFolderCount: 1 }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /projects-id\/childFolders/,
+        body: { value: [{ id: 'orbit-id', displayName: 'Orbit', childFolderCount: 1 }] },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /orbit-id\/childFolders/,
+        body: { value: [{ id: 'releases-id', displayName: 'Releases', childFolderCount: 0 }] },
+      });
+
+    const folders: ReadonlyArray<MailFolder> = await provider.listFolders();
+
+    expect(folders.map((folder: MailFolder): string => `${folder.name}<${folder.parentId ?? ''}`)).toEqual([
+      'Projects<',
+      'Orbit<projects-id',
+      'Releases<orbit-id',
+    ]);
+  });
+
+  it('makes, renames, moves and deletes folders', async (): Promise<void> => {
+    const projects: MailFolder = {
+      ...inbox(),
+      id: asFolderId('projects-id'),
+      name: 'Projects',
+      role: MailFolderRole.Other,
+    };
+    http
+      .reply({ method: HttpMethod.Post, url: /projects-id\/childFolders$/, body: { id: 'new-id' } })
+      .reply({ method: HttpMethod.Patch, url: /mailFolders\/projects-id$/, status: 200, body: {} })
+      .reply({ method: HttpMethod.Post, url: /projects-id\/move$/, body: { id: 'projects-id' } })
+      .reply({ method: HttpMethod.Delete, url: /mailFolders\/projects-id$/, status: 204, body: '' });
+
+    await provider.createFolder('Orbit', projects);
+    await provider.renameFolder(projects, 'Work');
+    await provider.moveFolder(projects, undefined);
+    await provider.deleteFolder(projects);
+
+    expect(JSON.parse(http.sent[0]?.body ?? '{}')).toEqual({ displayName: 'Orbit' });
+    expect(JSON.parse(http.sent[1]?.body ?? '{}')).toEqual({ displayName: 'Work' });
+    expect(JSON.parse(http.sent[2]?.body ?? '{}')).toEqual({ destinationId: 'msgfolderroot' });
+    expect(http.sent[3]?.method).toBe(HttpMethod.Delete);
+  });
+
+  it('lists a message’s own pictures with their bytes in one request', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /messages\/AAMk-1\/attachments\?\$filter=isInline/,
+      body: {
+        value: [
+          { id: 'a1', contentId: '<logo@acme>', size: 4, contentBytes: Buffer.from('abcd').toString('base64') },
+          { id: 'a2', contentId: null, size: 4, contentBytes: 'AAAA' },
+          { id: 'a3', contentId: 'huge@acme', size: 50_000_000, contentBytes: 'AAAA' },
+        ],
+      },
+    });
+
+    const parts: ReadonlyArray<InlinePart> = await provider.inlineParts(summaryOf(message), []);
+
+    expect(parts.map((part: InlinePart): string => part.contentId)).toEqual(['logo@acme']);
+    expect(http.sent).toHaveLength(1);
+  });
+
+  it('reads a newsletter’s List-Unsubscribe header from its internet headers', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Get,
+      url: /messages\/AAMk-1\?\$select=.*internetMessageHeaders/,
+      body: {
+        ...message,
+        body: { contentType: 'html', content: '<p>News</p>' },
+        internetMessageHeaders: [
+          { name: 'List-Unsubscribe', value: '<https://news.example/u>, <javascript:alert(1)>' },
+          { name: 'List-Unsubscribe-Post', value: 'List-Unsubscribe=One-Click' },
+        ],
+      },
+    });
+
+    const fetched: FetchedMessage = await provider.getMessage(summaryOf(message));
+
+    expect(fetched.unsubscribe).toEqual({ web: 'https://news.example/u', isOneClick: true });
+  });
+
+  it('has Exchange hold a message sent later, and finds it in the Outbox to cancel', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Post, url: /\/me\/messages$/, body: { id: 'draft-1' } })
+      .reply({ method: HttpMethod.Patch, url: /\/me\/messages\/draft-1$/, status: 200, body: {} })
+      .reply({ method: HttpMethod.Post, url: /draft-1\/send$/, status: 202, body: '' })
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\/outbox\/messages\?\$filter=/,
+        body: { value: [{ id: 'out-1' }] },
+      })
+      .reply({ method: HttpMethod.Delete, url: /\/me\/messages\/out-1$/, status: 204, body: '' });
+
+    await provider.scheduleSend(
       {
         accountId: account.id,
-        mode: ComposeMode.ReplyAll,
-        original: original.id,
-        to: [{ name: 'Sam', address: 'sam@example.com' }],
+        mode: ComposeMode.New,
+        to: [{ name: '', address: 'ada@example.com' }],
         cc: [],
         bcc: [],
-        subject: 'Re: Hello',
-        body: 'Thanks **Sam**',
+        subject: 'Later',
+        body: 'Hi',
+        sendAt: '2026-11-21T08:00:00.000Z',
       },
-      original,
+      undefined,
+      [],
+      '6f1c2d3e-0000-4000-8000-000000000001',
     );
-    const request: HttpRequest | undefined = http.sent[0];
-    expect(request?.body).toContain('<strong>Sam</strong>');
-    expect(request?.body).toContain('"toRecipients":[{"emailAddress":{"name":"Sam","address":"sam@example.com"}}]');
+    const cancelled: boolean = await provider.cancelScheduledSend('6f1c2d3e-0000-4000-8000-000000000001');
+
+    const patched: string = http.sent[1]?.body ?? '';
+    expect(patched).toContain('"id":"SystemTime 0x3FEF","value":"2026-11-21T08:00:00.000Z"');
+    expect(patched).toContain('OrbitScheduleId","value":"6f1c2d3e-0000-4000-8000-000000000001"');
+    expect(decodeURIComponent(http.sent[3]?.url ?? '')).toContain("ep/value eq '6f1c2d3e-0000-4000-8000-000000000001'");
+    expect(cancelled).toBe(true);
+  });
+
+  it('puts a folder id in a path only escaped', async (): Promise<void> => {
+    const odd: MailFolder = { ...inbox(), id: asFolderId('a/../b?x=1'), role: MailFolderRole.Other };
+    http.reply({ method: HttpMethod.Patch, url: /mailFolders\/a%2F\.\.%2Fb%3Fx%3D1$/, status: 200, body: {} });
+
+    await provider.renameFolder(odd, 'Safe');
+
+    expect(http.sent[0]?.url).toContain('/mailFolders/a%2F..%2Fb%3Fx%3D1');
   });
 });
+
+function summaryOf(dto: Readonly<Record<string, unknown>>): MailMessageSummary {
+  return {
+    accountId: account.id,
+    id: asMessageId(typeof dto['id'] === 'string' ? dto['id'] : 'x'),
+    folderId: asFolderId('inbox-id'),
+    threadId: asThreadId('conv-1'),
+    from: { name: 'Sam', address: 'sam@example.com' },
+    to: [],
+    subject: 'Hello',
+    preview: '',
+    receivedAt: '2026-11-20T08:00:00.000Z',
+    isRead: false,
+    isFlagged: false,
+    hasAttachments: false,
+  };
+}

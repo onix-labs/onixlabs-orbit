@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+}
+
+.notices__heading {
+  margin: var(--pebble-space-3) 0 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-base);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.notices__more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  padding-inline-start: var(--pebble-space-4);
+}

@@ -1,5 +1,29 @@
+import { IncomingMailLinks } from './links/incoming-mail-links';
+import { ElectronMailLinkComposer } from './links/electron-mail-link-composer';
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { getDefaultMailAppContract } from '@shared/ipc/contracts/get-default-mail-app-contract';
+import { makeDefaultMailAppContract } from '@shared/ipc/contracts/make-default-mail-app-contract';
+import { MailScheduledStore } from './outbox/mail-scheduled-store';
+import { MailSnoozeStore } from './outbox/mail-snooze-store';
+import { MailLaterHandlers } from './outbox/mail-later-handlers';
+import { ConnectionState } from './outbox/connection-state';
+import { MailOutboxStore } from './outbox/mail-outbox-store';
+import { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
+import { MailStorageHandlers } from './outbox/mail-storage-handlers';
+import { mailOutboxRefusedContract } from '@shared/ipc/contracts/mail-outbox-refused-contract';
+import { ElectronAttachmentViewer } from './attachments/electron-attachment-viewer';
+import { ShellFileOpener } from './attachments/shell-file-opener';
+import { MailAttachmentHandlers } from './attachments/mail-attachment-handlers';
+import { AttachmentTransfers } from './attachments/attachment-transfers';
+import { ElectronSaveLocationPicker } from './attachments/electron-save-location-picker';
+import { HttpOneClickUnsubscriber } from './unsubscribe/http-one-click-unsubscriber';
+import { ElectronMailPrinter } from './printing/electron-mail-printer';
+import { MailPrintHandlers } from './printing/mail-print-handlers';
 import { pretendAccount } from '@shared/accounts/pretend-account';
+import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
+import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { accountsChangedContract } from '@shared/ipc/contracts/accounts-changed-contract';
 import { mailChangedContract } from '@shared/ipc/contracts/mail-changed-contract';
@@ -12,6 +36,11 @@ import { AccountPasswordStore } from '../accounts/account-password-store';
 import { AccountStore } from '../accounts/account-store';
 import { AccountTokenStore } from '../accounts/account-token-store';
 import { AccountsHandlers } from '../accounts/accounts-handlers';
+import { ImapLinks } from './imap/imap-links';
+import { LiveMailServerCheck } from './imap/live-mail-server-check';
+import { MailServerAccounts } from './imap/mail-server-accounts';
+import { MailServerHandlers } from './imap/mail-server-handlers';
+import { MailServerSettingsStore } from './imap/mail-server-settings-store';
 import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
 import { createAccountId } from '../accounts/create-account-id';
 import { ICloudCredentialCheck } from '../accounts/icloud/icloud-credential-check';
@@ -35,12 +64,20 @@ import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
+import { MailContactStore } from './contacts/mail-contact-store';
+import { AttachmentStaging } from './compose/attachment-staging';
+import { ComposeSettingsStore } from './compose/compose-settings-store';
+import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
+import { LocalDraftStore } from './compose/local-draft-store';
+import { MailSignatureHandlers } from './compose/mail-signature-handlers';
+import { MailSignatureStore } from './compose/mail-signature-store';
 import { MailCopies } from './cross-part/mail-copies';
 import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
 import { MailHandlers } from './mail-handlers';
 import { mailMigrations } from './mail-migrations';
+import { pretendOlderCount } from './pretend/pretend-older-count';
 import { MailService } from './mail-service';
 import { MessageDetailLoader } from './message-detail-loader';
 import { NewMailAnnouncer } from './new-mail-announcer';
@@ -49,6 +86,15 @@ import { MailProviderRegistry } from './providers/mail-provider-registry';
 import { MailSynchronizer } from './sync/mail-synchronizer';
 import { NodeSyncTimer } from './sync/node-sync-timer';
 import { SyncScheduler } from './sync/sync-scheduler';
+import { ElectronActivityWatch } from './sync/electron-activity-watch';
+import { MailSyncPace } from './sync/mail-sync-pace';
+import { ElectronMailNotifier } from './notifications/electron-mail-notifier';
+import { ElectronMailOpener } from './notifications/electron-mail-opener';
+import { MailNotificationHandlers } from './notifications/mail-notification-handlers';
+import { MailNotificationSettingsStore } from './notifications/mail-notification-settings-store';
+import { NewMailNotifications } from './notifications/new-mail-notifications';
+import type { AppBadge } from '../dock/app-badge';
+import type { MailNotificationSettings } from '@shared/mail/mail-notification-settings';
 
 /** About every three minutes, give or take a fifth. */
 const syncIntervalMilliseconds: number = 3 * 60_000;
@@ -102,18 +148,65 @@ export class MailModule extends FeatureModule {
       context.logger,
     );
 
+    const mailServers: MailServerSettingsStore = new MailServerSettingsStore(context.database);
     const cache: MailCacheStore = new MailCacheStore(context.database);
     const mode: MailSearchMode = await cache.open();
     context.logger.info('mail', `Mail search uses ${mode}.`);
     const providers: MailProviderRegistry = new MailProviderRegistry(
-      new OrbitMailProviderFactory(http, directory, new PretendMailbox(pretendAccount, new Date()), now),
+      new OrbitMailProviderFactory(
+        http,
+        directory,
+        new PretendMailbox(pretendAccount, new Date(), pretendOlderCount(context.appInfo.isPackaged)),
+        now,
+        // For trying Orbit offline in development and its tests; a packaged Orbit never reads it.
+        (): boolean => !context.appInfo.isPackaged && process.env['ORBIT_PRETEND_OFFLINE'] === '1',
+        new ImapLinks(
+          directory,
+          mailServers,
+          iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL']).isTestServer,
+        ),
+        // A mail server's inbox changed (IMAP IDLE): new mail shows at once, not at the next check.
+        (): void => {
+          this.scheduler?.requestSoon();
+        },
+      ),
     );
+    const contacts: MailContactStore = new MailContactStore(context.database, now);
+    const localDrafts: LocalDraftStore = new LocalDraftStore(context.database);
     const details: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
+    const notificationSettings: MailNotificationSettingsStore = new MailNotificationSettingsStore(context.database);
+    const badge: AppBadge = context.badges.share();
+    // The Dock count follows the inboxes' unread total, from here, so it is right with no window open.
+    const showBadge: (unreadCount: number) => Promise<void> = async (unreadCount: number): Promise<void> => {
+      const settings: MailNotificationSettings = await notificationSettings.read();
+      badge.show(settings.isDockCountShown ? unreadCount : 0, false);
+    };
+    const connection: ConnectionState = new ConnectionState();
+    const scheduledStore: MailScheduledStore = new MailScheduledStore(context.database);
+    const snoozeStore: MailSnoozeStore = new MailSnoozeStore(context.database);
+    const composeSettings: ComposeSettingsStore = new ComposeSettingsStore(context.database);
+    const outboxStore: MailOutboxStore = new MailOutboxStore(context.database, now);
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
     ): Promise<void> => {
-      context.events.publish(mailChangedContract, { accountId, unreadCount: await cache.unreadInboxCount() });
+      const unreadCount: number = await cache.unreadInboxCount();
+      context.events.publish(mailChangedContract, {
+        accountId,
+        unreadCount,
+        isOffline: connection.isOffline,
+        waiting: await outboxStore.countWaiting(now()),
+      });
+      await showBadge(unreadCount);
     };
+    connection.onChange((): void => {
+      void publishChange(undefined);
+    });
+    const notifications: NewMailNotifications = new NewMailNotifications(
+      async (): Promise<MailNotificationSettings> => notificationSettings.read(),
+      new ElectronMailNotifier(),
+      new ElectronMailOpener(context.windows, context.events, context.logger),
+      context.logger,
+    );
     const synchronizer: MailSynchronizer = new MailSynchronizer(
       accounts,
       cache,
@@ -122,35 +215,76 @@ export class MailModule extends FeatureModule {
       publishChange,
       context.logger,
       now,
+      contacts,
+      async (account: Account, folder: MailFolder, messages: ReadonlyArray<MailMessageSummary>): Promise<void> =>
+        notifications.arrived(account, folder, messages),
+      connection,
+      async (account: Account, inbox: MailFolder): Promise<void> => service.fetchAhead(account, inbox),
     );
     const scheduler: SyncScheduler = new SyncScheduler(
       new NodeSyncTimer(),
-      async (): Promise<void> => synchronizer.syncAll(),
+      // What waited offline goes first, so a sync never undoes it on screen.
+      async (): Promise<void> => {
+        await service.runOutbox();
+        await service.wakeSnoozed();
+        await synchronizer.syncAll();
+        await service.trimDownloads();
+      },
       syncIntervalMilliseconds,
       Math.random,
       context.logger,
     );
     this.scheduler = scheduler;
+    new ElectronActivityWatch().start(new MailSyncPace(scheduler, now));
+    const saver: FolderAttachmentSaver = new FolderAttachmentSaver(
+      (): string => app.getPath('downloads'),
+      new XattrFileQuarantine(process.platform, context.logger),
+    );
     const service: MailService = new MailService(
       directory,
       cache,
       providers,
       details,
       synchronizer,
-      new FolderAttachmentSaver(
-        (): string => app.getPath('downloads'),
-        new XattrFileQuarantine(process.platform, context.logger),
-      ),
+      saver,
       async (): Promise<void> => scheduler.runNow(),
       (): void => {
         scheduler.requestSoon();
       },
       publishChange,
       now,
+      new AttachmentStaging(createStagedAttachmentId, now),
+      contacts,
+      localDrafts,
+      context.logger,
+      new HttpOneClickUnsubscriber(http),
+      new ShellFileOpener(),
+      new ElectronAttachmentViewer(),
+      new XattrFileQuarantine(process.platform, context.logger),
+      {
+        store: outboxStore,
+        connection,
+        refused: (text: string): void => {
+          context.events.publish(mailOutboxRefusedContract, { text });
+        },
+        wakeIn: (milliseconds: number): void => {
+          scheduler.wakeIn(milliseconds);
+        },
+        scheduled: scheduledStore,
+        snoozes: snoozeStore,
+      },
+      new MailStorageSettingsStore(context.database),
     );
 
+    const signatures: MailSignatureStore = new MailSignatureStore(context.database);
     manager.onRemoved(async (accountId: AccountId): Promise<void> => {
       await cache.clearAccount(accountId);
+      await signatures.forget(accountId);
+      await localDrafts.forgetAccount(accountId);
+      await outboxStore.forgetAccount(accountId);
+      await scheduledStore.forgetAccount(accountId);
+      await snoozeStore.forgetAccount(accountId);
+      await mailServers.forget(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -159,7 +293,59 @@ export class MailModule extends FeatureModule {
       scheduler.requestSoon();
     });
     new AccountsHandlers(manager, signInSettings).register(context.ipc);
-    new MailHandlers(service).register(context.ipc);
+    new MailServerHandlers(
+      new MailServerAccounts(
+        accounts,
+        passwords,
+        mailServers,
+        new LiveMailServerCheck(),
+        createAccountId,
+        now,
+        async (): Promise<void> => manager.notifyChanged(),
+        context.logger,
+      ),
+    ).register(context.ipc);
+    new MailHandlers(
+      service,
+      context.logger,
+      async (): Promise<number> => (await composeSettings.read()).undoSendSeconds,
+    ).register(context.ipc);
+    new MailLaterHandlers(service).register(context.ipc);
+    // Email links from other apps (Orbit as the Mac's mail app) start a message; nothing more.
+    const mailLinks: IncomingMailLinks = new IncomingMailLinks(
+      new ElectronMailLinkComposer(context.windows, context.events, context.logger),
+      context.logger,
+    );
+    context.incomingLinks.handle(['mailto:'], (url: string): void => {
+      void mailLinks.receive(url);
+    });
+    const defaultMailApp: () => DefaultBrowserState = (): DefaultBrowserState => ({
+      isDefault: context.defaultApps.isDefaultFor('mailto'),
+      canChange: context.appInfo.isPackaged,
+    });
+    context.ipc.handle(getDefaultMailAppContract, async (): Promise<DefaultBrowserState> =>
+      Promise.resolve(defaultMailApp()),
+    );
+    context.ipc.handle(makeDefaultMailAppContract, async (): Promise<DefaultBrowserState> => {
+      // Only the installed app declares the scheme; an unpackaged run would register Electron itself.
+      if (context.appInfo.isPackaged) {
+        context.defaultApps.makeDefaultFor('mailto');
+      }
+      return Promise.resolve(defaultMailApp());
+    });
+    new MailPrintHandlers(new ElectronMailPrinter(), service).register(context.ipc);
+    new MailStorageHandlers(service).register(context.ipc);
+    new MailAttachmentHandlers(
+      service,
+      new AttachmentTransfers(),
+      new ElectronSaveLocationPicker((): string => app.getPath('downloads')),
+      context.events,
+      now,
+    ).register(context.ipc);
+    new MailNotificationHandlers(notificationSettings, async (): Promise<void> => {
+      await showBadge(await cache.unreadInboxCount());
+    }).register(context.ipc);
+    new MailSignatureHandlers(directory, signatures, composeSettings).register(context.ipc);
     // The calendar, to-dos and notes start after mail, so their actions are looked up when the
     // user presses a button, never here.
     new MailCrossPartHandlers(

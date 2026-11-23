@@ -1,0 +1,78 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.editor__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+}
+
+.editor__link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.editor__link-input {
+  @include pebble.field;
+
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.editor__problem {
+  @include pebble.field-error;
+
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.editor__surface {
+  @include pebble.field;
+
+  min-height: 12rem;
+  max-height: var(--pebble-text-area-max-height, 24rem);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+
+  &[contenteditable='false'] {
+    background-color: var(--pebble-surface-alt);
+    color: var(--pebble-text-muted);
+  }
+
+  blockquote {
+    margin: 0 0 0 var(--pebble-space-2);
+    padding-inline-start: var(--pebble-space-3);
+    border-inline-start: 3px solid var(--pebble-field-border);
+    color: var(--pebble-text-muted);
+  }
+
+  ul,
+  ol {
+    margin: 0;
+    padding-inline-start: 1.5rem;
+  }
+
+  p {
+    margin: 0 0 0.75em;
+  }
+
+  a {
+    color: var(--pebble-primary);
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: bottom;
+  }
+}

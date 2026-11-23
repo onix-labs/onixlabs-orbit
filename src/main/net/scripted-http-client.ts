@@ -36,10 +36,12 @@ export class ScriptedHttpClient extends HttpClient {
       this.replies.splice(index, 1);
     }
     const body: string = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body ?? {});
+    const bytes: Uint8Array | undefined = typeof reply.bytes === 'function' ? reply.bytes(request) : reply.bytes;
     return Promise.resolve({
       status: reply.status ?? 200,
       headers: new Map<string, string>(Object.entries(reply.headers ?? {})),
-      body,
+      body: bytes === undefined ? body : '',
+      ...(bytes === undefined ? {} : { bytes }),
     });
   }
 

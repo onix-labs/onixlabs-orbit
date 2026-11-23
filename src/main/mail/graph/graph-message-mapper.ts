@@ -1,3 +1,6 @@
+import { MailCategory } from '@shared/mail/mail-category';
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
+import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isMailAttachmentId } from '@shared/mail/is-mail-attachment-id';
 import { isMailFolderId } from '@shared/mail/is-mail-folder-id';
@@ -52,7 +55,19 @@ export class GraphMessageMapper {
       isRead: dto.isRead ?? true,
       isFlagged: dto.flag?.flagStatus === 'flagged',
       hasAttachments: dto.hasAttachments ?? false,
+      ...this.categoryOf(dto.inferenceClassification),
     };
+  }
+
+  // Outlook's Focused Inbox, where the account has it turned on.
+  private categoryOf(classification: string | null | undefined): { readonly category?: MailCategory } {
+    if (classification === 'focused') {
+      return { category: MailCategory.Focused };
+    }
+    if (classification === 'other') {
+      return { category: MailCategory.Other };
+    }
+    return {};
   }
 
   public toFetched(summary: MailMessageSummary, dto: GraphMessageDto): FetchedMessage {
@@ -79,7 +94,21 @@ export class GraphMessageMapper {
             ]
           : [],
       ),
+      ...this.unsubscribeOf(dto),
     };
+  }
+
+  private unsubscribeOf(dto: GraphMessageDto): { readonly unsubscribe?: MailUnsubscribe } {
+    const named: (name: string) => string = (name: string): string =>
+      dto.internetMessageHeaders?.find(
+        (header: { readonly name: string; readonly value: string }): boolean =>
+          header.name.toLowerCase() === name.toLowerCase(),
+      )?.value ?? '';
+    const unsubscribe: MailUnsubscribe | undefined = parseListUnsubscribe(
+      named('List-Unsubscribe'),
+      named('List-Unsubscribe-Post'),
+    );
+    return unsubscribe === undefined ? {} : { unsubscribe };
   }
 
   private address(recipient: GraphRecipientDto | null | undefined): MailAddress {

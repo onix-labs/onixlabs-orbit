@@ -1,3 +1,4 @@
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailBody } from '@shared/mail/mail-body';
@@ -13,4 +14,6 @@ export interface FetchedMessage {
   readonly replyTo: ReadonlyArray<MailAddress>;
   readonly body: MailBody;
   readonly attachments: ReadonlyArray<MailAttachment>;
+  /** From the `List-Unsubscribe` header, when the message has one. */
+  readonly unsubscribe?: MailUnsubscribe | undefined;
 }

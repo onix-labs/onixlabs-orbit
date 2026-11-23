@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+.source {
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--pebble-space-3);
+  overflow: auto;
+  border-radius: var(--pebble-radius-md);
+  background: color-mix(in srgb, var(--pebble-heading) 5%, transparent);
+  color: var(--pebble-text);
+  font-family: var(--pebble-font-mono, ui-monospace, monospace);
+  font-size: var(--pebble-text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.source__loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--pebble-space-4);
+}

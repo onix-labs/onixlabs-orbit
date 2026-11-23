@@ -1,0 +1,91 @@
+<form [formGroup]="form" (ngSubmit)="submit()" data-testid="mail-server-dialog">
+  <pebble-dialog [heading]="heading">
+    <div class="mail-server">
+      <p class="mail-server__text">
+        For Fastmail, Yahoo, a work mailbox or any other mail account that offers IMAP. Some providers (Yahoo, AOL,
+        Fastmail) need an <strong>app password</strong> made in their security settings rather than your own.
+      </p>
+      @if (failure(); as message) {
+        <pebble-notice data-testid="mail-server-failure" [intent]="danger">{{ message }}</pebble-notice>
+      }
+      <pebble-text-field
+        label="Email address"
+        placeholder="you@example.com"
+        autocomplete="username"
+        data-testid="mail-server-email"
+        formControlName="email"
+        [type]="emailType"
+      />
+      <pebble-text-field
+        label="Password"
+        autocomplete="off"
+        data-testid="mail-server-password"
+        formControlName="password"
+        hint="Locked in this computer’s keychain, and sent only to your mail servers."
+        [type]="passwordType"
+      />
+      @if (fieldError(); as message) {
+        <p class="mail-server__error" data-testid="mail-server-field-error" role="alert">{{ message }}</p>
+      }
+      @if (showServers()) {
+        <div class="mail-server__servers" data-testid="mail-server-settings">
+          @if (isKnown()) {
+            <p class="mail-server__text">Orbit knows this provider’s servers.</p>
+          } @else {
+            <p class="mail-server__text">These are Orbit’s best guess. Check them against your provider’s help.</p>
+          }
+          <pebble-text-field label="Username" data-testid="mail-server-username" formControlName="username" />
+          <div class="mail-server__row">
+            <pebble-text-field label="Incoming (IMAP) server" data-testid="imap-host" formControlName="imapHost" />
+            <pebble-text-field label="IMAP port" data-testid="imap-port" formControlName="imapPort" />
+            <pebble-select
+              label="IMAP security"
+              data-testid="imap-security"
+              formControlName="imapSecurity"
+              [options]="securityOptions"
+            />
+          </div>
+          <div class="mail-server__row">
+            <pebble-text-field label="Outgoing (SMTP) server" data-testid="smtp-host" formControlName="smtpHost" />
+            <pebble-text-field label="SMTP port" data-testid="smtp-port" formControlName="smtpPort" />
+            <pebble-select
+              label="SMTP security"
+              data-testid="smtp-security"
+              formControlName="smtpSecurity"
+              [options]="securityOptions"
+            />
+          </div>
+          @if (isUnencrypted()) {
+            <pebble-notice data-testid="mail-server-unencrypted" [intent]="danger">
+              Without encryption, your password and every message cross the network where anyone on it (a café’s Wi-Fi,
+              say) can read them. Use this only for a server on your own network that offers nothing better.
+            </pebble-notice>
+            <pebble-switch data-testid="mail-server-allow-unencrypted" formControlName="allowsUnencrypted">
+              I understand: connect without encryption
+            </pebble-switch>
+          }
+        </div>
+      } @else {
+        <button type="button" class="mail-server__link" data-testid="mail-server-edit" (click)="editServers()">
+          Enter the server settings myself
+        </button>
+      }
+      @if (checking()) {
+        <p class="mail-server__text mail-server__checking">
+          <pebble-spinner label="Signing in to the mail server" /><span aria-hidden="true">Signing in…</span>
+        </p>
+      }
+    </div>
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button
+      type="submit"
+      pebble-button
+      pebbleDialogActions
+      data-testid="mail-server-connect"
+      [variant]="primary"
+      [disabled]="checking()"
+    >
+      {{ isReconnecting ? 'Sign in' : 'Connect' }}
+    </button>
+  </pebble-dialog>
+</form>

@@ -37,6 +37,8 @@ export class OrbitAccountDirectory extends AccountDirectory {
   private readonly tokens: Map<AccountId, StoredTokens> = new Map<AccountId, StoredTokens>();
   private readonly refreshing: Map<AccountId, Promise<StoredTokens>> = new Map<AccountId, Promise<StoredTokens>>();
   private readonly lapsedListeners: Set<AccountLapsedListener> = new Set<AccountLapsedListener>();
+  /** Access tokens a service refused before they expired, which are refreshed rather than reused. */
+  private readonly refusedTokens: Map<AccountId, string> = new Map<AccountId, string>();
 
   public constructor(
     private readonly accounts: AccountStore,
@@ -65,7 +67,9 @@ export class OrbitAccountDirectory extends AccountDirectory {
 
   public async getPassword(accountId: AccountId): Promise<string | undefined> {
     const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
-    if (account?.provider !== AccountProvider.ICloud || account.needsSignIn) {
+    const usesPassword: boolean =
+      account?.provider === AccountProvider.ICloud || account?.provider === AccountProvider.Imap;
+    if (account === undefined || !usesPassword || account.needsSignIn) {
       return undefined;
     }
     return this.passwords.read(accountId);
@@ -74,6 +78,19 @@ export class OrbitAccountDirectory extends AccountDirectory {
   public async reportPasswordRefused(accountId: AccountId): Promise<void> {
     const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
     if (account !== undefined && !account.needsSignIn) {
+      await this.lapse(accountId);
+    }
+  }
+
+  public override async reportAccessTokenRefused(accountId: AccountId, accessToken: string): Promise<void> {
+    this.refusedTokens.set(accountId, accessToken);
+    this.tokens.delete(accountId);
+    await Promise.resolve();
+  }
+
+  public override async reportSignInRefused(accountId: AccountId): Promise<void> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account !== undefined && account.provider !== AccountProvider.Pretend && !account.needsSignIn) {
       await this.lapse(accountId);
     }
   }
@@ -101,8 +118,8 @@ export class OrbitAccountDirectory extends AccountDirectory {
     if (account.provider === AccountProvider.Pretend) {
       return pretendAccessToken;
     }
-    if (account.provider === AccountProvider.ICloud) {
-      // iCloud signs in with a password (see getPassword), never a token.
+    if (account.provider === AccountProvider.ICloud || account.provider === AccountProvider.Imap) {
+      // iCloud and mail servers sign in with a password (see getPassword), never a token.
       throw new AccountSignInRequiredError(accountId);
     }
     if (account.needsSignIn) {
@@ -113,7 +130,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
       await this.lapse(accountId);
       throw new AccountSignInRequiredError(accountId);
     }
-    if (tokens.expiresAt > this.now()) {
+    if (tokens.expiresAt > this.now() && this.refusedTokens.get(accountId) !== tokens.accessToken) {
       this.tokens.set(accountId, tokens);
       return tokens.accessToken;
     }
@@ -131,6 +148,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
 
   public forget(accountId: AccountId): void {
     this.tokens.delete(accountId);
+    this.refusedTokens.delete(accountId);
     this.refreshing.delete(accountId);
   }
 
@@ -175,6 +193,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
     };
     await this.tokenStore.save(account.id, stored);
     this.tokens.set(account.id, stored);
+    this.refusedTokens.delete(account.id);
     return stored;
   }
 

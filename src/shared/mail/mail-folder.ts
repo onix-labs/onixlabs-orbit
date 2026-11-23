@@ -12,4 +12,6 @@ export interface MailFolder {
   readonly role: MailFolderRole;
   readonly unreadCount: number;
   readonly totalCount: number;
+  /** The folder it sits in; left out at the top level. */
+  readonly parentId?: MailFolderId | undefined;
 }

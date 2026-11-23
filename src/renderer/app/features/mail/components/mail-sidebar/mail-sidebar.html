@@ -36,14 +36,40 @@
         }
       </h2>
       <pebble-list flush [label]="account.displayName + ' folders'">
-        @for (folder of foldersOf(account); track folder.id) {
+        @for (node of nodesOf(account); track node.folder.id) {
+          @let folder = node.folder;
           <pebble-list-item
             interactive
+            class="sidebar__item"
+            [style.--sidebar-depth]="node.depth"
             [attr.data-testid]="'folder-' + folder.role"
+            [attr.data-folder]="node.path"
+            [class.sidebar__drop]="isDropTarget(folder)"
             [selected]="isSelected(folder)"
             (activated)="selectFolder.emit(folder)"
+            (dragover)="onDragOver($event, folder)"
+            (dragleave)="onDragLeave(folder)"
+            (drop)="onDrop($event, folder)"
+            (keydown)="onFolderKey($event, node)"
           >
-            <pebble-icon pebbleListLeading [name]="iconFor(folder)" />
+            <span pebbleListLeading class="sidebar__lead">
+              @if (node.hasChildren) {
+                <!-- Inside the row's button, so it can't be a button itself; the keyboard folds with Left and Right on the row. -->
+                <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+                <span
+                  class="sidebar__fold"
+                  data-testid="folder-fold"
+                  [attr.aria-label]="isFolded(folder) ? 'Show folders inside' : 'Hide folders inside'"
+                  [attr.aria-expanded]="!isFolded(folder)"
+                  (click)="toggleFolded($event, folder)"
+                >
+                  <pebble-icon [name]="isFolded(folder) ? 'caret-right' : 'caret-down'" />
+                </span>
+              } @else {
+                <span class="sidebar__fold"></span>
+              }
+              <pebble-icon [name]="iconFor(folder)" />
+            </span>
             <span class="sidebar__folder">{{ folder.name }}</span>
             @if (folder.unreadCount > 0) {
               <span pebbleListTrailing class="sidebar__count" [attr.aria-label]="folder.unreadCount + ' unread'">{{

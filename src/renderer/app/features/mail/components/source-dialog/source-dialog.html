@@ -1,0 +1,8 @@
+<pebble-dialog data-testid="source-dialog" [heading]="heading">
+  @if (source(); as text) {
+    <pre class="source" data-testid="source-text">{{ text }}</pre>
+  } @else {
+    <div class="source__loading"><pebble-spinner label="Fetching the source" /></div>
+  }
+  <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="close()">Done</button>
+</pebble-dialog>

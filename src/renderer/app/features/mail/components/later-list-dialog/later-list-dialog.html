@@ -1,0 +1,28 @@
+<pebble-dialog data-testid="later-list" [heading]="data.heading">
+  <ul class="later">
+    @for (line of lines(); track line.id) {
+      <li class="later__line" data-testid="later-line">
+        <span class="later__text">
+          <span class="later__title">{{ line.title }}</span>
+          <span class="later__detail">{{ line.detail }}</span>
+        </span>
+        <span class="later__when">{{ line.when }}</span>
+        @for (choice of data.actions; track choice.action) {
+          <button
+            type="button"
+            pebble-button
+            [attr.data-testid]="'later-' + choice.action"
+            [size]="small"
+            [variant]="ghost"
+            (click)="act(line, choice.action)"
+          >
+            {{ choice.label }}
+          </button>
+        }
+      </li>
+    } @empty {
+      <li class="later__empty">{{ data.empty }}</li>
+    }
+  </ul>
+  <button type="button" pebble-button pebbleDialogActions [variant]="primary" (click)="close()">Done</button>
+</pebble-dialog>

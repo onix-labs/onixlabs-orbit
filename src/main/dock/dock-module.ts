@@ -26,7 +26,6 @@ import { DockLinkOpener } from './dock-link-opener';
 import { DockManager } from './dock-manager';
 import { dockMigrations } from './dock-migrations';
 import { DockPageMessages } from './dock-page-messages';
-import { ElectronAppBadge } from './electron-app-badge';
 import { ElectronDesktopNotifier } from './electron-desktop-notifier';
 import { ElectronDockRuntime } from './electron-dock-runtime';
 import { ElectronDockWindowHost } from './electron-dock-window-host';
@@ -83,7 +82,7 @@ export class DockModule extends FeatureModule {
       ),
       ids: new DockAppIdSource(),
       notifier: new ElectronDesktopNotifier(),
-      badge: new ElectronAppBadge(),
+      badge: context.badges.share(),
       windows: new ElectronDockWindowHost(context.windows, context.events),
       links: new DockLinkOpener(context.actions, new ExternalUrlPolicy(), new ShellExternalOpener(), context.logger),
       browserCookies: (): CookieStore | undefined => browserCookies,

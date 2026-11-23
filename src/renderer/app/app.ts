@@ -16,6 +16,7 @@ import { orbitParts } from './shell/orbit-parts';
 import { SidebarMenu } from './shell/sidebar-menu/sidebar-menu';
 import { isBarePath } from './shell/is-bare-path';
 import { MenuCommandRouter } from './shell/menu-command-router';
+import { MailOpenRouter } from './shell/mail-open-router';
 import { TitleStripSlot } from './shell/title-strip-slot';
 import { UnreadMailCount } from './shell/unread-mail-count';
 
@@ -58,6 +59,7 @@ export class App {
     private readonly settings: SettingsState,
     unread: UnreadMailCount,
     menuCommands: MenuCommandRouter,
+    mailOpens: MailOpenRouter,
     @Inject(DOCUMENT) document: Document,
   ) {
     this.isBare = isBarePath(document.location.pathname);
@@ -71,6 +73,7 @@ export class App {
     if (!this.isBare) {
       void unread.start();
       menuCommands.start();
+      mailOpens.start();
     }
   }
 

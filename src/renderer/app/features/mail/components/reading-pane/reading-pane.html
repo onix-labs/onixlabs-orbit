@@ -1,5 +1,17 @@
 <article class="reading" data-testid="reading-pane">
   <pebble-toolbar label="Message actions" class="reading__toolbar">
+    @if (isDraft()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="edit-draft"
+        title="Carry on writing this draft"
+        [size]="small"
+        (click)="editDraft.emit()"
+      >
+        <pebble-icon name="pencil" /> Edit draft
+      </button>
+    }
     <button type="button" pebble-button data-testid="reply" title="Reply (R)" [size]="small" (click)="reply.emit()">
       <pebble-icon name="arrow-back-up" /> Reply
     </button>
@@ -76,6 +88,31 @@
       type="button"
       pebble-button
       pebbleToolbarEnd
+      data-testid="snooze"
+      title="Snooze: hide it until later"
+      [size]="small"
+      [variant]="ghost"
+      (click)="snooze.emit()"
+    >
+      <pebble-icon name="clock" label="Snooze" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
+      data-testid="pin"
+      [attr.aria-pressed]="isPinned()"
+      [title]="isPinned() ? 'Unpin' : 'Pin to the top'"
+      [size]="small"
+      [variant]="ghost"
+      (click)="togglePin.emit()"
+    >
+      <pebble-icon name="push-pin" [filled]="isPinned()" [label]="isPinned() ? 'Unpin' : 'Pin to the top'" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
       data-testid="mark-unread"
       title="Mark as unread"
       [size]="small"
@@ -116,24 +153,54 @@
       </div>
       <time class="reading__muted" [attr.datetime]="message().receivedAt">{{ received() }}</time>
     </div>
+    @if (isLabelled()) {
+      <div class="reading__labels" data-testid="labels">
+        @for (label of labels(); track label.id) {
+          <pebble-chip
+            icon="tag"
+            data-testid="label"
+            [removable]="isRemovable(label)"
+            [removeLabel]="'Remove the label ' + label.name"
+            (removed)="removeLabel(label)"
+          >
+            {{ label.name }}
+          </pebble-chip>
+        }
+        @if (labelOptions().length > 0) {
+          <pebble-select
+            class="reading__add-label"
+            label="Add a label"
+            hideLabel
+            placeholder="Add a label…"
+            data-testid="add-label"
+            [options]="labelOptions()"
+            [formControl]="newLabel"
+          />
+        }
+      </div>
+    }
   </header>
 
   @if (others().length > 1) {
-    <nav class="reading__thread" aria-label="Messages in this conversation">
+    <ol class="reading__stack" aria-label="Messages in this conversation" data-testid="conversation">
       @for (item of others(); track item.id) {
-        <button
-          type="button"
-          pebble-button
-          [size]="small"
-          [variant]="ghost"
-          [attr.aria-current]="isOpen(item) ? 'true' : null"
-          [class.reading__thread-item--open]="isOpen(item)"
-          (click)="openMessage.emit(item)"
-        >
-          {{ nameOf(item) }} · {{ whenOf(item) }}
-        </button>
+        <li>
+          <button
+            type="button"
+            class="reading__stack-item"
+            data-testid="conversation-message"
+            [attr.aria-current]="isOpen(item) ? 'true' : null"
+            [class.reading__stack-item--open]="isOpen(item)"
+            [title]="isOpen(item) ? 'Shown below' : 'Show this message'"
+            (click)="openMessage.emit(item)"
+          >
+            <span class="reading__stack-who">{{ nameOf(item) }}</span>
+            <span class="reading__stack-preview">{{ isOpen(item) ? 'Shown below' : item.preview }}</span>
+            <time class="reading__stack-when" [attr.datetime]="item.receivedAt">{{ whenOf(item) }}</time>
+          </button>
+        </li>
       }
-    </nav>
+    </ol>
   }
 
   @if (message().meetingLinks.length > 0) {
@@ -229,24 +296,182 @@
   @if (files().length > 0) {
     <ul class="reading__attachments" aria-label="Attachments">
       @for (file of files(); track file.id) {
+        <li
+          class="reading__attachment"
+          data-testid="attachment"
+          role="group"
+          draggable="true"
+          [attr.aria-label]="file.name"
+          [title]="'Drag ' + file.name + ' to Finder or another app'"
+          (pointerdown)="pressAttachment.emit(file)"
+          (dragstart)="onAttachmentDrag($event, file)"
+        >
+          <pebble-icon name="paperclip" />
+          <span class="reading__file">{{ file.name }}</span>
+          <span class="reading__muted">{{ sizeOf(file) }}</span>
+          @if (transfers().get(file.id); as transfer) {
+            <span class="reading__muted" data-testid="attachment-progress" aria-live="polite"
+              >{{ transfer.percent }}%</span
+            >
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-cancel"
+              [size]="small"
+              [variant]="ghost"
+              (click)="cancelTransfer.emit(file)"
+            >
+              Cancel
+            </button>
+          } @else {
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-preview"
+              [title]="'Preview ' + file.name"
+              [size]="small"
+              [variant]="ghost"
+              (click)="previewAttachment.emit(file)"
+            >
+              <pebble-icon name="eye" [label]="'Preview ' + file.name" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-open"
+              [title]="'Open ' + file.name"
+              [size]="small"
+              [variant]="ghost"
+              (click)="openAttachment.emit(file)"
+            >
+              <pebble-icon name="arrow-square-out" [label]="'Open ' + file.name" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-save"
+              [title]="'Save ' + file.name + ' to Downloads'"
+              [size]="small"
+              [variant]="ghost"
+              (click)="saveAttachment.emit(file)"
+            >
+              <pebble-icon name="download" [label]="'Save ' + file.name + ' to Downloads'" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              data-testid="attachment-save-as"
+              [title]="'Save ' + file.name + ' as…'"
+              [size]="small"
+              [variant]="ghost"
+              (click)="saveAttachmentAs.emit(file)"
+            >
+              <pebble-icon name="floppy-disk" [label]="'Save ' + file.name + ' as…'" />
+            </button>
+          }
+        </li>
+      }
+      @if (files().length > 1) {
         <li>
           <button
             type="button"
             pebble-button
-            data-testid="attachment"
+            data-testid="attachments-save-all"
             [size]="small"
-            [title]="'Save ' + file.name + ' to Downloads'"
-            (click)="saveAttachment.emit(file)"
+            [variant]="ghost"
+            (click)="saveAllAttachments.emit()"
           >
-            <pebble-icon name="paperclip" />
-            <span class="reading__file">{{ file.name }}</span>
-            <span class="reading__muted">{{ sizeOf(file) }}</span>
-            <pebble-icon name="download" />
+            <pebble-icon name="download" /> Save all
           </button>
         </li>
       }
     </ul>
   }
+
+  <div class="reading__view" role="group" aria-label="How the message shows">
+    <button
+      type="button"
+      pebble-button
+      title="Smaller"
+      data-testid="zoom-out"
+      [size]="small"
+      [variant]="ghost"
+      (click)="zoomBy(-0.1)"
+    >
+      <pebble-icon name="magnifying-glass-minus" label="Smaller" />
+    </button>
+    <span class="reading__muted reading__zoom" data-testid="zoom-level" aria-live="polite">{{ zoomPercent() }}</span>
+    <button
+      type="button"
+      pebble-button
+      title="Larger"
+      data-testid="zoom-in"
+      [size]="small"
+      [variant]="ghost"
+      (click)="zoomBy(0.1)"
+    >
+      <pebble-icon name="magnifying-glass-plus" label="Larger" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      title="Print"
+      data-testid="print"
+      [size]="small"
+      [variant]="ghost"
+      (click)="printMessage.emit(printable())"
+    >
+      <pebble-icon name="printer" label="Print" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      title="Save as PDF"
+      data-testid="save-pdf"
+      [size]="small"
+      [variant]="ghost"
+      (click)="savePdf.emit(printable())"
+    >
+      <pebble-icon name="file-pdf" label="Save as PDF" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      title="View source"
+      data-testid="view-source"
+      [size]="small"
+      [variant]="ghost"
+      (click)="viewSource.emit()"
+    >
+      <pebble-icon name="code" label="View source" />
+    </button>
+    @if (message().unsubscribe !== undefined) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="unsubscribe"
+        title="Stop getting this newsletter"
+        [size]="small"
+        [variant]="ghost"
+        (click)="unsubscribe.emit()"
+      >
+        Unsubscribe
+      </button>
+    }
+    @if (canShowDark()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="original-colours"
+        [attr.aria-pressed]="isOriginalShown()"
+        [size]="small"
+        [variant]="ghost"
+        (click)="isOriginalShown.set(!isOriginalShown())"
+      >
+        {{ isOriginalShown() ? 'Show in dark colours' : 'Show original colours' }}
+      </button>
+    }
+  </div>
 
   <div class="reading__body">
     @if (frameDocument(); as document) {
@@ -260,6 +485,26 @@
         class="reading__text"
         data-testid="text-body"
       >@for (segment of segments(); track $index) {@if (segment.kind === link) {<button type="button" class="reading__link" [title]="segment.text" (click)="openLink.emit(segment.text)">{{ segment.text }}</button>} @else {{{ segment.text }}}}</pre>
+      @if (quotedText().quoted !== '') {
+        @if (isQuoteShown()) {
+          <pre
+            class="reading__text reading__quoted"
+            data-testid="quoted-text"
+          >@for (segment of quotedSegments(); track $index) {@if (segment.kind === link) {<button type="button" class="reading__link" [title]="segment.text" (click)="openLink.emit(segment.text)">{{ segment.text }}</button>} @else {{{ segment.text }}}}</pre>
+        } @else {
+          <button
+            type="button"
+            pebble-button
+            class="reading__show-quoted"
+            data-testid="show-quoted"
+            [size]="small"
+            [variant]="ghost"
+            (click)="isQuoteShown.set(true)"
+          >
+            Show quoted text
+          </button>
+        }
+      }
     }
   </div>
 </article>

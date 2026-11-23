@@ -43,6 +43,7 @@ export class MessageDetailLoader {
       attachments: fetched.attachments,
       meetingLinks: findMeetingLinks(fetched.body.content),
       ...(invitationUid === undefined ? {} : { invitationUid }),
+      ...(fetched.unsubscribe === undefined ? {} : { unsubscribe: fetched.unsubscribe }),
     };
     const text: string =
       fetched.body.kind === MailBodyKind.Html ? htmlToText(fetched.body.content) : fetched.body.content;

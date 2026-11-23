@@ -1,3 +1,6 @@
+import { MailCategory } from '@shared/mail/mail-category';
+import type { MailUnsubscribe } from '@shared/mail/mail-unsubscribe';
+import { parseListUnsubscribe } from '@shared/mail/parse-list-unsubscribe';
 import type { AccountId } from '@shared/accounts/account-id';
 import { htmlToText } from '@shared/mail/html-to-text';
 import { isMailAttachmentId } from '@shared/mail/is-mail-attachment-id';
@@ -42,6 +45,23 @@ function walk(part: GmailPartDto, visit: (part: GmailPartDto) => void): void {
   }
 }
 
+/** Gmail's category labels, and the inbox tabs they are. */
+const categoryLabels: ReadonlyArray<readonly [string, MailCategory]> = [
+  ['CATEGORY_PERSONAL', MailCategory.Primary],
+  ['CATEGORY_SOCIAL', MailCategory.Social],
+  ['CATEGORY_PROMOTIONS', MailCategory.Promotions],
+  ['CATEGORY_UPDATES', MailCategory.Updates],
+  ['CATEGORY_FORUMS', MailCategory.Forums],
+];
+
+// The inbox tab Gmail sorted a message into, where the account has the tabs.
+function categoryOf(labels: ReadonlyArray<string>): { readonly category?: MailCategory } {
+  const found: readonly [string, MailCategory] | undefined = categoryLabels.find(
+    ([label]: readonly [string, MailCategory]): boolean => labels.includes(label),
+  );
+  return found === undefined ? {} : { category: found[1] };
+}
+
 /**
  * Turns Gmail's messages into Orbit's.
  */
@@ -77,6 +97,7 @@ export class GmailMessageMapper {
       isRead: !labels.includes('UNREAD'),
       isFlagged: labels.includes('STARRED'),
       hasAttachments: dto.payload?.mimeType === 'multipart/mixed',
+      ...categoryOf(labels),
     };
   }
 
@@ -88,13 +109,17 @@ export class GmailMessageMapper {
       walk(dto.payload, (part: GmailPartDto): void => {
         const type: string = header(part, 'Content-Type') || (part.mimeType ?? '');
         const attachmentId: string | undefined = part.body?.attachmentId;
-        if ((part.filename ?? '') !== '' && attachmentId !== undefined && isMailAttachmentId(attachmentId)) {
+        // A picture shown in place may come without a file name, named only by its Content-ID.
+        const contentId: string = header(part, 'Content-ID').trim().replace(/^<|>$/g, '');
+        const isFile: boolean = (part.filename ?? '') !== '' || contentId !== '';
+        if (isFile && attachmentId !== undefined && isMailAttachmentId(attachmentId)) {
           attachments.push({
             id: attachmentId,
-            name: part.filename ?? 'attachment',
+            name: part.filename === undefined || part.filename === '' ? 'picture' : part.filename,
             contentType: part.mimeType ?? 'application/octet-stream',
             size: Math.max(0, part.body?.size ?? 0),
-            isInline: /^inline/i.test(header(part, 'Content-Disposition')) || header(part, 'Content-ID') !== '',
+            isInline: /^inline/i.test(header(part, 'Content-Disposition')) || contentId !== '',
+            ...(contentId === '' ? {} : { contentId: contentId.slice(0, 256) }),
           });
           return;
         }
@@ -122,6 +147,15 @@ export class GmailMessageMapper {
       replyTo: parseAddressList(header(dto.payload, 'Reply-To')),
       body,
       attachments,
+      ...this.unsubscribeOf(dto.payload),
     };
+  }
+
+  private unsubscribeOf(payload: GmailPartDto | undefined): { readonly unsubscribe?: MailUnsubscribe } {
+    const unsubscribe: MailUnsubscribe | undefined = parseListUnsubscribe(
+      header(payload, 'List-Unsubscribe'),
+      header(payload, 'List-Unsubscribe-Post'),
+    );
+    return unsubscribe === undefined ? {} : { unsubscribe };
   }
 }

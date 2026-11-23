@@ -8,4 +8,9 @@ export interface SanitizedMail {
   readonly styles: string;
   /** How many remote pictures (including tracking pixels) were held back. */
   readonly blockedImages: number;
+  /**
+   * Whether the sender set its own colours or backgrounds (a newsletter, a designed message), so it
+   * is shown as designed rather than in dark colours.
+   */
+  readonly isDesigned: boolean;
 }

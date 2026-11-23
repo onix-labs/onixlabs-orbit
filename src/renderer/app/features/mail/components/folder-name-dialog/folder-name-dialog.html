@@ -1,0 +1,9 @@
+<form data-testid="folder-name-dialog" (submit)="save($event)">
+  <pebble-dialog [heading]="data.heading">
+    <pebble-text-field label="Folder name" data-testid="folder-name" [formControl]="name" [error]="problem()" />
+    <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="cancel()">Cancel</button>
+    <button type="submit" pebble-button pebbleDialogActions data-testid="folder-name-save" [variant]="primary">
+      {{ data.confirmLabel }}
+    </button>
+  </pebble-dialog>
+</form>

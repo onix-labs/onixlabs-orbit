@@ -1,0 +1,14 @@
+:host {
+  display: block;
+}
+
+.signature__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.signature__failure {
+  margin: 0;
+  color: var(--pebble-danger);
+}

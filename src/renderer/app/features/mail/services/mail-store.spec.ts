@@ -1,14 +1,21 @@
 import { TestBed } from '@angular/core/testing';
 import { ComposeMode } from '@shared/mail/compose-mode';
+import { BulkAction } from '@shared/mail/bulk-action';
+import { FolderAction } from '@shared/mail/folder-action';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
+import { MailSendFailure } from '@shared/mail/mail-send-failure';
+import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { pretendAccount } from '@shared/accounts/pretend-account';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
-import { ComposeAction } from './compose-action';
+import { Intent } from '@pebble/core/intent';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+
 import { MailStore } from './mail-store';
 
 describe('MailStore', (): void => {
@@ -82,21 +89,203 @@ describe('MailStore', (): void => {
     expect(store.heading()).toBe('Sent');
   });
 
+  it('keeps a message in the list when archiving it fails', async (): Promise<void> => {
+    const before: number = store.rows().length;
+    await store.open(row('Dinner').latest);
+    vi.spyOn(bridge.mail, 'applyToMany').mockRejectedValue(new Error('offline'));
+
+    await store.archive();
+
+    expect(store.rows()).toHaveLength(before);
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+  });
+
+  it('keeps a message in the list when deleting it fails', async (): Promise<void> => {
+    const before: number = store.rows().length;
+    await store.open(row('Dinner').latest);
+    vi.spyOn(bridge.mail, 'applyToMany').mockRejectedValue(new Error('offline'));
+
+    await store.remove();
+
+    expect(store.rows()).toHaveLength(before);
+  });
+
+  it('searches by filters alone, and adds what the accounts find without listing anything twice', async (): Promise<void> => {
+    await store.search('', { filters: { isFlagged: true } });
+
+    const ids: ReadonlyArray<string> = store
+      .rows()
+      .flatMap((row: MailConversation): ReadonlyArray<string> =>
+        row.messages.map((message: MailMessageSummary): string => message.id),
+      );
+    expect(store.heading()).toBe('Results');
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set<string>(ids).size).toBe(ids.length);
+    expect(store.isSearchingServer()).toBe(false);
+  });
+
+  function folderWith(role: MailFolderRole): MailFolder {
+    const found: MailFolder | undefined = store.folders().find((folder: MailFolder): boolean => folder.role === role);
+    if (found === undefined) {
+      throw new Error(`No ${role} folder.`);
+    }
+    return found;
+  }
+
+  function subjects(): ReadonlyArray<string> {
+    return store.rows().map((conversation: MailConversation): string => conversation.latest.subject);
+  }
+
+  it('selects with Command-click, Shift-click and Command-A, and clears', (): void => {
+    const rows: ReadonlyArray<MailConversation> = store.rows();
+    const [first, , third]: ReadonlyArray<MailConversation | undefined> = rows;
+    if (first === undefined || third === undefined) {
+      throw new Error('Too few rows.');
+    }
+    store.toggleSelected(first);
+    expect(store.selectedRows().size).toBe(1);
+    store.selectThrough(third);
+    expect(store.selectedRows().size).toBe(3);
+    store.toggleSelected(first);
+    expect(store.selectedRows().size).toBe(2);
+    store.selectAll();
+    expect(store.selectedRows().size).toBe(rows.length);
+    store.clearSelection();
+    expect(store.selectionCount()).toBe(0);
+  });
+
+  it('archives the selection in one request, and puts it back with Undo', async (): Promise<void> => {
+    await store.selectFolder(folderWith(MailFolderRole.Inbox));
+    const before: ReadonlyArray<string> = subjects();
+    store.selectAll();
+    const spy: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.mail, 'applyToMany');
+
+    await store.applyTo(BulkAction.Archive);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(store.rows()).toHaveLength(0);
+    expect(store.selectionCount()).toBe(0);
+
+    await store.undoLast();
+
+    expect([...subjects()].sort()).toEqual([...before].sort());
+  });
+
+  it('moves the open message to Junk, and back', async (): Promise<void> => {
+    await store.open(row('Dinner').latest);
+    await store.junk();
+    expect(subjects().some((subject: string): boolean => subject.includes('Dinner'))).toBe(false);
+
+    await store.selectFolder(folderWith(MailFolderRole.Junk));
+    expect(subjects().some((subject: string): boolean => subject.includes('Dinner'))).toBe(true);
+    store.toggleSelected(row('Dinner'));
+    await store.notJunk();
+    expect(subjects().some((subject: string): boolean => subject.includes('Dinner'))).toBe(false);
+  });
+
+  it('moves the selection to a folder of its account', async (): Promise<void> => {
+    store.toggleSelected(row('Dinner'));
+    await store.moveTo(folderWith(MailFolderRole.Archive));
+    await store.selectFolder(folderWith(MailFolderRole.Archive));
+    expect(subjects().some((subject: string): boolean => subject.includes('Dinner'))).toBe(true);
+  });
+
+  it('narrows and orders the list', (): void => {
+    store.setConversationView(false);
+    const newestFirst: ReadonlyArray<string> = subjects();
+    store.setView({ isUnreadOnly: true, isFlaggedOnly: false, isWithAttachmentsOnly: false, isOldestFirst: false });
+    expect(store.rows().every((conversation: MailConversation): boolean => conversation.unreadCount > 0)).toBe(true);
+    store.setView({ isUnreadOnly: false, isFlaggedOnly: true, isWithAttachmentsOnly: false, isOldestFirst: false });
+    expect(store.rows().every((conversation: MailConversation): boolean => conversation.isFlagged)).toBe(true);
+    store.setView({ isUnreadOnly: false, isFlaggedOnly: false, isWithAttachmentsOnly: true, isOldestFirst: false });
+    expect(store.rows().every((conversation: MailConversation): boolean => conversation.hasAttachments)).toBe(true);
+    store.setView({ isUnreadOnly: false, isFlaggedOnly: false, isWithAttachmentsOnly: false, isOldestFirst: true });
+    expect(subjects()).toEqual([...newestFirst].reverse());
+  });
+
+  it('marks a whole folder read, and empties Deleted Items', async (): Promise<void> => {
+    await store.selectFolder(folderWith(MailFolderRole.Inbox));
+    await store.applyToFolder(FolderAction.MarkAllRead);
+    expect(store.rows().every((conversation: MailConversation): boolean => conversation.unreadCount === 0)).toBe(true);
+
+    await store.open(row('Dinner').latest);
+    await store.remove();
+    await store.selectFolder(folderWith(MailFolderRole.Trash));
+    expect(store.rows().length).toBeGreaterThan(0);
+    await store.applyToFolder(FolderAction.Empty);
+    expect(store.rows()).toHaveLength(0);
+  });
+
+  it('makes a folder three levels deep and files a message into it', async (): Promise<void> => {
+    const named: (name: string) => MailFolder = (name: string): MailFolder => {
+      const found: MailFolder | undefined = store.folders().find((folder: MailFolder): boolean => folder.name === name);
+      if (found === undefined) {
+        throw new Error(`No folder ${name}.`);
+      }
+      return found;
+    };
+    await store.createFolder(pretendAccount.id, 'Projects');
+    await store.createFolder(pretendAccount.id, 'Orbit', named('Projects').id);
+    await store.createFolder(pretendAccount.id, 'Releases', named('Orbit').id);
+    expect(named('Releases').parentId).toBe(named('Orbit').id);
+
+    store.toggleSelected(row('Dinner'));
+    await store.moveTo(named('Releases'));
+    await store.selectFolder(named('Releases'));
+    expect(subjects()).toEqual(['Dinner on Saturday?']);
+
+    await store.renameFolder(named('Releases'), 'Shipped');
+    await store.moveFolder(named('Shipped'), undefined);
+    expect(named('Shipped').parentId).toBeUndefined();
+    await store.deleteFolder(named('Shipped'));
+    expect(store.folders().some((folder: MailFolder): boolean => folder.name === 'Shipped')).toBe(false);
+    expect(store.heading()).toBe('All inboxes');
+  });
+
+  it('opens a message by id, as a clicked notification asks, and ignores ids that aren’t ids', async (): Promise<void> => {
+    const dinner: MailMessageSummary = row('Dinner').latest;
+    await store.openById('../../etc', dinner.id);
+    expect(store.message()).toBeUndefined();
+
+    await store.openById(dinner.accountId, dinner.id);
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+  });
+
+  it('tells the user when a change made offline was put back', (): void => {
+    const show: ReturnType<typeof vi.spyOn> = vi.spyOn(TestBed.inject(PebbleToasts), 'show');
+
+    bridge.mail.refuse('A change made offline couldn’t be made, so it was put back.');
+
+    expect(show).toHaveBeenCalledWith('A change made offline couldn’t be made, so it was put back.', Intent.Warning);
+  });
+
+  it('opens the next unread message', async (): Promise<void> => {
+    await store.openNextUnread();
+    expect(store.message()).toBeDefined();
+  });
+
   it('sends what the user wrote', async (): Promise<void> => {
-    await expect(
-      store.finishCompose({
-        action: ComposeAction.Send,
-        mail: {
-          accountId: pretendAccount.id,
-          mode: ComposeMode.New,
-          to: [{ name: '', address: 'ada@example.com' }],
-          cc: [],
-          bcc: [],
-          subject: 'Hello',
-          body: 'Hi',
-        },
-      }),
-    ).resolves.toBe(true);
+    await expect(store.send(outgoing('ada@example.com'))).resolves.toEqual({ isSent: true });
     expect(bridge.mail.sent).toHaveLength(1);
   });
+
+  it('answers why a send failed, and sends nothing', async (): Promise<void> => {
+    await expect(store.send(outgoing('nobody@bounce.invalid'))).resolves.toEqual({
+      isSent: false,
+      failure: MailSendFailure.Refused,
+    });
+    expect(bridge.mail.sent).toHaveLength(0);
+  });
 });
+
+function outgoing(address: string): OutgoingMail {
+  return {
+    accountId: pretendAccount.id,
+    mode: ComposeMode.New,
+    to: [{ name: '', address }],
+    cc: [],
+    bcc: [],
+    subject: 'Hello',
+    body: 'Hi',
+  };
+}

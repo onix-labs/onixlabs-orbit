@@ -2,6 +2,7 @@ import { z, type ZodType } from 'zod';
 
 import { accountIdSchema } from '../accounts/account-id-schema';
 import { mailAddressSchema } from './mail-address-schema';
+import { MailCategory } from './mail-category';
 import { mailFolderIdSchema } from './mail-folder-id-schema';
 import { mailMessageIdSchema } from './mail-message-id-schema';
 import type { MailMessageSummary } from './mail-message-summary';
@@ -23,4 +24,5 @@ export const mailMessageSummarySchema: ZodType<MailMessageSummary> = z.object({
   isRead: z.boolean(),
   isFlagged: z.boolean(),
   hasAttachments: z.boolean(),
+  category: z.enum(MailCategory).optional(),
 });

@@ -26,22 +26,111 @@
         (selectUnified)="selectUnified()"
         (selectFolder)="selectFolder($event)"
         (compose)="compose(modes.New)"
+        (dropOnFolder)="dropOnFolder($event)"
       />
 
       <section pebbleSplitSecond class="mail__tile mail__list" aria-label="Message list">
         <div class="mail__list-header">
-          <form role="search" class="mail__search" [formGroup]="searchForm" (ngSubmit)="search()">
-            <pebble-text-field
-              label="Search mail"
-              hideLabel
-              icon="search"
-              placeholder="Search mail"
-              data-testid="mail-search"
-              formControlName="query"
-            />
+          <form
+            role="search"
+            class="mail__search"
+            [formGroup]="searchForm"
+            (ngSubmit)="search()"
+            (focusin)="onSearchFocus(true)"
+            (focusout)="onSearchFocus(false)"
+          >
+            <div class="mail__search-row">
+              <pebble-text-field
+                class="mail__search-field"
+                label="Search mail"
+                hideLabel
+                icon="search"
+                placeholder="Search mail"
+                data-testid="mail-search"
+                formControlName="query"
+              />
+              <button
+                type="button"
+                pebble-button
+                title="Filters"
+                data-testid="search-filters-toggle"
+                [attr.aria-expanded]="showFilters()"
+                [size]="small"
+                [variant]="ghost"
+                (click)="showFilters.set(!showFilters())"
+              >
+                <pebble-icon name="filter" label="Filters" />
+              </button>
+            </div>
+            @if (showFilters()) {
+              <div class="mail__filters" data-testid="search-filters">
+                <pebble-select label="Look in" formControlName="scope" [options]="scopeOptions" />
+                <pebble-select label="When" formControlName="period" [options]="periodOptions" />
+                <pebble-text-field label="From" formControlName="from" data-testid="search-from" />
+                <pebble-text-field label="To" formControlName="to" />
+                <div class="mail__filter-chips">
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-unread"
+                    [selected]="unreadOnly()"
+                    (selectedChange)="toggleFilter(unreadOnly)"
+                    >Unread</pebble-chip
+                  >
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-flagged"
+                    [selected]="flaggedOnly()"
+                    (selectedChange)="toggleFilter(flaggedOnly)"
+                    >Flagged</pebble-chip
+                  >
+                  <pebble-chip
+                    selectable
+                    data-testid="filter-attachments"
+                    [selected]="withAttachments()"
+                    (selectedChange)="toggleFilter(withAttachments)"
+                    >Has attachments</pebble-chip
+                  >
+                </div>
+                <button type="submit" pebble-button data-testid="search-apply" [size]="small">Search</button>
+              </div>
+            }
+            @if (isSearchFocused() && searchForm.controls.query.value === '' && recentSearches.list().length > 0) {
+              <div class="mail__recent" data-testid="recent-searches">
+                <pebble-icon name="history" label="Recent searches" />
+                @for (recent of recentSearches.list(); track recent) {
+                  <button
+                    type="button"
+                    class="mail__recent-item"
+                    data-testid="recent-search"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="searchAgain(recent)"
+                  >
+                    {{ recent }}
+                  </button>
+                }
+              </div>
+            }
           </form>
           <div class="mail__list-title">
             <h1 class="mail__heading" data-testid="mail-heading">{{ store.heading() }}</h1>
+            @if (store.isOffline() || store.waiting() > 0) {
+              <span
+                class="mail__offline"
+                data-testid="mail-offline"
+                role="status"
+                [title]="
+                  store.waiting() > 0
+                    ? 'Changes made offline go when the connection is back'
+                    : 'Mail can’t be checked now'
+                "
+              >
+                <pebble-icon name="wifi-slash" />
+                {{ store.isOffline() ? 'Offline' : 'Sending' }}
+                @if (store.waiting() > 0) {
+                  · {{ store.waiting() }} waiting
+                }
+              </span>
+            }
             @if (isSearching()) {
               <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="clearSearch()">
                 Clear
@@ -58,19 +147,323 @@
             >
               <pebble-icon name="refresh" label="Check for new mail" />
             </button>
+            <button
+              type="button"
+              pebble-button
+              title="Keyboard shortcuts"
+              data-testid="shortcut-help-open"
+              [size]="small"
+              [variant]="ghost"
+              (click)="showShortcuts()"
+            >
+              <pebble-icon name="keyboard" label="Keyboard shortcuts" />
+            </button>
             <app-assistant-launcher [part]="assistantPart" />
           </div>
-          <pebble-switch [value]="store.conversationView()" (valueChange)="store.setConversationView($event)">
-            Conversations
-          </pebble-switch>
+          <div class="mail__view">
+            <pebble-select
+              class="mail__view-select"
+              label="Show"
+              hideLabel
+              data-testid="list-show"
+              [options]="showOptions"
+              [value]="shown()"
+              (valueChange)="setShown($event)"
+            />
+            <pebble-select
+              class="mail__view-select"
+              label="Order"
+              hideLabel
+              data-testid="list-sort"
+              [options]="sortOptions"
+              [value]="sortOrder()"
+              (valueChange)="setSortOrder($event)"
+            />
+            <pebble-switch [value]="store.conversationView()" (valueChange)="store.setConversationView($event)">
+              Conversations
+            </pebble-switch>
+          </div>
+          @if (store.categories().length > 0) {
+            <div class="mail__tabs" role="tablist" aria-label="Inbox tabs" data-testid="inbox-tabs">
+              <button
+                type="button"
+                role="tab"
+                class="mail__tab"
+                data-testid="inbox-tab-all"
+                [class.mail__tab--on]="store.category() === undefined"
+                [attr.aria-selected]="store.category() === undefined"
+                (click)="store.setCategory(undefined)"
+              >
+                All
+              </button>
+              @for (category of store.categories(); track category) {
+                <button
+                  type="button"
+                  role="tab"
+                  class="mail__tab"
+                  [attr.data-testid]="'inbox-tab-' + category"
+                  [class.mail__tab--on]="store.category() === category"
+                  [attr.aria-selected]="store.category() === category"
+                  (click)="store.setCategory(category)"
+                >
+                  {{ categoryName(category) }}
+                </button>
+              }
+            </div>
+          }
+          <div class="mail__folder-actions">
+            @if (store.selectedFolder() !== undefined && !isSearching()) {
+              <button
+                type="button"
+                pebble-button
+                data-testid="mark-all-read"
+                [size]="small"
+                [variant]="ghost"
+                (click)="markAllRead()"
+              >
+                <pebble-icon name="checks" />
+                Mark all as read
+              </button>
+            }
+            @if (canEmpty()) {
+              <button
+                type="button"
+                pebble-button
+                data-testid="empty-folder"
+                [size]="small"
+                [variant]="ghost"
+                (click)="empty()"
+              >
+                <pebble-icon name="trash" />
+                Empty {{ store.selectedFolder()?.name }}
+              </button>
+            }
+            <button
+              type="button"
+              pebble-button
+              title="Messages set to send later"
+              data-testid="show-scheduled"
+              [size]="small"
+              [variant]="ghost"
+              (click)="showScheduled()"
+            >
+              <pebble-icon name="paper-plane-tilt" label="Scheduled" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Snoozed messages"
+              data-testid="show-snoozed"
+              [size]="small"
+              [variant]="ghost"
+              (click)="showSnoozed()"
+            >
+              <pebble-icon name="clock" label="Snoozed" />
+            </button>
+            @if (!isSearching()) {
+              <button
+                type="button"
+                pebble-button
+                title="New folder"
+                data-testid="folder-new"
+                [size]="small"
+                [variant]="ghost"
+                (click)="newFolder()"
+              >
+                <pebble-icon name="folder-plus" label="New folder" />
+              </button>
+            }
+            @if (isOwnFolder()) {
+              <button
+                type="button"
+                pebble-button
+                title="Rename folder"
+                data-testid="folder-rename"
+                [size]="small"
+                [variant]="ghost"
+                (click)="renameFolder()"
+              >
+                <pebble-icon name="pencil" label="Rename folder" />
+              </button>
+              <button
+                type="button"
+                pebble-button
+                title="Move folder"
+                data-testid="folder-move"
+                [size]="small"
+                [variant]="ghost"
+                (click)="moveFolder()"
+              >
+                <pebble-icon name="folder-simple-dashed" label="Move folder" />
+              </button>
+              <button
+                type="button"
+                pebble-button
+                title="Delete folder"
+                data-testid="folder-delete"
+                [size]="small"
+                [variant]="ghost"
+                (click)="deleteFolder()"
+              >
+                <pebble-icon name="folder-minus" label="Delete folder" />
+              </button>
+            }
+          </div>
         </div>
 
+        @if (store.selectionCount() > 0) {
+          <div class="mail__bulk" role="toolbar" aria-label="Selected messages" data-testid="bulk-bar">
+            <span class="mail__bulk-count" data-testid="bulk-count" aria-live="polite">
+              {{ store.selectionCount() === 1 ? '1 message' : store.selectionCount() + ' messages' }} selected
+            </span>
+            <button
+              type="button"
+              pebble-button
+              title="Archive"
+              data-testid="bulk-archive"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.applyTo(bulk.Archive)"
+            >
+              <pebble-icon name="archive" label="Archive" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Delete"
+              data-testid="bulk-delete"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.applyTo(bulk.Delete)"
+            >
+              <pebble-icon name="trash" label="Delete" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Move to a folder"
+              data-testid="bulk-move"
+              [size]="small"
+              [variant]="ghost"
+              (click)="chooseFolder()"
+            >
+              <pebble-icon name="folder-simple-dashed" label="Move to a folder" />
+            </button>
+            @if (isInJunk()) {
+              <button
+                type="button"
+                pebble-button
+                title="Not junk"
+                data-testid="bulk-not-junk"
+                [size]="small"
+                [variant]="ghost"
+                (click)="store.notJunk()"
+              >
+                <pebble-icon name="inbox" label="Not junk" />
+              </button>
+            } @else {
+              <button
+                type="button"
+                pebble-button
+                title="Junk"
+                data-testid="bulk-junk"
+                [size]="small"
+                [variant]="ghost"
+                (click)="store.junk()"
+              >
+                <pebble-icon name="alert-octagon" label="Junk" />
+              </button>
+            }
+            <button
+              type="button"
+              pebble-button
+              title="Mark as read"
+              data-testid="bulk-read"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.applyTo(bulk.MarkRead)"
+            >
+              <pebble-icon name="envelope-open" label="Mark as read" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Mark as unread"
+              data-testid="bulk-unread"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.applyTo(bulk.MarkUnread)"
+            >
+              <pebble-icon name="envelope-simple" label="Mark as unread" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              title="Flag"
+              data-testid="bulk-flag"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.applyTo(bulk.Flag)"
+            >
+              <pebble-icon name="flag" label="Flag" />
+            </button>
+            <button
+              type="button"
+              pebble-button
+              class="mail__bulk-clear"
+              data-testid="bulk-clear"
+              [size]="small"
+              [variant]="ghost"
+              (click)="store.clearSelection()"
+            >
+              Clear
+            </button>
+          </div>
+        }
+
+        @if (unsent()[0]; as draft) {
+          <pebble-notice class="mail__notice" heading="Carry on writing?" data-testid="unsent-notice" [intent]="info">
+            You were writing “{{ draft.mail.subject || '(no subject)' }}” when Orbit closed. Its files will need adding
+            again.
+            <button
+              type="button"
+              pebble-button
+              pebbleNoticeActions
+              data-testid="unsent-carry-on"
+              [size]="small"
+              (click)="carryOn(draft)"
+            >
+              Carry on
+            </button>
+            <button
+              type="button"
+              pebble-button
+              pebbleNoticeActions
+              data-testid="unsent-discard"
+              [size]="small"
+              [variant]="ghost"
+              (click)="discardUnsent(draft)"
+            >
+              Discard
+            </button>
+          </pebble-notice>
+        }
         @for (account of store.lapsedAccounts(); track account.id) {
           <pebble-notice class="mail__notice" heading="Sign in again" [intent]="warning">
             {{ account.email }} needs you to sign in again before Orbit can fetch its mail.
             <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="reconnect(account)">
               Sign in
             </button>
+          </pebble-notice>
+        }
+        @if (isSearching() && store.isSearchingServer()) {
+          <p class="mail__search-status" data-testid="searching-accounts" aria-live="polite">
+            Searching your accounts for older mail…
+          </p>
+        }
+        @if (isSearching() && store.isSearchPartial()) {
+          <pebble-notice class="mail__notice" data-testid="search-partial" [intent]="info">
+            Orbit couldn’t reach an account, so only its mail on this computer was searched.
           </pebble-notice>
         }
         @if (store.error(); as error) {
@@ -82,21 +475,29 @@
           </pebble-notice>
         }
 
-        <pebble-scroll-area class="mail__rows" label="Messages">
+        <pebble-scroll-area #rowsArea class="mail__rows" label="Messages" (scroll)="onRowsScroll()">
           @if (store.isLoading() && store.rows().length === 0) {
             <div class="mail__loading"><pebble-spinner label="Loading mail" /></div>
           } @else if (store.rows().length === 0) {
             <pebble-empty-state
               icon="inbox"
               [heading]="emptyHeading()"
-              [text]="
-                isSearching()
-                  ? 'Try other words. Search covers recent mail on this computer.'
-                  : 'No messages in this folder.'
-              "
+              [text]="isSearching() ? 'Try other words, or fewer filters.' : 'No messages in this folder.'"
             />
           } @else {
-            <app-message-list [rows]="store.rows()" [selected]="store.message()" [now]="now" (open)="open($event)" />
+            <app-message-list
+              [rows]="store.rows()"
+              [selected]="store.message()"
+              [now]="now()"
+              [viewport]="viewport()"
+              [footer]="listFooter()"
+              [checked]="store.selectedRows()"
+              [pinned]="store.pinned()"
+              (open)="open($event)"
+              (toggleRow)="store.toggleSelected($event)"
+              (extendTo)="store.selectThrough($event)"
+              (dragRow)="onRowDrag($event)"
+            />
           }
         </pebble-scroll-area>
       </section>
@@ -105,9 +506,14 @@
         @if (store.message(); as message) {
           <app-reading-pane
             [message]="message"
-            [conversation]="store.selectedConversation()"
+            [thread]="store.thread()"
             [imagesShown]="store.imagesShown().has(message.id)"
-            [now]="now"
+            [inlineImages]="store.inlineImages()"
+            [now]="now()"
+            [folders]="store.foldersOf(message.accountId)"
+            [isDraft]="isDraft(message)"
+            (editDraft)="editDraft(message)"
+            (labelChange)="store.setLabel($event)"
             (reply)="compose(modes.Reply)"
             (replyAll)="compose(modes.ReplyAll)"
             (forward)="compose(modes.Forward)"
@@ -118,6 +524,14 @@
             (showImages)="store.showImages()"
             (alwaysShowImages)="store.alwaysShowImages()"
             (saveAttachment)="saveAttachment($event)"
+            (saveAttachmentAs)="store.saveAttachmentAs($event)"
+            (openAttachment)="openAttachment($event)"
+            (previewAttachment)="previewAttachment($event)"
+            (pressAttachment)="store.prepareDrag($event)"
+            (dragAttachment)="store.dragAttachment($event)"
+            (saveAllAttachments)="store.saveAllAttachments()"
+            (cancelTransfer)="store.cancelTransfer($event)"
+            [transfers]="store.transfers()"
             (addToCalendar)="store.addInvitation()"
             (answerInvitation)="store.answerInvitation($event)"
             (createTodo)="store.createTodo()"
@@ -125,6 +539,13 @@
             (openLink)="openLink($event)"
             (openMessage)="open($event)"
             (keyPressed)="onKeydown($event)"
+            (printMessage)="store.print($event)"
+            (savePdf)="store.savePdf($event)"
+            (viewSource)="viewSource(message)"
+            (unsubscribe)="unsubscribe(message)"
+            (snooze)="snooze()"
+            (togglePin)="store.togglePinned(message)"
+            [isPinned]="store.isPinned(message)"
           />
         } @else if (store.isOpening()) {
           <div class="mail__loading"><pebble-spinner label="Opening message" /></div>

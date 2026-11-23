@@ -1,6 +1,11 @@
 import type { AccountRequest } from '@shared/accounts/account-request';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
 import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
+import type { ConnectMailServerRequest } from '@shared/accounts/connect-mail-server-request';
+import { connectMailServerContract } from '@shared/ipc/contracts/connect-mail-server-contract';
+import { guessMailServersContract } from '@shared/ipc/contracts/guess-mail-servers-contract';
+import type { GuessMailServersRequest } from '@shared/mail/guess-mail-servers-request';
+import type { MailServerGuess } from '@shared/mail/mail-server-guess';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import type { ConnectedAccountsListener } from '@shared/accounts/connected-accounts-listener';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
@@ -34,6 +39,14 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
   const add: Invoker<AddAccountRequest, SignInResult> = createInvoker(port, addAccountContract);
   const reconnect: Invoker<AccountRequest, SignInResult> = createInvoker(port, reconnectAccountContract);
   const connectICloud: Invoker<ConnectICloudRequest, SignInResult> = createInvoker(port, connectICloudContract);
+  const connectMailServer: Invoker<ConnectMailServerRequest, SignInResult> = createInvoker(
+    port,
+    connectMailServerContract,
+  );
+  const guessMailServers: Invoker<GuessMailServersRequest, MailServerGuess> = createInvoker(
+    port,
+    guessMailServersContract,
+  );
   const cancelSignIn: Invoker<undefined, boolean> = createInvoker(port, cancelSignInContract);
   const remove: Invoker<AccountRequest, boolean> = createInvoker(port, removeAccountContract);
   const getSignInSettings: Invoker<undefined, SignInSettings> = createInvoker(port, getSignInSettingsContract);
@@ -47,6 +60,8 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
     add: async (request: AddAccountRequest): Promise<SignInResult> => add(request),
     reconnect: async (request: AccountRequest): Promise<SignInResult> => reconnect(request),
     connectICloud: async (request: ConnectICloudRequest): Promise<SignInResult> => connectICloud(request),
+    connectMailServer: async (request: ConnectMailServerRequest): Promise<SignInResult> => connectMailServer(request),
+    guessMailServers: async (request: GuessMailServersRequest): Promise<MailServerGuess> => guessMailServers(request),
     cancelSignIn: async (): Promise<boolean> => cancelSignIn(undefined),
     remove: async (request: AccountRequest): Promise<boolean> => remove(request),
     getSignInSettings: async (): Promise<SignInSettings> => getSignInSettings(undefined),

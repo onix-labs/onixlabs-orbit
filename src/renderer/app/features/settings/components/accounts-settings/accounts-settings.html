@@ -1,8 +1,8 @@
 <pebble-card data-testid="accounts-settings">
   <h2 class="accounts__section">Accounts</h2>
   <p class="accounts__lead">
-    Mail, calendar and to-dos use these accounts (iCloud for calendars only). Their sign-in is locked in this computer’s
-    keychain and never leaves Orbit.
+    Mail, calendar and to-dos use these accounts (iCloud for mail and calendars; other mail accounts for mail). Their
+    sign-in is locked in this computer’s keychain and never leaves Orbit.
   </p>
 
   <pebble-list label="Connected accounts">
@@ -15,6 +15,19 @@
           @if (account.needsSignIn) {
             <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
             <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
+          }
+          @if (hasMail(account)) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Signature for ' + account.email"
+              [attr.data-testid]="'signature-' + account.provider"
+              (click)="editSignature(account)"
+            >
+              Signature
+            </button>
           }
           <button
             type="button"
@@ -37,6 +50,48 @@
       </pebble-list-item>
     }
   </pebble-list>
+
+  <pebble-switch
+    class="accounts__reply-below"
+    data-testid="reply-below-quote"
+    [value]="replyBelowQuote()"
+    (valueChange)="setReplyBelowQuote($event)"
+  >
+    Write mail replies below the quoted message
+  </pebble-switch>
+
+  @if (defaultMailApp(); as mailApp) {
+    <div class="accounts__mail-app" data-testid="default-mail-app">
+      @if (mailApp.isDefault) {
+        <span>Orbit is your Mac’s mail app: email links in other apps open a new message here.</span>
+      } @else if (mailApp.canChange) {
+        <span>Email links in other apps open another mail app.</span>
+        <button
+          type="button"
+          pebble-button
+          [size]="small"
+          data-testid="make-default-mail-app"
+          (click)="makeDefaultMailApp()"
+        >
+          Make Orbit your default mail app
+        </button>
+      } @else {
+        <span>Only the installed Orbit can become your Mac’s mail app.</span>
+      }
+    </div>
+  }
+
+  <pebble-select
+    class="accounts__undo-send"
+    label="Undo Send: hold each message for"
+    data-testid="undo-send"
+    [options]="undoSendOptions"
+    [value]="undoSend()"
+    (valueChange)="setUndoSend($event)"
+  />
+
+  <app-mail-notification-settings [accounts]="accounts()" />
+  <app-mail-storage-settings />
 
   @if (signingIn(); as provider) {
     <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">
@@ -85,6 +140,15 @@
       (click)="addICloud()"
     >
       <pebble-icon name="brand-apple" /> Add iCloud
+    </button>
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-mail-server"
+      [disabled]="signingIn() !== undefined"
+      (click)="addMailServer()"
+    >
+      <pebble-icon name="mail" /> Add another mail account
     </button>
     <button
       type="button"

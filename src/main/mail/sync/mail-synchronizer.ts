@@ -1,7 +1,10 @@
+import type { ConnectionState } from '../outbox/connection-state';
+import { NetworkError } from '../../net/network-error';
 import type { Account } from '@shared/accounts/account';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
@@ -11,6 +14,7 @@ import { AccountSignInRequiredError } from '../../accounts/account-sign-in-requi
 import type { AccountStore } from '../../accounts/account-store';
 import type { AppLogger } from '../../logging/app-logger';
 import type { MailCacheStore } from '../cache/mail-cache-store';
+import type { MailContactStore } from '../contacts/mail-contact-store';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { NewMailAnnouncer } from '../new-mail-announcer';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
@@ -19,9 +23,6 @@ import type { MailProviderRegistry } from '../providers/mail-provider-registry';
 
 /** At most this many pages per folder per sync; the next sync carries on from the cursor. */
 const maximumPages: number = 10;
-
-/** How much earlier than the last sync a message may say it arrived and still count as new. */
-const arrivalMarginMilliseconds: number = 15 * 60_000;
 
 /**
  * Brings the cache up to date with each account: its folders, then each system folder and every
@@ -39,6 +40,17 @@ export class MailSynchronizer {
     private readonly onChanged: (accountId: AccountId) => Promise<void>,
     private readonly logger: AppLogger,
     private readonly now: () => number,
+    private readonly contacts: MailContactStore,
+    /** Hears of unread mail first seen in an inbox or the user's own folder, for notifications. */
+    private readonly onArrived: (
+      account: Account,
+      folder: MailFolder,
+      messages: ReadonlyArray<MailMessageSummary>,
+    ) => Promise<void> = async (): Promise<void> => Promise.resolve(),
+    /** Whether the services can be reached, as each sync finds. */
+    private readonly connection?: ConnectionState,
+    /** Fetches the text of an inbox's recent messages ahead, to read offline. */
+    private readonly fetchAhead?: (account: Account, inbox: MailFolder) => Promise<void>,
   ) {}
 
   public async syncAll(): Promise<void> {
@@ -63,6 +75,13 @@ export class MailSynchronizer {
         }
       }
       this.pausedUntil.delete(account.id);
+      this.connection?.markOnline();
+      const inbox: MailFolder | undefined = folders.find(
+        (folder: MailFolder): boolean => folder.role === MailFolderRole.Inbox,
+      );
+      if (inbox !== undefined) {
+        await this.fetchAhead?.(account, inbox);
+      }
     } catch (error: unknown) {
       this.noteFailure(account, error);
     } finally {
@@ -79,7 +98,7 @@ export class MailSynchronizer {
   public async syncFolder(account: Account, folder: MailFolder): Promise<boolean> {
     const provider: MailProvider = this.providers.for(account);
     const ref: MailFolderRef = { accountId: account.id, folderId: folder.id };
-    const lastSynced: number | undefined = await this.cache.syncedAt(ref);
+    const caughtUp: number | undefined = await this.cache.caughtUpAt(ref);
     let cursor: string | undefined = await this.cache.cursor(ref);
     let changed: boolean = false;
     const arrivals: Array<MailMessageSummary> = [];
@@ -88,26 +107,48 @@ export class MailSynchronizer {
       const inserted: ReadonlyArray<MailMessageSummary> = await this.cache.applySync(ref, result, this.now());
       changed = changed || result.changed.length > 0 || result.removed.length > 0;
       arrivals.push(...inserted);
+      await this.contacts.noteHeard(
+        inserted.flatMap((message: MailMessageSummary): ReadonlyArray<MailAddress> => [message.from, ...message.to]),
+      );
       cursor = result.cursor;
       if (!result.hasMore) {
         break;
       }
     }
-    if (lastSynced !== undefined && folder.role === MailFolderRole.Inbox) {
-      // A first sync can take several rounds to page through older mail; only what arrived since the
-      // last sync (with a margin for clocks) is new.
-      const since: number = lastSynced - arrivalMarginMilliseconds;
+    const isWatched: boolean = folder.role === MailFolderRole.Inbox || folder.role === MailFolderRole.Other;
+    if (caughtUp !== undefined && isWatched) {
+      // A first sync can take several rounds to page through older mail, so only once the folder has
+      // caught up is a message Orbit sees for the first time new, whatever date it carries.
       const unread: Array<MailMessageSummary> = arrivals.filter(
-        (message: MailMessageSummary): boolean => !message.isRead && Date.parse(message.receivedAt) >= since,
+        (message: MailMessageSummary): boolean => !message.isRead,
       );
       if (unread.length > 0) {
-        await this.announcer.announce(account, unread);
+        if (folder.role === MailFolderRole.Inbox) {
+          await this.announcer.announce(account, unread);
+        }
+        await this.tellArrived(account, folder, unread);
       }
     }
     return changed;
   }
 
+  // A notification that can't be shown never stops the sync.
+  private async tellArrived(
+    account: Account,
+    folder: MailFolder,
+    messages: ReadonlyArray<MailMessageSummary>,
+  ): Promise<void> {
+    try {
+      await this.onArrived(account, folder, messages);
+    } catch (error: unknown) {
+      this.logger.warn('mail', 'Could not tell the user of new mail.', error);
+    }
+  }
+
   private noteFailure(account: Account, error: unknown): void {
+    if (error instanceof NetworkError) {
+      this.connection?.markOffline();
+    }
     if (error instanceof AccountSignInRequiredError) {
       this.logger.info('mail', `Not syncing ${account.id} until it signs in again.`);
       return;

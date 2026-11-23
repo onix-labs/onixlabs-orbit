@@ -1,3 +1,8 @@
+import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { Select } from '@pebble/components/select/select';
+import type { SelectOption } from '@pebble/components/select/select-option';
+import type { ComposeSettings } from '@shared/mail/compose-settings';
+import type { DialogRef } from '@angular/cdk/dialog';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -18,12 +23,14 @@ import { Icon } from '@pebble/components/icon/icon';
 import { List } from '@pebble/components/list/list';
 import { ListItem } from '@pebble/components/list-item/list-item';
 import { Notice } from '@pebble/components/notice/notice';
+import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import { AccountCapability } from '@shared/accounts/account-capability';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { googleClientIdPattern } from '@shared/accounts/google-client-id-pattern';
@@ -32,10 +39,17 @@ import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
 import type { SignInResult } from '@shared/accounts/sign-in-result';
 import type { SignInSettings } from '@shared/accounts/sign-in-settings';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { MailSignature } from '@shared/mail/mail-signature';
 import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
+import { MailServerDialog } from '../mail-server-dialog/mail-server-dialog';
+import type { MailServerDialogData } from '../mail-server-dialog/mail-server-dialog-data';
+import { SignatureDialog } from '../signature-dialog/signature-dialog';
+import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
+import { MailStorageSettingsPanel } from '../mail-storage-settings/mail-storage-settings-panel';
+import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
 import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
 import type { SignInSetupControls } from './sign-in-setup-controls';
@@ -51,7 +65,22 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
  */
 @Component({
   selector: 'app-accounts-settings',
-  imports: [ReactiveFormsModule, Avatar, Badge, Button, Card, Icon, List, ListItem, Notice, TextField],
+  imports: [
+    ReactiveFormsModule,
+    Avatar,
+    Badge,
+    Button,
+    Card,
+    Icon,
+    List,
+    ListItem,
+    MailNotificationSettingsPanel,
+    MailStorageSettingsPanel,
+    Select,
+    Notice,
+    Switch,
+    TextField,
+  ],
   templateUrl: './accounts-settings.html',
   styleUrl: './accounts-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +102,21 @@ export class AccountsSettings implements OnInit {
     undefined,
   );
   protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Mail replies go below the quoted original rather than above it. */
+  protected readonly replyBelowQuote: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether Orbit is the Mac's mail app, and whether it can become it from here. */
+  protected readonly defaultMailApp: WritableSignal<DefaultBrowserState | undefined> = signal<
+    DefaultBrowserState | undefined
+  >(undefined);
+  /** How long a sent message is held for Undo, in seconds, as the select names it. */
+  protected readonly undoSend: WritableSignal<string> = signal<string>('0');
+  protected readonly undoSendOptions: ReadonlyArray<SelectOption> = [
+    { value: '0', label: 'Off' },
+    { value: '5', label: '5 seconds' },
+    { value: '10', label: '10 seconds' },
+    { value: '20', label: '20 seconds' },
+    { value: '30', label: '30 seconds' },
+  ];
   protected readonly microsoftError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly googleError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly form: FormGroup<SignInSetupControls>;
@@ -131,10 +175,19 @@ export class AccountsSettings implements OnInit {
     await this.askForICloudPassword({});
   }
 
+  protected async addMailServer(): Promise<void> {
+    this.failure.set(undefined);
+    await this.askForMailServer({});
+  }
+
   protected async reconnect(account: ConnectedAccount): Promise<void> {
     this.failure.set(undefined);
     if (account.provider === AccountProvider.ICloud) {
       await this.askForICloudPassword({ accountId: account.id, email: account.email });
+      return;
+    }
+    if (account.provider === AccountProvider.Imap) {
+      await this.askForMailServer({ accountId: account.id, email: account.email });
       return;
     }
     this.signingIn.set(account.provider);
@@ -147,6 +200,31 @@ export class AccountsSettings implements OnInit {
 
   protected async cancel(): Promise<void> {
     await this.bridge.accounts.cancelSignIn();
+  }
+
+  protected hasMail(account: ConnectedAccount): boolean {
+    return account.capabilities.includes(AccountCapability.Mail);
+  }
+
+  /** Sets the signature the account's new messages end with. */
+  protected async editSignature(account: ConnectedAccount): Promise<void> {
+    let signatures: ReadonlyArray<MailSignature>;
+    try {
+      signatures = await this.bridge.mail.listSignatures();
+    } catch {
+      this.toasts.show('Orbit could not read the signature.', Intent.Danger);
+      return;
+    }
+    const signature: MailSignature = signatures.find(
+      (candidate: MailSignature): boolean => candidate.accountId === account.id,
+    ) ?? { accountId: account.id, text: '', isOnReplies: false };
+    const ref: DialogRef<boolean, SignatureDialog> = this.dialogs.open<boolean, SignatureDialogData, SignatureDialog>(
+      SignatureDialog,
+      { data: { email: account.email, signature }, label: `Signature for ${account.email}`, width: '32rem' },
+    );
+    if ((await firstValueFrom(ref.closed)) === true) {
+      this.toasts.show('Signature saved', Intent.Success);
+    }
   }
 
   protected async remove(account: ConnectedAccount): Promise<void> {
@@ -200,6 +278,19 @@ export class AccountsSettings implements OnInit {
     await this.bridge.app.openExternal({ url: googleCredentials });
   }
 
+  private async askForMailServer(data: MailServerDialogData): Promise<void> {
+    const result: SignInResult | undefined = await firstValueFrom(
+      this.dialogs.open<SignInResult, MailServerDialogData, MailServerDialog>(MailServerDialog, {
+        data,
+        label: data.accountId === undefined ? 'Connect a mail account' : 'Sign in to your mail again',
+        width: '40rem',
+      }).closed,
+    );
+    if (result !== undefined) {
+      this.report(result);
+    }
+  }
+
   private async askForICloudPassword(data: AppleAccountDialogData): Promise<void> {
     const result: SignInResult | undefined = await firstValueFrom(
       this.dialogs.open<SignInResult, AppleAccountDialogData, ICloudDialog>(ICloudDialog, {
@@ -216,6 +307,46 @@ export class AccountsSettings implements OnInit {
   private async load(): Promise<void> {
     this.accounts.set(await this.bridge.accounts.list());
     this.show(await this.bridge.accounts.getSignInSettings());
+    try {
+      const settings: ComposeSettings = await this.bridge.mail.getComposeSettings();
+      this.replyBelowQuote.set(settings.isReplyBelowQuote);
+      this.undoSend.set(String(settings.undoSendSeconds));
+      this.defaultMailApp.set(await this.bridge.mail.getDefaultMailApp());
+    } catch {
+      // The switch shows the default; changing it tries again.
+    }
+  }
+
+  protected async setReplyBelowQuote(isReplyBelowQuote: boolean): Promise<void> {
+    this.replyBelowQuote.set(isReplyBelowQuote);
+    try {
+      await this.bridge.mail.saveComposeSettings({ isReplyBelowQuote, undoSendSeconds: Number(this.undoSend()) });
+    } catch {
+      this.replyBelowQuote.set(!isReplyBelowQuote);
+      this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
+    }
+  }
+
+  protected async makeDefaultMailApp(): Promise<void> {
+    try {
+      this.defaultMailApp.set(await this.bridge.mail.makeDefaultMailApp());
+    } catch {
+      this.toasts.show('Orbit could not become your mail app.', Intent.Danger);
+    }
+  }
+
+  protected async setUndoSend(seconds: string): Promise<void> {
+    const before: string = this.undoSend();
+    this.undoSend.set(seconds);
+    try {
+      await this.bridge.mail.saveComposeSettings({
+        isReplyBelowQuote: this.replyBelowQuote(),
+        undoSendSeconds: Number(seconds),
+      });
+    } catch {
+      this.undoSend.set(before);
+      this.toasts.show('Orbit could not keep that setting.', Intent.Danger);
+    }
   }
 
   private show(settings: SignInSettings): void {

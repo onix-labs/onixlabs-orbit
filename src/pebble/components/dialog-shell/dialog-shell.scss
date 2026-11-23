@@ -13,6 +13,8 @@
   // As tall as the pane allows (PebbleDialog's maxHeight), whatever wraps the shell: dialogs are
   // often a form around it, which has no height of its own. The body scrolls; the actions stay.
   max-height: calc(100vh - 2rem);
+  // A dialog the user can resize (mail's compose window) fills its host; others fit their content.
+  height: var(--pebble-dialog-height, auto);
   box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-lg);
 }
 

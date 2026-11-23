@@ -1,3 +1,4 @@
+import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 
@@ -15,4 +16,10 @@ export interface FolderSyncPage {
   readonly cursor: string | undefined;
   /** Whether another page is waiting now. */
   readonly hasMore: boolean;
+  /**
+   * Every folder each changed message is in, for providers whose messages can be in several (Gmail's
+   * labels). Without it, a message joins the folder synced and stays in any others until their
+   * own syncs say it left.
+   */
+  readonly folderIdsOf?: ReadonlyMap<MailMessageId, ReadonlyArray<MailFolderId>> | undefined;
 }

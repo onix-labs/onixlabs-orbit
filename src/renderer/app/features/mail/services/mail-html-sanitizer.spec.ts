@@ -70,4 +70,39 @@ describe('MailHtmlSanitizer', (): void => {
     expect(mail.styles).toContain('color: brown');
     expect(mail.body).toBe('<h1>News</h1>');
   });
+
+  it('shows a message’s own pictures in place of their cid: names, and nothing else there', (): void => {
+    const pictures: ReadonlyMap<string, string> = new Map<string, string>([
+      ['logo@acme', 'data:image/png;base64,iVBORw0KGgo='],
+      ['chart@acme', 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+'],
+    ]);
+    const mail: SanitizedMail = sanitizer.sanitize(
+      '<img src="cid:Logo@Acme"><img src="cid:chart@acme"><img src="cid:missing@acme">',
+      false,
+      pictures,
+    );
+    expect(mail.body).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+    expect(mail.body).not.toContain('svg');
+    expect(mail.body).not.toContain('cid:');
+    expect(mail.blockedImages).toBe(0);
+  });
+
+  it('folds quoted earlier messages behind Show quoted text, unless that is all there is', (): void => {
+    const reply: SanitizedMail = sanitizer.sanitize(
+      '<p>Sounds good.</p><div class="gmail_quote">On Tue, Sam wrote:<blockquote>Lunch?</blockquote></div>',
+      false,
+    );
+    expect(reply.body).toContain(
+      '<details class="orbit-quoted"><summary>Show quoted text</summary><div class="gmail_quote">',
+    );
+
+    const forward: SanitizedMail = sanitizer.sanitize('<blockquote type="cite">Only the original</blockquote>', false);
+    expect(forward.body).toContain('<details class="orbit-quoted" open="">');
+  });
+
+  it('tells a designed message from a plain one, for dark mode', (): void => {
+    expect(sanitizer.sanitize('<p>Hi</p>', false).isDesigned).toBe(false);
+    expect(sanitizer.sanitize('<table bgcolor="#fff"><tr><td>Hi</td></tr></table>', false).isDesigned).toBe(true);
+    expect(sanitizer.sanitize('<div style="background: #fafafa">Hi</div>', false).isDesigned).toBe(true);
+  });
 });

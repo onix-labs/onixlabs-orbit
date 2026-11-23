@@ -1,0 +1,24 @@
+<form class="picker" data-testid="move-picker" (submit)="chooseFirst($event)">
+  <pebble-dialog [heading]="heading">
+    <pebble-text-field label="Find a folder" icon="search" data-testid="move-picker-search" [formControl]="filter" />
+    <ul class="picker__folders" aria-label="Folders">
+      @for (choice of matches(); track choice.path) {
+        <li>
+          <button
+            type="button"
+            class="picker__folder"
+            data-testid="move-picker-folder"
+            [attr.data-folder]="choice.path"
+            (click)="choose(choice)"
+          >
+            <pebble-icon name="folder" />
+            <span class="picker__name">{{ choice.path }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="picker__none">No folder by that name.</li>
+      }
+    </ul>
+    <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="cancel()">Cancel</button>
+  </pebble-dialog>
+</form>

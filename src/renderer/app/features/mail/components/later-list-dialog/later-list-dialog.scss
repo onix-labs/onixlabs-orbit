@@ -1,0 +1,39 @@
+:host {
+  display: block;
+}
+
+.later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.later__line {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.later__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.later__title,
+.later__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.later__detail,
+.later__when,
+.later__empty {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}

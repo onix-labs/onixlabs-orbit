@@ -15,4 +15,5 @@ export const messageColumns: string = [
   'm.is_read AS isRead',
   'm.is_flagged AS isFlagged',
   'm.has_attachments AS hasAttachments',
+  'm.category AS category',
 ].join(', ');

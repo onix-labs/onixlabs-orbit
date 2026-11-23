@@ -104,4 +104,23 @@ describe('SyncScheduler', (): void => {
     expect(finished).toBe(true);
     await running;
   });
+
+  it('wakes in time for something due sooner than the next sync', (): void => {
+    const timer: ManualTimer = new ManualTimer();
+    const clock: { at: number } = { at: 0 };
+    const scheduler: SyncScheduler = new SyncScheduler(
+      timer,
+      async (): Promise<void> => Promise.resolve(),
+      180_000,
+      (): number => 0.5,
+      createSilentLogger(),
+      (): number => clock.at,
+    );
+    scheduler.start(180_000);
+
+    scheduler.wakeIn(10_000);
+    scheduler.wakeIn(60_000);
+
+    expect(timer.waits).toEqual([180_000, 10_000]);
+  });
 });

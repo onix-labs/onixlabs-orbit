@@ -12,4 +12,5 @@ export const mailAttachmentSchema: ZodType<MailAttachment> = z.object({
   contentType: z.string().max(256),
   size: z.int().nonnegative(),
   isInline: z.boolean(),
+  contentId: z.string().max(256).optional(),
 });

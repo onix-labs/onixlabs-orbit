@@ -45,6 +45,30 @@
   flex: 1;
 }
 
+.sidebar__item {
+  padding-inline-start: calc(var(--sidebar-depth, 0) * 0.875rem);
+}
+
+.sidebar__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.sidebar__fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  color: var(--pebble-text-muted);
+  cursor: pointer;
+}
+
+.sidebar__drop {
+  border-radius: var(--pebble-radius-md);
+  background: color-mix(in srgb, var(--pebble-primary) 14%, transparent);
+}
+
 .sidebar__count {
   color: var(--pebble-primary);
   font-size: var(--pebble-text-sm);

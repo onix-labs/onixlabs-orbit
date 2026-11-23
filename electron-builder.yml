@@ -17,6 +17,11 @@ protocols:
       - http
       - https
     role: Viewer
+  # And the Mac's mail app: email links from other apps start a message (Settings › Accounts makes it the default).
+  - name: Email address
+    schemes:
+      - mailto
+    role: Editor
 mac:
   category: public.app-category.productivity
   # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.

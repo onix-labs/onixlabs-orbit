@@ -15,4 +15,5 @@ export const mailFolderSchema: ZodType<MailFolder> = z.object({
   role: z.enum(MailFolderRole),
   unreadCount: z.int().nonnegative(),
   totalCount: z.int().nonnegative(),
+  parentId: mailFolderIdSchema.optional(),
 });

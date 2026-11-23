@@ -1,38 +1,61 @@
-<pebble-list flush label="Messages" data-testid="message-list">
-  @for (row of rows(); track row.latest.accountId + row.latest.id) {
-    <pebble-list-item
-      interactive
-      data-testid="message-row"
-      [selected]="isSelected(row)"
-      (activated)="open.emit(row.latest)"
-    >
-      <pebble-avatar pebbleListLeading [name]="senderOf(row)" />
-      <span class="row" [class.row--unread]="row.unreadCount > 0">
-        <span class="row__top">
-          <span class="row__sender">{{ senderOf(row) }}</span>
-          @if (row.messages.length > 1) {
-            <span class="row__count" [attr.aria-label]="row.messages.length + ' messages'">{{
-              row.messages.length
-            }}</span>
-          }
+<div class="list__space" [style.height.px]="rows().length * rowHeight">
+  <pebble-list
+    flush
+    label="Messages"
+    data-testid="message-list"
+    class="list__rows"
+    [style.transform]="'translateY(' + start() * rowHeight + 'px)'"
+  >
+    @for (row of visible(); track row.latest.accountId + row.latest.id) {
+      <pebble-list-item
+        class="list__row"
+        interactive
+        data-testid="message-row"
+        draggable="true"
+        [class.list__row--checked]="isChecked(row)"
+        [attr.data-checked]="isChecked(row) ? '' : null"
+        [selected]="isSelected(row) || isChecked(row)"
+        (click)="onClick($event, row)"
+        (dragstart)="onDragStart($event, row)"
+      >
+        @if (isChecked(row)) {
+          <pebble-icon pebbleListLeading class="row__check" name="check-circle" filled label="Selected" />
+        } @else {
+          <pebble-avatar pebbleListLeading [name]="senderOf(row)" />
+        }
+        <span class="row" [class.row--unread]="row.unreadCount > 0">
+          <span class="row__top">
+            <span class="row__sender">{{ senderOf(row) }}</span>
+            @if (row.messages.length > 1) {
+              <span class="row__count" [attr.aria-label]="row.messages.length + ' messages'">{{
+                row.messages.length
+              }}</span>
+            }
+          </span>
+          <span class="row__subject">{{ row.latest.subject || '(no subject)' }}</span>
+          <span class="row__preview">{{ row.latest.preview }}</span>
         </span>
-        <span class="row__subject">{{ row.latest.subject || '(no subject)' }}</span>
-        <span class="row__preview">{{ row.latest.preview }}</span>
-      </span>
-      <span pebbleListTrailing class="row__meta">
-        <time class="row__date" [attr.datetime]="row.latest.receivedAt">{{ dateOf(row) }}</time>
-        <span class="row__icons">
-          @if (row.unreadCount > 0) {
-            <span class="row__unread" role="img" aria-label="Unread"></span>
-          }
-          @if (row.isFlagged) {
-            <pebble-icon class="row__flag" name="flag" label="Flagged" />
-          }
-          @if (row.hasAttachments) {
-            <pebble-icon name="paperclip" label="Has attachments" />
-          }
+        <span pebbleListTrailing class="row__meta">
+          <time class="row__date" [attr.datetime]="row.latest.receivedAt">{{ dateOf(row) }}</time>
+          <span class="row__icons">
+            @if (row.unreadCount > 0) {
+              <span class="row__unread" role="img" aria-label="Unread"></span>
+            }
+            @if (isPinned(row)) {
+              <pebble-icon class="row__pin" name="push-pin" filled label="Pinned" />
+            }
+            @if (row.isFlagged) {
+              <pebble-icon class="row__flag" name="flag" label="Flagged" />
+            }
+            @if (row.hasAttachments) {
+              <pebble-icon name="paperclip" label="Has attachments" />
+            }
+          </span>
         </span>
-      </span>
-    </pebble-list-item>
-  }
-</pebble-list>
+      </pebble-list-item>
+    }
+  </pebble-list>
+</div>
+@if (footer(); as text) {
+  <p class="list__footer" data-testid="message-list-footer" aria-live="polite">{{ text }}</p>
+}

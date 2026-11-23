@@ -2,6 +2,33 @@
   display: block;
 }
 
+.list__space {
+  position: relative;
+}
+
+.list__rows {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+}
+
+// Every row the same height, so only the rows on screen need drawing.
+.list__row {
+  --pebble-list-item-padding: var(--pebble-space-2) var(--pebble-space-4);
+
+  box-sizing: border-box;
+  height: 80px;
+  overflow: hidden;
+}
+
+.list__footer {
+  margin: 0;
+  padding: var(--pebble-space-4);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  text-align: center;
+}
+
 .row {
   display: flex;
   flex-direction: column;
@@ -71,6 +98,16 @@
   height: 0.5rem;
   border-radius: var(--pebble-radius-pill);
   background: var(--pebble-primary);
+}
+
+.row__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  color: var(--pebble-primary);
+  font-size: 1.5rem;
 }
 
 .row__flag {

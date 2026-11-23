@@ -1,3 +1,4 @@
+import { mailUnsubscribeSchema } from '@shared/mail/mail-unsubscribe-schema';
 import { mailAddressSchema } from '@shared/mail/mail-address-schema';
 import { mailAttachmentSchema } from '@shared/mail/mail-attachment-schema';
 import { mailBodySchema } from '@shared/mail/mail-body-schema';
@@ -15,4 +16,5 @@ export const mailMessageDetailSchema: ZodType<MailMessageDetail> = z.object({
   attachments: z.array(mailAttachmentSchema),
   meetingLinks: z.array(z.string()),
   invitationUid: z.string().optional(),
+  unsubscribe: mailUnsubscribeSchema.optional(),
 });

@@ -24,6 +24,7 @@ export class MailProviderRegistry {
   }
 
   public forget(accountId: AccountId): void {
+    void this.providers.get(accountId)?.close();
     this.providers.delete(accountId);
   }
 }

@@ -45,6 +45,8 @@ import { Migrator } from '../storage/migrator';
 import { WorkerDatabase } from '../storage/worker-database';
 import { WebSessions } from '../web/web-sessions';
 import { AppWindows } from '../windows/app-windows';
+import { AppBadgeTotals } from '../dock/app-badge-totals';
+import { ElectronAppBadge } from '../dock/electron-app-badge';
 import { windowBackgroundFor } from '../windows/window-background-for';
 import { WindowFactory } from '../windows/window-factory';
 import { ElectronDefaultApps } from '../system/electron-default-apps';
@@ -150,6 +152,7 @@ export class Application {
       webSessions: new WebSessions(),
       menu: new AppMenuExtensions(),
       windows,
+      badges: new AppBadgeTotals(new ElectronAppBadge()),
       incomingLinks: this.incomingLinks,
       defaultApps: new ElectronDefaultApps(),
       logger: this.logger,

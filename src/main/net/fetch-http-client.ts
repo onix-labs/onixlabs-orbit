@@ -17,9 +17,12 @@ export class FetchHttpClient extends HttpClient {
       response = await fetch(request.url, {
         method: request.method,
         headers: request.headers,
-        body: request.body ?? null,
+        body: request.binaryBody ?? request.body ?? null,
         redirect: request.manualRedirects === true ? 'manual' : 'error',
-        signal: AbortSignal.timeout(timeoutMilliseconds),
+        signal:
+          request.signal === undefined
+            ? AbortSignal.timeout(timeoutMilliseconds)
+            : AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMilliseconds)]),
       });
     } catch (error: unknown) {
       const [message, isTimeout] = describeNetworkFailure(new URL(request.url).host, error);
@@ -29,13 +32,14 @@ export class FetchHttpClient extends HttpClient {
     response.headers.forEach((value: string, name: string): void => {
       headers.set(name.toLowerCase(), value);
     });
-    let body: string;
     try {
-      body = await response.text();
+      if (request.asBytes === true) {
+        return { status: response.status, headers, body: '', bytes: new Uint8Array(await response.arrayBuffer()) };
+      }
+      return { status: response.status, headers, body: await response.text() };
     } catch (error: unknown) {
       const [message, isTimeout] = describeNetworkFailure(new URL(request.url).host, error);
       throw new NetworkError(message, isTimeout, { cause: error });
     }
-    return { status: response.status, headers, body };
   }
 }

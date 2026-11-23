@@ -1,26 +1,166 @@
-<form class="compose" data-testid="compose-dialog" [formGroup]="form" (ngSubmit)="send()">
-  <pebble-dialog [heading]="heading">
-    <div class="compose__fields">
+<form
+  class="compose"
+  data-testid="compose-dialog"
+  [formGroup]="form"
+  (ngSubmit)="send()"
+  (dragover)="allowDrop($event)"
+  (drop)="dropFiles($event)"
+>
+  <pebble-dialog hideClose [heading]="heading">
+    <fieldset class="compose__fields" [disabled]="isBusy()">
       <pebble-select label="From" formControlName="accountId" [options]="accountOptions" [error]="accountError()" />
-      <pebble-text-field label="To" placeholder="name@example.com, …" formControlName="to" [error]="toError()" />
-      <pebble-text-field label="Cc" formControlName="cc" [error]="ccError()" />
-      <pebble-text-field label="Bcc" formControlName="bcc" [error]="bccError()" />
+      <app-address-field
+        label="To"
+        placeholder="name@example.com, …"
+        formControlName="to"
+        [book]="book"
+        [error]="toError()"
+      />
+      <app-address-field label="Cc" formControlName="cc" [book]="book" [error]="ccError()" />
+      <app-address-field label="Bcc" formControlName="bcc" [book]="book" [error]="bccError()" />
       <pebble-text-field label="Subject" formControlName="subject" />
-      <pebble-text-area label="Message" formControlName="body" autoGrow [hint]="bodyHint" [rows]="10" />
-    </div>
+      @if (form.controls.isPlainText.value) {
+        <pebble-text-area label="Message" formControlName="body" autoGrow [rows]="10" (paste)="pasteFiles($event)" />
+      } @else {
+        <app-mail-editor
+          formControlName="body"
+          label="Message"
+          [pictureStager]="pictureStager"
+          (filesPasted)="filesPasted($event)"
+        />
+      }
+      <pebble-switch
+        data-testid="compose-plain-text"
+        [value]="form.controls.isPlainText.value"
+        (valueChange)="setPlainText($event)"
+      >
+        Plain text
+      </pebble-switch>
+      <div class="compose__files" data-testid="compose-files">
+        @for (attachment of forwarded(); track attachment.id) {
+          <pebble-chip
+            icon="paperclip"
+            data-testid="compose-forwarded-file"
+            removable
+            [removeLabel]="'Remove ' + attachment.name"
+            (removed)="removeForwarded(attachment)"
+          >
+            {{ attachment.name }} <span class="compose__size">{{ forwardedSize(attachment) }}</span>
+          </pebble-chip>
+        }
+        @for (file of attachments.files(); track file.id) {
+          <pebble-chip
+            icon="paperclip"
+            data-testid="compose-file"
+            removable
+            [removeLabel]="'Remove ' + file.name"
+            (removed)="removeFile(file)"
+          >
+            {{ file.name }} <span class="compose__size">{{ sizeOf(file) }}</span>
+          </pebble-chip>
+        }
+        @if (attachments.adding() > 0) {
+          <span class="compose__adding" data-testid="compose-adding">Adding files…</span>
+        }
+        <button type="button" pebble-button data-testid="compose-attach" [variant]="ghost" (click)="fileInput.click()">
+          <pebble-icon name="paperclip" /> Attach files
+        </button>
+        <input
+          #fileInput
+          class="compose__file-input"
+          type="file"
+          multiple
+          tabindex="-1"
+          aria-hidden="true"
+          data-testid="compose-file-input"
+          (change)="chooseFiles($event)"
+        />
+      </div>
+      @if (attachments.problem(); as problem) {
+        <pebble-notice data-testid="compose-file-problem" [intent]="warning">{{ problem }}</pebble-notice>
+      }
+      @if (limitWarning(); as text) {
+        <pebble-notice data-testid="compose-too-large" [intent]="warning">{{ text }}</pebble-notice>
+      }
+    </fieldset>
+    @if (failure(); as text) {
+      <pebble-notice
+        class="compose__failure"
+        heading="Your message is still here"
+        role="alert"
+        data-testid="compose-failure"
+        [intent]="danger"
+      >
+        {{ text }}
+        <button type="button" pebble-button pebbleNoticeActions data-testid="compose-retry" (click)="send()">
+          Try again
+        </button>
+        <button
+          type="button"
+          pebble-button
+          pebbleNoticeActions
+          data-testid="compose-failure-save-draft"
+          (click)="saveDraft()"
+        >
+          Save as draft
+        </button>
+      </pebble-notice>
+    }
+    <span class="compose__saved" pebbleDialogActions data-testid="compose-draft-status" aria-live="polite">
+      @switch (draftStatus()) {
+        @case (statuses.Saving) {
+          Saving…
+        }
+        @case (statuses.Saved) {
+          Saved
+        }
+        @case (statuses.SavedHere) {
+          Saved on this computer
+        }
+      }
+    </span>
     <button
       type="button"
       pebble-button
       pebbleDialogActions
       data-testid="compose-discard"
       [variant]="ghost"
+      [disabled]="isBusy()"
       (click)="discard()"
     >
       Discard
     </button>
-    <button type="button" pebble-button pebbleDialogActions data-testid="compose-save-draft" (click)="saveDraft()">
+    <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      data-testid="compose-save-draft"
+      [disabled]="isBusy()"
+      (click)="saveDraft()"
+    >
       Save draft
     </button>
-    <button type="submit" pebble-button pebbleDialogActions data-testid="compose-send" [variant]="primary">Send</button>
+    <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      title="Send later"
+      data-testid="compose-send-later"
+      [variant]="ghost"
+      [disabled]="isBusy()"
+      (click)="sendLater()"
+    >
+      <pebble-icon name="clock" label="Send later" />
+    </button>
+    <button
+      type="submit"
+      pebble-button
+      pebbleDialogActions
+      data-testid="compose-send"
+      [variant]="primary"
+      [disabled]="isBusy()"
+    >
+      {{ isSending() ? 'Sending…' : 'Send' }}
+    </button>
   </pebble-dialog>
 </form>

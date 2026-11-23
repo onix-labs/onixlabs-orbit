@@ -8,4 +8,5 @@ export interface FolderRow {
   readonly role: string;
   readonly unreadCount: number;
   readonly totalCount: number;
+  readonly parentId: string | null;
 }

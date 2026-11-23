@@ -31,8 +31,9 @@ test('reads a message and forwards it with the subject and text carried over', a
     const dialog: Locator = orbit.window.getByTestId('compose-dialog');
     await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('');
     await expect(dialog.getByLabel('Subject')).toHaveValue('Fwd: Dinner on Saturday?');
-    // The mail service adds the message being forwarded below what is written, and the box says so.
-    await expect(dialog).toContainText('The forwarded message goes below what you write.');
+    // The message being forwarded shows in the window, below where the user writes, as it is sent.
+    await expect(dialog.getByTestId('mail-editor')).toContainText('Forwarded message');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('cedar-and-salt');
     await dialog.getByLabel('To', { exact: true }).fill('ada@example.com');
     await dialog.getByTestId('compose-send').click();
     await expect(orbit.window.getByText('Message sent')).toBeVisible();

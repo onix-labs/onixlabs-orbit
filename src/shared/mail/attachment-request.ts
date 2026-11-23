@@ -6,4 +6,6 @@ import type { MessageRef } from './message-ref';
  */
 export interface AttachmentRequest extends MessageRef {
   readonly attachmentId: MailAttachmentId;
+  /** The window's own id for fetching it, to follow its progress and cancel it. */
+  readonly transferId?: string | undefined;
 }
