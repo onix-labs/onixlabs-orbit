@@ -63,11 +63,11 @@ test('opens a mailto link in a web page as a new message, filled in', async (): 
     await clickLink(await ui.webPage('/app-links'), '#mail');
     await expect(orbit.window).toHaveURL(/\/mail/);
     const dialog: Locator = orbit.window.getByTestId('compose-dialog');
-    await expect(dialog.getByLabel('To', { exact: true })).toHaveValue('ada@example.com');
     await expect(dialog.getByLabel('Subject')).toHaveValue('Hello Ada');
-    await expect(dialog.getByLabel('Message', { exact: true })).toHaveValue(/^See you soon/);
-    // A page can't hide a recipient in a blind copy.
-    await expect(dialog.getByLabel('Bcc', { exact: true })).toHaveValue('');
+    await expect(dialog.getByTestId('mail-editor')).toContainText('See you soon');
+    // A page can't hide a recipient in a blind copy: its one address is the only one in any field.
+    await expect(dialog.getByTestId('address-chip')).toHaveCount(1);
+    await expect(dialog.getByTestId('address-chip')).toContainText('ada@example.com');
   } finally {
     await orbit.dispose();
     await site.stop();

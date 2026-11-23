@@ -1,3 +1,5 @@
+import { safeMailtoUrl } from '@shared/web/safe-mailto-url';
+
 import type { AppLogger } from '../../logging/app-logger';
 import { hostOf } from '../host-of';
 import { originOf } from '../permissions/origin-of';
@@ -57,7 +59,12 @@ export class AppLinkGate extends AppLinkHandler {
       return;
     }
     if (kind === AppLinkKind.Mail) {
-      this.prompter.compose(link.contentsId, link.url);
+      const safe: string | undefined = safeMailtoUrl(link.url);
+      if (safe === undefined) {
+        this.logger.warn('browser', `Refused an email link from ${origin} that can't be read.`);
+      } else {
+        this.prompter.compose(link.contentsId, safe);
+      }
       return;
     }
     await this.openInApp(link, origin);

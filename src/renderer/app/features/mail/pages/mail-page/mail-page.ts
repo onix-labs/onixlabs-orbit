@@ -71,6 +71,7 @@ import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MailtoDraft } from '@shared/mail/mailto-draft';
 import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import { parseMailtoUrl } from '@shared/mail/parse-mailto-url';
+import { safeMailtoUrl } from '@shared/web/safe-mailto-url';
 import { firstValueFrom } from 'rxjs';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
@@ -731,7 +732,8 @@ export class MailPage implements OnInit {
 
   protected async openLink(url: string): Promise<void> {
     if ((await this.links.open(url)) === MailLinkKind.Mail) {
-      await this.compose(ComposeMode.New, parseMailtoUrl(url));
+      // A message's link, like a web page's, can't add a blind copy.
+      await this.compose(ComposeMode.New, parseMailtoUrl(safeMailtoUrl(url) ?? ''));
     }
   }
 
@@ -771,7 +773,7 @@ export class MailPage implements OnInit {
       return;
     }
     if (way.mailto !== undefined) {
-      await this.compose(ComposeMode.New, parseMailtoUrl(way.mailto));
+      await this.compose(ComposeMode.New, parseMailtoUrl(safeMailtoUrl(way.mailto) ?? ''));
       return;
     }
     if (way.web !== undefined) {

