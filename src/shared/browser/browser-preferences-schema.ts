@@ -10,4 +10,9 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   pdfs: z.enum(PdfHandling),
   blockAds: z.boolean(),
   blockAdsInDockedApps: z.boolean(),
+  sleepTabsAfterMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .max(24 * 60),
 });

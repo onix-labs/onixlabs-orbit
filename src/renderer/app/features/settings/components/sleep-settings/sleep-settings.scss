@@ -1,0 +1,10 @@
+:host {
+  display: block;
+}
+
+.sleep__heading {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}

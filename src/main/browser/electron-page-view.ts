@@ -14,6 +14,8 @@ import { isWebUrl } from './is-web-url';
 import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
+import { keepTabHistory } from './keep-tab-history';
+import type { TabHistory } from './tab-history';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
 import type { SignInCredentials } from './page-prompts/sign-in-credentials';
 import { UnresponsiveChoice } from './page-prompts/unresponsive-choice';
@@ -289,6 +291,38 @@ export class ElectronPageView extends PageView {
 
   public inspect(): void {
     this.contents.openDevTools({ mode: 'detach' });
+  }
+
+  public history(): TabHistory | undefined {
+    if (this.contents.isDestroyed()) {
+      return undefined;
+    }
+    const entries: ReadonlyArray<Electron.NavigationEntry> = this.contents.navigationHistory.getAllEntries();
+    return keepTabHistory(
+      entries.map((entry: Electron.NavigationEntry): { url: string; title: string } => ({
+        url: entry.url,
+        title: entry.title,
+      })),
+      this.contents.navigationHistory.getActiveIndex(),
+    );
+  }
+
+  public restoreHistory(history: TabHistory): void {
+    const kept: TabHistory | undefined = keepTabHistory(history.entries, history.index);
+    if (kept === undefined || this.contents.isDestroyed()) {
+      return;
+    }
+    void this.contents.navigationHistory
+      .restore({
+        entries: kept.entries.map((entry: { url: string; title: string }) => ({ ...entry })),
+        index: kept.index,
+      })
+      .catch((error: unknown): void => {
+        this.logger.debug(
+          'browser',
+          `A restored page did not load: ${error instanceof Error ? error.message : 'unknown'}`,
+        );
+      });
   }
 
   public observe(observer: PageViewObserver): void {

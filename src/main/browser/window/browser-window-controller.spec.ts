@@ -367,6 +367,7 @@ describe('BrowserWindowController', (): void => {
       siteIcons: new NoSiteIconRecorder(),
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
+      now: Date.now,
     });
     dockedPages = new FakeDockedPages();
     controller = new BrowserWindowController({

@@ -9,6 +9,7 @@ export enum AppCommand {
   CloseTab = 'close-tab',
   CloseWindow = 'close-window',
   ReopenClosedTab = 'reopen-closed-tab',
+  ReopenClosedWindow = 'reopen-closed-window',
   FocusAddress = 'focus-address',
   Find = 'find',
   FindNext = 'find-next',

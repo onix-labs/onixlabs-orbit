@@ -1,0 +1,11 @@
+<pebble-card>
+  <h2 class="sleep__heading">Tabs</h2>
+  <pebble-select
+    label="Put tabs not looked at to sleep"
+    hint="A sleeping tab frees its memory and loads again when you show it. Pinned tabs, and tabs playing sound, holding typed text or using a camera, microphone or screen, never sleep."
+    data-testid="sleep-tabs-after"
+    [options]="options"
+    [value]="minutes()"
+    (valueChange)="choose($event)"
+  />
+</pebble-card>

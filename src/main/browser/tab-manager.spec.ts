@@ -9,6 +9,7 @@ import { unlockedWindow } from '@shared/browser/unlocked-window';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CertificateGate } from './certificates/certificate-gate';
+import type { TabHistory } from './tab-history';
 import { HstsHosts } from './certificates/hsts-hosts';
 import { MemoryZoomLevels } from './memory-zoom-levels';
 import type { PageBounds } from '@shared/browser/page-bounds';
@@ -30,6 +31,7 @@ describe('TabManager', (): void => {
   let siteIcons: RecordingSiteIcons;
   let tabs: TabManager;
   let newTabUrl: string | undefined;
+  let time: number;
 
   beforeEach((): void => {
     views = new FakePageViewFactory();
@@ -38,6 +40,7 @@ describe('TabManager', (): void => {
     zoom = new MemoryZoomLevels();
     siteIcons = new RecordingSiteIcons();
     newTabUrl = undefined;
+    time = 0;
     tabs = new TabManager({
       views,
       ids: new TabIdSource(),
@@ -50,6 +53,7 @@ describe('TabManager', (): void => {
       siteIcons,
       isPrivate: false,
       certificates: new CertificateGate(new HstsHosts()),
+      now: (): number => time,
     });
   });
 
@@ -347,6 +351,69 @@ describe('TabManager', (): void => {
       tabs.openWhenReady('https://second.example/');
       expect(urls()).toEqual(['https://link.example/', 'https://second.example/']);
       expect(tabs.activeTab?.url).toBe('https://second.example/');
+    });
+
+    describe('sleeping tabs', (): void => {
+      const history: TabHistory = {
+        entries: [
+          { url: 'https://a.example/', title: 'A' },
+          { url: 'https://b.example/', title: 'B' },
+        ],
+        index: 1,
+      };
+
+      it('puts a tab not looked at to sleep, and wakes it with its history when shown', (): void => {
+        tabs.ensureTab();
+        views.at(0).keptHistory = history;
+        tabs.newTab('b.example');
+        time = 60_000;
+        expect(tabs.sleepIdle(30_000)).toBe(1);
+        expect(views.at(0).isClosed).toBe(true);
+        expect(views.views).toHaveLength(3);
+        expect(views.at(2).loaded).toEqual([]);
+        tabs.activate(id(0));
+        expect(views.at(2).restored).toEqual([history]);
+        expect(tabs.state.tabs[0]?.url).toBe(home);
+      });
+
+      it('leaves the tab showing, pinned tabs, sound, typed text and devices alone', (): void => {
+        tabs.ensureTab();
+        tabs.newTab('pinned.example');
+        tabs.setPinned(id(1), true);
+        tabs.newTab('sound.example');
+        views.at(2).report({ url: 'https://sound.example/', isAudible: true });
+        tabs.newTab('typed.example');
+        tabs.pageBusy(views.at(3).contentsId);
+        tabs.newTab('showing.example');
+        time = 60_000;
+        // Only the home page's tab sleeps.
+        expect(tabs.sleepIdle(30_000)).toBe(1);
+        expect(views.at(0).isClosed).toBe(true);
+        expect([1, 2, 3, 4].map((index: number): boolean => views.at(index).isClosed)).toEqual([
+          false,
+          false,
+          false,
+          false,
+        ]);
+      });
+
+      it('lets a tab rest until it has gone unseen long enough', (): void => {
+        tabs.ensureTab();
+        tabs.newTab('b.example');
+        time = 10_000;
+        expect(tabs.sleepIdle(30_000)).toBe(0);
+      });
+    });
+
+    it('reopens a closed tab with its back and forward list, and keeps that list in the session', (): void => {
+      tabs.ensureTab();
+      tabs.newTab('b.example');
+      const history: TabHistory = { entries: [{ url: 'https://b.example/', title: 'B' }], index: 0 };
+      views.at(1).keptHistory = history;
+      expect(tabs.snapshot().tabs[1]?.history).toEqual(history);
+      tabs.close(id(1));
+      tabs.reopenClosed();
+      expect(views.at(2).restored).toEqual([history]);
     });
 
     it('keeps the address it is loading while the page has none yet', (): void => {

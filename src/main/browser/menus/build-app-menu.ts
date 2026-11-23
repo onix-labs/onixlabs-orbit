@@ -137,6 +137,7 @@ export function buildAppMenu(
         { label: 'Forward', command: AppCommand.Forward, accelerator: 'CmdOrCtrl+]' },
         separator,
         { label: 'Show All History', command: AppCommand.ShowHistory, accelerator: 'CmdOrCtrl+Y' },
+        { label: 'Reopen Closed Window', command: AppCommand.ReopenClosedWindow },
       ],
     },
     {

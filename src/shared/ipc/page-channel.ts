@@ -13,6 +13,8 @@ export enum PageChannel {
    * which the page's own scripts can't make), so a link to another app may follow from it.
    */
   Activated = 'page:activated',
+  /** Page to main process: the user typed into the page, so its tab mustn't sleep. */
+  Typed = 'page:typed',
   /** Page to main process, waiting for the answer: the page called `prompt()`. */
   Prompt = 'page:prompt',
   /** Page to main process: a passkey request was declined because Orbit can't use passkeys yet. */

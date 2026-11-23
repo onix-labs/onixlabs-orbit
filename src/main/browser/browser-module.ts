@@ -45,6 +45,7 @@ import { MemoryAppLinkAnswers } from './app-links/memory-app-link-answers';
 import { UserActivations } from './app-links/user-activations';
 import { WindowAppLinkPrompter } from './app-links/window-app-link-prompter';
 import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
+import { pageTypedContract } from '@shared/ipc/contracts/page-typed-contract';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
@@ -236,6 +237,9 @@ export class BrowserModule extends FeatureModule {
       (contentsId: number): void => {
         this.windows?.pageBlocked(contentsId);
       },
+      (contentsId: number): void => {
+        this.windows?.pageBusy(contentsId);
+      },
     );
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
     // Links to other apps follow only a key or pointer press the page preload saw.
@@ -283,6 +287,9 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageActivatedContract, (_payload: undefined, message: PageMessage): void => {
       activations.record(message.senderId);
     });
+    context.ipc.listenToPages(pageTypedContract, (_payload: undefined, message: PageMessage): void => {
+      this.windows?.pageBusy(message.senderId);
+    });
     sessionSetup.apply(browserSession, gate, hsts);
     context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
@@ -318,6 +325,7 @@ export class BrowserModule extends FeatureModule {
       prompts: pagePrompts,
       certificates: new CertificateGate(hsts),
       hsts,
+      sleepTabsAfterMinutes: (): number => preferences.preferences.sleepTabsAfterMinutes,
       blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
       history,
       bookmarks,

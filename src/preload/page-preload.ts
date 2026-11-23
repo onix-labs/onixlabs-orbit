@@ -12,9 +12,11 @@ import { ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { ZodSafeParseResult } from 'zod';
 
 import { reportUserActivation } from './page-activation/report-user-activation';
+import { reportTyping } from './page-activation/report-typing';
 import { providePrompt } from './page-prompt/provide-prompt';
 
 reportUserActivation();
+reportTyping();
 providePrompt();
 
 ipcRenderer.on(pageReadTextContract.channel, (_event: IpcRendererEvent, payload: unknown): void => {

@@ -25,4 +25,6 @@ export interface TabManagerDependencies {
   readonly isPrivate: boolean;
   /** The certificates the user chose to trust, for this window's kind (ordinary or this private one). */
   readonly certificates: CertificateGate;
+  /** The clock, for putting tabs not looked at to sleep. */
+  readonly now: () => number;
 }

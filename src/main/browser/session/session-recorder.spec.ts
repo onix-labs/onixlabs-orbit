@@ -48,6 +48,18 @@ describe('SessionRecorder', (): void => {
     ]);
   });
 
+  it('keeps closed windows to reopen, across a restart', async (): Promise<void> => {
+    recorder.update(1, window('https://a.example/'));
+    recorder.update(2, window('https://b.example/'));
+    recorder.closed(1);
+    await recorder.flush();
+    const reloaded: SessionRecorder = new SessionRecorder(store, new AppLogger([], LogLevel.Error));
+    reloaded.restoreClosedWindows((await store.load())?.closedWindows ?? []);
+    expect(reloaded.hasClosedWindow).toBe(true);
+    expect(reloaded.takeClosedWindow()?.tabs[0]?.url).toBe('https://a.example/');
+    expect(reloaded.takeClosedWindow()).toBeUndefined();
+  });
+
   it('keeps every window when the app quits', async (): Promise<void> => {
     recorder.update(1, window('https://a.example/'));
     recorder.update(2, window('https://b.example/'));

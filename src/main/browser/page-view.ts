@@ -1,4 +1,5 @@
 import type { PageViewObserver } from './page-view-observer';
+import type { TabHistory } from './tab-history';
 import type { ViewBounds } from './view-bounds';
 
 /**
@@ -76,4 +77,10 @@ export abstract class PageView {
   public abstract inspect(): void;
 
   public abstract observe(observer: PageViewObserver): void;
+
+  /** The page's back and forward list, as a tab keeps it, or `undefined` when it has none. */
+  public abstract history(): TabHistory | undefined;
+
+  /** Loads a kept back and forward list, showing its page, as a restored or woken tab does. */
+  public abstract restoreHistory(history: TabHistory): void;
 }

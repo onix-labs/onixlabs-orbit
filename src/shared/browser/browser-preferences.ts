@@ -10,4 +10,6 @@ export interface BrowserPreferences {
   readonly blockAds: boolean;
   /** Whether they are blocked in docked apps too (off at first: web apps break more easily). */
   readonly blockAdsInDockedApps: boolean;
+  /** How long a tab goes unseen before it sleeps (its page put away until shown), or 0 for never. */
+  readonly sleepTabsAfterMinutes: number;
 }

@@ -1,6 +1,7 @@
 import { PageView } from '../page-view';
 import type { PageViewObserver } from '../page-view-observer';
 import type { PageViewState } from '../page-view-state';
+import type { TabHistory } from '../tab-history';
 import type { ViewBounds } from '../view-bounds';
 
 /**
@@ -53,6 +54,18 @@ export class FakePageView extends PageView {
 
   public close(): void {
     this.isClosed = true;
+  }
+
+  /** What `history` answers. */
+  public keptHistory: TabHistory | undefined = undefined;
+  public readonly restored: Array<TabHistory> = [];
+
+  public history(): TabHistory | undefined {
+    return this.keptHistory;
+  }
+
+  public restoreHistory(history: TabHistory): void {
+    this.restored.push(history);
   }
 
   /** Whether the page agrees to close; when not, the close waits until `agreeToClose`. */

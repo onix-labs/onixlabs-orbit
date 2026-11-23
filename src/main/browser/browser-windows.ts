@@ -33,6 +33,9 @@ import { CertificateGate } from './certificates/certificate-gate';
 import type { WindowRequest } from './window-request';
 import { WindowRequests } from './window-requests';
 
+/** How often tabs are looked at for sleeping. */
+const sleepCheckMs: number = 60_000;
+
 /**
  * Every browser window: makes each one's tabs, pop-ups and (for private windows) session the
  * first time the window asks for its tabs, restores the last session into the windows opened at
@@ -46,6 +49,7 @@ export class BrowserWindows extends BrowserCommands {
   private readonly requests: WindowRequests = new WindowRequests();
   private isRestoring: boolean = false;
   private lastFocusedId: number | undefined = undefined;
+  private sleepTimer: ReturnType<typeof setInterval> | undefined = undefined;
   /** Where every ordinary window's visits go. */
   private readonly history: StoredHistoryRecorder;
 
@@ -56,7 +60,12 @@ export class BrowserWindows extends BrowserCommands {
 
   /** Starts adopting the windows the app opens. */
   public start(saved: BrowserSessionState | undefined): void {
+    this.sleepTimer = setInterval((): void => {
+      this.sleepIdleTabs();
+    }, sleepCheckMs);
+    this.sleepTimer.unref();
     this.requests.start(saved?.windows ?? []);
+    this.dependencies.recorder.restoreClosedWindows(saved?.closedWindows ?? []);
     this.dependencies.windows.onOpened((window: BrowserWindow): void => {
       this.adopt(window);
     });
@@ -64,6 +73,9 @@ export class BrowserWindows extends BrowserCommands {
 
   /** Writes the session and stops following changes (and recording visits), as the app quits. */
   public async quit(): Promise<void> {
+    if (this.sleepTimer !== undefined) {
+      clearInterval(this.sleepTimer);
+    }
     // Pages still load while the windows close, after the database has gone.
     this.history.stop();
     await this.dependencies.recorder.quit();
@@ -105,6 +117,22 @@ export class BrowserWindows extends BrowserCommands {
       controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
     }
     controller.openIncomingLink(url);
+  }
+
+  /** Puts every window's tabs not looked at for a while to sleep, as the user chose. */
+  public sleepIdleTabs(): void {
+    const minutes: number = this.dependencies.sleepTabsAfterMinutes();
+    if (minutes <= 0) {
+      return;
+    }
+    for (const entry of this.entries.values()) {
+      entry.controller.tabs.sleepIdle(minutes * 60_000);
+    }
+  }
+
+  /** A page holds typed text or uses a camera, microphone or screen: it doesn't sleep. */
+  public pageBusy(contentsId: number): void {
+    this.controllerForPage(contentsId)?.tabs.pageBusy(contentsId);
   }
 
   /** Counts a request the blocker stopped for a tab's page. */
@@ -156,6 +184,10 @@ export class BrowserWindows extends BrowserCommands {
    * @param position The tab, for `ShowTab`.
    */
   public async runAppCommand(command: AppCommand, position: number): Promise<void> {
+    if (command === AppCommand.ReopenClosedWindow) {
+      this.reopenClosedWindow();
+      return;
+    }
     const focused: BrowserWindow | null = BrowserWindow.getFocusedWindow();
     const window: BrowserWindow | null = focused?.getParentWindow() ?? focused;
     const controller: BrowserWindowController | undefined =
@@ -173,6 +205,14 @@ export class BrowserWindows extends BrowserCommands {
 
   public openWindow(isPrivate: boolean): void {
     void this.openQuietly({ isPrivate, url: undefined, saved: undefined });
+  }
+
+  /** Opens again the ordinary window closed last, with its tabs, as History › Reopen Closed Window does. */
+  public reopenClosedWindow(): void {
+    const saved: SavedWindow | undefined = this.dependencies.recorder.takeClosedWindow();
+    if (saved !== undefined) {
+      void this.openQuietly({ isPrivate: false, url: undefined, saved });
+    }
   }
 
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
@@ -297,6 +337,7 @@ export class BrowserWindows extends BrowserCommands {
       siteIcons: isPrivate ? new NoSiteIconRecorder() : this.dependencies.siteIcons,
       isPrivate,
       certificates,
+      now: Date.now,
     });
     const controller: BrowserWindowController = new BrowserWindowController({
       shell,
@@ -321,6 +362,7 @@ export class BrowserWindows extends BrowserCommands {
     const { saved, url } = request;
     if (saved !== undefined && !isPrivate) {
       tabs.restoreOnStart({ tabs: saved.tabs, activeIndex: saved.activeIndex });
+      tabs.restoreClosedTabs(saved.closedTabs ?? []);
       controller.setLock(saved.lock ?? unlockedWindow);
     }
     if (url !== undefined) {
@@ -371,6 +413,7 @@ export class BrowserWindows extends BrowserCommands {
       tabs: snapshot.tabs,
       activeIndex: snapshot.activeIndex,
       lock: state.lock,
+      closedTabs: entry.controller.tabs.closedTabs,
     });
   }
 

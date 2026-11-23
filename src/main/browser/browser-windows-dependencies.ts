@@ -54,6 +54,8 @@ export interface BrowserWindowsDependencies {
   readonly hsts: HstsHosts;
   /** Ad and tracker blocking, as each window's shield menu changes it. */
   readonly blocking: BlockingControls;
+  /** How long a tab goes unseen before it sleeps, in minutes, or 0 for never. */
+  readonly sleepTabsAfterMinutes: () => number;
   readonly history: HistoryStore;
   readonly bookmarks: BookmarkStore;
   readonly bookmarkFiles: BookmarkFiles;

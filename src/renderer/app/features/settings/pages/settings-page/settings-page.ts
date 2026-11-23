@@ -33,6 +33,7 @@ import { NeoImport } from '../../components/neo-import/neo-import';
 import { BlockingSettings } from '../../components/blocking-settings/blocking-settings';
 import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
+import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -63,6 +64,7 @@ import { SettingsSection } from './settings-section';
     NeoImport,
     PdfSettings,
     SiteCompatibility,
+    SleepSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

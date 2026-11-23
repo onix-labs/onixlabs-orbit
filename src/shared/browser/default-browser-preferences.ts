@@ -9,4 +9,5 @@ export const defaultBrowserPreferences: BrowserPreferences = {
   pdfs: PdfHandling.Open,
   blockAds: true,
   blockAdsInDockedApps: false,
+  sleepTabsAfterMinutes: 60,
 };

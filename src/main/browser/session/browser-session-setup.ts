@@ -29,6 +29,7 @@ export class BrowserSessionSetup {
     private readonly preferences: () => BrowserPreferences,
     private readonly blocker: ContentBlocker,
     private readonly onBlocked: (contentsId: number) => void,
+    private readonly onDevicesInUse: (contentsId: number) => void,
   ) {}
 
   /**
@@ -180,7 +181,9 @@ export class BrowserSessionSetup {
         contentsId: contents.id,
         origin: typeof origin === 'string' ? origin : details.requestingUrl,
       });
-      if (!granted) {
+      if (granted) {
+        this.onDevicesInUse(contents.id);
+      } else {
         this.logger.info('browser', `Refused screen sharing for ${details.requestingUrl}.`);
       }
       callback(granted);
@@ -225,6 +228,10 @@ export class BrowserSessionSetup {
         permission,
         mediaTypes,
       });
+      if (granted && permission === 'media') {
+        // A camera or microphone in use: the tab mustn't sleep.
+        this.onDevicesInUse(contents.id);
+      }
       if (!granted) {
         this.logger.info('browser', `Refused ${permission} for ${details.requestingUrl}.`);
       }

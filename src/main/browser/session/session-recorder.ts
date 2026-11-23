@@ -4,6 +4,8 @@ import type { SavedWindow } from './saved-window';
 import type { SessionStore } from './session-store';
 
 const saveDelayMs: number = 1000;
+/** Closed windows kept for reopening from the History menu. */
+const closedWindowsKept: number = 10;
 
 /**
  * Keeps the session up to date as windows and tabs change, writing at most once a second. Ported
@@ -12,6 +14,7 @@ const saveDelayMs: number = 1000;
  */
 export class SessionRecorder {
   private readonly windows: Map<number, SavedWindow> = new Map<number, SavedWindow>();
+  private readonly closedWindows: Array<SavedWindow> = [];
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private isQuitting: boolean = false;
 
@@ -30,11 +33,36 @@ export class SessionRecorder {
   }
 
   public closed(id: number): void {
-    if (this.isQuitting || !this.windows.has(id) || this.windows.size === 1) {
+    const window: SavedWindow | undefined = this.windows.get(id);
+    if (this.isQuitting || window === undefined || this.windows.size === 1) {
       return;
     }
     this.windows.delete(id);
+    this.closedWindows.push(window);
+    this.closedWindows.splice(0, Math.max(0, this.closedWindows.length - closedWindowsKept));
     this.schedule();
+  }
+
+  /** Whether a closed window can be reopened. */
+  public get hasClosedWindow(): boolean {
+    return this.closedWindows.length > 0;
+  }
+
+  /**
+   * Takes the window closed last, to reopen it.
+   * @returns Returns the window, or `undefined` when none was closed.
+   */
+  public takeClosedWindow(): SavedWindow | undefined {
+    const window: SavedWindow | undefined = this.closedWindows.pop();
+    if (window !== undefined) {
+      this.schedule();
+    }
+    return window;
+  }
+
+  /** Starts from the windows closed before the last restart. */
+  public restoreClosedWindows(windows: ReadonlyArray<SavedWindow>): void {
+    this.closedWindows.splice(0, this.closedWindows.length, ...windows.slice(-closedWindowsKept));
   }
 
   /** Stops following changes (windows close as the app quits) and writes what was open. */
@@ -48,7 +76,11 @@ export class SessionRecorder {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
-    const state: BrowserSessionState = { version: 2, windows: [...this.windows.values()] };
+    const state: BrowserSessionState = {
+      version: 2,
+      windows: [...this.windows.values()],
+      closedWindows: [...this.closedWindows],
+    };
     try {
       await this.store.save(state);
     } catch (error: unknown) {

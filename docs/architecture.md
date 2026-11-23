@@ -255,6 +255,13 @@ window reports.
   the default for any scheme); anything else is refused and logged. The browser opens a link
   (web addresses only, no user name or password in it) as a tab of the ordinary window used last,
   else any open window (taken to the browser), else a new one; never a private window.
+- **Sleeping tabs and fuller restore**: a tab not shown for a while (Settings › Browser › Tabs; an
+  hour at first, or never) sleeps: its page is closed and a fresh one loads its back and forward
+  list (`navigationHistory.restore`) when it is next shown. The tab showing, pinned tabs, and tabs
+  playing sound, holding typed text (the page preload says once, never what) or using a camera,
+  microphone or screen never sleep. Sessions keep each tab's back and forward list (web pages and
+  titles only, never what the pages held), each window's closed tabs (⇧⌘T works after a restart)
+  and the last ten closed windows (History › Reopen Closed Window).
 - **Pages talking back**: web pages are never trusted senders. `page-preload` answers
   `browser.read-page` from the isolated world with a random token; `passkey-guard-preload`
   declines passkey prompts so sites offer other ways in. Real passkeys wait for code signing (3.9).
