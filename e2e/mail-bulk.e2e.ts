@@ -67,6 +67,8 @@ test('moves a message with V and the folder picker, and Z puts it back', async (
     await row(orbit, 'Dinner on Saturday?').click();
     await orbit.window.locator('body').press('v');
     const picker: Locator = orbit.window.getByTestId('move-picker');
+    // The search box is there a moment before it is connected, and would lose what is typed into it.
+    await expect(picker.getByTestId('move-picker-folder')).not.toHaveCount(0);
     await picker.getByRole('textbox').fill('rec');
     await expect(picker.getByTestId('move-picker-folder')).toHaveCount(1);
     await picker.getByRole('textbox').press('Enter');
