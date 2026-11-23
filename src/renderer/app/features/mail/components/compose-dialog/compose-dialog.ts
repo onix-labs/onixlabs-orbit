@@ -10,6 +10,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { debounceTime } from 'rxjs';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -32,6 +33,9 @@ import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { LocalDraftId } from '@shared/mail/local-draft-id';
+import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
@@ -56,6 +60,14 @@ import { AddressField } from '../address-field/address-field';
 import { MailEditor } from '../mail-editor/mail-editor';
 import type { ComposeFormControls } from './compose-form-controls';
 import { ComposeStatus } from './compose-status';
+import { DraftStatus } from './draft-status';
+
+function validAddresses(typed: string): ReadonlyArray<MailAddress> {
+  return parseAddressList(typed).filter((address: MailAddress): boolean => isEmailAddress(address.address));
+}
+
+/** What is written is kept this long after typing stops. */
+const autosaveDelayMilliseconds: number = 3000;
 
 const headings: ReadonlyMap<ComposeMode, string> = new Map<ComposeMode, string>([
   [ComposeMode.New, 'New message'],
@@ -116,7 +128,12 @@ export class ComposeDialog {
   protected readonly forwarded: WritableSignal<ReadonlyArray<MailAttachment>>;
   protected readonly book: AddressBook;
   protected readonly pictureStager: InlineImageStager;
+  protected readonly draftStatus: WritableSignal<DraftStatus> = signal<DraftStatus>(DraftStatus.Unsaved);
+  protected readonly statuses: typeof DraftStatus = DraftStatus;
   private previousAccountId: string;
+  private localId: LocalDraftId | undefined;
+  private remoteId: MailMessageId | undefined;
+  private autosaving: Promise<void> = Promise.resolve();
 
   public constructor(
     formBuilder: NonNullableFormBuilder,
@@ -152,6 +169,22 @@ export class ComposeDialog {
         this.swapSignature(accountId);
       });
     this.previousAccountId = this.form.controls.accountId.value;
+    this.localId = draft.localId;
+    this.remoteId = draft.remoteId;
+    // "Saved" is true only until the next change.
+    this.form.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe((): void => {
+      if (this.draftStatus() !== DraftStatus.Saving) {
+        this.draftStatus.set(DraftStatus.Unsaved);
+      }
+    });
+    // A few seconds after typing stops, what is written is kept: here, then in the account.
+    this.form.valueChanges
+      .pipe(debounceTime(autosaveDelayMilliseconds), takeUntilDestroyed(destroyRef))
+      .subscribe((): void => {
+        if (this.status() === ComposeStatus.Editing && this.hasChanges()) {
+          void this.autosave();
+        }
+      });
   }
 
   protected async send(): Promise<void> {
@@ -170,9 +203,12 @@ export class ComposeDialog {
     }
     this.failure.set(undefined);
     this.status.set(ComposeStatus.Sending);
+    // A save still running finishes first, so the message names its draft and the draft goes.
+    await this.autosaving;
+    const named: OutgoingMail = this.collect(true) ?? mail;
     let result: MailSendResult;
     try {
-      result = await this.data.outbox.send(mail);
+      result = await this.data.outbox.send(named);
     } catch {
       result = { isSent: false };
     }
@@ -185,19 +221,45 @@ export class ComposeDialog {
   }
 
   protected async saveDraft(): Promise<void> {
-    const mail: OutgoingMail | undefined = this.collect(false);
-    if (mail === undefined || this.isBusy()) {
+    if (this.isBusy() || this.collect(false) === undefined) {
       return;
     }
     this.failure.set(undefined);
     this.status.set(ComposeStatus.Saving);
-    const saved: boolean = await this.data.outbox.saveDraft(mail);
+    await this.autosave();
     this.status.set(ComposeStatus.Editing);
-    if (saved) {
+    if (this.draftStatus() === DraftStatus.Saved || this.draftStatus() === DraftStatus.SavedHere) {
       this.dialogRef.close(ComposeAction.SaveDraft);
     } else {
       this.failure.set('Orbit could not save the draft. Check your internet connection, then try again.');
     }
+  }
+
+  // One save at a time, each after the last, so the account never gets two drafts.
+  private async autosave(): Promise<void> {
+    const mail: OutgoingMail | undefined = this.draftMail();
+    if (mail === undefined) {
+      return;
+    }
+    const previous: Promise<void> = this.autosaving;
+    const run: Promise<void> = (async (): Promise<void> => {
+      await previous;
+      this.draftStatus.set(DraftStatus.Saving);
+      const saved: DraftSaveResult | undefined = await this.data.outbox.autosaveDraft({
+        ...(this.localId === undefined ? {} : { localId: this.localId }),
+        ...(this.remoteId === undefined ? {} : { remoteId: this.remoteId }),
+        mail,
+      });
+      if (saved === undefined) {
+        this.draftStatus.set(DraftStatus.Unsaved);
+        return;
+      }
+      this.localId = saved.localId;
+      this.remoteId = saved.remoteId ?? this.remoteId;
+      this.draftStatus.set(saved.isOnAccount ? DraftStatus.Saved : DraftStatus.SavedHere);
+    })();
+    this.autosaving = run;
+    await run;
   }
 
   protected async discard(): Promise<void> {
@@ -214,7 +276,18 @@ export class ComposeDialog {
         destructive: true,
       }));
     if (isSure) {
+      await this.autosaving;
       await this.attachments.discardAll();
+      const account: ConnectedAccount | undefined = this.data.accounts.find(
+        (candidate: ConnectedAccount): boolean => candidate.id === this.form.controls.accountId.value,
+      );
+      if (account !== undefined && (this.localId !== undefined || this.remoteId !== undefined)) {
+        await this.data.outbox.discardDraft({
+          accountId: account.id,
+          ...(this.localId === undefined ? {} : { localId: this.localId }),
+          ...(this.remoteId === undefined ? {} : { remoteId: this.remoteId }),
+        });
+      }
       this.dialogRef.close();
     }
   }
@@ -331,6 +404,22 @@ export class ComposeDialog {
     );
   }
 
+  // What is written, for a draft: addresses not yet finished are left out rather than refused.
+  private draftMail(): OutgoingMail | undefined {
+    const account: ConnectedAccount | undefined = this.data.accounts.find(
+      (candidate: ConnectedAccount): boolean => candidate.id === this.form.controls.accountId.value,
+    );
+    if (account === undefined) {
+      return undefined;
+    }
+    return this.mailFrom(
+      account,
+      validAddresses(this.form.controls.to.value),
+      validAddresses(this.form.controls.cc.value),
+      validAddresses(this.form.controls.bcc.value),
+    );
+  }
+
   private collect(needsRecipient: boolean): OutgoingMail | undefined {
     const account: ConnectedAccount | undefined = this.data.accounts.find(
       (candidate: ConnectedAccount): boolean => candidate.id === this.form.controls.accountId.value,
@@ -352,10 +441,21 @@ export class ComposeDialog {
     ) {
       return undefined;
     }
+    return this.mailFrom(account, to, cc, bcc);
+  }
+
+  private mailFrom(
+    account: ConnectedAccount,
+    to: ReadonlyArray<MailAddress>,
+    cc: ReadonlyArray<MailAddress>,
+    bcc: ReadonlyArray<MailAddress>,
+  ): OutgoingMail {
     // A reply sent from another account than the one it came to is a new message there: the other
     // account can't name the original, so it goes without the thread's headers.
     const isOwnAccount: boolean = account.id === this.data.draft.accountId;
     return {
+      ...(this.localId === undefined ? {} : { draftLocalId: this.localId }),
+      ...(this.remoteId === undefined || !isOwnAccount ? {} : { draftRemoteId: this.remoteId }),
       accountId: account.id,
       mode: isOwnAccount ? this.data.draft.mode : ComposeMode.New,
       original: isOwnAccount ? this.data.draft.original : undefined,

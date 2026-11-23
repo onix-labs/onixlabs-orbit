@@ -7,6 +7,10 @@ import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { pretendAccount } from '@shared/accounts/pretend-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { MailAddress } from '@shared/mail/mail-address';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import { localDraftIdSchema } from '@shared/mail/local-draft-id-schema';
 import { mailMessageIdSchema } from '@shared/mail/mail-message-id-schema';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
@@ -65,6 +69,23 @@ class ScriptedOutbox implements ComposeOutbox {
   }
 
   public people: ReadonlyArray<MailAddress> = [];
+  public readonly autosaved: Array<DraftSaveRequest> = [];
+  public readonly discardedDrafts: Array<DraftRef> = [];
+  public isAccountReachable: boolean = true;
+
+  public async autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult | undefined> {
+    this.autosaved.push(request);
+    return Promise.resolve({
+      localId: localDraftIdSchema.parse(`draft-${'a'.repeat(32)}`),
+      ...(this.isAccountReachable ? { remoteId: mailMessageIdSchema.parse('remote-draft-1') } : {}),
+      isOnAccount: this.isAccountReachable,
+    });
+  }
+
+  public async discardDraft(draft: DraftRef): Promise<void> {
+    this.discardedDrafts.push(draft);
+    await Promise.resolve();
+  }
 
   public async suggestAddresses(query: string): Promise<ReadonlyArray<MailAddress>> {
     return Promise.resolve(
@@ -247,7 +268,7 @@ describe('ComposeDialog', (): void => {
     queryByTestId(fixture, 'compose-failure-save-draft')?.click();
     await fixture.whenStable();
 
-    expect(outbox.drafts.map((mail: OutgoingMail): string => mail.subject)).toEqual(['Hello']);
+    expect(outbox.autosaved.map((request: DraftSaveRequest): string => request.mail.subject)).toEqual(['Hello']);
     expect(ref.result).toBe(ComposeAction.SaveDraft);
   });
 
@@ -363,6 +384,52 @@ describe('ComposeDialog', (): void => {
       'Sam Rivera <sam@example.com>',
     );
     expect(hostElement(fixture).querySelectorAll('[data-testid="address-suggestion"]')).toHaveLength(0);
+  });
+
+  it('keeps what is written a few seconds after typing stops, and says so', async (): Promise<void> => {
+    vi.useFakeTimers();
+    try {
+      type(fixture, 'Subject', 'Thinking');
+      await vi.advanceTimersByTimeAsync(3500);
+      fixture.detectChanges();
+
+      expect(outbox.autosaved.map((request: DraftSaveRequest): string => request.mail.subject)).toEqual(['Thinking']);
+      expect(queryByTestId(fixture, 'compose-draft-status')?.textContent.trim()).toBe('Saved');
+      type(fixture, 'Subject', 'Thinking more');
+      await vi.advanceTimersByTimeAsync(3500);
+      expect(outbox.autosaved[1]).toMatchObject({ remoteId: 'remote-draft-1' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says a draft is on this computer only while the account can’t be reached', async (): Promise<void> => {
+    outbox.isAccountReachable = false;
+
+    type(fixture, 'Subject', 'Offline');
+    queryByTestId(fixture, 'compose-save-draft')?.click();
+    await vi.waitFor((): void => {
+      expect(ref.result).toBe(ComposeAction.SaveDraft);
+    });
+  });
+
+  it('deletes the draft, here and in the account, when the message is discarded', async (): Promise<void> => {
+    vi.useFakeTimers();
+    try {
+      confirm.answer = true;
+      type(fixture, 'Subject', 'Gone');
+      await vi.advanceTimersByTimeAsync(3500);
+
+      queryByTestId(fixture, 'compose-discard')?.click();
+      await vi.advanceTimersByTimeAsync(10);
+
+      expect(outbox.discardedDrafts).toEqual([
+        { accountId: pretendAccount.id, localId: `draft-${'a'.repeat(32)}`, remoteId: 'remote-draft-1' },
+      ]);
+      expect(ref.closed).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('saves a draft without recipients', async (): Promise<void> => {

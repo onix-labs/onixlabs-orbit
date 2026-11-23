@@ -227,6 +227,35 @@ test('forwards a message with its attachment, which the user could remove', asyn
   }
 });
 
+test('keeps a message being written through a quit, as one draft, and carries on with it', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await openMail(first);
+  await first.window.locator('body').press('c');
+  const dialog: Locator = first.window.getByTestId('compose-dialog');
+  await dialog.getByLabel('Subject').fill('Written before a quit');
+  await dialog.getByLabel('Message', { exact: true }).fill('Half of it');
+  await expect(dialog.getByTestId('compose-draft-status')).toHaveText('Saved');
+  await dialog.getByLabel('Message', { exact: true }).fill('Half of it, and more');
+  await expect(dialog.getByTestId('compose-draft-status')).toHaveText('Saved');
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await openMail(second);
+    await expect(second.window.getByTestId('unsent-notice')).toContainText('Written before a quit');
+    await second.window.getByTestId('unsent-carry-on').click();
+    const again: Locator = second.window.getByTestId('compose-dialog');
+    await expect(again.getByTestId('mail-editor')).toContainText('Half of it, and more');
+    await again.getByLabel('To', { exact: true }).fill('ada@example.com');
+    await again.getByTestId('compose-send').click();
+    await expect(second.window.getByText('Message sent')).toBeVisible();
+    await second.window.getByTestId('folder-drafts').click();
+    await expect(row(second, 'Written before a quit')).toHaveCount(0);
+  } finally {
+    await second.dispose();
+  }
+});
+
 test('keeps the compose window open while other mail is read', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {

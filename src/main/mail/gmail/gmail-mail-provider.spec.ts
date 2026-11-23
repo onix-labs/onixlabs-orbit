@@ -413,3 +413,63 @@ describe('GmailMailProvider attachments', (): void => {
     expect(request?.headers['authorization']).toBe('Bearer gmail-token');
   });
 });
+
+describe('GmailMailProvider drafts', (): void => {
+  let http: ScriptedHttpClient;
+  let provider: GmailMailProvider;
+  const mail: OutgoingMail = {
+    accountId: account.id,
+    mode: ComposeMode.New,
+    to: [],
+    cc: [],
+    bcc: [],
+    subject: 'Plans',
+    body: 'Second thoughts',
+  };
+
+  beforeEach((): void => {
+    http = new ScriptedHttpClient();
+    provider = new GmailMailProvider(new GmailClient(http, new FixedTokens(), account.id), account, (): number => 0);
+  });
+
+  it('replaces the same draft, found by its message', async (): Promise<void> => {
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/drafts\?maxResults=100$/,
+        body: { drafts: [{ id: 'r-other', message: { id: 'm9' } }], nextPageToken: 'p2' },
+      })
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/drafts\?maxResults=100&pageToken=p2$/,
+        body: { drafts: [{ id: 'r-1', message: { id: 'm1' } }] },
+      })
+      .reply({ method: HttpMethod.Put, url: /\/drafts\/r-1$/, body: { id: 'r-1', message: { id: 'm2' } } });
+
+    await expect(provider.updateDraft(asMessageId('m1'), mail, undefined)).resolves.toBe('m2');
+
+    expect(JSON.parse(http.sentTo(/drafts\/r-1$/)[0]?.body ?? '{}')).toMatchObject({ id: 'r-1' });
+  });
+
+  it('makes the draft again when it was deleted elsewhere', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Get, url: /\/drafts\?maxResults=100$/, body: {} })
+      .reply({ method: HttpMethod.Post, url: /\/drafts$/, body: { id: 'r-new', message: { id: 'm-new' } } });
+
+    await expect(provider.updateDraft(asMessageId('m1'), mail, undefined)).resolves.toBe('m-new');
+  });
+
+  it('deletes a draft by its own id', async (): Promise<void> => {
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/drafts\?maxResults=100$/,
+        body: { drafts: [{ id: 'r-1', message: { id: 'm1' } }] },
+      })
+      .reply({ method: HttpMethod.Delete, url: /\/drafts\/r-1$/, status: 204, body: '' });
+
+    await provider.deleteDraft(asMessageId('m1'));
+
+    expect(http.sentTo(/drafts\/r-1$/)).toHaveLength(1);
+  });
+});

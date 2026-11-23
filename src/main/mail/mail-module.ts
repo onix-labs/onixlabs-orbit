@@ -39,6 +39,7 @@ import { MailContactStore } from './contacts/mail-contact-store';
 import { AttachmentStaging } from './compose/attachment-staging';
 import { ComposeSettingsStore } from './compose/compose-settings-store';
 import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
+import { LocalDraftStore } from './compose/local-draft-store';
 import { MailSignatureHandlers } from './compose/mail-signature-handlers';
 import { MailSignatureStore } from './compose/mail-signature-store';
 import { MailCopies } from './cross-part/mail-copies';
@@ -115,6 +116,7 @@ export class MailModule extends FeatureModule {
       new OrbitMailProviderFactory(http, directory, new PretendMailbox(pretendAccount, new Date()), now),
     );
     const contacts: MailContactStore = new MailContactStore(context.database, now);
+    const localDrafts: LocalDraftStore = new LocalDraftStore(context.database);
     const details: MessageDetailLoader = new MessageDetailLoader(cache, providers, now);
     const publishChange: (accountId: AccountId | undefined) => Promise<void> = async (
       accountId: AccountId | undefined,
@@ -157,12 +159,15 @@ export class MailModule extends FeatureModule {
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
       contacts,
+      localDrafts,
+      context.logger,
     );
 
     const signatures: MailSignatureStore = new MailSignatureStore(context.database);
     manager.onRemoved(async (accountId: AccountId): Promise<void> => {
       await cache.clearAccount(accountId);
       await signatures.forget(accountId);
+      await localDrafts.forgetAccount(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });

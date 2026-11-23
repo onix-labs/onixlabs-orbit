@@ -106,6 +106,19 @@
         </button>
       </pebble-notice>
     }
+    <span class="compose__saved" pebbleDialogActions data-testid="compose-draft-status" aria-live="polite">
+      @switch (draftStatus()) {
+        @case (statuses.Saving) {
+          Saving…
+        }
+        @case (statuses.Saved) {
+          Saved
+        }
+        @case (statuses.SavedHere) {
+          Saved on this computer
+        }
+      }
+    </span>
     <button
       type="button"
       pebble-button

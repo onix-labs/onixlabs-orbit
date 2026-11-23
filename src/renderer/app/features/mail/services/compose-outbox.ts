@@ -1,3 +1,6 @@
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
 import type { MailSendResult } from '@shared/mail/mail-send-result';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
@@ -28,4 +31,14 @@ export interface ComposeOutbox extends AddressBook {
   stageAttachment(file: File): Promise<StagedAttachment>;
 
   discardAttachment(id: StagedAttachmentId): Promise<void>;
+
+  /**
+   * Saves what is written so far: on this computer, then in the account's Drafts folder.
+   * @param request What is written, and the ids it was saved under before.
+   * @returns Returns where it is kept now, or `undefined` when it couldn't be kept at all.
+   */
+  autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult | undefined>;
+
+  /** Throws away the message's copies, here and in the account. */
+  discardDraft(draft: DraftRef): Promise<void>;
 }

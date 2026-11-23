@@ -65,6 +65,33 @@
           </pebble-switch>
         </div>
 
+        @if (unsent()[0]; as draft) {
+          <pebble-notice class="mail__notice" heading="Carry on writing?" data-testid="unsent-notice" [intent]="info">
+            You were writing “{{ draft.mail.subject || '(no subject)' }}” when Orbit closed. Its files will need adding
+            again.
+            <button
+              type="button"
+              pebble-button
+              pebbleNoticeActions
+              data-testid="unsent-carry-on"
+              [size]="small"
+              (click)="carryOn(draft)"
+            >
+              Carry on
+            </button>
+            <button
+              type="button"
+              pebble-button
+              pebbleNoticeActions
+              data-testid="unsent-discard"
+              [size]="small"
+              [variant]="ghost"
+              (click)="discardUnsent(draft)"
+            >
+              Discard
+            </button>
+          </pebble-notice>
+        }
         @for (account of store.lapsedAccounts(); track account.id) {
           <pebble-notice class="mail__notice" heading="Sign in again" [intent]="warning">
             {{ account.email }} needs you to sign in again before Orbit can fetch its mail.
@@ -109,6 +136,8 @@
             [imagesShown]="store.imagesShown().has(message.id)"
             [now]="now()"
             [folders]="store.foldersOf(message.accountId)"
+            [isDraft]="isDraft(message)"
+            (editDraft)="editDraft(message)"
             (labelChange)="store.setLabel($event)"
             (reply)="compose(modes.Reply)"
             (replyAll)="compose(modes.ReplyAll)"

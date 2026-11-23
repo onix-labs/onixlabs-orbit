@@ -14,6 +14,7 @@ import { outgoingHtml } from '@shared/mail/outgoing-html';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { outgoingText } from '@shared/mail/outgoing-text';
 
+import { HttpMethod } from '../../net/http-method';
 import { buildMimeMessage } from '../compose/build-mime-message';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarReply } from '../cross-part/calendar-reply';
@@ -29,6 +30,8 @@ import type { GmailAttachmentDto } from './dto/gmail-attachment-dto';
 import { gmailAttachmentSchema } from './dto/gmail-attachment-schema';
 import type { GmailDraftDto } from './dto/gmail-draft-dto';
 import { gmailDraftSchema } from './dto/gmail-draft-schema';
+import type { GmailDraftListDto } from './dto/gmail-draft-list-dto';
+import { gmailDraftListSchema } from './dto/gmail-draft-list-schema';
 import type { GmailHistoryChangeDto } from './dto/gmail-history-change-dto';
 import type { GmailHistoryDto } from './dto/gmail-history-dto';
 import type { GmailHistoryListDto } from './dto/gmail-history-list-dto';
@@ -69,6 +72,8 @@ const allMail: string = 'orbit-all-mail';
 /** Messages in these are not in All Mail. */
 const outsideAllMail: ReadonlyArray<string> = ['SPAM', 'TRASH'];
 
+/** Drafts are looked up through at most this many pages of a hundred. */
+const maximumDraftPages: number = 5;
 /** Beyond this, a message goes through the upload endpoint rather than as JSON. */
 const largestJsonMessage: number = 4 * 1024 * 1024;
 
@@ -290,6 +295,48 @@ export class GmailMailProvider extends MailProvider {
     return draft.message.id;
   }
 
+  public async updateDraft(
+    draftId: MailMessageId,
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    const draft: string | undefined = await this.draftIdOf(draftId);
+    if (draft === undefined) {
+      return this.saveDraft(mail, original, attachments);
+    }
+    const outgoing: GmailOutgoing = await this.compose(mail, original, attachments);
+    const thread: Readonly<Record<string, string>> =
+      outgoing.threadId === undefined ? {} : { threadId: outgoing.threadId };
+    const path: string = `/drafts/${encodeURIComponent(draft)}`;
+    const updated: GmailDraftDto =
+      outgoing.mime.length > largestJsonMessage
+        ? await this.gmail.upload(
+            path,
+            { id: draft, message: thread },
+            outgoing.mime,
+            this.boundary(),
+            gmailDraftSchema,
+            HttpMethod.Put,
+          )
+        : await this.gmail.put(
+            path,
+            { id: draft, message: { raw: this.encode(outgoing.mime), ...thread } },
+            gmailDraftSchema,
+          );
+    if (!isMailMessageId(updated.message.id)) {
+      throw new MailNotFoundError('Gmail returned a draft id Orbit cannot use.');
+    }
+    return updated.message.id;
+  }
+
+  public async deleteDraft(draftId: MailMessageId): Promise<void> {
+    const draft: string | undefined = await this.draftIdOf(draftId);
+    if (draft !== undefined) {
+      await this.gmail.delete(`/drafts/${encodeURIComponent(draft)}`);
+    }
+  }
+
   // Moving swaps one label for another. All Mail is no label: moving there takes the source's off,
   // and moving out of it only adds the destination's.
   public async move(
@@ -441,6 +488,26 @@ export class GmailMailProvider extends MailProvider {
       addLabelIds: add,
       removeLabelIds: remove,
     });
+  }
+
+  // Gmail updates and deletes drafts by the draft's own id, not its message's: look it up.
+  private async draftIdOf(messageId: MailMessageId): Promise<string | undefined> {
+    let pageToken: string | undefined;
+    for (let page: number = 0; page < maximumDraftPages; page++) {
+      const token: string = pageToken === undefined ? '' : `&pageToken=${encodeURIComponent(pageToken)}`;
+      const list: GmailDraftListDto = await this.gmail.get(`/drafts?maxResults=100${token}`, gmailDraftListSchema);
+      const found: GmailDraftDto | undefined = list.drafts?.find(
+        (draft: GmailDraftDto): boolean => draft.message.id === messageId,
+      );
+      if (found !== undefined) {
+        return found.id;
+      }
+      pageToken = list.nextPageToken;
+      if (pageToken === undefined) {
+        return undefined;
+      }
+    }
+    return undefined;
   }
 
   private boundary(): string {

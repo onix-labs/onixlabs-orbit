@@ -240,6 +240,35 @@ export class GraphMailProvider extends MailProvider {
     return this.createDraft(mail, original, outgoingHtml(mail), attachments);
   }
 
+  public async updateDraft(
+    draftId: MailMessageId,
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    try {
+      await this.graph.patch(`/me/messages/${encodeURIComponent(draftId)}`, this.draftBody(mail, outgoingHtml(mail)));
+    } catch (error: unknown) {
+      if (error instanceof MailNotFoundError) {
+        return this.saveDraft(mail, original, attachments);
+      }
+      throw error;
+    }
+    await this.removeAttachments(draftId);
+    await this.uploader.addAll(draftId, attachments);
+    return draftId;
+  }
+
+  public async deleteDraft(draftId: MailMessageId): Promise<void> {
+    try {
+      await this.graph.delete(`/me/messages/${encodeURIComponent(draftId)}`);
+    } catch (error: unknown) {
+      if (!(error instanceof MailNotFoundError)) {
+        throw error;
+      }
+    }
+  }
+
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
     const moved: GraphIdDto = await this.graph.post(
       `/me/messages/${encodeURIComponent(message.id)}/move`,
@@ -408,20 +437,24 @@ export class GraphMailProvider extends MailProvider {
       // The body is what the compose window showed, the original quoted in it; Microsoft's own
       // quote, and the files it copied onto a forward, give way to it and to the files kept.
       await this.graph.patch(`/me/messages/${encodeURIComponent(draftId)}`, this.draftBody(mail, html));
-      const copied: GraphIdPageDto = await this.graph.get(
-        `/me/messages/${encodeURIComponent(draftId)}/attachments?$select=id`,
-        graphIdPageSchema,
-      );
-      for (const attachment of copied.value) {
-        await this.graph.delete(
-          `/me/messages/${encodeURIComponent(draftId)}/attachments/${encodeURIComponent(attachment.id)}`,
-        );
-      }
+      await this.removeAttachments(draftId);
     } catch (error: unknown) {
       await this.discardDraft(draftId);
       throw error;
     }
     return draftId;
+  }
+
+  private async removeAttachments(draftId: MailMessageId): Promise<void> {
+    const attached: GraphIdPageDto = await this.graph.get(
+      `/me/messages/${encodeURIComponent(draftId)}/attachments?$select=id`,
+      graphIdPageSchema,
+    );
+    for (const attachment of attached.value) {
+      await this.graph.delete(
+        `/me/messages/${encodeURIComponent(draftId)}/attachments/${encodeURIComponent(attachment.id)}`,
+      );
+    }
   }
 
   // Best effort: the send already failed, and its error is the one the user hears about.

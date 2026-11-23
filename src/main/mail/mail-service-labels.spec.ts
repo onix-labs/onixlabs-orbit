@@ -34,6 +34,7 @@ import { AttachmentSaver } from './attachments/attachment-saver';
 import { AttachmentStaging } from './compose/attachment-staging';
 import { createStagedAttachmentId } from './compose/create-staged-attachment-id';
 import { MailContactStore } from './contacts/mail-contact-store';
+import { LocalDraftStore } from './compose/local-draft-store';
 import { MailCacheStore } from './cache/mail-cache-store';
 import type { CalendarReply } from './cross-part/calendar-reply';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
@@ -149,6 +150,18 @@ class LabelledProvider extends MailProvider {
     return Promise.resolve(message.id);
   }
 
+  public async updateDraft(
+    draftId: MailMessageId,
+    _mail: OutgoingMail,
+    _original: MailMessageSummary | undefined,
+  ): Promise<MailMessageId> {
+    return Promise.resolve(draftId);
+  }
+
+  public async deleteDraft(_draftId: MailMessageId): Promise<void> {
+    await Promise.resolve();
+  }
+
   public async archive(message: MailMessageSummary): Promise<MailMessageId> {
     this.labels.get(message.id)?.delete(inbox);
     return Promise.resolve(message.id);
@@ -258,6 +271,8 @@ describe('MailService with Gmail labels', (): void => {
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
       contacts,
+      new LocalDraftStore(database),
+      createSilentLogger(),
     );
     await synchronizer.syncAccount(gmail);
   });

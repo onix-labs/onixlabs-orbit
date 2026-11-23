@@ -370,4 +370,21 @@ describe('GraphMailProvider', (): void => {
 
     expect(http.sent).toHaveLength(1);
   });
+
+  it('updates a draft in place, and makes it again when it is gone', async (): Promise<void> => {
+    http
+      .reply({ method: HttpMethod.Patch, url: /messages\/draft-1$/, body: {} })
+      .reply({ method: HttpMethod.Get, url: /messages\/draft-1\/attachments/, body: { value: [] } });
+
+    await expect(
+      provider.updateDraft(asMessageId('draft-1'), answer(ComposeMode.New, 'Plans'), undefined),
+    ).resolves.toBe('draft-1');
+
+    http
+      .reply({ method: HttpMethod.Patch, url: /messages\/gone$/, status: 404, body: {} })
+      .reply({ method: HttpMethod.Post, url: /\/me\/messages$/, status: 201, body: { id: 'draft-2' } });
+    await expect(provider.updateDraft(asMessageId('gone'), answer(ComposeMode.New, 'Plans'), undefined)).resolves.toBe(
+      'draft-2',
+    );
+  });
 });

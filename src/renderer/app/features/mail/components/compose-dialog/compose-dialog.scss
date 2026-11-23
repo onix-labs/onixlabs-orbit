@@ -49,3 +49,10 @@
 .compose__file-input {
   display: none;
 }
+
+.compose__saved {
+  margin-inline-end: auto;
+  align-self: center;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}

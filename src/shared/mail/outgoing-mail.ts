@@ -1,6 +1,7 @@
 import type { AccountId } from '../accounts/account-id';
 import type { ComposeMode } from './compose-mode';
 import type { MailAddress } from './mail-address';
+import type { LocalDraftId } from './local-draft-id';
 import type { MailAttachmentId } from './mail-attachment-id';
 import type { MailMessageId } from './mail-message-id';
 import type { StagedAttachmentId } from './staged-attachment-id';
@@ -27,4 +28,8 @@ export interface OutgoingMail {
   readonly inlineImages?: ReadonlyArray<StagedAttachmentId> | undefined;
   /** The forwarded original's files the user kept; a forward's only. */
   readonly forwardedAttachments?: ReadonlyArray<MailAttachmentId> | undefined;
+  /** The draft this message was written as, kept here, deleted once it is sent. */
+  readonly draftLocalId?: LocalDraftId | undefined;
+  /** The draft this message was written as in the account, deleted once it is sent. */
+  readonly draftRemoteId?: MailMessageId | undefined;
 }

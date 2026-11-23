@@ -67,6 +67,9 @@ export class ReadingPane {
   public readonly now: InputSignal<Date> = input<Date>(new Date());
   /** The folders of the message's account, which name its labels (Gmail). */
   public readonly folders: InputSignal<ReadonlyArray<MailFolder>> = input<ReadonlyArray<MailFolder>>([]);
+  /** Whether the message is a draft, which is carried on with rather than answered. */
+  public readonly isDraft: InputSignal<boolean> = input<boolean>(false);
+  public readonly editDraft: OutputEmitterRef<void> = output();
 
   public readonly reply: OutputEmitterRef<void> = output();
   public readonly replyAll: OutputEmitterRef<void> = output();

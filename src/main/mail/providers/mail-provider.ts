@@ -70,6 +70,28 @@ export abstract class MailProvider {
   ): Promise<MailMessageId>;
 
   /**
+   * Replaces a draft in the account's Drafts folder with what is written now, so saving again and
+   * again leaves one draft. A draft deleted elsewhere in the meantime is made again.
+   * @param draftId The draft as saved before.
+   * @param mail What is written now.
+   * @param original The message replied to or forwarded.
+   * @param attachments The files that go with it.
+   * @returns Returns the draft's id now.
+   */
+  public abstract updateDraft(
+    draftId: MailMessageId,
+    mail: OutgoingMail,
+    original: MailMessageSummary | undefined,
+    attachments?: ReadonlyArray<OutgoingAttachment>,
+  ): Promise<MailMessageId>;
+
+  /**
+   * Deletes a draft for good, as when it is sent or the user discards it. One already gone is fine.
+   * @param draftId The draft.
+   */
+  public abstract deleteDraft(draftId: MailMessageId): Promise<void>;
+
+  /**
    * Moves a message.
    * @param message The message.
    * @param destination The folder to move it to.

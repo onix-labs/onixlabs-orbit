@@ -100,4 +100,17 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       'CREATE INDEX mail_contacts_by_use ON mail_contacts (uses DESC, last_used_at DESC)',
     ],
   },
+  {
+    version: 204,
+    description: 'Messages being written, kept here as they are typed',
+    statements: [
+      `CREATE TABLE mail_local_drafts (
+        local_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        mail_json TEXT NOT NULL,
+        remote_id TEXT,
+        saved_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];

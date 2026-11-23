@@ -17,6 +17,9 @@ import { setMailLabelContract } from '@shared/ipc/contracts/set-mail-label-contr
 import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mail-attachment-contract';
 import { stageMailAttachmentContract } from '@shared/ipc/contracts/stage-mail-attachment-contract';
 import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
+import { autosaveMailDraftContract } from '@shared/ipc/contracts/autosave-mail-draft-contract';
+import { discardMailDraftContract } from '@shared/ipc/contracts/discard-mail-draft-contract';
+import { listUnsentMailContract } from '@shared/ipc/contracts/list-unsent-mail-contract';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
@@ -38,6 +41,10 @@ import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-reque
 import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
 import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 
 import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { AppLogger } from '../logging/app-logger';
@@ -93,6 +100,13 @@ export class MailHandlers {
       async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
         this.mail.suggestAddresses(request),
     );
+    registry.handle(autosaveMailDraftContract, async (request: DraftSaveRequest): Promise<DraftSaveResult> =>
+      this.mail.autosaveDraft(request),
+    );
+    registry.handle(discardMailDraftContract, async (draft: DraftRef): Promise<boolean> =>
+      this.mail.discardDraft(draft),
+    );
+    registry.handle(listUnsentMailContract, async (): Promise<ReadonlyArray<UnsentDraft>> => this.mail.listUnsent());
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),
     );

@@ -14,6 +14,7 @@ import { AttachmentSaver } from '../mail/attachments/attachment-saver';
 import { AttachmentStaging } from '../mail/compose/attachment-staging';
 import { createStagedAttachmentId } from '../mail/compose/create-staged-attachment-id';
 import { MailContactStore } from '../mail/contacts/mail-contact-store';
+import { LocalDraftStore } from '../mail/compose/local-draft-store';
 import { MailCacheStore } from '../mail/cache/mail-cache-store';
 import { MailService } from '../mail/mail-service';
 import { MessageDetailLoader } from '../mail/message-detail-loader';
@@ -108,6 +109,8 @@ export class MailTestRig {
       now,
       new AttachmentStaging(createStagedAttachmentId, now),
       contacts,
+      new LocalDraftStore(database),
+      createSilentLogger(),
     );
     const posted: Array<OrbitEvent> = [];
     events.listen(undefined, (event: OrbitEvent): void => {

@@ -3,6 +3,10 @@ import type { AnswerInvitationRequest } from '../mail/answer-invitation-request'
 import type { AttachmentRequest } from '../mail/attachment-request';
 import type { ComposeSettings } from '../mail/compose-settings';
 import type { CopiedMessage } from '../mail/copied-message';
+import type { DraftRef } from '../mail/draft-ref';
+import type { DraftSaveRequest } from '../mail/draft-save-request';
+import type { DraftSaveResult } from '../mail/draft-save-result';
+import type { UnsentDraft } from '../mail/unsent-draft';
 import type { InvitationAnswer } from '../mail/invitation-answer';
 import type { FlagMessageRequest } from '../mail/flag-message-request';
 import type { ListMessagesRequest } from '../mail/list-messages-request';
@@ -50,6 +54,10 @@ export interface MailApi {
   suggestAddresses(request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>>;
   saveSignature(signature: MailSignature): Promise<boolean>;
   getComposeSettings(): Promise<ComposeSettings>;
+  /** Saves a message being written, here and then in the account. */
+  autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult>;
+  discardDraft(draft: DraftRef): Promise<boolean>;
+  listUnsent(): Promise<ReadonlyArray<UnsentDraft>>;
   saveComposeSettings(settings: ComposeSettings): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;

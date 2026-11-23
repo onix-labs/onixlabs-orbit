@@ -12,6 +12,10 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import { groupConversations } from '@shared/mail/group-conversations';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { MailAddress } from '@shared/mail/mail-address';
@@ -451,6 +455,31 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   public async suggestAddresses(query: string): Promise<ReadonlyArray<MailAddress>> {
     try {
       return await this.bridge.mail.suggestAddresses({ query: query.slice(0, 320), limit: 8 });
+    } catch {
+      return [];
+    }
+  }
+
+  public async autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult | undefined> {
+    try {
+      return await this.bridge.mail.autosaveDraft(request);
+    } catch {
+      return undefined;
+    }
+  }
+
+  public async discardDraft(draft: DraftRef): Promise<void> {
+    try {
+      await this.bridge.mail.discardDraft(draft);
+    } catch {
+      this.toasts.show('Orbit could not delete the draft from your account; it is still in Drafts.', Intent.Warning);
+    }
+  }
+
+  /** The messages being written when Orbit last closed; none when they can't be read. */
+  public async loadUnsent(): Promise<ReadonlyArray<UnsentDraft>> {
+    try {
+      return await this.bridge.mail.listUnsent();
     } catch {
       return [];
     }

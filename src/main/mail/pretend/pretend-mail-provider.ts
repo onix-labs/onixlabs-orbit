@@ -107,6 +107,21 @@ export class PretendMailProvider extends MailProvider {
     return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now()), attachments));
   }
 
+  public async updateDraft(
+    draftId: MailMessageId,
+    mail: OutgoingMail,
+    _original: MailMessageSummary | undefined,
+    attachments: ReadonlyArray<OutgoingAttachment> = [],
+  ): Promise<MailMessageId> {
+    this.mailbox.deleteDraft(draftId);
+    return Promise.resolve(this.mailbox.saveDraft(mail, new Date(this.now()), attachments));
+  }
+
+  public async deleteDraft(draftId: MailMessageId): Promise<void> {
+    this.mailbox.deleteDraft(draftId);
+    await Promise.resolve();
+  }
+
   public async move(message: MailMessageSummary, destination: MailFolderId): Promise<MailMessageId> {
     if (!this.mailbox.move(message.id, destination)) {
       throw new MailNotFoundError('There is no such message or folder.');

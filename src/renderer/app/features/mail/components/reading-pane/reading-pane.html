@@ -1,5 +1,17 @@
 <article class="reading" data-testid="reading-pane">
   <pebble-toolbar label="Message actions" class="reading__toolbar">
+    @if (isDraft()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="edit-draft"
+        title="Carry on writing this draft"
+        [size]="small"
+        (click)="editDraft.emit()"
+      >
+        <pebble-icon name="pencil" /> Edit draft
+      </button>
+    }
     <button type="button" pebble-button data-testid="reply" title="Reply (R)" [size]="small" (click)="reply.emit()">
       <pebble-icon name="arrow-back-up" /> Reply
     </button>

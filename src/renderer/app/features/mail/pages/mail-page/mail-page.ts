@@ -32,11 +32,13 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MailtoDraft } from '@shared/mail/mailto-draft';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import { parseMailtoUrl } from '@shared/mail/parse-mailto-url';
 import { firstValueFrom } from 'rxjs';
 
@@ -50,6 +52,8 @@ import type { ComposeDialogData } from '../../services/compose-dialog-data';
 import type { ComposeDraft } from '../../services/compose-draft';
 import type { ComposeAction } from '../../services/compose-action';
 import { createComposeDraft } from '../../services/create-compose-draft';
+import { draftFromMessage } from '../../services/draft-from-message';
+import { draftFromUnsent } from '../../services/draft-from-unsent';
 import { MailLinkOpener } from '../../services/mail-link-opener';
 import { MailShortcut } from '../../services/mail-shortcut';
 import { mailShortcutForKey } from '../../services/mail-shortcut-for-key';
@@ -95,6 +99,7 @@ export class MailPage implements OnInit {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly warning: Intent = Intent.Warning;
+  protected readonly info: Intent = Intent.Info;
   protected readonly danger: Intent = Intent.Danger;
   /** The time "Today" and "Yesterday" count from, moved on every minute so they stay true past midnight. */
   protected readonly now: WritableSignal<Date> = signal<Date>(new Date());
@@ -102,6 +107,8 @@ export class MailPage implements OnInit {
   protected readonly isSearching: Signal<boolean>;
   protected readonly emptyHeading: Signal<string>;
   protected readonly modes: typeof ComposeMode = ComposeMode;
+  /** Messages being written when Orbit last closed, offered to carry on with. */
+  protected readonly unsent: WritableSignal<ReadonlyArray<UnsentDraft>> = signal<ReadonlyArray<UnsentDraft>>([]);
   private composeRef: DialogRef<ComposeAction, ComposeDialog> | undefined = undefined;
 
   public constructor(
@@ -133,6 +140,7 @@ export class MailPage implements OnInit {
   // cleared at once so the same menu item works again.
   private async startAndListen(): Promise<void> {
     await this.store.start();
+    this.unsent.set(await this.store.loadUnsent());
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
       if (params.get('compose') === 'new') {
         void this.router.navigate([], {
@@ -194,12 +202,59 @@ export class MailPage implements OnInit {
       signatures,
       settings.isReplyBelowQuote,
     );
-    const data: ComposeDialogData = {
-      draft: link === undefined ? draft : { ...draft, ...link, body: `${link.body}${draft.body}` },
-      accounts: writable,
-      outbox: this.store,
+    await this.openCompose(
+      link === undefined ? draft : { ...draft, ...link, body: `${link.body}${draft.body}` },
+      writable,
       signatures,
-    };
+    );
+  }
+
+  /** Opens a draft from Drafts to carry on with; sending it deletes the draft. */
+  protected async editDraft(message: MailMessage): Promise<void> {
+    if (this.composeRef === undefined) {
+      await this.openCompose(draftFromMessage(message), this.writableAccounts(), await this.store.loadSignatures());
+    }
+  }
+
+  /** Carries on with a message the user was writing when Orbit last closed. */
+  protected async carryOn(unsent: UnsentDraft): Promise<void> {
+    if (this.composeRef !== undefined) {
+      return;
+    }
+    this.unsent.set(this.unsent().filter((other: UnsentDraft): boolean => other.localId !== unsent.localId));
+    await this.openCompose(draftFromUnsent(unsent), this.writableAccounts(), await this.store.loadSignatures());
+  }
+
+  protected async discardUnsent(unsent: UnsentDraft): Promise<void> {
+    this.unsent.set(this.unsent().filter((other: UnsentDraft): boolean => other.localId !== unsent.localId));
+    await this.store.discardDraft({
+      accountId: unsent.mail.accountId,
+      localId: unsent.localId,
+      ...(unsent.remoteId === undefined ? {} : { remoteId: unsent.remoteId }),
+    });
+  }
+
+  protected isDraft(message: MailMessage): boolean {
+    return this.store
+      .folders()
+      .some(
+        (folder: MailFolder): boolean =>
+          folder.accountId === message.accountId &&
+          folder.id === message.folderId &&
+          folder.role === MailFolderRole.Drafts,
+      );
+  }
+
+  private writableAccounts(): ReadonlyArray<ConnectedAccount> {
+    return this.store.mailAccounts().filter((account: ConnectedAccount): boolean => !account.needsSignIn);
+  }
+
+  private async openCompose(
+    draft: ComposeDraft,
+    accounts: ReadonlyArray<ConnectedAccount>,
+    signatures: ReadonlyArray<MailSignature>,
+  ): Promise<void> {
+    const data: ComposeDialogData = { draft, accounts, outbox: this.store, signatures };
     this.composeRef = this.dialog.open<ComposeAction, ComposeDialogData, ComposeDialog>(
       ComposeDialog,
       this.composeConfig(data),

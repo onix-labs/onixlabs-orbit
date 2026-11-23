@@ -6,6 +6,12 @@ import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-req
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { LocalDraftId } from '@shared/mail/local-draft-id';
+import { localDraftIdSchema } from '@shared/mail/local-draft-id-schema';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
@@ -55,6 +61,7 @@ export class PreviewMail implements MailApi {
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();
   private nextStaged: number = 1;
   private composeSettings: ComposeSettings = { isReplyBelowQuote: false };
+  private readonly unsent: Map<string, UnsentDraft> = new Map<string, UnsentDraft>();
   private readonly signatures: Map<string, MailSignature> = new Map<string, MailSignature>();
   private readonly listeners: Set<MailChangeListener> = new Set<MailChangeListener>();
 
@@ -135,6 +142,12 @@ export class PreviewMail implements MailApi {
       throw error;
     }
     this.sent.push(mail);
+    if (mail.draftLocalId !== undefined) {
+      this.unsent.delete(mail.draftLocalId);
+    }
+    if (mail.draftRemoteId !== undefined) {
+      this.mailbox.deleteDraft(mail.draftRemoteId);
+    }
     await this.changed(true);
     return { isSent: true };
   }
@@ -180,6 +193,35 @@ export class PreviewMail implements MailApi {
       }
     }
     return Promise.resolve([...seen.values()].slice(0, request.limit));
+  }
+
+  public async autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult> {
+    const localId: LocalDraftId =
+      request.localId ?? localDraftIdSchema.parse(`draft-${String(this.nextStaged++).padStart(32, '0')}`);
+    const before: MailMessageId | undefined = request.remoteId ?? this.unsent.get(localId)?.remoteId;
+    if (before !== undefined) {
+      this.mailbox.deleteDraft(before);
+    }
+    const remoteId: MailMessageId = this.mailbox.saveDraft(request.mail, new Date());
+    this.unsent.set(localId, { localId, remoteId, mail: request.mail, savedAt: new Date().toISOString() });
+    await this.changed(true);
+    return { localId, remoteId, isOnAccount: true };
+  }
+
+  public async discardDraft(draft: DraftRef): Promise<boolean> {
+    const remoteId: MailMessageId | undefined =
+      draft.remoteId ?? (draft.localId === undefined ? undefined : this.unsent.get(draft.localId)?.remoteId);
+    if (draft.localId !== undefined) {
+      this.unsent.delete(draft.localId);
+    }
+    if (remoteId !== undefined) {
+      this.mailbox.deleteDraft(remoteId);
+    }
+    return this.changed(true);
+  }
+
+  public async listUnsent(): Promise<ReadonlyArray<UnsentDraft>> {
+    return Promise.resolve([...this.unsent.values()]);
   }
 
   public async getComposeSettings(): Promise<ComposeSettings> {

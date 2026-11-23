@@ -24,6 +24,9 @@ import { discardMailAttachmentContract } from '@shared/ipc/contracts/discard-mai
 import { listMailSignaturesContract } from '@shared/ipc/contracts/list-mail-signatures-contract';
 import { saveMailSignatureContract } from '@shared/ipc/contracts/save-mail-signature-contract';
 import { getComposeSettingsContract } from '@shared/ipc/contracts/get-compose-settings-contract';
+import { autosaveMailDraftContract } from '@shared/ipc/contracts/autosave-mail-draft-contract';
+import { discardMailDraftContract } from '@shared/ipc/contracts/discard-mail-draft-contract';
+import { listUnsentMailContract } from '@shared/ipc/contracts/list-unsent-mail-contract';
 import { saveComposeSettingsContract } from '@shared/ipc/contracts/save-compose-settings-contract';
 import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
@@ -33,6 +36,10 @@ import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-req
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { CopiedMessage } from '@shared/mail/copied-message';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
@@ -92,6 +99,9 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   );
   const saveSignature: Invoker<MailSignature, boolean> = createInvoker(port, saveMailSignatureContract);
   const getComposeSettings: Invoker<undefined, ComposeSettings> = createInvoker(port, getComposeSettingsContract);
+  const autosaveDraft: Invoker<DraftSaveRequest, DraftSaveResult> = createInvoker(port, autosaveMailDraftContract);
+  const discardDraft: Invoker<DraftRef, boolean> = createInvoker(port, discardMailDraftContract);
+  const listUnsent: Invoker<undefined, ReadonlyArray<UnsentDraft>> = createInvoker(port, listUnsentMailContract);
   const saveComposeSettings: Invoker<ComposeSettings, boolean> = createInvoker(port, saveComposeSettingsContract);
   const suggestAddresses: Invoker<SuggestAddressesRequest, ReadonlyArray<MailAddress>> = createInvoker(
     port,
@@ -129,6 +139,9 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     listSignatures: async (): Promise<ReadonlyArray<MailSignature>> => listSignatures(undefined),
     saveSignature: async (signature: MailSignature): Promise<boolean> => saveSignature(signature),
     getComposeSettings: async (): Promise<ComposeSettings> => getComposeSettings(undefined),
+    autosaveDraft: async (request: DraftSaveRequest): Promise<DraftSaveResult> => autosaveDraft(request),
+    discardDraft: async (draft: DraftRef): Promise<boolean> => discardDraft(draft),
+    listUnsent: async (): Promise<ReadonlyArray<UnsentDraft>> => listUnsent(undefined),
     saveComposeSettings: async (settings: ComposeSettings): Promise<boolean> => saveComposeSettings(settings),
     suggestAddresses: async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
       suggestAddresses(request),

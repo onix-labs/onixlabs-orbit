@@ -36,6 +36,10 @@ export class GmailClient {
     return parseJsonBody(await this.request(HttpMethod.Post, path, body), schema, 'Gmail response');
   }
 
+  public async put<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
+    return parseJsonBody(await this.request(HttpMethod.Put, path, body), schema, 'Gmail response');
+  }
+
   public async postWithoutAnswer(path: string, body: unknown): Promise<void> {
     await this.request(HttpMethod.Post, path, body);
   }
@@ -52,6 +56,7 @@ export class GmailClient {
    * @param message The message, base64 inside, so plain ASCII.
    * @param boundary The multipart boundary.
    * @param schema The answer's shape.
+   * @param method POST to create, PUT to replace (a draft).
    * @returns Returns the answer.
    */
   public async upload<TBody>(
@@ -60,6 +65,7 @@ export class GmailClient {
     message: string,
     boundary: string,
     schema: ZodType<TBody>,
+    method: HttpMethod = HttpMethod.Post,
   ): Promise<TBody> {
     const body: string = [
       `--${boundary}`,
@@ -76,7 +82,7 @@ export class GmailClient {
     const response: HttpResponse = this.check(
       await this.sendSignedIn(async (token: string): Promise<HttpResponse> =>
         this.http.send({
-          method: HttpMethod.Post,
+          method,
           url: `${gmailUploadBase}${path}?uploadType=multipart`,
           headers: {
             authorization: `Bearer ${token}`,

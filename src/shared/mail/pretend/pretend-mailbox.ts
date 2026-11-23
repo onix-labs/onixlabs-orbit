@@ -202,6 +202,20 @@ export class PretendMailbox {
   }
 
   /**
+   * Deletes a draft for good.
+   * @param id The draft.
+   * @returns Returns `false` when there is no such draft.
+   */
+  public deleteDraft(id: MailMessageId): boolean {
+    const drafts: MailFolderId = folderId(PretendFolderKey.Drafts);
+    const before: number = this.entries.length;
+    this.entries = this.entries.filter(
+      (entry: PretendEntry): boolean => !(entry.message.id === id && entry.message.folderId === drafts),
+    );
+    return this.entries.length < before;
+  }
+
+  /**
    * Delivers the next waiting message to the inbox, as a sync would find it.
    * @param now When it arrives.
    * @returns Returns the message, or `undefined` when none is waiting.

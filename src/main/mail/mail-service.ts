@@ -21,6 +21,11 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import type { SavedAttachment } from '@shared/mail/saved-attachment';
 import type { SearchMailRequest } from '@shared/mail/search-mail-request';
 import type { SetLabelRequest } from '@shared/mail/set-label-request';
+import type { DraftRef } from '@shared/mail/draft-ref';
+import type { DraftSaveRequest } from '@shared/mail/draft-save-request';
+import type { DraftSaveResult } from '@shared/mail/draft-save-result';
+import type { LocalDraftId } from '@shared/mail/local-draft-id';
+import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import type { SuggestAddressesRequest } from '@shared/mail/suggest-addresses-request';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { StageAttachmentRequest } from '@shared/mail/stage-attachment-request';
@@ -30,9 +35,12 @@ import { attachmentLimitFor } from '@shared/mail/attachment-limit-for';
 import { inlineImageContentId } from '@shared/mail/inline-image-content-id';
 
 import type { AccountDirectory } from '../accounts/account-directory';
+import type { AppLogger } from '../logging/app-logger';
 import type { AttachmentSaver } from './attachments/attachment-saver';
 import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
+import { createLocalDraftId } from './compose/create-local-draft-id';
+import type { LocalDraftStore } from './compose/local-draft-store';
 import type { MailContactStore } from './contacts/mail-contact-store';
 import type { AttachmentStaging } from './compose/attachment-staging';
 import { safeContentType } from './compose/safe-content-type';
@@ -68,6 +76,8 @@ export class MailService {
     private readonly now: () => number,
     private readonly staging: AttachmentStaging,
     private readonly contacts: MailContactStore,
+    private readonly localDrafts: LocalDraftStore,
+    private readonly logger: AppLogger,
   ) {}
 
   public async listFolders(): Promise<ReadonlyArray<MailFolder>> {
@@ -287,6 +297,7 @@ export class MailService {
     await this.provider(account).send(mail, await this.original(mail), attachments);
     this.staging.release([...(mail.attachments ?? []), ...(mail.inlineImages ?? [])]);
     await this.contacts.noteWritten([...mail.to, ...mail.cc, ...mail.bcc]);
+    await this.forgetDraftOf(mail, account);
     this.syncSoon();
     return true;
   }
@@ -303,6 +314,65 @@ export class MailService {
   public discardAttachment(id: StagedAttachmentId): boolean {
     this.staging.release([id]);
     return true;
+  }
+
+  /**
+   * Saves a message being written: on this computer first, so a quit or crash loses nothing, then
+   * in the account's Drafts folder, replacing its draft there each time. Offline, the copy here is
+   * kept and the account's waits for the next save.
+   * @param request What is written, and the ids it was saved under before.
+   * @returns Returns where it is kept now.
+   */
+  public async autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult> {
+    const account: Account = await this.account(request.mail.accountId);
+    const localId: LocalDraftId = request.localId ?? createLocalDraftId();
+    const known: MailMessageId | undefined = request.remoteId ?? (await this.localDrafts.remoteIdOf(localId));
+    await this.localDrafts.save(localId, known, request.mail, this.now());
+    let remoteId: MailMessageId;
+    try {
+      const provider: MailProvider = this.provider(account);
+      const original: MailMessageSummary | undefined = await this.original(request.mail);
+      const attachments: ReadonlyArray<OutgoingAttachment> = await this.attachmentsOf(request.mail, account);
+      remoteId =
+        known === undefined
+          ? await provider.saveDraft(request.mail, original, attachments)
+          : await provider.updateDraft(known, request.mail, original, attachments);
+    } catch (error: unknown) {
+      this.logger.warn('mail', 'A draft was kept on this computer only.', error);
+      return { localId, ...(known === undefined ? {} : { remoteId: known }), isOnAccount: false };
+    }
+    await this.localDrafts.setRemoteId(localId, remoteId);
+    await this.syncDrafts(account);
+    return { localId, remoteId, isOnAccount: true };
+  }
+
+  /**
+   * Throws away a message being written, here and in the account's Drafts folder.
+   * @param draft Its ids.
+   * @returns Returns `true`.
+   */
+  public async discardDraft(draft: DraftRef): Promise<boolean> {
+    const account: Account = await this.account(draft.accountId);
+    const remoteId: MailMessageId | undefined =
+      draft.remoteId ?? (draft.localId === undefined ? undefined : await this.localDrafts.remoteIdOf(draft.localId));
+    if (draft.localId !== undefined) {
+      await this.localDrafts.delete(draft.localId);
+    }
+    if (remoteId !== undefined) {
+      await this.provider(account).deleteDraft(remoteId);
+      await this.syncDrafts(account);
+    }
+    return true;
+  }
+
+  /** The messages being written when Orbit last closed, for accounts still connected. */
+  public async listUnsent(): Promise<ReadonlyArray<UnsentDraft>> {
+    const connected: ReadonlyArray<AccountId> = (await this.accounts.list(AccountCapability.Mail)).map(
+      (account: Account): AccountId => account.id,
+    );
+    return (await this.localDrafts.list()).filter((draft: UnsentDraft): boolean =>
+      connected.includes(draft.mail.accountId),
+    );
   }
 
   public async saveDraft(mail: OutgoingMail): Promise<MailMessageId> {
@@ -462,6 +532,34 @@ export class MailService {
       });
     }
     return forwarded;
+  }
+
+  // A sent message's draft goes: the copy here at once, the account's as soon as it can.
+  private async forgetDraftOf(mail: OutgoingMail, account: Account): Promise<void> {
+    const remoteId: MailMessageId | undefined =
+      mail.draftRemoteId ??
+      (mail.draftLocalId === undefined ? undefined : await this.localDrafts.remoteIdOf(mail.draftLocalId));
+    if (mail.draftLocalId !== undefined) {
+      await this.localDrafts.delete(mail.draftLocalId);
+    }
+    if (remoteId === undefined) {
+      return;
+    }
+    try {
+      await this.provider(account).deleteDraft(remoteId);
+      await this.syncDrafts(account);
+    } catch (error: unknown) {
+      // The message went; a draft left behind is harmless and the user can delete it.
+      this.logger.warn('mail', 'A sent message’s draft could not be deleted.', error);
+    }
+  }
+
+  private async syncDrafts(account: Account): Promise<void> {
+    const drafts: MailFolder | undefined = await this.cache.folderByRole(account.id, MailFolderRole.Drafts);
+    if (drafts !== undefined) {
+      await this.synchronizer.syncFolder(account, drafts);
+    }
+    await this.onChanged(account.id);
   }
 
   private async original(mail: OutgoingMail): Promise<MailMessageSummary | undefined> {

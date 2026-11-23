@@ -2,6 +2,7 @@ import { z, type ZodType } from 'zod';
 
 import { accountIdSchema } from '../accounts/account-id-schema';
 import { ComposeMode } from './compose-mode';
+import { localDraftIdSchema } from './local-draft-id-schema';
 import { mailAttachmentIdSchema } from './mail-attachment-id-schema';
 import { mailMessageIdSchema } from './mail-message-id-schema';
 import type { OutgoingMail } from './outgoing-mail';
@@ -29,6 +30,8 @@ export const outgoingMailSchema: ZodType<OutgoingMail> = z
     attachments: z.array(stagedAttachmentIdSchema).max(100).optional(),
     inlineImages: z.array(stagedAttachmentIdSchema).max(50).optional(),
     forwardedAttachments: z.array(mailAttachmentIdSchema).max(100).optional(),
+    draftLocalId: localDraftIdSchema.optional(),
+    draftRemoteId: mailMessageIdSchema.optional(),
   })
   .refine(
     (mail: OutgoingMail): boolean => mail.mode === ComposeMode.New || mail.original !== undefined,
