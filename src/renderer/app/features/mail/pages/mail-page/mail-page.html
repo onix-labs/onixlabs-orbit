@@ -109,7 +109,7 @@
           </pebble-notice>
         }
 
-        <pebble-scroll-area class="mail__rows" label="Messages">
+        <pebble-scroll-area #rowsArea class="mail__rows" label="Messages" (scroll)="onRowsScroll()">
           @if (store.isLoading() && store.rows().length === 0) {
             <div class="mail__loading"><pebble-spinner label="Loading mail" /></div>
           } @else if (store.rows().length === 0) {
@@ -123,7 +123,14 @@
               "
             />
           } @else {
-            <app-message-list [rows]="store.rows()" [selected]="store.message()" [now]="now()" (open)="open($event)" />
+            <app-message-list
+              [rows]="store.rows()"
+              [selected]="store.message()"
+              [now]="now()"
+              [viewport]="viewport()"
+              [footer]="listFooter()"
+              (open)="open($event)"
+            />
           }
         </pebble-scroll-area>
       </section>

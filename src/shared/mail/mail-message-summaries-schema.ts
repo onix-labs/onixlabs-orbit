@@ -8,4 +8,4 @@ import { mailMessageSummarySchema } from './mail-message-summary-schema';
  */
 export const mailMessageSummariesSchema: ZodType<ReadonlyArray<MailMessageSummary>> = z
   .array(mailMessageSummarySchema)
-  .max(2000);
+  .max(20_000);

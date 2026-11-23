@@ -24,6 +24,7 @@ import { mapWithConcurrency } from '../map-with-concurrency';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { OlderPage } from '../providers/older-page';
 import { MailFolderModel } from '../providers/mail-folder-model';
 import { MailProvider } from '../providers/mail-provider';
 import type { GmailAttachmentDto } from './dto/gmail-attachment-dto';
@@ -203,6 +204,43 @@ export class GmailMailProvider extends MailProvider {
       replacesAll: true,
       cursor: profile.historyId,
       hasMore: false,
+    };
+  }
+
+  public async fetchOlder(
+    folder: MailFolder,
+    cursor: string | undefined,
+    before: string | undefined,
+  ): Promise<OlderPage> {
+    const label: string = folder.id === allMail ? '' : `labelIds=${encodeURIComponent(folder.id)}&`;
+    const spamOrTrash: string = folder.id === 'SPAM' || folder.id === 'TRASH' ? '&includeSpamTrash=true' : '';
+    // The first older page starts from the oldest message kept (Gmail's `before:` takes seconds).
+    const from: string =
+      cursor !== undefined
+        ? `&pageToken=${encodeURIComponent(cursor)}`
+        : before === undefined
+          ? ''
+          : `&q=${encodeURIComponent(`before:${String(Math.floor(Date.parse(before) / 1000))}`)}`;
+    const list: GmailMessageListDto = await this.gmail.get(
+      `/messages?${label}maxResults=${String(firstSyncSize)}${spamOrTrash}${from}`,
+      gmailMessageListSchema,
+    );
+    const labels: Map<MailMessageId, ReadonlyArray<MailFolderId>> = new Map<
+      MailMessageId,
+      ReadonlyArray<MailFolderId>
+    >();
+    const found: ReadonlyArray<MailMessageSummary | undefined> = await mapWithConcurrency(
+      list.messages ?? [],
+      5,
+      async (ref: GmailMessageRefDto): Promise<MailMessageSummary | undefined> =>
+        this.fetchSummary(ref.id, folder, labels),
+    );
+    return {
+      messages: found.filter(
+        (summary: MailMessageSummary | undefined): summary is MailMessageSummary => summary !== undefined,
+      ),
+      folderIdsOf: labels,
+      cursor: list.nextPageToken,
     };
   }
 

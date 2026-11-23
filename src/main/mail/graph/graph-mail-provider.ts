@@ -35,6 +35,7 @@ import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
 import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
+import type { OlderPage } from '../providers/older-page';
 import { GraphMessageMapper } from './graph-message-mapper';
 import type { GraphAttachmentUploader } from './graph-attachment-uploader';
 
@@ -158,6 +159,28 @@ export class GraphMailProvider extends MailProvider {
       cursor: next ?? page['@odata.deltaLink'],
       hasMore: next !== undefined,
     };
+  }
+
+  public async fetchOlder(
+    folder: MailFolder,
+    cursor: string | undefined,
+    before: string | undefined,
+  ): Promise<OlderPage> {
+    const filter: string =
+      before === undefined ? '' : `&$filter=${encodeURIComponent(`receivedDateTime lt ${before}`)}`;
+    // Paging links are followed only to Graph itself (GraphClient checks), so the token goes nowhere else.
+    const page: GraphMessagePageDto = await this.graph.get(
+      cursor ??
+        `/me/mailFolders/${encodeURIComponent(folder.id)}/messages?$select=${messageSelect}&$orderby=receivedDateTime desc&$top=50${filter}`,
+      graphMessagePageSchema,
+    );
+    const messages: ReadonlyArray<MailMessageSummary> = page.value.flatMap(
+      (item: GraphMessageDto): ReadonlyArray<MailMessageSummary> => {
+        const summary: MailMessageSummary | undefined = this.mapper.toSummary(this.account.id, item, folder.id);
+        return summary === undefined ? [] : [summary];
+      },
+    );
+    return { messages, cursor: page['@odata.nextLink'] };
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {

@@ -27,6 +27,7 @@ import { getComposeSettingsContract } from '@shared/ipc/contracts/get-compose-se
 import { autosaveMailDraftContract } from '@shared/ipc/contracts/autosave-mail-draft-contract';
 import { discardMailDraftContract } from '@shared/ipc/contracts/discard-mail-draft-contract';
 import { listUnsentMailContract } from '@shared/ipc/contracts/list-unsent-mail-contract';
+import { loadOlderMailContract } from '@shared/ipc/contracts/load-older-mail-contract';
 import { saveComposeSettingsContract } from '@shared/ipc/contracts/save-compose-settings-contract';
 import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail-addresses-contract';
 import type { MailApi } from '@shared/ipc/mail-api';
@@ -43,6 +44,8 @@ import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { LoadOlderRequest } from '@shared/mail/load-older-request';
+import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailChange } from '@shared/mail/mail-change';
 import type { MailChangeListener } from '@shared/mail/mail-change-listener';
@@ -102,6 +105,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
   const autosaveDraft: Invoker<DraftSaveRequest, DraftSaveResult> = createInvoker(port, autosaveMailDraftContract);
   const discardDraft: Invoker<DraftRef, boolean> = createInvoker(port, discardMailDraftContract);
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentDraft>> = createInvoker(port, listUnsentMailContract);
+  const loadOlder: Invoker<LoadOlderRequest, LoadOlderResult> = createInvoker(port, loadOlderMailContract);
   const saveComposeSettings: Invoker<ComposeSettings, boolean> = createInvoker(port, saveComposeSettingsContract);
   const suggestAddresses: Invoker<SuggestAddressesRequest, ReadonlyArray<MailAddress>> = createInvoker(
     port,
@@ -142,6 +146,7 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     autosaveDraft: async (request: DraftSaveRequest): Promise<DraftSaveResult> => autosaveDraft(request),
     discardDraft: async (draft: DraftRef): Promise<boolean> => discardDraft(draft),
     listUnsent: async (): Promise<ReadonlyArray<UnsentDraft>> => listUnsent(undefined),
+    loadOlder: async (request: LoadOlderRequest): Promise<LoadOlderResult> => loadOlder(request),
     saveComposeSettings: async (settings: ComposeSettings): Promise<boolean> => saveComposeSettings(settings),
     suggestAddresses: async (request: SuggestAddressesRequest): Promise<ReadonlyArray<MailAddress>> =>
       suggestAddresses(request),

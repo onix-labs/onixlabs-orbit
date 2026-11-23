@@ -51,7 +51,11 @@ export class MailTestRig {
     public readonly saver: RecordingSaver,
   ) {}
 
-  public static async create(): Promise<MailTestRig> {
+  /**
+   * @param olderCount Older messages for the pretend inbox, for a long mailbox.
+   * @returns Returns the rig.
+   */
+  public static async create(olderCount: number = 0): Promise<MailTestRig> {
     const database: InProcessDatabase = await createMailTestDatabase();
     const start: number = Date.parse('2026-11-20T09:00:00.000Z');
     const now: () => number = (): number => start;
@@ -71,7 +75,7 @@ export class MailTestRig {
       new OrbitMailProviderFactory(
         new ScriptedHttpClient(),
         directory,
-        new PretendMailbox(pretendAccount, new Date(start)),
+        new PretendMailbox(pretendAccount, new Date(start), olderCount),
         now,
       ),
     );

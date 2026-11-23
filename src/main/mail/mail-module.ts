@@ -48,6 +48,7 @@ import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
 import { MailHandlers } from './mail-handlers';
 import { mailMigrations } from './mail-migrations';
+import { pretendOlderCount } from './pretend/pretend-older-count';
 import { MailService } from './mail-service';
 import { MessageDetailLoader } from './message-detail-loader';
 import { NewMailAnnouncer } from './new-mail-announcer';
@@ -113,7 +114,12 @@ export class MailModule extends FeatureModule {
     const mode: MailSearchMode = await cache.open();
     context.logger.info('mail', `Mail search uses ${mode}.`);
     const providers: MailProviderRegistry = new MailProviderRegistry(
-      new OrbitMailProviderFactory(http, directory, new PretendMailbox(pretendAccount, new Date()), now),
+      new OrbitMailProviderFactory(
+        http,
+        directory,
+        new PretendMailbox(pretendAccount, new Date(), pretendOlderCount(context.appInfo.isPackaged)),
+        now,
+      ),
     );
     const contacts: MailContactStore = new MailContactStore(context.database, now);
     const localDrafts: LocalDraftStore = new LocalDraftStore(context.database);

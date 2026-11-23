@@ -21,7 +21,9 @@ import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailConversation } from '@shared/mail/mail-conversation';
+import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessage } from '@shared/mail/mail-message';
@@ -42,7 +44,10 @@ import { MailboxKind } from './mailbox-kind';
 import type { MailboxSelection } from './mailbox-selection';
 import { singleConversations } from './single-conversations';
 
+/** Rows listed at first, and added each time the user scrolls to the end. */
 const pageSize: number = 200;
+/** Pages of older mail fetched each time the list reaches the end of what is kept. */
+const pagesPerStretch: number = 4;
 const unified: MailboxSelection = { kind: MailboxKind.Unified, folder: undefined };
 
 /**
@@ -125,6 +130,13 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   private readonly shownImages: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
   private readonly subscriptions: Array<Unsubscribe> = [];
   private isStarted: boolean = false;
+  private readonly limit: WritableSignal<number> = signal<number>(pageSize);
+  private readonly loadingOlder: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly atEnd: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether older mail is being fetched. */
+  public readonly isLoadingOlder: Signal<boolean> = this.loadingOlder.asReadonly();
+  /** Whether the folder's oldest mail is listed. */
+  public readonly isAtEnd: Signal<boolean> = this.atEnd.asReadonly();
 
   public constructor(
     private readonly bridge: OrbitBridge,
@@ -180,6 +192,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   }
 
   public async selectUnified(): Promise<void> {
+    this.restartPaging();
     this.searchQuery.set('');
     this.chosen.set(unified);
     this.openMessage.set(undefined);
@@ -187,6 +200,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   }
 
   public async selectFolder(folder: MailFolder): Promise<void> {
+    this.restartPaging();
     this.searchQuery.set('');
     this.chosen.set({ kind: MailboxKind.Folder, folder: { accountId: folder.accountId, folderId: folder.id } });
     this.openMessage.set(undefined);
@@ -194,9 +208,40 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   }
 
   public async search(query: string): Promise<void> {
+    this.restartPaging();
     this.searchQuery.set(query.trim());
     this.openMessage.set(undefined);
     await this.reload();
+  }
+
+  /**
+   * Lists more of the mailbox as the user nears the end: more of what is kept here, then older
+   * mail fetched from the account a page at a time, until its oldest.
+   */
+  public async showMore(): Promise<void> {
+    if (this.loadingOlder() || this.atEnd() || this.searchQuery() !== '') {
+      return;
+    }
+    if (this.messageList().length >= this.limit()) {
+      this.limit.set(this.limit() + pageSize);
+      await this.reload();
+      return;
+    }
+    this.loadingOlder.set(true);
+    try {
+      const folder: MailFolderRef | undefined = this.chosen().folder;
+      // Services give fifty at a time; a few pages fill the next stretch of the list.
+      for (let page: number = 0; page < pagesPerStretch && !this.atEnd(); page++) {
+        const result: LoadOlderResult = await this.bridge.mail.loadOlder(folder === undefined ? {} : { folder });
+        this.atEnd.set(result.isAtEnd);
+      }
+      this.limit.set(this.limit() + pageSize);
+      await this.reload();
+    } catch {
+      this.toasts.show('Orbit could not fetch older mail. Check your connection, then try again.', Intent.Danger);
+    } finally {
+      this.loadingOlder.set(false);
+    }
   }
 
   public setConversationView(on: boolean): void {
@@ -566,9 +611,15 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       return this.bridge.mail.search({ query, limit: pageSize });
     }
     const selection: MailboxSelection = this.chosen();
+    const limit: number = this.limit();
     return this.bridge.mail.listMessages(
-      selection.folder === undefined ? { limit: pageSize } : { folder: selection.folder, limit: pageSize },
+      selection.folder === undefined ? { limit } : { folder: selection.folder, limit },
     );
+  }
+
+  private restartPaging(): void {
+    this.limit.set(pageSize);
+    this.atEnd.set(false);
   }
 
   private async openAt(step: number): Promise<void> {

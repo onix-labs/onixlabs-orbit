@@ -21,6 +21,7 @@ import { outgoingHtml } from '../outgoing-html';
 import type { OutgoingMail } from '../outgoing-mail';
 import { parseIcsUid } from '../parse-ics-uid';
 import { pretendArrivals } from './pretend-arrivals';
+import { pretendFiller } from './pretend-filler';
 import type { PretendEntry } from './pretend-entry';
 import type { PretendAttachment } from './pretend-attachment';
 import type { PretendFile } from './pretend-file';
@@ -101,12 +102,16 @@ export class PretendMailbox {
   /**
    * @param account The account the mailbox belongs to.
    * @param now The time the seed's relative times count back from.
+   * @param olderCount How many older messages to add below the seed, for trying a long mailbox.
    */
   public constructor(
     private readonly account: Account,
     now: Date,
+    olderCount: number = 0,
   ) {
-    this.entries = pretendSeed.map((seed: PretendSeedMessage): PretendEntry => this.entryFrom(seed, now));
+    this.entries = [...pretendSeed, ...pretendFiller(olderCount)].map((seed: PretendSeedMessage): PretendEntry =>
+      this.entryFrom(seed, now),
+    );
   }
 
   public folders(): ReadonlyArray<MailFolder> {

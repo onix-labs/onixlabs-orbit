@@ -10,6 +10,8 @@ import type { UnsentDraft } from '../mail/unsent-draft';
 import type { InvitationAnswer } from '../mail/invitation-answer';
 import type { FlagMessageRequest } from '../mail/flag-message-request';
 import type { ListMessagesRequest } from '../mail/list-messages-request';
+import type { LoadOlderRequest } from '../mail/load-older-request';
+import type { LoadOlderResult } from '../mail/load-older-result';
 import type { MailAddress } from '../mail/mail-address';
 import type { MailChangeListener } from '../mail/mail-change-listener';
 import type { MailFolder } from '../mail/mail-folder';
@@ -58,6 +60,8 @@ export interface MailApi {
   autosaveDraft(request: DraftSaveRequest): Promise<DraftSaveResult>;
   discardDraft(draft: DraftRef): Promise<boolean>;
   listUnsent(): Promise<ReadonlyArray<UnsentDraft>>;
+  /** Fetches a page of older mail into the copy kept here. */
+  loadOlder(request: LoadOlderRequest): Promise<LoadOlderResult>;
   saveComposeSettings(settings: ComposeSettings): Promise<boolean>;
   archive(request: MessageRef): Promise<MailMessageId>;
   delete(request: MessageRef): Promise<boolean>;

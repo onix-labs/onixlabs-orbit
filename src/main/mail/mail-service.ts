@@ -5,6 +5,8 @@ import { ComposeMode } from '@shared/mail/compose-mode';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { LoadOlderRequest } from '@shared/mail/load-older-request';
+import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
 import type { MailAttachmentId } from '@shared/mail/mail-attachment-id';
 import type { MailFolder } from '@shared/mail/mail-folder';
@@ -39,6 +41,8 @@ import type { AppLogger } from '../logging/app-logger';
 import type { AttachmentSaver } from './attachments/attachment-saver';
 import { isInvitationAttachment } from './attachments/is-invitation-attachment';
 import type { MailCacheStore } from './cache/mail-cache-store';
+import type { OlderState } from './cache/older-state';
+import type { OlderPage } from './providers/older-page';
 import { createLocalDraftId } from './compose/create-local-draft-id';
 import type { LocalDraftStore } from './compose/local-draft-store';
 import type { MailContactStore } from './contacts/mail-contact-store';
@@ -57,6 +61,9 @@ import { MailFolderModel } from './providers/mail-folder-model';
 import type { MailProvider } from './providers/mail-provider';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
+
+/** The most messages kept for one account; beyond it, the oldest are let go. */
+const maximumKeptMessages: number = 20_000;
 
 /**
  * Everything windows and agents can do with mail. Reads come from the local cache (fast and
@@ -135,6 +142,36 @@ export class MailService {
     return messages
       .sort((a: MailMessageSummary, b: MailMessageSummary): number => b.receivedAt.localeCompare(a.receivedAt))
       .slice(0, limit);
+  }
+
+  /**
+   * Fetches a page of older mail into the copy kept here: a folder's, or every inbox's for the
+   * unified inbox. The copy is kept within a size, its oldest mail let go first.
+   * @param request The folder, or none for every inbox.
+   * @returns Returns whether the oldest mail has been reached.
+   */
+  public async loadOlder(request: LoadOlderRequest): Promise<LoadOlderResult> {
+    const folders: ReadonlyArray<MailFolderRef> =
+      request.folder !== undefined
+        ? [request.folder]
+        : (await this.cache.listFolders())
+            .filter((folder: MailFolder): boolean => folder.role === MailFolderRole.Inbox)
+            .map((folder: MailFolder): MailFolderRef => ({ accountId: folder.accountId, folderId: folder.id }));
+    let isAtEnd: boolean = true;
+    for (const ref of folders) {
+      const state: OlderState = await this.cache.olderState(ref);
+      if (state.isDone) {
+        continue;
+      }
+      const account: Account = await this.account(ref.accountId);
+      const folder: MailFolder = await this.folderOf(ref);
+      const page: OlderPage = await this.provider(account).fetchOlder(folder, state.cursor, state.oldest);
+      await this.cache.applyOlder(ref, page);
+      await this.cache.trim(ref.accountId, maximumKeptMessages);
+      isAtEnd = isAtEnd && page.cursor === undefined;
+      await this.onChanged(ref.accountId);
+    }
+    return { isAtEnd };
   }
 
   public async search(request: SearchMailRequest): Promise<ReadonlyArray<MailMessageSummary>> {

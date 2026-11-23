@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   input,
   type InputSignal,
   output,
   type OutputEmitterRef,
+  type Signal,
 } from '@angular/core';
 import { Avatar } from '@pebble/components/avatar/avatar';
 import { Icon } from '@pebble/components/icon/icon';
@@ -15,11 +17,18 @@ import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 
 import { formatMailDate } from '../../services/format-mail-date';
+import type { ListViewport } from './list-viewport';
+import { messageRowHeight } from './message-row-height';
 
 /**
  * The messages of a mailbox, one row per conversation: the sender, subject, a preview, the date,
  * and whether it is unread, flagged or has attachments.
  */
+/** Rows drawn above and below the screen, so a quick scroll never shows a gap. */
+const overscanRows: number = 8;
+/** Rows drawn before the list knows its height. */
+const unmeasuredRows: number = 60;
+
 @Component({
   selector: 'app-message-list',
   imports: [Avatar, Icon, List, ListItem],
@@ -33,6 +42,28 @@ export class MessageList {
   public readonly selected: InputSignal<MailMessage | undefined> = input<MailMessage | undefined>(undefined);
   public readonly now: InputSignal<Date> = input<Date>(new Date());
   public readonly open: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();
+  /** The part on screen; before it is known (as in tests), the first rows are drawn. */
+  public readonly viewport: InputSignal<ListViewport | undefined> = input<ListViewport | undefined>(undefined);
+  /** A line after the last row, such as "Loading older mail…". */
+  public readonly footer: InputSignal<string | undefined> = input<string | undefined>(undefined);
+
+  protected readonly rowHeight: number = messageRowHeight;
+  /** The first row drawn. */
+  protected readonly start: Signal<number> = computed<number>((): number => {
+    const viewport: ListViewport | undefined = this.viewport();
+    return viewport === undefined ? 0 : Math.max(0, Math.floor(viewport.top / messageRowHeight) - overscanRows);
+  });
+  /** Only the rows on screen and a few either side, so a folder of thousands scrolls smoothly. */
+  protected readonly visible: Signal<ReadonlyArray<MailConversation>> = computed<ReadonlyArray<MailConversation>>(
+    (): ReadonlyArray<MailConversation> => {
+      const viewport: ListViewport | undefined = this.viewport();
+      const count: number =
+        viewport === undefined || viewport.height === 0
+          ? unmeasuredRows
+          : Math.ceil(viewport.height / messageRowHeight) + 2 * overscanRows;
+      return this.rows().slice(this.start(), this.start() + count);
+    },
+  );
 
   protected isSelected(row: MailConversation): boolean {
     const open: MailMessage | undefined = this.selected();

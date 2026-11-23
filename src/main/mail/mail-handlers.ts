@@ -20,9 +20,12 @@ import { suggestMailAddressesContract } from '@shared/ipc/contracts/suggest-mail
 import { autosaveMailDraftContract } from '@shared/ipc/contracts/autosave-mail-draft-contract';
 import { discardMailDraftContract } from '@shared/ipc/contracts/discard-mail-draft-contract';
 import { listUnsentMailContract } from '@shared/ipc/contracts/list-unsent-mail-contract';
+import { loadOlderMailContract } from '@shared/ipc/contracts/load-older-mail-contract';
 import type { AttachmentRequest } from '@shared/mail/attachment-request';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { LoadOlderRequest } from '@shared/mail/load-older-request';
+import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailAddress } from '@shared/mail/mail-address';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailMessage } from '@shared/mail/mail-message';
@@ -107,6 +110,9 @@ export class MailHandlers {
       this.mail.discardDraft(draft),
     );
     registry.handle(listUnsentMailContract, async (): Promise<ReadonlyArray<UnsentDraft>> => this.mail.listUnsent());
+    registry.handle(loadOlderMailContract, async (request: LoadOlderRequest): Promise<LoadOlderResult> =>
+      this.mail.loadOlder(request),
+    );
     registry.handle(deleteMailMessageContract, async (request: MessageRef): Promise<boolean> =>
       this.mail.delete(request),
     );

@@ -113,4 +113,12 @@ export const mailMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 205,
+    description: 'How far back each folder has been fetched',
+    statements: [
+      'ALTER TABLE mail_folders ADD COLUMN older_cursor TEXT',
+      'ALTER TABLE mail_folders ADD COLUMN older_done INTEGER NOT NULL DEFAULT 0',
+    ],
+  },
 ];

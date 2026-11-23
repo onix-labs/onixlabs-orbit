@@ -44,6 +44,7 @@ import { NewMailAnnouncer } from './new-mail-announcer';
 import type { AttachmentContent } from './providers/attachment-content';
 import type { FetchedMessage } from './providers/fetched-message';
 import type { FolderSyncPage } from './providers/folder-sync-page';
+import type { OlderPage } from './providers/older-page';
 import { MailFolderModel } from './providers/mail-folder-model';
 import { MailProvider } from './providers/mail-provider';
 import { MailProviderFactory } from './providers/mail-provider-factory';
@@ -105,6 +106,14 @@ class LabelledProvider extends MailProvider {
         ]),
       ),
     });
+  }
+
+  public async fetchOlder(
+    _folder: MailFolder,
+    _cursor: string | undefined,
+    _before: string | undefined,
+  ): Promise<OlderPage> {
+    return Promise.resolve({ messages: [], cursor: undefined });
   }
 
   public async getMessage(summary: MailMessageSummary): Promise<FetchedMessage> {

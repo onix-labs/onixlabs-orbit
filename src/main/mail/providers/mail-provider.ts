@@ -10,6 +10,7 @@ import type { CalendarReply } from '../cross-part/calendar-reply';
 import type { AttachmentContent } from './attachment-content';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
+import type { OlderPage } from './older-page';
 import { MailFolderModel } from './mail-folder-model';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 
@@ -34,6 +35,19 @@ export abstract class MailProvider {
   public abstract syncFolder(folder: MailFolder, cursor: string | undefined): Promise<FolderSyncPage>;
 
   public abstract getMessage(summary: MailMessageSummary): Promise<FetchedMessage>;
+
+  /**
+   * Fetches a page of a folder's older mail, when the user scrolls to the end of what is kept.
+   * @param folder The folder.
+   * @param cursor Where the last older page stopped, or `undefined` for the first.
+   * @param before The oldest message kept, as an ISO date and time, for the first page.
+   * @returns Returns the page.
+   */
+  public abstract fetchOlder(
+    folder: MailFolder,
+    cursor: string | undefined,
+    before: string | undefined,
+  ): Promise<OlderPage>;
 
   public abstract getAttachment(messageId: MailMessageId, attachmentId: MailAttachmentId): Promise<AttachmentContent>;
 

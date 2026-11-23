@@ -15,6 +15,8 @@ import type { UnsentDraft } from '@shared/mail/unsent-draft';
 import type { InvitationAnswer } from '@shared/mail/invitation-answer';
 import type { FlagMessageRequest } from '@shared/mail/flag-message-request';
 import type { ListMessagesRequest } from '@shared/mail/list-messages-request';
+import type { LoadOlderRequest } from '@shared/mail/load-older-request';
+import type { LoadOlderResult } from '@shared/mail/load-older-result';
 import type { MailChangeListener } from '@shared/mail/mail-change-listener';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import type { MailFolderId } from '@shared/mail/mail-folder-id';
@@ -222,6 +224,11 @@ export class PreviewMail implements MailApi {
 
   public async listUnsent(): Promise<ReadonlyArray<UnsentDraft>> {
     return Promise.resolve([...this.unsent.values()]);
+  }
+
+  /** The pretend inbox lists every message at once, so there is never older mail to fetch. */
+  public async loadOlder(_request: LoadOlderRequest): Promise<LoadOlderResult> {
+    return Promise.resolve({ isAtEnd: true });
   }
 
   public async getComposeSettings(): Promise<ComposeSettings> {

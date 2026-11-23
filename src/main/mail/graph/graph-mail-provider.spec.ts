@@ -21,6 +21,7 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { OlderPage } from '../providers/older-page';
 import { GraphAttachmentUploader } from './graph-attachment-uploader';
 import { GraphClient } from './graph-client';
 import { GraphMailProvider } from './graph-mail-provider';
@@ -386,5 +387,27 @@ describe('GraphMailProvider', (): void => {
     await expect(provider.updateDraft(asMessageId('gone'), answer(ComposeMode.New, 'Plans'), undefined)).resolves.toBe(
       'draft-2',
     );
+  });
+
+  it('fetches older mail before the oldest kept, then follows Graph’s next link', async (): Promise<void> => {
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /mailFolders\/inbox-id\/messages\?.*orderby=receivedDateTime desc.*filter=receivedDateTime%20lt%202026-11-01/,
+        body: { value: [message], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/next-page' },
+      })
+      .reply({ method: HttpMethod.Get, url: 'https://graph.microsoft.com/v1.0/me/next-page', body: { value: [] } });
+
+    const first: OlderPage = await provider.fetchOlder(inbox(), undefined, '2026-11-01T00:00:00.000Z');
+    const second: OlderPage = await provider.fetchOlder(inbox(), first.cursor, undefined);
+
+    expect(first.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
+    expect(second.cursor).toBeUndefined();
+  });
+
+  it('never follows an older-mail link away from Graph', async (): Promise<void> => {
+    await expect(provider.fetchOlder(inbox(), 'https://attacker.example/steal', undefined)).rejects.toThrow();
+
+    expect(http.sent).toHaveLength(0);
   });
 });

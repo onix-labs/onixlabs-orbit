@@ -9,6 +9,7 @@ import { createMailTestDatabase } from '../../testing/create-mail-test-database'
 import type { InProcessDatabase } from '../../storage/in-process-database';
 import { MailCacheStore } from './mail-cache-store';
 import { MailSearchMode } from './mail-search-mode';
+import { asMessageId } from '../../testing/as-message-id';
 
 async function filledCache(useFullText: boolean): Promise<MailCacheStore> {
   const database: InProcessDatabase = await createMailTestDatabase();
@@ -61,7 +62,7 @@ describe('MailCacheStore', (): void => {
     await expect(cache.cursor({ accountId: inbox.accountId, folderId: inbox.id })).resolves.toBe('d');
   });
 
-  it('drops a folder’s other messages when a page replaces it all', async (): Promise<void> => {
+  it('drops a folder’s other messages when a page replaces it back to its oldest', async (): Promise<void> => {
     const cache: MailCacheStore = await filledCache(true);
     const inbox: MailFolder | undefined = (await cache.listFolders())[0];
     if (inbox === undefined) {
@@ -71,10 +72,65 @@ describe('MailCacheStore', (): void => {
     const messages: ReadonlyArray<MailMessageSummary> = await cache.listMessages(ref, 50);
     await cache.applySync(
       ref,
-      { changed: messages.slice(0, 2), removed: [], replacesAll: true, cursor: 'e', hasMore: false },
+      { changed: messages.slice(-2), removed: [], replacesAll: true, cursor: 'e', hasMore: false },
       3,
     );
     expect(await cache.listMessages(ref, 50)).toHaveLength(2);
     expect((await cache.search('lebanese', undefined, 10)).length).toBe(0);
+  });
+
+  it('keeps older mail fetched by scrolling when a page replaces the newest', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(true);
+    const inbox: MailFolder | undefined = (await cache.listFolders())[0];
+    if (inbox === undefined) {
+      throw new Error('No folders.');
+    }
+    const ref: MailFolderRef = { accountId: inbox.accountId, folderId: inbox.id };
+    const messages: ReadonlyArray<MailMessageSummary> = await cache.listMessages(ref, 50);
+
+    await cache.applySync(
+      ref,
+      { changed: messages.slice(0, 2), removed: [], replacesAll: true, cursor: 'f', hasMore: false },
+      4,
+    );
+
+    expect(await cache.listMessages(ref, 50)).toHaveLength(messages.length);
+  });
+
+  it('keeps pages of older mail, remembers where the next starts, and knows the end', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(true);
+    const inbox: MailFolder | undefined = (await cache.listFolders())[0];
+    if (inbox === undefined) {
+      throw new Error('No folders.');
+    }
+    const ref: MailFolderRef = { accountId: inbox.accountId, folderId: inbox.id };
+    const oldest: MailMessageSummary | undefined = (await cache.listMessages(ref, 50)).at(-1);
+    if (oldest === undefined) {
+      throw new Error('Empty.');
+    }
+    const older: MailMessageSummary = { ...oldest, id: asMessageId('older-1'), receivedAt: '2001-01-01T00:00:00.000Z' };
+
+    await cache.applyOlder(ref, { messages: [older], cursor: 'next' });
+    expect(await cache.olderState(ref)).toEqual({ cursor: 'next', isDone: false, oldest: '2001-01-01T00:00:00.000Z' });
+    await cache.applyOlder(ref, { messages: [], cursor: undefined });
+
+    expect((await cache.olderState(ref)).isDone).toBe(true);
+    expect((await cache.listMessages(ref, 50)).at(-1)?.id).toBe('older-1');
+  });
+
+  it('keeps an account within a size, letting its oldest mail go first', async (): Promise<void> => {
+    const cache: MailCacheStore = await filledCache(true);
+    const inbox: MailFolder | undefined = (await cache.listFolders())[0];
+    if (inbox === undefined) {
+      throw new Error('No folders.');
+    }
+    const ref: MailFolderRef = { accountId: inbox.accountId, folderId: inbox.id };
+    const before: ReadonlyArray<MailMessageSummary> = await cache.listMessages(ref, 50);
+
+    await cache.trim(pretendAccount.id, 3);
+
+    const all: ReadonlyArray<MailMessageSummary> = await cache.search('', undefined, 100);
+    expect(all.length).toBeLessThanOrEqual(3);
+    expect((await cache.listMessages(ref, 50)).length).toBeLessThan(before.length);
   });
 });

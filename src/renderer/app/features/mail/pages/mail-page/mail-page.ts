@@ -5,9 +5,12 @@ import {
   Component,
   computed,
   DestroyRef,
+  afterRenderEffect,
+  ElementRef,
   type OnInit,
   type Signal,
   signal,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -31,6 +34,7 @@ import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
+import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
@@ -46,6 +50,8 @@ import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assi
 import { AppPath } from '../../../../app-path';
 import { ComposeDialog } from '../../components/compose-dialog/compose-dialog';
 import { MailSidebar } from '../../components/mail-sidebar/mail-sidebar';
+import type { ListViewport } from '../../components/message-list/list-viewport';
+import { messageRowHeight } from '../../components/message-list/message-row-height';
 import { MessageList } from '../../components/message-list/message-list';
 import { ReadingPane } from '../../components/reading-pane/reading-pane';
 import type { ComposeDialogData } from '../../services/compose-dialog-data';
@@ -65,6 +71,9 @@ import type { SearchFormControls } from './search-form-controls';
  * K move through the list, R, A and F reply, reply to all and forward, E archives, # deletes and C
  * writes a new message.
  */
+/** Scrolling this close to the end lists more. */
+const nearEndPixels: number = 1200;
+
 @Component({
   selector: 'app-mail-page',
   imports: [
@@ -109,7 +118,15 @@ export class MailPage implements OnInit {
   protected readonly modes: typeof ComposeMode = ComposeMode;
   /** Messages being written when Orbit last closed, offered to carry on with. */
   protected readonly unsent: WritableSignal<ReadonlyArray<UnsentDraft>> = signal<ReadonlyArray<UnsentDraft>>([]);
+  /** The part of the message list on screen. */
+  protected readonly viewport: WritableSignal<ListViewport | undefined> = signal<ListViewport | undefined>(undefined);
+  protected readonly listFooter: Signal<string | undefined>;
   private composeRef: DialogRef<ComposeAction, ComposeDialog> | undefined = undefined;
+  private readonly rowsArea: Signal<ElementRef<HTMLElement> | undefined> = viewChild('rowsArea', {
+    read: ElementRef<HTMLElement>,
+  });
+  /** The row at the top of the screen, so new mail arriving above it doesn't move the list. */
+  private anchor: string | undefined = undefined;
 
   public constructor(
     protected readonly store: MailStore,
@@ -124,6 +141,16 @@ export class MailPage implements OnInit {
     this.searchForm = formBuilder.group<SearchFormControls>({ query: formBuilder.control<string>('') });
     this.isSearching = computed<boolean>((): boolean => store.query() !== '');
     this.emptyHeading = computed<string>((): string => (this.isSearching() ? 'No messages found' : 'Nothing here'));
+    this.listFooter = computed<string | undefined>((): string | undefined => {
+      if (store.isLoadingOlder()) {
+        return 'Loading older mail…';
+      }
+      return store.isAtEnd() && !this.isSearching() ? 'That’s all the mail here.' : undefined;
+    });
+    // After the rows are drawn, so the list is already as tall as its new rows.
+    afterRenderEffect((): void => {
+      this.keepPlace(store.rows());
+    });
     const clock: ReturnType<typeof setInterval> = setInterval((): void => {
       this.now.set(new Date());
     }, 60_000);
@@ -283,6 +310,38 @@ export class MailPage implements OnInit {
     config.autoFocus = 'first-tabbable';
     config.restoreFocus = true;
     return config;
+  }
+
+  protected onRowsScroll(): void {
+    const area: HTMLElement | undefined = this.rowsArea()?.nativeElement;
+    if (area === undefined) {
+      return;
+    }
+    this.viewport.set({ top: area.scrollTop, height: area.clientHeight });
+    const first: MailConversation | undefined = this.store.rows()[Math.floor(area.scrollTop / messageRowHeight)];
+    this.anchor = area.scrollTop > 0 && first !== undefined ? this.keyOf(first) : undefined;
+    // Near the end, more of the mailbox is listed (and fetched, once what is kept runs out).
+    if (area.scrollTop + area.clientHeight > area.scrollHeight - nearEndPixels) {
+      void this.store.showMore();
+    }
+  }
+
+  // When mail arrives above the row at the top of the screen, the list moves down with it.
+  private keepPlace(rows: ReadonlyArray<MailConversation>): void {
+    const area: HTMLElement | undefined = this.rowsArea()?.nativeElement;
+    const anchor: string | undefined = this.anchor;
+    if (area === undefined || anchor === undefined) {
+      return;
+    }
+    const index: number = rows.findIndex((row: MailConversation): boolean => this.keyOf(row) === anchor);
+    const shownAt: number = Math.floor(area.scrollTop / messageRowHeight);
+    if (index > shownAt) {
+      area.scrollTop += (index - shownAt) * messageRowHeight;
+    }
+  }
+
+  private keyOf(row: MailConversation): string {
+    return `${row.latest.accountId}/${row.latest.id}`;
   }
 
   protected async openLink(url: string): Promise<void> {

@@ -14,6 +14,8 @@ import type { SqliteRow } from '../../storage/sqlite-row';
 import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { OlderPage } from '../providers/older-page';
+import type { OlderState } from './older-state';
 import type { FolderChange } from './folder-change';
 import { buildFullTextQuery } from './build-full-text-query';
 import type { FolderRow } from './folder-row';
@@ -179,6 +181,84 @@ export class MailCacheStore {
   }
 
   /**
+   * Keeps a page of a folder's older mail, leaving what is kept already, and where the next
+   * page starts (or that there is none).
+   * @param ref The folder.
+   * @param page The page.
+   */
+  public async applyOlder(ref: MailFolderRef, page: OlderPage): Promise<void> {
+    const statements: Array<SqliteStatement> = [];
+    for (const message of page.messages) {
+      statements.push(
+        this.upsert(message),
+        ...this.linkSynced(ref, message.id, page.folderIdsOf?.get(message.id)),
+        this.settleFirstFolder(ref.accountId, message.id),
+        ...this.indexRow(ref.accountId, message.id),
+      );
+    }
+    statements.push({
+      sql: 'UPDATE mail_folders SET older_cursor = ?, older_done = ? WHERE account_id = ? AND id = ?',
+      parameters: [page.cursor ?? null, page.cursor === undefined ? 1 : 0, ref.accountId, ref.folderId],
+    });
+    await this.database.transaction(statements);
+  }
+
+  /**
+   * How far back a folder has been fetched.
+   * @param ref The folder.
+   * @returns Returns where its next older page starts, whether it has none, and its oldest message kept.
+   */
+  public async olderState(ref: MailFolderRef): Promise<OlderState> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT f.older_cursor AS cursor, f.older_done AS done,
+         (SELECT MIN(m.received_at) FROM mail_message_folders l JOIN mail_messages m
+            ON m.account_id = l.account_id AND m.id = l.message_id
+          WHERE l.account_id = f.account_id AND l.folder_id = f.id) AS oldest
+       FROM mail_folders f WHERE f.account_id = ? AND f.id = ?`,
+      [ref.accountId, ref.folderId],
+    );
+    const row: SqliteRow | undefined = rows[0];
+    const cursor: unknown = row?.['cursor'];
+    const oldest: unknown = row?.['oldest'];
+    return {
+      cursor: typeof cursor === 'string' ? cursor : undefined,
+      isDone: row?.['done'] === 1,
+      oldest: typeof oldest === 'string' ? oldest : undefined,
+    };
+  }
+
+  /**
+   * Keeps an account's copy within a size, forgetting its oldest mail first (flagged mail last), and
+   * lets its folders fetch back again what was forgotten.
+   * @param accountId The account.
+   * @param maximum How many messages to keep.
+   */
+  public async trim(accountId: AccountId, maximum: number): Promise<void> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT COUNT(*) AS count FROM mail_messages WHERE account_id = ?',
+      [accountId],
+    );
+    const count: unknown = rows[0]?.['count'];
+    if (typeof count !== 'number' || count <= maximum) {
+      return;
+    }
+    const doomed: string = `SELECT id FROM mail_messages WHERE account_id = ?
+      ORDER BY is_flagged ASC, received_at ASC LIMIT ?`;
+    const parameters: ReadonlyArray<SqliteValue> = [accountId, count - maximum];
+    await this.database.transaction([
+      {
+        sql: `DELETE FROM mail_message_folders WHERE account_id = ? AND message_id IN (${doomed})`,
+        parameters: [accountId, ...parameters],
+      },
+      ...this.forgetOrphans(accountId),
+      {
+        sql: 'UPDATE mail_folders SET older_cursor = NULL, older_done = 0 WHERE account_id = ?',
+        parameters: [accountId],
+      },
+    ]);
+  }
+
+  /**
    * The folders a message is in.
    * @param accountId The account.
    * @param id The message.
@@ -232,11 +312,24 @@ export class MailCacheStore {
       );
     }
     if (page.replacesAll) {
+      // The page is the whole folder back to its oldest message: older mail fetched as the user
+      // scrolled is outside what it covers, and stays.
       const ids: Array<string> = page.changed.map((message: MailMessageSummary): string => message.id);
       const notIn: string = ids.length === 0 ? '' : ` AND message_id NOT IN (${ids.map((): string => '?').join(', ')})`;
+      const oldest: string | undefined = page.changed
+        .map((message: MailMessageSummary): string => message.receivedAt)
+        .reduce<string | undefined>(
+          (earliest: string | undefined, at: string): string =>
+            earliest === undefined || at < earliest ? at : earliest,
+          undefined,
+        );
+      const span: string =
+        oldest === undefined
+          ? ''
+          : ' AND message_id IN (SELECT id FROM mail_messages WHERE account_id = ? AND received_at >= ?)';
       statements.push({
-        sql: `DELETE FROM mail_message_folders WHERE account_id = ? AND folder_id = ?${notIn}`,
-        parameters: [ref.accountId, ref.folderId, ...ids],
+        sql: `DELETE FROM mail_message_folders WHERE account_id = ? AND folder_id = ?${notIn}${span}`,
+        parameters: [ref.accountId, ref.folderId, ...ids, ...(oldest === undefined ? [] : [ref.accountId, oldest])],
       });
     }
     statements.push(...this.forgetOrphans(ref.accountId), {

@@ -201,6 +201,7 @@ export enum IpcChannel {
   MailAutosaveDraft = 'mail:autosave-draft',
   MailDiscardDraft = 'mail:discard-draft',
   MailListUnsent = 'mail:list-unsent',
+  MailLoadOlder = 'mail:load-older',
   CalendarListCalendars = 'calendar:list-calendars',
   CalendarListOccurrences = 'calendar:list-occurrences',
   CalendarListInvitations = 'calendar:list-invitations',

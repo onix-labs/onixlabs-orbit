@@ -17,7 +17,11 @@ import { MailNotFoundError } from '../errors/mail-not-found-error';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { OlderPage } from '../providers/older-page';
 import { MailProvider } from '../providers/mail-provider';
+
+/** Messages in one page, as the services give them. */
+const pageSize: number = 50;
 
 /**
  * {@link MailProvider} over the pretend mailbox. Each sync of the inbox after the first delivers one
@@ -41,12 +45,29 @@ export class PretendMailProvider extends MailProvider {
     if (folder.role === MailFolderRole.Inbox && this.inboxSyncs++ > 0) {
       this.mailbox.deliverNext(new Date(this.now()));
     }
+    // The newest page, as a service's first sync gives; older mail is fetched as the user scrolls.
     return Promise.resolve({
-      changed: this.mailbox.messages(folder.id),
+      changed: this.mailbox.messages(folder.id).slice(0, pageSize),
       removed: [],
       replacesAll: true,
       cursor: 'pretend',
       hasMore: false,
+    });
+  }
+
+  public async fetchOlder(
+    folder: MailFolder,
+    cursor: string | undefined,
+    before: string | undefined,
+  ): Promise<OlderPage> {
+    const from: string | undefined = cursor ?? before;
+    const older: ReadonlyArray<MailMessageSummary> = this.mailbox
+      .messages(folder.id)
+      .filter((message: MailMessageSummary): boolean => from === undefined || message.receivedAt < from);
+    const page: ReadonlyArray<MailMessageSummary> = older.slice(0, pageSize);
+    return Promise.resolve({
+      messages: page,
+      cursor: older.length > pageSize ? page[page.length - 1]?.receivedAt : undefined,
     });
   }
 

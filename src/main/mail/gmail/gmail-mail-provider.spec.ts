@@ -20,6 +20,7 @@ import { asThreadId } from '../../testing/as-thread-id';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
+import type { OlderPage } from '../providers/older-page';
 import { GmailClient } from './gmail-client';
 import { GmailMailProvider } from './gmail-mail-provider';
 
@@ -471,5 +472,31 @@ describe('GmailMailProvider drafts', (): void => {
     await provider.deleteDraft(asMessageId('m1'));
 
     expect(http.sentTo(/drafts\/r-1$/)).toHaveLength(1);
+  });
+});
+
+describe('GmailMailProvider older mail', (): void => {
+  it('asks for mail before the oldest kept, then follows Gmail’s page tokens', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient();
+    const provider: GmailMailProvider = new GmailMailProvider(
+      new GmailClient(http, new FixedTokens(), account.id),
+      account,
+      (): number => 0,
+    );
+    http
+      .reply({
+        method: HttpMethod.Get,
+        url: /\/messages\?labelIds=INBOX&maxResults=50&q=before%3A1794988800$/,
+        body: { messages: [{ id: 'm1' }], nextPageToken: 't2' },
+      })
+      .reply({ method: HttpMethod.Get, url: /messages\/m1\?format=metadata/, body: metadataOf('m1', ['INBOX']) })
+      .reply({ method: HttpMethod.Get, url: /\/messages\?labelIds=INBOX&maxResults=50&pageToken=t2$/, body: {} });
+
+    const first: OlderPage = await provider.fetchOlder(inbox, undefined, '2026-11-18T08:00:00.000Z');
+    const second: OlderPage = await provider.fetchOlder(inbox, first.cursor, undefined);
+
+    expect(first.messages.map((message: MailMessageSummary): string => message.id)).toEqual(['m1']);
+    expect(first.cursor).toBe('t2');
+    expect(second).toMatchObject({ messages: [], cursor: undefined });
   });
 });

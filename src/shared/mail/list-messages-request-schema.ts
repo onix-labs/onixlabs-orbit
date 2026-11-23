@@ -8,5 +8,5 @@ import { mailFolderRefSchema } from './mail-folder-ref-schema';
  */
 export const listMessagesRequestSchema: ZodType<ListMessagesRequest> = z.strictObject({
   folder: mailFolderRefSchema.optional(),
-  limit: z.int().min(1).max(500),
+  limit: z.int().min(1).max(20_000),
 });
