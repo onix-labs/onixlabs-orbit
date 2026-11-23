@@ -719,6 +719,22 @@ export class BrowserWindowController {
   }
 
   /**
+   * Tells the user something about the page, over it, for a few seconds.
+   * @param title The heading.
+   * @param icon Its icon.
+   * @param message What to say.
+   */
+  public async showPageNotice(title: string, icon: string, message: string): Promise<void> {
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      title,
+      icon,
+      message,
+      buttons: [],
+      durationMs: 8000,
+    });
+  }
+
+  /**
    * Asks, over the page, which of the user's certificates to send a site that asks for one.
    * @returns Returns the index of the one chosen, or `undefined` for Don't Send.
    */

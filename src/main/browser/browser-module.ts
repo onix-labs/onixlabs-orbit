@@ -43,6 +43,15 @@ import { readArticleContract } from '@shared/ipc/contracts/read-article-contract
 import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import { TabDrags } from './window/tab-drags';
+import { LocationSupply } from './location/location-supply';
+import { ElectronLocationOverride } from './location/electron-location-override';
+import { WindowLocationNotices } from './location/window-location-notices';
+import {
+  FixedLocationProvider,
+  HelperLocationProvider,
+  type LocationProvider,
+  UnavailableLocationProvider,
+} from './location/location-provider';
 import { type ClientCertificate, ClientCertificateChooser } from './certificates/client-certificate-chooser';
 import { listTopSitesContract, type TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import type { VisitedPage } from './history/visited-page';
@@ -276,6 +285,18 @@ export class BrowserModule extends FeatureModule {
     const prompter: WindowPermissionPrompter = new WindowPermissionPrompter(
       (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
     );
+    // Pages' location, from the Mac's own location service (the orbit-location helper).
+    const location: LocationSupply = new LocationSupply(
+      locationProviderFor(context.appInfo.isPackaged),
+      new ElectronLocationOverride(),
+      new WindowLocationNotices((contentsId: number): BrowserWindowController | undefined =>
+        this.windowOf(contentsId, signInWindows),
+      ),
+      (): boolean => preferences.preferences.locationExplained,
+      async (): Promise<void> => {
+        await preferences.update({ ...preferences.preferences, locationExplained: true });
+      },
+    );
     const sessionSetup: BrowserSessionSetup = new BrowserSessionSetup(
       userAgents,
       { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
@@ -302,6 +323,7 @@ export class BrowserModule extends FeatureModule {
         (): boolean => preferences.preferences.blockThirdPartyCookies,
         (host: string): boolean => cookieExceptions.has(host),
       ),
+      location,
     );
     const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
@@ -774,4 +796,22 @@ export class BrowserModule extends FeatureModule {
     }
     return BrowserWindow.fromWebContents(contents) ?? undefined;
   }
+}
+
+// The Mac's own location service, by the helper packaged with Orbit (or built beside it for a run
+// from the source); a made-up place for the end-to-end tests; elsewhere, a refusal.
+function locationProviderFor(isPackaged: boolean): LocationProvider {
+  const fake: string = isPackaged ? '' : (process.env['ORBIT_FAKE_LOCATION'] ?? '');
+  const [latitude, longitude] = fake.split(',').map(Number);
+  if (fake !== '' && latitude !== undefined && longitude !== undefined && Number.isFinite(latitude + longitude)) {
+    return new FixedLocationProvider({ latitude, longitude, accuracy: 25 });
+  }
+  if (process.platform !== 'darwin') {
+    return new UnavailableLocationProvider('Orbit can find your location on a Mac only, for now.');
+  }
+  return new HelperLocationProvider(
+    isPackaged
+      ? join(process.resourcesPath, 'native', 'orbit-location')
+      : join(app.getAppPath(), 'build', 'native', 'orbit-location'),
+  );
 }

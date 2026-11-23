@@ -28,4 +28,6 @@ export interface BrowserPreferences {
   readonly developerTools: boolean;
   /** The user's own keyboard shortcuts, by command (`''` for none); the menu's own where there is none. */
   readonly shortcuts: Readonly<Record<string, string>>;
+  /** Whether the user was told that macOS asks too, the first time a page wanted the location. */
+  readonly locationExplained: boolean;
 }

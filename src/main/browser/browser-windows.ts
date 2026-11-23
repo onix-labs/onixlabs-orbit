@@ -37,6 +37,7 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { MoveTarget } from './window/move-target';
 import type { PageView } from './page-view';
 import { TabCommand } from '@shared/browser/tab-command';
+import { SitePermission } from '@shared/browser/site-permission';
 import { writeFile } from 'node:fs/promises';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
@@ -628,7 +629,12 @@ export class BrowserWindows extends BrowserCommands {
     const upgrades: HttpsUpgrades = new HttpsUpgrades();
     this.dependencies.sessionSetup.apply(
       session,
-      new PermissionGate(new MemorySitePermissionAnswers(), this.dependencies.prompter),
+      // A private window asks about the location every time.
+      new PermissionGate(
+        new MemorySitePermissionAnswers(),
+        this.dependencies.prompter,
+        new Set<SitePermission>([SitePermission.Location]),
+      ),
       upgrades,
     );
     this.dependencies.webSessions.register({ session, kind: WebSessionKind.Private, label: 'Private window' });

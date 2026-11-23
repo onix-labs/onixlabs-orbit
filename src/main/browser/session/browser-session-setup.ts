@@ -8,6 +8,7 @@ import type { ContentBlocker } from '../blocking/content-blocker';
 import type { CookiePolicy } from '../cookies/cookie-policy';
 import { withoutCookies, withoutSetCookies } from '../cookies/third-party-cookie-headers';
 import type { HttpsUpgrades } from '../https-first/https-upgrades';
+import type { LocationSupply } from '../location/location-supply';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
@@ -34,6 +35,8 @@ export class BrowserSessionSetup {
     private readonly onBlocked: (contentsId: number) => void,
     private readonly onDevicesInUse: (contentsId: number) => void,
     private readonly cookies: CookiePolicy,
+    /** Hands a page allowed the location the Mac's own; without it, location is refused. */
+    private readonly location?: LocationSupply,
   ) {}
 
   /**
@@ -251,12 +254,15 @@ export class BrowserSessionSetup {
       ? types.filter((type: unknown): type is string => typeof type === 'string')
       : [];
     try {
-      const granted: boolean = await gate.request({
+      const allowed: boolean = await gate.request({
         contentsId: contents.id,
         url: details.requestingUrl,
         permission,
         mediaTypes,
       });
+      // Allowed to know the location: the page gets the Mac's, or a refusal saying why there is none.
+      const granted: boolean =
+        allowed && permission === 'geolocation' ? ((await this.location?.supply(contents.id)) ?? false) : allowed;
       if (granted && permission === 'media') {
         // A camera or microphone in use: the tab mustn't sleep.
         this.onDevicesInUse(contents.id);

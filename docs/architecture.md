@@ -352,6 +352,15 @@ window reports.
   refused when another item, Electron's own (Copy, Quit…) included, has it. While Settings takes new
   keys the menu's shortcuts are lifted so the keys reach it. The page and tab pop-up menus still
   show the default shortcuts beside their items.
+- **Location** (#21, `location/`, `src/native/location/`): when a page's site is allowed the
+  location, Orbit asks the Mac's own location service through `orbit-location`, a small Swift
+  helper built at packaging (`scripts/build-location-helper.mjs`, skipped without Swift; macOS only)
+  and shipped in the app's resources, and hands the page the position through Chromium's
+  geolocation override (the DevTools protocol over Electron's `debugger`); nothing goes to Google.
+  The first time, a notice says macOS will ask too; with no location (another system, no helper,
+  macOS refusing) the page gets a refusal and a notice says why. Private windows ask every time.
+  `NSLocationUsageDescription` is in `electron-builder.yml`. Signing with the hardened runtime will
+  need the `com.apple.security.personal-information.location` entitlement.
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

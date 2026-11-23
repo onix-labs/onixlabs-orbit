@@ -46,6 +46,23 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
   ],
   ['/welcome', page('Welcome', '<h1>Welcome back</h1>')],
   [
+    '/where',
+    page(
+      'Where am I',
+      `<h1>Where am I</h1><button id="find">Find me</button><p id="result">waiting</p>
+       <script>
+         document.getElementById('find').addEventListener('click', () => {
+           document.getElementById('result').textContent = 'asking';
+           navigator.geolocation.getCurrentPosition(
+             (position) => { document.getElementById('result').textContent = position.coords.latitude + ',' + position.coords.longitude; },
+             (error) => { document.getElementById('result').textContent = 'refused ' + error.code; },
+             { timeout: 20000 },
+           );
+         });
+       </script>`,
+    ),
+  ],
+  [
     '/article',
     page(
       'Comets, explained',

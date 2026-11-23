@@ -30,6 +30,7 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   httpsFirst: z.boolean(),
   importOffered: z.boolean(),
   developerTools: z.boolean(),
+  locationExplained: z.boolean(),
   shortcuts: z
     .record(z.string().max(80), z.string().max(80))
     .refine((shortcuts: Readonly<Record<string, string>>): boolean => Object.keys(shortcuts).length <= 300, {
