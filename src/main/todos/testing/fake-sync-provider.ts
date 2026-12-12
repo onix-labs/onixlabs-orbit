@@ -1,11 +1,13 @@
 import type { AccountId } from '@shared/accounts/account-id';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { Todo } from '@shared/todos/todo';
+import type { TodoStep } from '@shared/todos/todo-step';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 
 import type { RemoteListTarget } from '../sync/remote-list-target';
 import type { RemotePull } from '../sync/remote-pull';
 import type { RemoteTodo } from '../sync/remote-todo';
+import type { RemoteTodoStep } from '../sync/remote-todo-step';
 import { RemoteTodoMissingError } from '../sync/remote-todo-missing-error';
 import type { TodoProviderAvailability } from '../sync/todo-provider-availability';
 import { TodoSyncProvider } from '../sync/todo-sync-provider';
@@ -25,8 +27,12 @@ export class FakeSyncProvider extends TodoSyncProvider {
     TodoField.Due,
     TodoField.Completed,
     TodoField.Flagged,
+    TodoField.Steps,
   ]);
+  public readonly limits: string = 'Tags stay in Orbit.';
   public managesRepeats: boolean = false;
+  /** The fields each update sent, in order. */
+  public readonly updates: Array<ReadonlySet<TodoField>> = [];
   public isAvailable: boolean = true;
   public failNextPull: boolean = false;
   public readonly lists: Map<string, string> = new Map<string, string>([['remote-list-1', 'Groceries']]);
@@ -88,11 +94,29 @@ export class FakeSyncProvider extends TodoSyncProvider {
     return Promise.resolve(remoteId);
   }
 
-  public async update(_target: RemoteListTarget, remoteId: string, todo: Todo): Promise<void> {
-    if (!this.items.has(remoteId)) {
+  public async update(
+    _target: RemoteListTarget,
+    remoteId: string,
+    todo: Todo,
+    changed: ReadonlySet<TodoField>,
+  ): Promise<void> {
+    const current: RemoteTodo | undefined = this.items.get(remoteId);
+    if (current === undefined) {
       throw new RemoteTodoMissingError(remoteId);
     }
-    this.items.set(remoteId, this.toRemote(remoteId, todo));
+    this.updates.push(changed);
+    // Only what was sent changes, as at a real service.
+    const sent: RemoteTodo = this.toRemote(remoteId, todo);
+    this.items.set(remoteId, {
+      ...current,
+      updatedAt: sent.updatedAt,
+      ...(changed.has(TodoField.Title) ? { title: sent.title } : {}),
+      ...(changed.has(TodoField.Notes) ? { notes: sent.notes } : {}),
+      ...(changed.has(TodoField.Due) ? { due: sent.due } : {}),
+      ...(changed.has(TodoField.Completed) ? { completedAt: sent.completedAt } : {}),
+      ...(changed.has(TodoField.Flagged) ? { isFlagged: sent.isFlagged } : {}),
+      ...(changed.has(TodoField.Steps) ? { steps: sent.steps } : {}),
+    });
     this.changedAt.set(remoteId, ++this.changes);
     return Promise.resolve();
   }
@@ -139,6 +163,7 @@ export class FakeSyncProvider extends TodoSyncProvider {
       due: todo.due,
       completedAt: todo.completedAt,
       isFlagged: todo.isFlagged,
+      steps: todo.steps.map((step: TodoStep): RemoteTodoStep => ({ title: step.title, isCompleted: step.isCompleted })),
     };
   }
 }

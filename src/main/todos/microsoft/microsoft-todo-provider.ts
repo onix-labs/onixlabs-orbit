@@ -4,6 +4,7 @@ import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { Todo } from '@shared/todos/todo';
+import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoLinkAccount } from '@shared/todos/todo-link-account';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import type { ZodSafeParseResult, ZodType } from 'zod';
@@ -18,6 +19,8 @@ import type { TodoProviderAvailability } from '../sync/todo-provider-availabilit
 import { TodoSyncProvider } from '../sync/todo-sync-provider';
 import { TodoSyncUnavailableError } from '../sync/todo-sync-unavailable-error';
 import { TodoField } from '../todo-field';
+import type { GraphChecklistItem } from './graph-checklist-item';
+import { graphChecklistItemSchema } from './graph-checklist-item-schema';
 import { GraphError } from './graph-error';
 import type { GraphList } from './graph-list';
 import { graphListSchema } from './graph-list-schema';
@@ -54,7 +57,11 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
     TodoField.Flagged,
     TodoField.Completed,
     TodoField.Tags,
+    TodoField.Steps,
   ]);
+  public readonly limits: string =
+    'Priority, start dates, due times and sections stay in Orbit: To Do has nowhere to keep them. ' +
+    'To Do’s only importance is its Important star, which is Orbit’s flag.';
   public readonly managesRepeats: boolean = true;
 
   public constructor(
@@ -128,17 +135,25 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
       this.tasksUrl(target),
       todoToGraphTask(todo),
     );
-    return this.check(graphTaskSchema, response.body).id;
+    const id: string = this.check(graphTaskSchema, response.body).id;
+    await this.writeSteps(target, id, todo.steps, []);
+    return id;
   }
 
-  public async update(target: RemoteListTarget, remoteId: string, todo: Todo): Promise<void> {
+  public async update(
+    target: RemoteListTarget,
+    remoteId: string,
+    todo: Todo,
+    changed: ReadonlySet<TodoField>,
+  ): Promise<void> {
     try {
-      await this.call(
-        target.accountId,
-        'PATCH',
-        `${this.tasksUrl(target)}/${encodeURIComponent(remoteId)}`,
-        todoToGraphTask(todo),
-      );
+      const body: Readonly<Record<string, unknown>> = todoToGraphTask(todo, changed);
+      if (Object.keys(body).length > 0) {
+        await this.call(target.accountId, 'PATCH', this.taskUrl(target, remoteId), body);
+      }
+      if (changed.has(TodoField.Steps)) {
+        await this.writeSteps(target, remoteId, todo.steps, await this.readSteps(target, remoteId));
+      }
     } catch (error: unknown) {
       if (error instanceof GraphError && error.status === 404) {
         throw new RemoteTodoMissingError(remoteId, { cause: error });
@@ -149,7 +164,7 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
 
   public async delete(target: RemoteListTarget, remoteId: string): Promise<void> {
     try {
-      await this.call(target.accountId, 'DELETE', `${this.tasksUrl(target)}/${encodeURIComponent(remoteId)}`);
+      await this.call(target.accountId, 'DELETE', this.taskUrl(target, remoteId));
     } catch (error: unknown) {
       if (!(error instanceof GraphError && error.status === 404)) {
         throw error;
@@ -179,16 +194,87 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
         if (!task.success) {
           continue;
         }
-        if (task.data['@removed'] === undefined) {
-          changed.push(graphTaskToRemote(task.data));
-        } else {
+        if (task.data['@removed'] !== undefined) {
           deletedIds.push(task.data.id);
+          continue;
+        }
+        const steps: ReadonlyArray<GraphChecklistItem> | undefined = await this.readStepsOf(target, task.data.id);
+        if (steps !== undefined) {
+          changed.push(graphTaskToRemote(task.data, undefined, steps));
         }
       }
       nextToken = this.followable(body['@odata.deltaLink']) ?? nextToken;
       url = this.followable(body['@odata.nextLink']);
     }
     return { changed, deletedIds, nextToken };
+  }
+
+  /** A changed task's steps; none if the task went in the meantime (the next delta says so). */
+  private async readStepsOf(
+    target: RemoteListTarget,
+    taskId: string,
+  ): Promise<ReadonlyArray<GraphChecklistItem> | undefined> {
+    try {
+      return await this.readSteps(target, taskId);
+    } catch (error: unknown) {
+      if (error instanceof GraphError && error.status === 404) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private async readSteps(target: RemoteListTarget, taskId: string): Promise<ReadonlyArray<GraphChecklistItem>> {
+    const items: Array<GraphChecklistItem> = [];
+    let url: string | undefined = `${this.taskUrl(target, taskId)}/checklistItems`;
+    for (let page: number = 0; url !== undefined && page < maximumPages; page++) {
+      const body: GraphPage = this.check(graphPageSchema, (await this.call(target.accountId, 'GET', url)).body);
+      for (const item of body.value) {
+        const step: ZodSafeParseResult<GraphChecklistItem> = graphChecklistItemSchema.safeParse(item);
+        if (step.success) {
+          items.push(step.data);
+        }
+      }
+      url = this.followable(body['@odata.nextLink']);
+    }
+    return items;
+  }
+
+  /**
+   * Makes a task's checklist say what Orbit's steps say, touching only what differs: a step that
+   * says the same as one already there is that one (ticked or unticked as needed); the rest of
+   * To Do's go, and Orbit's new ones are added.
+   */
+  private async writeSteps(
+    target: RemoteListTarget,
+    taskId: string,
+    steps: ReadonlyArray<TodoStep>,
+    existing: ReadonlyArray<GraphChecklistItem>,
+  ): Promise<void> {
+    const url: string = `${this.taskUrl(target, taskId)}/checklistItems`;
+    const unused: Array<GraphChecklistItem> = [...existing];
+    const added: Array<TodoStep> = [];
+    for (const step of steps) {
+      const index: number = unused.findIndex((item: GraphChecklistItem): boolean => item.displayName === step.title);
+      const [match]: Array<GraphChecklistItem> = index === -1 ? [] : unused.splice(index, 1);
+      if (match === undefined) {
+        added.push(step);
+      } else if (match.isChecked !== step.isCompleted) {
+        await this.call(target.accountId, 'PATCH', `${url}/${encodeURIComponent(match.id)}`, {
+          isChecked: step.isCompleted,
+        });
+      }
+    }
+    for (const item of unused) {
+      await this.call(target.accountId, 'DELETE', `${url}/${encodeURIComponent(item.id)}`);
+    }
+    for (const step of added) {
+      await this.call(target.accountId, 'POST', url, { displayName: step.title, isChecked: step.isCompleted });
+    }
+  }
+
+  private taskUrl(target: RemoteListTarget, taskId: string): string {
+    return `${this.tasksUrl(target)}/${encodeURIComponent(taskId)}`;
   }
 
   private deltaStart(target: RemoteListTarget): string {

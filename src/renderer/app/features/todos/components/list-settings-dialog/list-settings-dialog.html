@@ -20,10 +20,16 @@
     @if (current.link; as link) {
       <p class="settings__status" data-testid="link-status">
         Linked to <strong>{{ linkedLabel() }}</strong> (“{{ link.remoteListName }}”).
-        @if (link.lastSyncedAt) {
-          Last synced {{ link.lastSyncedAt.slice(0, 16).replace('T', ' ') }} UTC.
+        @if (lastSynced(); as when) {
+          Last synced {{ when }}.
+        } @else {
+          Not synced yet.
         }
       </p>
+      <p class="settings__text" data-testid="link-waiting">{{ waiting() }}</p>
+      @if (linkedLimits(); as limits) {
+        <p class="settings__text" data-testid="link-limits">{{ limits }}</p>
+      }
       @if (link.lastError; as failure) {
         <pebble-notice [intent]="danger" heading="The last sync failed">{{ failure }}</pebble-notice>
       }
@@ -52,6 +58,9 @@
       }
       @if (info.note) {
         <p class="settings__text" data-testid="service-note">{{ info.note }}</p>
+      }
+      @if (info.limits) {
+        <p class="settings__text" data-testid="service-limits">{{ info.limits }}</p>
       }
       @if (info.needsAccount && info.isAvailable) {
         <form [formGroup]="form">

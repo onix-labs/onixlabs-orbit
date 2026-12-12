@@ -8,4 +8,5 @@ import type { ApplePullToken } from './apple-pull-token';
 export const applePullTokenSchema: ZodType<ApplePullToken> = z.strictObject({
   pulledAt: z.iso.datetime({ offset: true }),
   ids: z.array(z.string()),
+  isEmptyUnconfirmed: z.boolean().optional(),
 });

@@ -506,6 +506,7 @@ export class TodoService {
       [changes.priority, TodoField.Priority],
       [changes.isFlagged, TodoField.Flagged],
       [changes.tags, TodoField.Tags],
+      [changes.steps, TodoField.Steps],
     ];
     for (const [value, field] of pairs) {
       if (value !== undefined) {

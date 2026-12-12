@@ -623,7 +623,13 @@ the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Remin
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
-this computer's clock with the service's.
+this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
+Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
+`limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
+service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new
+one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
+holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
 Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that

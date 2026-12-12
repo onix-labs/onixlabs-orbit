@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AccountDirectory } from '../../accounts/account-directory';
 import type { RemotePull } from '../sync/remote-pull';
 import { RemoteTodoMissingError } from '../sync/remote-todo-missing-error';
+import { TodoField } from '../todo-field';
 import type { TodoProviderAvailability } from '../sync/todo-provider-availability';
 import type { GraphRequest } from './graph-request';
 import type { GraphResponse } from './graph-response';
@@ -137,6 +138,10 @@ describe('MicrosoftTodoProvider', (): void => {
         '@odata.deltaLink': `${tasks}/delta?$deltatoken=abc`,
       },
     });
+    transport.answers.set(`GET ${tasks}/task-1/checklistItems`, {
+      status: 200,
+      body: { value: [{ id: 'c1', displayName: 'Photos', isChecked: true, createdDateTime: '2026-11-20T08:00:00Z' }] },
+    });
     const pull: RemotePull = await provider.pull({ accountId, remoteListId: 'list-a' }, undefined);
     expect(pull.deletedIds).toEqual(['task-2']);
     expect(pull.nextToken).toBe(`${tasks}/delta?$deltatoken=abc`);
@@ -152,6 +157,7 @@ describe('MicrosoftTodoProvider', (): void => {
         isFlagged: true,
         completedAt: '2026-11-20T08:00:00.000Z',
         tags: ['Red-category'],
+        steps: [{ title: 'Photos', isCompleted: true }],
       },
     ]);
   });
@@ -199,9 +205,9 @@ describe('MicrosoftTodoProvider', (): void => {
       },
       categories: ['home'],
     });
-    await expect(provider.update({ accountId, remoteListId: 'list-a' }, 'task-gone', todo)).rejects.toThrow(
-      RemoteTodoMissingError,
-    );
+    await expect(
+      provider.update({ accountId, remoteListId: 'list-a' }, 'task-gone', todo, new Set<TodoField>([TodoField.Title])),
+    ).rejects.toThrow(RemoteTodoMissingError);
     await expect(provider.delete({ accountId, remoteListId: 'list-a' }, 'task-gone')).resolves.toBeUndefined();
   });
 

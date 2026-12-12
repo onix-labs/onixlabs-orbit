@@ -1,6 +1,7 @@
 /**
  * The JavaScript for Automation scripts that talk to Apple Reminders. Each reads its input from
- * `argv[0]` as JSON and prints JSON. Reading uses Reminders' bulk property getters (one Apple Event
+ * `argv[0]` as JSON and prints JSON. Writing sets only the properties its input names, so a change
+ * to one leaves the rest of a reminder as Reminders has it. Reading uses Reminders' bulk property getters (one Apple Event
  * per property, not per reminder), which keeps long lists quick.
  */
 export const remindersScripts: Readonly<
@@ -67,6 +68,7 @@ export const remindersScripts: Readonly<
   const list = app.lists.byId(input.listId);
   if (!list.exists()) { throw new Error('The Reminders list is missing.'); }
   const fields = input.fields;
+  const has = function (name) { return Object.prototype.hasOwnProperty.call(fields, name); };
   let reminder;
   if (input.reminderId) {
     reminder = list.reminders.byId(input.reminderId);
@@ -75,22 +77,26 @@ export const remindersScripts: Readonly<
     reminder = app.Reminder({ name: fields.name });
     list.reminders.push(reminder);
   }
-  reminder.name = fields.name;
-  reminder.body = fields.body;
-  reminder.priority = fields.priority;
-  try {
-    if (fields.allDayDueDate) {
-      const parts = fields.allDayDueDate.split('-').map(Number);
-      reminder.allDayDueDate = new Date(parts[0], parts[1] - 1, parts[2]);
-    } else if (fields.dueDate) {
-      reminder.dueDate = new Date(fields.dueDate);
-    } else {
-      reminder.dueDate = null;
-    }
-  } catch (error) {}
-  try { reminder.remindMeDate = fields.remindMeDate ? new Date(fields.remindMeDate) : null; } catch (error) {}
-  reminder.completed = fields.completed;
-  try { reminder.flagged = fields.flagged; } catch (error) {}
+  if (has('name')) { reminder.name = fields.name; }
+  if (has('body')) { reminder.body = fields.body; }
+  if (has('priority')) { reminder.priority = fields.priority; }
+  if (has('dueDate')) {
+    try {
+      if (fields.allDayDueDate) {
+        const parts = fields.allDayDueDate.split('-').map(Number);
+        reminder.allDayDueDate = new Date(parts[0], parts[1] - 1, parts[2]);
+      } else if (fields.dueDate) {
+        reminder.dueDate = new Date(fields.dueDate);
+      } else {
+        reminder.dueDate = null;
+      }
+    } catch (error) {}
+  }
+  if (has('remindMeDate')) {
+    try { reminder.remindMeDate = fields.remindMeDate ? new Date(fields.remindMeDate) : null; } catch (error) {}
+  }
+  if (has('completed')) { reminder.completed = fields.completed; }
+  if (has('flagged')) { try { reminder.flagged = fields.flagged; } catch (error) {} }
   return JSON.stringify({ missing: false, id: reminder.id() });
 }`,
   remove: `function run(argv) {
