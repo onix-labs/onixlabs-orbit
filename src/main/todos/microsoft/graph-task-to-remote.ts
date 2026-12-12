@@ -5,6 +5,8 @@ import { Weekday } from '@shared/todos/weekday';
 import { z, type ZodSafeParseResult } from 'zod';
 
 import type { RemoteTodo } from '../sync/remote-todo';
+import type { RemoteTodoStep } from '../sync/remote-todo-step';
+import type { GraphChecklistItem } from './graph-checklist-item';
 import type { GraphDateTime } from './graph-date-time';
 import type { GraphRecurrence } from './graph-recurrence';
 import type { GraphTask } from './graph-task';
@@ -22,11 +24,13 @@ const places: ReadonlyMap<string, number> = new Map<string, number>([
  * days carry no time, so a time set in Orbit stays Orbit's.
  * @param task The task, as Graph sent it (in UTC, which the transport asks for).
  * @param localZone The user's time zone, which To Do set the due day's midnight in.
+ * @param steps Its checklist items, which Graph serves apart from the task.
  * @returns Returns the task as a {@link RemoteTodo}.
  */
 export function graphTaskToRemote(
   task: GraphTask,
   localZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  steps: ReadonlyArray<GraphChecklistItem> = [],
 ): RemoteTodo {
   const isCompleted: boolean = task.status === 'completed';
   const updatedAt: string = toIso(task.lastModifiedDateTime) ?? new Date(0).toISOString();
@@ -41,6 +45,10 @@ export function graphTaskToRemote(
     isFlagged: task.importance === 'high',
     completedAt: isCompleted ? (toInstant(task.completedDateTime) ?? updatedAt) : undefined,
     tags: (task.categories ?? []).map((name: string): string => name.trim().replace(/[\s#,]+/g, '-')).filter(Boolean),
+    steps: steps.map((step: GraphChecklistItem): RemoteTodoStep => ({
+      title: step.displayName,
+      isCompleted: step.isChecked,
+    })),
   };
 }
 
