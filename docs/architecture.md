@@ -110,7 +110,7 @@ The actions, as registered at start:
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
 | mail | `list-messages`, `search-mail`, `read-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
-| to-dos | `list-lists`, `list-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
+| to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `update-note`, `delete-note` |
 
 The cross-part flows:
