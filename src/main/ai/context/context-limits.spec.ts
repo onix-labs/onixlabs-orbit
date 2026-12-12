@@ -22,6 +22,18 @@ describe('ContextLimits', (): void => {
     expect(limits.forMessages('llama3.2:3b', '', '')).toBe(16_000);
   });
 
+  it('uses the window and answer length the service reported', (): void => {
+    const limits: ContextLimits = new ContextLimits();
+
+    expect(
+      limits.forMessages('claude-opus-5-5', '', '', {
+        id: 'claude-opus-5-5',
+        contextWindow: 1_000_000,
+        maxOutputTokens: 128_000,
+      }),
+    ).toBe(1_000_000 - 128_000);
+  });
+
   it('uses a fixed limit when given one', (): void => {
     expect(new ContextLimits(500).forMessages('claude-opus-5-5', 'system', 'tools')).toBe(500);
   });

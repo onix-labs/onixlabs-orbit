@@ -87,6 +87,14 @@
         </table>
       }
     </pebble-card>
+    <pebble-card>
+      <h2 class="budget__heading">Model prices</h2>
+      <p class="page__note">
+        What each connected model costs, from Orbit's price list or the price you enter. A model whose price is unknown
+        is not counted in the cost above; enter its price from the service's own price page to count it.
+      </p>
+      <app-model-prices [prices]="prices()" (priceSet)="setPrice($event)" />
+    </pebble-card>
     <p class="page__note">
       Costs marked “estimate” are worked out from list prices for well-known models, without caching or batch discounts,
       and may be out of date. Ollama runs on this computer and costs nothing.

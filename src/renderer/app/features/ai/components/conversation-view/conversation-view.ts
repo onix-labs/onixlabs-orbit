@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   linkedSignal,
+  signal,
   model,
   type ModelSignal,
   type Signal,
@@ -22,16 +23,22 @@ import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { ConversationId } from '@shared/ai/conversation-id';
 
 import { AppPath } from '../../../../app-path';
 import { AiPath } from '../../ai-path';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
+import { ModelMenu } from '../../services/model-menu';
+import { SetupOffer } from '../../services/setup-offer';
 import { TranscriptItemKind } from '../../services/transcript-item-kind';
 import { UnfinishedReason } from '../../services/unfinished-reason';
 import { AnswerText } from '../answer-text/answer-text';
 import { ApprovalCard } from '../approval-card/approval-card';
+import { ModelPicker } from '../model-picker/model-picker';
+import type { FirstQuestion } from '../setup-guide/first-question';
+import { SetupGuide } from '../setup-guide/setup-guide';
 import { ToolCallCard } from '../tool-call-card/tool-call-card';
 import type { ComposerFormControls } from './composer-form-controls';
 import type { UnfinishedNotice } from './unfinished-notice';
@@ -68,9 +75,11 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     Badge,
     Button,
     Chip,
+    ModelPicker,
     Notice,
     ReactiveFormsModule,
     RouterLink,
+    SetupGuide,
     TextArea,
     ToolCallCard,
   ],
@@ -100,13 +109,22 @@ export class ConversationView {
   protected readonly activity: Signal<string>;
   protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
   protected readonly isBackgroundPaused: Signal<boolean>;
+  protected readonly isRefreshingModels: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether no AI is connected yet, so the agents cannot run. */
+  protected readonly hasNoConnection: Signal<boolean>;
+  /** Whether to show the first-run setup: offered until the user leaves it, while nothing is connected. */
+  protected readonly isSetupShown: Signal<boolean>;
 
   public constructor(
     protected readonly store: ChatStore,
     private readonly state: AssistantState,
     private readonly toasts: PebbleToasts,
+    private readonly setup: SetupOffer,
+    models: ModelMenu,
     formBuilder: NonNullableFormBuilder,
   ) {
+    this.hasNoConnection = computed<boolean>((): boolean => models.isLoaded() && models.connections().length === 0);
+    this.isSetupShown = computed<boolean>((): boolean => this.hasNoConnection() && !setup.isClosed());
     this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     this.editForm = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     // Opening another conversation leaves any rewording behind.
@@ -129,6 +147,39 @@ export class ConversationView {
       store.running() && this.approvals().length > 0 ? 'Waiting for your answer…' : store.activity(),
     );
     void state.start();
+  }
+
+  protected openSetup(): void {
+    this.setup.reopen();
+  }
+
+  protected async closeSetup(): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+  }
+
+  /**
+   * Asks the setup's first question: the agents it switched on are read again, and the question
+   * goes to the chosen one in a new conversation.
+   * @param question The agent and the question.
+   */
+  protected async askFirst(question: FirstQuestion): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+    await this.store.selectAgent(question.agent);
+    await this.store.send(question.text);
+  }
+
+  protected async refreshModels(): Promise<void> {
+    this.isRefreshingModels.set(true);
+    try {
+      const result: ConnectionTestResult | undefined = await this.store.refreshModels();
+      if (result !== undefined) {
+        this.toasts.show(result.message, result.ok ? Intent.Success : Intent.Danger);
+      }
+    } finally {
+      this.isRefreshingModels.set(false);
+    }
   }
 
   protected async send(): Promise<void> {

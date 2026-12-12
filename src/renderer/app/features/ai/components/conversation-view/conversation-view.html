@@ -1,8 +1,31 @@
 @if (store.agent(); as agent) {
-  @if (!store.canChat()) {
+  @if (isSetupShown()) {
+    <app-setup-guide (asked)="askFirst($event)" (closed)="closeSetup()" />
+  } @else if (!store.canChat()) {
     <pebble-notice [intent]="warning" heading="This agent is off" data-testid="agent-off">
       Switch the {{ agent.name }} on and choose an AI connection for it in <a [routerLink]="agentsLink">Agents</a>.
+      @if (hasNoConnection()) {
+        <button
+          type="button"
+          pebble-button
+          pebbleNoticeActions
+          [size]="small"
+          data-testid="open-setup"
+          (click)="openSetup()"
+        >
+          Set up the assistant
+        </button>
+      }
     </pebble-notice>
+  } @else {
+    <app-model-picker
+      [options]="store.modelOptions()"
+      [value]="store.model()"
+      [agentModel]="store.agentModel()"
+      [isRefreshing]="isRefreshingModels()"
+      (chosen)="store.chooseModel($event)"
+      (refreshed)="refreshModels()"
+    />
   }
   @if (isBackgroundPaused()) {
     <pebble-notice [intent]="warning" heading="Background agents are paused" data-testid="background-paused">

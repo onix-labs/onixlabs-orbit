@@ -740,6 +740,19 @@ it, so a damaged database never loses the way to its backups).
   free, unpriced models count at the dearest rate). Once reached, agents don't wake and a woken run
   stops before its next call; chat is never blocked, only told. Today's spend shows beneath the
   assistant's navigation.
+- **Models and prices**: `src/main/ai/catalogue/model-catalogue.ts` is the one dated data file of
+  list prices and context-window families; every model a preset suggests has an entry (priced, or
+  deliberately "price unknown"), which a test checks. Orbit never fetches prices. A service's own
+  model list, and the limits it reports (Anthropic reports each model's window and longest answer),
+  are asked for only when the user tests a connection or presses "Check for new models", and win
+  over the catalogue. Prices the user enters (Usage › Model prices) win over listed ones.
+- **A model per conversation**: the Model menu above every conversation (`ModelPicker` in
+  `ConversationView`, so the page and the side panel both have it, fed by `ChatStore` and
+  `ModelMenu`) picks from the agent's connection; the choice is saved with the
+  conversation and used by Continue, Edit and Try again. A model the connection no longer offers
+  falls back to its default.
+- **First-run setup** (`SetupGuide`, in `ConversationView`): offered while no AI is connected —
+  service, key, test, which agents to switch on, and a first question.
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.

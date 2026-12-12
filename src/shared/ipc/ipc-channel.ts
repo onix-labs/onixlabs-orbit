@@ -158,6 +158,8 @@ export enum IpcChannel {
   AiGetUsage = 'ai:get-usage',
   AiGetBackgroundBudget = 'ai:get-background-budget',
   AiSetBackgroundBudget = 'ai:set-background-budget',
+  AiListModelPrices = 'ai:list-model-prices',
+  AiSetModelPrice = 'ai:set-model-price',
   AiBackgroundBudgetChanged = 'ai:background-budget-changed',
   AiOllamaProgress = 'ai:ollama-progress',
   AiAgentEvent = 'ai:agent-event',

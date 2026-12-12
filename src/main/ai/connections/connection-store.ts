@@ -6,6 +6,7 @@ import { z, type ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
+import type { ModelInfo } from '../providers/model-info';
 import type { StoredConnection } from './stored-connection';
 
 interface ConnectionRow {
@@ -16,9 +17,25 @@ interface ConnectionRow {
   readonly baseUrl: string;
   readonly models: string;
   readonly defaultModel: string;
+  readonly modelLimits: string;
 }
 
-const columns: string = 'id, preset, kind, label, base_url AS baseUrl, models, default_model AS defaultModel';
+const columns: string =
+  'id, preset, kind, label, base_url AS baseUrl, models, default_model AS defaultModel, model_limits AS modelLimits';
+const limitSchema: ZodType<number | undefined> = z.union([z.number().int().positive(), z.undefined()]);
+const modelLimitsSchema: ZodType<ReadonlyArray<ModelInfo>> = z.array(
+  z.object({ id: z.string(), contextWindow: limitSchema, maxOutputTokens: limitSchema }),
+);
+
+// Limits are only a better guess than the built-in ones, so an unreadable list is no list.
+function readLimits(json: string): ReadonlyArray<ModelInfo> {
+  try {
+    const parsed: z.ZodSafeParseResult<ReadonlyArray<ModelInfo>> = modelLimitsSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
 
 const rowSchema: ZodType<StoredConnection> = z
   .object({
@@ -29,6 +46,7 @@ const rowSchema: ZodType<StoredConnection> = z
     baseUrl: z.string(),
     models: z.string(),
     defaultModel: z.string(),
+    modelLimits: z.string(),
   })
   .transform((row: ConnectionRow): StoredConnection => ({
     id: row.id,
@@ -38,6 +56,7 @@ const rowSchema: ZodType<StoredConnection> = z
     baseUrl: row.baseUrl,
     models: z.array(z.string()).parse(JSON.parse(row.models)),
     defaultModel: row.defaultModel,
+    modelLimits: readLimits(row.modelLimits),
   }));
 
 /**
@@ -66,10 +85,12 @@ export class ConnectionStore {
   public async save(connection: StoredConnection, createdAt: string): Promise<void> {
     await this.database.transaction([
       {
-        sql: `INSERT INTO ai_connections (id, preset, kind, label, base_url, models, default_model, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        sql: `INSERT INTO ai_connections
+                (id, preset, kind, label, base_url, models, default_model, model_limits, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT (id) DO UPDATE SET label = excluded.label, base_url = excluded.base_url,
-                models = excluded.models, default_model = excluded.default_model`,
+                models = excluded.models, default_model = excluded.default_model,
+                model_limits = excluded.model_limits`,
         parameters: [
           connection.id,
           connection.preset,
@@ -78,6 +99,7 @@ export class ConnectionStore {
           connection.baseUrl,
           JSON.stringify(connection.models),
           connection.defaultModel,
+          JSON.stringify(connection.modelLimits),
           createdAt,
         ],
       },
