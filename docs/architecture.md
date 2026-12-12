@@ -130,6 +130,11 @@ The cross-part flows:
   `orbit://mail/message?account=…&message=…` (`formatMailMessageLink`). Nothing is saved until the
   user saves the event window. An event whose notes hold such a link (`findMailMessageLink`) offers
   "Open the email this came from", which goes to `/mail` with `openAccount` and `openMessage`.
+  The mail agent, woken by new mail, may suggest `calendar.add-event` at a date and time a message
+  names (its wake details carry the `messageLink` for the notes). The message is fenced as
+  untrusted, a woken agent can only read and suggest, `add-event` takes no attendees, and accepting
+  the suggestion asks for approval of its exact input even when adding events is allowed
+  (`assistant-engine.spec.ts` drives this with a message hiding instructions).
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
 - **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's

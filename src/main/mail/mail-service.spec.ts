@@ -296,6 +296,7 @@ describe('MailService', (): void => {
       details: { meetingLinks: ['https://contoso.zoom.us/j/93812004417?pwd=dGVzdA'] },
     });
     expect(rig.events[1]?.subjectKey).toBe(rig.events[1]?.details['messageId']);
+    expect(String(rig.events[1]?.details['messageLink'])).toMatch(/^orbit:\/\/mail\/message\?account=.+&message=.+$/);
   });
 
   it('saves an attachment through the saver and trusts a sender’s pictures', async (): Promise<void> => {
