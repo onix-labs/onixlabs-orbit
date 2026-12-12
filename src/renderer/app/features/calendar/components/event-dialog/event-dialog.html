@@ -86,6 +86,19 @@
         [(addVideoCall)]="addVideoCall"
         [(organizerAccountId)]="organizerAccountId"
       />
+      @if (!isReadOnly && !isInvitation && hasAttendees()) {
+        @if (typedTimes(); as span) {
+          <app-scheduling-view
+            [calendarId]="calendarId()"
+            [attendees]="attendees()"
+            [start]="span.start"
+            [end]="span.end"
+            [timeZone]="viewTimeZone"
+            [eventId]="event?.id"
+            (timesChange)="moveTo($event)"
+          />
+        }
+      }
     </div>
     <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
     @if (mailLink()) {

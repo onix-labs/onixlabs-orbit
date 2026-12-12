@@ -46,6 +46,9 @@ import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-eve
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
 import { calendarListInvitationSendersContract } from '@shared/ipc/contracts/calendar-list-invitation-senders-contract';
 import { calendarSuggestPeopleContract } from '@shared/ipc/contracts/calendar-suggest-people-contract';
+import { calendarGetSchedulesContract } from '@shared/ipc/contracts/calendar-get-schedules-contract';
+import type { SchedulesRequest } from '@shared/calendar/requests/schedules-request';
+import type { SchedulesResult } from '@shared/calendar/requests/schedules-result';
 import type { CalendarPerson } from '@shared/calendar/models/calendar-person';
 import type { InvitationSender } from '@shared/calendar/models/invitation-sender';
 import type { SuggestPeopleRequest } from '@shared/calendar/requests/suggest-people-request';
@@ -130,6 +133,7 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     port,
     calendarListInvitationSendersContract,
   );
+  const getSchedules: Invoker<SchedulesRequest, SchedulesResult> = createInvoker(port, calendarGetSchedulesContract);
   const searchEvents: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
     port,
     calendarSearchEventsContract,
@@ -188,6 +192,7 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>
       suggestPeople(request),
     listInvitationSenders: async (): Promise<ReadonlyArray<InvitationSender>> => listInvitationSenders(undefined),
+    getSchedules: async (request: SchedulesRequest): Promise<SchedulesResult> => getSchedules(request),
     ensureRange: async (request: OccurrenceRangeRequest): Promise<void> => {
       await ensureRange(request);
     },

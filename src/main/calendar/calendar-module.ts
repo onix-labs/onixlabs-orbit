@@ -23,6 +23,7 @@ import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
 import { CalendarMeetingHandlers } from './meetings/calendar-meeting-handlers';
 import { CalendarMeetings } from './meetings/calendar-meetings';
+import { MeetingScheduler } from './meetings/meeting-scheduler';
 import { CalendarPrintHandlers } from './printing/calendar-print-handlers';
 import { ElectronCalendarPdfFiles } from './printing/electron-calendar-pdf-files';
 import { ElectronCalendarPrinter } from './printing/electron-calendar-printer';
@@ -181,7 +182,9 @@ export class CalendarModule extends FeatureModule {
     });
     const meetings: CalendarMeetings = new CalendarMeetings(context.actions, events, calendars, accounts, clock);
     new CalendarHandlers(service, sync, reminders, clock, meetings).register(context.ipc);
-    new CalendarMeetingHandlers(meetings).register(context.ipc);
+    new CalendarMeetingHandlers(meetings, new MeetingScheduler(service, accounts, providers, clock)).register(
+      context.ipc,
+    );
     new CalendarPrintHandlers(new ElectronCalendarPrinter(), new ElectronCalendarPdfFiles()).register(context.ipc);
     new CalendarActions(service).register(context.actions);
     new CalendarTodoHandlers(new CalendarTodos(context.actions)).register(context.ipc);

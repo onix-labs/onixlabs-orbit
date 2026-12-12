@@ -1,0 +1,134 @@
+<div class="schedule__bar">
+  <button
+    type="button"
+    pebble-button
+    [size]="small"
+    [variant]="ghost"
+    data-testid="schedule-toggle"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggle()"
+  >
+    {{ isOpen() ? 'Hide when people are free' : 'See when people are free' }}
+  </button>
+  @if (isOpen()) {
+    <button type="button" pebble-button [size]="small" data-testid="schedule-find" (click)="findTime()">
+      Find a time
+    </button>
+  }
+</div>
+@if (isOpen()) {
+  <div class="schedule" data-testid="scheduling-view">
+    @if (failed()) {
+      <pebble-notice [intent]="info">Orbit couldn’t ask for people's times just now.</pebble-notice>
+    }
+    <div class="schedule__row schedule__row--hours" aria-hidden="true">
+      <span class="schedule__name"></span>
+      <div class="schedule__track">
+        @for (mark of hours(); track mark.key) {
+          <span class="schedule__hour" [style.left.%]="mark.left">{{ mark.label }}</span>
+        }
+      </div>
+    </div>
+    @for (row of rows(); track row.email) {
+      <div class="schedule__row" data-testid="schedule-row" [attr.data-email]="row.email">
+        <span class="schedule__name">
+          {{ row.label }}
+          @if (row.isOptional) {
+            <span class="schedule__note">Optional</span>
+          }
+          @if (row.workingHours) {
+            <span class="schedule__note" data-testid="schedule-hours">{{ row.workingHours }}</span>
+          }
+        </span>
+        <div class="schedule__track" [class.schedule__track--unknown]="row.isUnknown">
+          @if (row.isUnknown) {
+            <span class="schedule__unknown" data-testid="schedule-unknown"
+              >Unknown: their times aren’t shared with you</span
+            >
+          }
+          @for (off of row.offHours; track off.key) {
+            <span
+              class="schedule__block schedule__block--off"
+              [style.left.%]="off.left"
+              [style.width.%]="off.width"
+            ></span>
+          }
+          @for (block of row.blocks; track block.key) {
+            <span
+              class="schedule__block"
+              data-testid="schedule-busy"
+              [class]="'schedule__block schedule__block--' + block.kind"
+              [style.left.%]="block.left"
+              [style.width.%]="block.width"
+              [attr.title]="block.label"
+              [attr.aria-label]="block.label"
+              role="img"
+            ></span>
+          }
+          @if (band(); as meeting) {
+            <span
+              class="schedule__band"
+              aria-hidden="true"
+              [style.left.%]="meeting.left"
+              [style.width.%]="meeting.width"
+            ></span>
+          }
+        </div>
+      </div>
+    }
+    @if (band(); as meeting) {
+      <div class="schedule__row">
+        <span class="schedule__name">Meeting</span>
+        <div class="schedule__track schedule__track--handle">
+          <span
+            class="schedule__handle"
+            role="slider"
+            tabindex="0"
+            data-testid="schedule-band"
+            [attr.aria-label]="meeting.label"
+            [attr.aria-valuetext]="meeting.label"
+            [attr.aria-valuenow]="bandMinutes()"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="rowMinutes"
+            [style.left.%]="meeting.left"
+            [style.width.%]="meeting.width"
+            (pointerdown)="startDrag($event)"
+            (pointermove)="drag($event)"
+            (pointerup)="endDrag()"
+            (pointercancel)="endDrag()"
+            (keydown)="onBandKey($event)"
+          ></span>
+        </div>
+      </div>
+    }
+    @if (hasUnknown()) {
+      <p class="schedule__hint">
+        Unknown times aren’t counted as free. Outlook and Google show the times of people in your organisation, and of
+        those who share their calendar with you.
+      </p>
+    }
+    @if (isFinding()) {
+      @if (suggestions().length > 0) {
+        <ul class="schedule__suggestions" aria-label="Times that suit everyone">
+          @for (suggestion of suggestions(); track suggestion.start) {
+            <li>
+              <button
+                type="button"
+                pebble-button
+                [size]="small"
+                data-testid="schedule-suggestion"
+                (click)="choose(suggestion)"
+              >
+                {{ suggestion.label }}
+              </button>
+            </li>
+          }
+        </ul>
+      } @else if (!isLoading()) {
+        <p class="schedule__hint" data-testid="schedule-no-suggestion">
+          No time in the next week suits everyone needed within working hours.
+        </p>
+      }
+    }
+  </div>
+}

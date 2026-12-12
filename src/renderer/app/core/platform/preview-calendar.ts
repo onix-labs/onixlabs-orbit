@@ -9,6 +9,11 @@ import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarPerson } from '@shared/calendar/models/calendar-person';
 import type { InvitationSender } from '@shared/calendar/models/invitation-sender';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
+import { ScheduleStatus } from '@shared/calendar/models/schedule-status';
+import { ShowAs } from '@shared/calendar/models/show-as';
+import type { SchedulesRequest } from '@shared/calendar/requests/schedules-request';
+import type { SchedulesResult } from '@shared/calendar/requests/schedules-result';
 import type { SuggestPeopleRequest } from '@shared/calendar/requests/suggest-people-request';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
@@ -369,6 +374,24 @@ export class PreviewCalendar implements CalendarApi {
 
   public async listInvitationSenders(): Promise<ReadonlyArray<InvitationSender>> {
     return Promise.resolve(this.invitationSenders);
+  }
+
+  /** What the scheduling view is told; tests may change it. Unset, everyone is busy 13:00–14:00 UTC. */
+  public schedules: SchedulesResult | undefined = undefined;
+
+  public async getSchedules(request: SchedulesRequest): Promise<SchedulesResult> {
+    const day: string = request.start.slice(0, 10);
+    return Promise.resolve(
+      this.schedules ?? {
+        mine: [],
+        people: request.emails.map((email: string): PersonSchedule => ({
+          email: email.toLowerCase(),
+          status: ScheduleStatus.Known,
+          busy: [{ start: `${day}T13:00:00.000Z`, end: `${day}T14:00:00.000Z`, showAs: ShowAs.Busy }],
+        })),
+        suggestions: [],
+      },
+    );
   }
 
   /** Ranges asked for, for tests; the preview keeps everything already. */

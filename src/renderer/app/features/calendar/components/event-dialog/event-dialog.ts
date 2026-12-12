@@ -85,6 +85,8 @@ import { AttendeePicker } from '../attendee-picker/attendee-picker';
 import { InvitationReply } from '../invitation-reply/invitation-reply';
 import type { ProposedTime } from '../invitation-reply/proposed-time';
 import { MeetingOptions } from '../meeting-options/meeting-options';
+import type { MeetingSpan } from '../scheduling-view/meeting-span';
+import { SchedulingView } from '../scheduling-view/scheduling-view';
 
 const statusLabels: ReadonlyMap<ResponseStatus, string> = new Map<ResponseStatus, string>([
   [ResponseStatus.Accepted, 'Accepted'],
@@ -127,6 +129,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     AttendeePicker,
     MeetingOptions,
     InvitationReply,
+    SchedulingView,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -179,6 +182,10 @@ export class EventDialog {
   protected readonly comment: WritableSignal<string> = signal<string>('');
   protected readonly proposalStart: WallText;
   protected readonly proposalEnd: WallText;
+  /** The meeting's times as typed, for the scheduling view; `undefined` while they don't make a time. */
+  protected readonly typedTimes: Signal<MeetingSpan | undefined>;
+  /** The zone the user sees the calendar in, which the scheduling view is drawn in. */
+  protected readonly viewTimeZone: string;
 
   protected readonly isAllDay: Signal<boolean>;
   protected readonly repeat: Signal<RepeatChoice>;
@@ -362,8 +369,14 @@ export class EventDialog {
     this.hasAttendees = computed<boolean>((): boolean => this.attendees().length > 0);
     this.hasLink = computed<boolean>((): boolean => this.meetingUrl().trim() !== '');
     this.canPropose = this.isInvitation && !this.isReadOnly && calendar?.source === CalendarSourceKind.Microsoft;
+    this.viewTimeZone = timeZone;
     this.proposalStart = startText;
     this.proposalEnd = endText;
+    const formChanges: Signal<unknown> = toSignal<unknown>(this.form.valueChanges, { initialValue: undefined });
+    this.typedTimes = computed<MeetingSpan | undefined>((): MeetingSpan | undefined => {
+      formChanges();
+      return this.spanAsTyped();
+    });
     this.canJoin = computed<boolean>((): boolean => /^https:\/\//i.test(this.meetingUrl()));
     this.isBuilder = computed<boolean>((): boolean => this.repeat() === RepeatChoice.Builder);
     this.showAsOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> => {
@@ -418,6 +431,16 @@ export class EventDialog {
         controls.calendarId.enable();
       }
     });
+  }
+
+  /** Moves the meeting to a time the scheduling view chose, on the event's own clock. */
+  protected moveTo(times: ProposedTime): void {
+    const zone: string = isTimeZone(this.form.controls.timeZone.value)
+      ? this.form.controls.timeZone.value
+      : this.data.timeZone;
+    const start: WallText = wallTextOf(Date.parse(times.start), zone);
+    const end: WallText = wallTextOf(Date.parse(times.end), zone);
+    this.form.patchValue({ startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time });
   }
 
   protected cancel(): void {
@@ -508,6 +531,17 @@ export class EventDialog {
         repeatChanged,
       },
     });
+  }
+
+  private spanAsTyped(): MeetingSpan | undefined {
+    const value: ReturnType<FormGroup<EventFormControls>['getRawValue']> = this.form.getRawValue();
+    if (value.isAllDay) {
+      return undefined;
+    }
+    const zone: string = isTimeZone(value.timeZone) ? value.timeZone : this.data.timeZone;
+    const start: number | undefined = instantOfWallText({ date: value.startDate, time: value.startTime }, zone);
+    const end: number | undefined = instantOfWallText({ date: value.endDate, time: value.endTime }, zone);
+    return start === undefined || end === undefined || end <= start ? undefined : { start, end };
   }
 
   private scope(): EditScope {

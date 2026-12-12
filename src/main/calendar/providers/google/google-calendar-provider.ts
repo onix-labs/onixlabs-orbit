@@ -40,6 +40,10 @@ import { googleErrorDtoSchema } from './google-error-dto-schema';
 import type { GoogleErrorReasonDto } from './google-error-reason-dto';
 import { googleEventBody } from './google-event-body';
 import { googleJoinUrlOf } from './google-join-url-of';
+import type { GoogleFreeBusyDto } from './google-free-busy-dto';
+import { googleFreeBusyDtoSchema } from './google-free-busy-dto-schema';
+import { personScheduleOfGoogle } from './person-schedule-of-google';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import { googleVideoCallRequest } from './google-video-call-request';
 import type { GoogleEventDto } from './google-event-dto';
 import { googleEventDtoSchema } from './google-event-dto-schema';
@@ -420,6 +424,35 @@ export class GoogleCalendarProvider extends CalendarProvider {
   private async getEvent(account: Account, calendar: CalendarRecord, id: string): Promise<GoogleEventDto> {
     const response: HttpResponse = await this.send(account, 'GET', `${eventsOf(calendar)}/${encodeURIComponent(id)}`);
     return googleEventDtoSchema.parse(this.json(response));
+  }
+
+  /**
+   * Asks Google's `freeBusy` for people's busy times: those in the user's Workspace, and anyone
+   * whose calendar is shared with them. Google gives no working hours.
+   */
+  public override async fetchSchedules(
+    account: Account,
+    emails: ReadonlyArray<string>,
+    window: SyncWindow,
+  ): Promise<ReadonlyArray<PersonSchedule>> {
+    if (emails.length === 0) {
+      return [];
+    }
+    const response: HttpResponse = await this.send(account, 'POST', `${base}/freeBusy`, {
+      timeMin: formatInstant(window.start),
+      timeMax: formatInstant(window.end),
+      items: emails.map((email: string): Readonly<Record<string, string>> => ({ id: email })),
+    });
+    const calendars: Readonly<Record<string, GoogleFreeBusyDto>> = googleFreeBusyDtoSchema.parse(this.json(response));
+    const byAddress: ReadonlyMap<string, GoogleFreeBusyDto> = new Map<string, GoogleFreeBusyDto>(
+      Object.entries(calendars).map(([id, dto]: [string, GoogleFreeBusyDto]): [string, GoogleFreeBusyDto] => [
+        id.toLowerCase(),
+        dto,
+      ]),
+    );
+    return emails.map((email: string): PersonSchedule =>
+      personScheduleOfGoogle(email, byAddress.get(email.toLowerCase())),
+    );
   }
 
   private writeResult(response: HttpResponse): RemoteWriteResult {

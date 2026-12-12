@@ -258,6 +258,31 @@ describe('EventDialog', (): void => {
     });
   });
 
+  it('moves a meeting to another time from the scheduling view', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      prefill: {
+        title: 'Planning',
+        notes: '',
+        attendees: [{ email: 'sam@example.com', name: 'Sam', isOptional: false }],
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="schedule-toggle"]')?.click();
+    await flushAsync();
+    expect(await dialog.getBodyText()).toContain('Sam');
+
+    document
+      .querySelector<HTMLElement>('[data-testid="schedule-band"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(await (await field(dialog, 'At')).getValue()).toBe('10:15');
+    await dialog.clickAction('Save');
+
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { start: '2026-11-24T10:15:00.000Z', end: '2026-11-24T11:15:00.000Z' } },
+    });
+  });
+
   it('deletes one occurrence of a series', async (): Promise<void> => {
     const standup: CalendarOccurrence | undefined = (
       await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-23T00:00:00Z' })

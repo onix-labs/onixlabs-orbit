@@ -344,6 +344,7 @@ export enum IpcChannel {
   CalendarGetSeriesRule = 'calendar:get-series-rule',
   CalendarSuggestPeople = 'calendar:suggest-people',
   CalendarListInvitationSenders = 'calendar:list-invitation-senders',
+  CalendarGetSchedules = 'calendar:get-schedules',
   CalendarResolveUnsent = 'calendar:resolve-unsent',
   CalendarListDueTodos = 'calendar:list-due-todos',
   CalendarCompleteTodo = 'calendar:complete-todo',

@@ -9,6 +9,8 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
+import { ScheduleStatus } from '@shared/calendar/models/schedule-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CalendarAuthError } from '../../http/calendar-auth-error';
@@ -475,6 +477,35 @@ describe('GoogleCalendarProvider', (): void => {
       'none',
     ]);
     expect(query(writes[0]).get('conferenceDataVersion')).toBeNull();
+  });
+
+  it('asks Google when people are busy, and keeps those it can’t show unknown', async (): Promise<void> => {
+    answer = (): HttpResponse =>
+      json({
+        calendars: {
+          'grace@workspace.example': { busy: [{ start: '2026-11-24T10:00:00Z', end: '2026-11-24T11:00:00Z' }] },
+          'eve@elsewhere.example': { errors: [{ domain: 'global', reason: 'notFound' }] },
+        },
+      });
+
+    const people: ReadonlyArray<PersonSchedule> = await provider.fetchSchedules(
+      account,
+      ['Grace@Workspace.example', 'eve@elsewhere.example', 'nobody@example.com'],
+      { start: Date.parse('2026-11-24T00:00:00Z'), end: Date.parse('2026-11-25T00:00:00Z') },
+    );
+
+    expect(http.requests[0]?.url).toBe('https://www.googleapis.com/calendar/v3/freeBusy');
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({
+      timeMin: '2026-11-24T00:00:00.000Z',
+      timeMax: '2026-11-25T00:00:00.000Z',
+      items: [{ id: 'Grace@Workspace.example' }, { id: 'eve@elsewhere.example' }, { id: 'nobody@example.com' }],
+    });
+    expect(people.map((person: PersonSchedule): string => person.status)).toEqual([
+      ScheduleStatus.Known,
+      ScheduleStatus.Unknown,
+      ScheduleStatus.Unknown,
+    ]);
+    expect(people[0]?.busy).toHaveLength(1);
   });
 
   it('waits out Google’s rate limit, and explains a Calendar API that is switched off', async (): Promise<void> => {

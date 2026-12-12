@@ -31,6 +31,8 @@ import type { SearchEventsResult } from '../calendar/requests/search-events-resu
 import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
+import type { SchedulesRequest } from '../calendar/requests/schedules-request';
+import type { SchedulesResult } from '../calendar/requests/schedules-result';
 import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
 import type { SuggestPeopleRequest } from '../calendar/requests/suggest-people-request';
 import type { UpdateCalendarRequest } from '../calendar/requests/update-calendar-request';
@@ -71,6 +73,8 @@ export interface CalendarApi {
   suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>>;
   /** The mail accounts that can send the invitations of a meeting on one of Orbit's own calendars. */
   listInvitationSenders(): Promise<ReadonlyArray<InvitationSender>>;
+  /** When a meeting's people are free and busy, and times that suit them all. */
+  getSchedules(request: SchedulesRequest): Promise<SchedulesResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;
   /** The open to-dos due on the days shown, from the to-dos part; none when it isn't there. */
   listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>>;

@@ -59,6 +59,11 @@ export class FakeGraphServer extends HttpClient {
   public readonly requests: Array<HttpRequest> = [];
   /** While true, the server can't be reached, as when the computer is offline. */
   public isOffline: boolean = false;
+  /** What getSchedule answers for each person in the user's organisation, by address. */
+  public readonly schedules: Map<string, Readonly<Record<string, unknown>>> = new Map<
+    string,
+    Readonly<Record<string, unknown>>
+  >();
   public readonly calendarId: string = 'calendar-1';
   private readonly items: Map<string, FakeGraphItem> = new Map<string, FakeGraphItem>();
   /** Changes to single occurrences, by occurrence id. */
@@ -137,6 +142,9 @@ export class FakeGraphServer extends HttpClient {
     }
     const url: URL = new URL(request.url);
     const path: string = url.pathname.replace(/^\/v1\.0/, '');
+    if (request.method === 'POST' && path === '/me/calendar/getSchedule') {
+      return this.schedulesFor(request);
+    }
     if (request.method === 'GET' && path === '/me/calendars') {
       return json(200, { value: [{ id: this.calendarId, name: 'Calendar', canEdit: true }] });
     }
@@ -164,6 +172,21 @@ export class FakeGraphServer extends HttpClient {
       default:
         return json(405, { error: {} });
     }
+  }
+
+  /** As Graph does: each person's schedule, or an error for anyone whose times can't be seen. */
+  private schedulesFor(request: HttpRequest): HttpResponse {
+    const body: Record<string, unknown> = bodySchema.parse(JSON.parse(request.body ?? '{}'));
+    const asked: ReadonlyArray<string> = z.array(z.string()).parse(body['schedules']);
+    return json(200, {
+      value: asked.map(
+        (email: string): Readonly<Record<string, unknown>> =>
+          this.schedules.get(email.toLowerCase()) ?? {
+            scheduleId: email,
+            error: { message: 'Not found in the organisation.', responseCode: 'ErrorMailRecipientNotFound' },
+          },
+      ),
+    });
   }
 
   private create(request: HttpRequest): HttpResponse {

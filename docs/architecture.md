@@ -605,6 +605,18 @@ An invitation is answered with a note, and on Outlook with a proposed new time (
 `proposedNewTime`, sent only with Maybe or Decline, as Outlook requires); Google and CalDAV have no
 way to propose one.
 
+Seeing when people are free (`scheduling-view`, `calendar:get-schedules`, `MeetingScheduler`): the
+event window's "See when people are free" draws the meeting's day with a row for the user (from
+every calendar kept in Orbit) and one for each person, busy, tentative and away times shaded, their
+working hours said on the user's clock and the hours outside them greyed, and the meeting as a band
+dragged (or moved with ← and →) in quarter hours. People's times come from the service of the
+calendar the meeting is on: Outlook's `getSchedule` (with working hours) and Google's `freeBusy`,
+which answer only for the user's organisation and calendars shared with them. Anyone else, everyone
+on Orbit's own, iCloud and CalDAV calendars, and everyone when the service can't be reached is
+"unknown", drawn hatched and never counted as free. Find a time offers the next few times in the
+following week inside the user's working hours when the user and every needed person who can be
+seen are free and within their own working hours (optional people don't hold one back).
+
 The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
 by how many events it has). The calendar's settings add ISO week numbers to the month view and the
 mini month, a second time zone's hours beside the day and week views (labelled with the offset on

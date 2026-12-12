@@ -3,7 +3,9 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { ScheduleStatus } from '@shared/calendar/models/schedule-status';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { civilDateOf } from '@shared/calendar/time/civil-date-of';
@@ -33,6 +35,9 @@ import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
+import type { GraphScheduleDto } from './graph-schedule-dto';
+import { graphSchedulesDtoSchema } from './graph-schedules-dto-schema';
+import { personScheduleOfGraph } from './person-schedule-of-graph';
 import { colorOfGraphCalendar } from './color-of-graph-calendar';
 import type { GraphCalendarDto } from './graph-calendar-dto';
 import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
@@ -389,6 +394,36 @@ export class GraphCalendarProvider extends CalendarProvider {
         },
       },
     });
+  }
+
+  /**
+   * Asks Graph's `getSchedule` for people's free and busy times: those in the user's organisation,
+   * and anyone who shares their calendar. Graph answers an error for everyone else.
+   */
+  public override async fetchSchedules(
+    account: Account,
+    emails: ReadonlyArray<string>,
+    window: SyncWindow,
+  ): Promise<ReadonlyArray<PersonSchedule>> {
+    if (emails.length === 0) {
+      return [];
+    }
+    const response: HttpResponse = await this.send(account, 'POST', `${base}/me/calendar/getSchedule`, {
+      schedules: emails,
+      startTime: { dateTime: formatInstant(window.start).replace(/Z$/, ''), timeZone: 'UTC' },
+      endTime: { dateTime: formatInstant(window.end).replace(/Z$/, ''), timeZone: 'UTC' },
+      availabilityViewInterval: 30,
+    });
+    const found: ReadonlyMap<string, PersonSchedule> = new Map<string, PersonSchedule>(
+      graphSchedulesDtoSchema.parse(this.json(response)).map((dto: GraphScheduleDto): [string, PersonSchedule] => {
+        const schedule: PersonSchedule = personScheduleOfGraph(dto);
+        return [schedule.email, schedule];
+      }),
+    );
+    return emails.map(
+      (email: string): PersonSchedule =>
+        found.get(email.toLowerCase()) ?? { email, status: ScheduleStatus.Unknown, busy: [] },
+    );
   }
 
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
