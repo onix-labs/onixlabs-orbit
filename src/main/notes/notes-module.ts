@@ -8,6 +8,7 @@ import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
 import { ShellFileOpener } from '../files/shell-file-opener';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import type { Migration } from '../storage/migration';
+import { NoteWithPicturesAction } from './actions/note-with-pictures-action';
 import { NotesActions } from './actions/notes-actions';
 import { AttachmentHandlers } from './attachments/attachment-handlers';
 import { AttachmentOpener } from './attachments/attachment-opener';
@@ -80,6 +81,7 @@ export class NotesModule extends FeatureModule {
     );
     new NotesHandlers(service, transfer).register(context.ipc);
     new NotesActions(service).register(context.actions);
+    new NoteWithPicturesAction(service).register(context.actions);
     new AttachmentHandlers(
       attachments,
       new AttachmentOpener(

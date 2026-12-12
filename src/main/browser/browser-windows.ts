@@ -43,6 +43,8 @@ import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import { WindowRequests } from './window-requests';
+import type { PageToSave } from './actions/page-to-save';
+import type { SavedPage } from './actions/saved-page';
 
 /** How often tabs are looked at for sleeping. */
 const sleepCheckMs: number = 60_000;
@@ -408,8 +410,16 @@ export class BrowserWindows extends BrowserCommands {
     await this.dependencies.cleaner.clear(choice);
   }
 
-  public async savePageToNotes(title: string, url: string): Promise<string> {
-    return this.dependencies.handoff.toNotes(title, url);
+  public async savePageToNotes(page: PageToSave): Promise<SavedPage> {
+    return this.dependencies.handoff.articleToNotes(page);
+  }
+
+  public async saveLinkToNotes(title: string, url: string): Promise<string> {
+    return this.dependencies.handoff.linkToNotes(title, url);
+  }
+
+  public async saveSelectionToNotes(title: string, url: string, selection: string): Promise<string> {
+    return this.dependencies.handoff.selectionToNotes(title, url, selection);
   }
 
   public async addPageAsTodo(title: string, url: string): Promise<string> {

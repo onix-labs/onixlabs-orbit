@@ -5,17 +5,22 @@ export enum ArticleBlockKind {
   Quote = 'quote',
   ListItem = 'list-item',
   Code = 'code',
+  /** A picture: its description as text, and its web address. Only when asked for (saving a page). */
+  Picture = 'picture',
 }
 
 /**
  * One block of an article, as plain text: never HTML, so nothing of the page's markup, scripts or
- * links reaches Orbit's own window.
+ * links reaches Orbit's own window. A picture is only an `http(s)` address, which the main process
+ * fetches (never the window).
  */
 export interface ArticleBlock {
   readonly kind: ArticleBlockKind;
   /** For a heading, 1 to 3. */
   readonly level?: number | undefined;
   readonly text: string;
+  /** For a picture, its absolute `http:` or `https:` address. */
+  readonly source?: string | undefined;
 }
 
 /**

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ArticleBlockKind, type PageArticle } from '@shared/web/page-article';
+import { type ArticleBlock, ArticleBlockKind, type PageArticle } from '@shared/web/page-article';
 import { pageArticleSchema } from '@shared/web/page-article-schema';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -62,6 +62,29 @@ describe('extractArticle', (): void => {
     document.documentElement.innerHTML = articlePage('<p>&lt;img src=x onerror=alert(1)&gt; is shown as typed.</p>');
     const blocks: ReadonlyArray<{ readonly text: string }> = extractArticle(document)?.blocks ?? [];
     expect(blocks.some((block: { readonly text: string }): boolean => block.text.startsWith('<img src=x'))).toBe(true);
+  });
+
+  it('brings pictures only when asked, as web addresses, leaving tracking pixels and other schemes', (): void => {
+    document.documentElement.innerHTML = articlePage(
+      '<figure><img src="/images/comet.jpg" alt="A comet"><figcaption>Hale-Bopp</figcaption></figure>' +
+        '<p>Seen in 1997. <img src="https://cdn.example/tail.png" alt="Its tail"></p>' +
+        '<img src="https://ads.example/p.gif" width="1" height="1">' +
+        '<img src="data:image/png;base64,AAAA"><img src="javascript:alert(1)">',
+    );
+    const base: string = document.baseURI;
+
+    const saved: PageArticle | null = extractArticle(document, true);
+
+    const pictures: ReadonlyArray<ArticleBlock> = (saved?.blocks ?? []).filter(
+      (block: ArticleBlock): boolean => block.kind === ArticleBlockKind.Picture,
+    );
+    expect(pictures).toEqual([
+      { kind: ArticleBlockKind.Picture, text: '', source: 'https://tracker.example/pixel.gif' },
+      { kind: ArticleBlockKind.Picture, text: 'A comet', source: new URL('/images/comet.jpg', base).href },
+      { kind: ArticleBlockKind.Picture, text: 'Its tail', source: 'https://cdn.example/tail.png' },
+    ]);
+    expect(pageArticleSchema.safeParse(saved).success).toBe(true);
+    expect(JSON.stringify(extractArticle(document))).not.toMatch(/cdn\.example|comet\.jpg/);
   });
 
   it('finds no article on a page without one', (): void => {

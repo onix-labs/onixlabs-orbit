@@ -54,6 +54,8 @@ import { HstsHosts } from '../certificates/hsts-hosts';
 import { BrowserWindowController } from './browser-window-controller';
 import type { MoveTarget } from './move-target';
 import type { PageView } from '../page-view';
+import type { PageToSave } from '../actions/page-to-save';
+import type { SavedPage } from '../actions/saved-page';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { FieldEdit } from './field-edit';
 import type { BrowsingDataChoice } from './browsing-data-choice';
@@ -342,8 +344,18 @@ class RecordingCommands extends BrowserCommands {
     await Promise.resolve();
   }
 
-  public async savePageToNotes(title: string, url: string): Promise<string> {
-    this.kept.push(`note ${url}`);
+  public async savePageToNotes(page: PageToSave): Promise<SavedPage> {
+    this.kept.push(`note ${page.url}`);
+    return Promise.resolve({ title: page.title, hasArticle: true });
+  }
+
+  public async saveLinkToNotes(title: string, url: string): Promise<string> {
+    this.kept.push(`link ${url}`);
+    return Promise.resolve(title);
+  }
+
+  public async saveSelectionToNotes(title: string, url: string, selection: string): Promise<string> {
+    this.kept.push(`selection ${url} ${selection}`);
     return Promise.resolve(title);
   }
 
@@ -709,10 +721,13 @@ describe('BrowserWindowController', (): void => {
     const url: string = tabs.state.tabs.find((tab: TabState): boolean => tab.id === active())?.url ?? '';
     popups.menuAnswer = 'save-page-to-notes';
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    popups.menuAnswer = 'save-link-to-notes';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
     popups.menuAnswer = 'add-page-as-todo';
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
-    expect(commands.kept).toEqual([`note ${url}`, `todo ${url}`]);
+    expect(commands.kept).toEqual([`note ${url}`, `link ${url}`, `todo ${url}`]);
     expect(popups.notices.map((notice: NoticeRequest): string | undefined => notice.title)).toEqual([
+      'Saved to notes',
       'Saved to notes',
       'Added as a to-do',
     ]);
@@ -759,6 +774,16 @@ describe('BrowserWindowController', (): void => {
     expect(commands.savedPages[1]).toMatch(/^pdf /);
     expect(views.at(0).commands).toContain('print');
     expect(clipboard.text).toBe('https://home.example/clip.mp4');
+  });
+
+  it('saves the selected text to notes from the page menu, and says so', async (): Promise<void> => {
+    popups.menuAnswer = 'save-selection-to-notes';
+    await controller.showPageMenu(active(), { ...plainRequest, selectionText: 'Comets have tails.' });
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    expect(commands.kept).toEqual([`selection ${plainRequest.pageUrl} Comets have tails.`]);
+    expect(popups.notices.map((notice: NoticeRequest): string | undefined => notice.title)).toEqual(['Saved to notes']);
   });
 
   it('opens and copies an image from the page menu', async (): Promise<void> => {
