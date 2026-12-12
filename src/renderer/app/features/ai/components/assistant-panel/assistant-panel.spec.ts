@@ -96,6 +96,25 @@ describe('AssistantPanel', (): void => {
     expect(queryByTestId(fixture, 'message-user')).toBeUndefined();
   });
 
+  it('puts a question the part wrote in the box, with the page attached, to send or change', async (): Promise<void> => {
+    configure(new PreviewOrbitBridge());
+    const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Mail);
+    const question: string = 'Translate this page into British English.';
+
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, question);
+    await settle(fixture);
+
+    expect(agentShown(fixture)).toBe(OrbitPartName.Browser);
+    expect(queryByTestId(fixture, 'attachment-chip')?.textContent).toContain('Orbit docs');
+    expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe(question);
+    expect(queryByTestId(fixture, 'message-user')).toBeUndefined();
+
+    // An Ask without a question leaves what is in the box.
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page);
+    await settle(fixture);
+    expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe(question);
+  });
+
   it('widens with the arrow keys on its edge, within its limits, and reports the width', async (): Promise<void> => {
     configure(new PreviewOrbitBridge());
     const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Mail);

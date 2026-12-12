@@ -2,9 +2,15 @@
   @if (isSetupShown()) {
     <app-setup-guide (asked)="askFirst($event)" (closed)="closeSetup()" />
   } @else if (!store.canChat()) {
-    <pebble-notice [intent]="warning" heading="This agent is off" data-testid="agent-off">
-      Switch the {{ agent.name }} on and choose an AI connection for it in <a [routerLink]="agentsLink">Agents</a>.
-      @if (hasNoConnection()) {
+    @if (!hasNoConnection()) {
+      <pebble-notice [intent]="warning" heading="This agent is off" data-testid="agent-off">
+        Switch the {{ agent.name }} on and choose an AI connection for it in <a [routerLink]="agentsLink">Agents</a>.
+      </pebble-notice>
+    } @else {
+      <pebble-notice [intent]="warning" heading="No AI connection is set up" data-testid="agent-off">
+        The assistant, and translating pages, work through an AI service you connect; Orbit has none of its own. Add one
+        in <a [routerLink]="connectionsLink" data-testid="set-up-connection">Assistant settings</a>. Switch the
+        {{ agent.name }} on and choose that connection for it in <a [routerLink]="agentsLink">Agents</a>.
         <button
           type="button"
           pebble-button
@@ -15,8 +21,8 @@
         >
           Set up the assistant
         </button>
-      }
-    </pebble-notice>
+      </pebble-notice>
+    }
   } @else {
     <app-model-picker
       [options]="store.modelOptions()"

@@ -68,6 +68,8 @@ export class AssistantPanel {
   protected readonly narrowest: number = AssistantPanelWidths.Narrowest;
   protected readonly widest: number = AssistantPanelWidths.Widest;
   protected readonly attached: WritableSignal<AttachedItem | undefined> = signal<AttachedItem | undefined>(undefined);
+  /** A question a part wrote (Translate Page's), for the question box. */
+  protected readonly draft: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly liveWidth: WritableSignal<number>;
   protected readonly drag: WritableSignal<PanelDrag | undefined> = signal<PanelDrag | undefined>(undefined);
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
@@ -93,6 +95,7 @@ export class AssistantPanel {
         if (request !== undefined) {
           requests.take();
           this.attached.set(request.item);
+          this.draft.set(request.question);
           this.queueShow(request.part);
         } else if (!this.hasShownAgent) {
           this.queueShow(this.part() ?? last.part);

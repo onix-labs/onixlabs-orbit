@@ -25,9 +25,10 @@ export class AssistantPanelRequests {
    * Asks for the assistant beside the part.
    * @param part The part, whose agent answers.
    * @param item What the user has open, or `undefined` when nothing is.
+   * @param question A question written for the user, which they can change before sending.
    */
-  public ask(part: OrbitPartName, item: AttachedItem | undefined): void {
-    this.waiting.set({ part, item });
+  public ask(part: OrbitPartName, item: AttachedItem | undefined, question?: string): void {
+    this.waiting.set({ part, item, question });
     this.count.update((count: number): number => count + 1);
   }
 
