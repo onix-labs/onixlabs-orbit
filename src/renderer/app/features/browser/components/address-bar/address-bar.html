@@ -154,7 +154,7 @@
   >
     <pebble-icon name="star" [filled]="isBookmarked()" />
   </button>
-  <app-assistant-launcher class="address__ask" [part]="assistantPart" />
+  <app-assistant-launcher class="address__ask" [part]="assistantPart" [attach]="openPage()" />
   <button
     type="button"
     pebble-button

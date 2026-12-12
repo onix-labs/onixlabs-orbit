@@ -6,13 +6,16 @@ import {
   input,
   type InputSignal,
   type Signal,
+  signal,
   untracked,
+  type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Chip } from '@pebble/components/chip/chip';
 import { Notice } from '@pebble/components/notice/notice';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import { Select } from '@pebble/components/select/select';
@@ -22,10 +25,12 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AgentSummary } from '@shared/ai/agent-summary';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { ConversationId } from '@shared/ai/conversation-id';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
 
 import { AppPath } from '../../../../app-path';
+import { AssistantHandoff } from '../../../../shared/parts/assistant-handoff';
 import { AiPath } from '../../ai-path';
 import { AiShell } from '../../components/ai-shell/ai-shell';
 import { ApprovalCard } from '../../components/approval-card/approval-card';
@@ -40,7 +45,8 @@ import type { ComposerFormControls } from './composer-form-controls';
 
 /**
  * The assistant: pick a part's agent, see its conversations (including the ones it started when
- * woken), and chat with it, with tool calls and approvals in line.
+ * woken), and chat with it, with tool calls and approvals in line. Opened from a part's Ask button,
+ * the question starts with what the user had open attached, as a chip they can remove.
  */
 @Component({
   selector: 'app-assistant-page',
@@ -48,6 +54,7 @@ import type { ComposerFormControls } from './composer-form-controls';
     AiShell,
     ApprovalCard,
     Button,
+    Chip,
     ConversationList,
     Notice,
     ReactiveFormsModule,
@@ -75,14 +82,18 @@ export class AssistantPage {
   protected readonly form: FormGroup<ComposerFormControls>;
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
   protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
+  /** What the next question is about, handed over by a part's Ask button. */
+  protected readonly attached: WritableSignal<AttachedItem | undefined>;
   private isStarted: boolean = false;
 
   public constructor(
     protected readonly store: ChatStore,
     private readonly state: AssistantState,
     private readonly last: LastConversation,
+    handoff: AssistantHandoff,
     formBuilder: NonNullableFormBuilder,
   ) {
+    this.attached = signal<AttachedItem | undefined>(handoff.take());
     this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     this.agentOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> =>
       store.agents().map((agent: AgentSummary): SelectOption => ({ value: agent.part, label: agent.name })),
@@ -130,8 +141,14 @@ export class AssistantPage {
     if (text.trim() === '' || !this.store.canChat() || this.store.running()) {
       return;
     }
+    const attached: AttachedItem | undefined = this.attached();
     this.form.controls.text.setValue('');
-    await this.store.send(text);
+    this.attached.set(undefined);
+    await this.store.send(text, attached);
+  }
+
+  protected detach(): void {
+    this.attached.set(undefined);
   }
 
   protected async sendOnEnter(event: Event): Promise<void> {
