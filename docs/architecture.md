@@ -381,8 +381,12 @@ window reports.
   The new tab page lists the eight pages visited most (none in a private window). Settings ›
   Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
   proxy. A site asking for a client certificate gets one only after the user picks it (Electron
-  would send the first), remembered per site until Orbit quits. Not built: opening `file://` pages,
-  and a spell-check language picker (macOS uses its own checker and languages).
+  would send the first), remembered per site until Orbit quits. Settings › Browser › Spelling
+  chooses up to four spell-check languages from those Electron has, or the system's (the default,
+  `app.getPreferredSystemLanguages()` matched to them); `SpellCheckLanguages` sets them on every
+  session (Orbit's own, the browser's, private windows', docked apps') and again when they change.
+  On macOS the system's checker is used and Electron ignores the languages set, so the card says
+  where to choose them in System Settings instead. Not built: opening `file://` pages.
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
   the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
   side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a

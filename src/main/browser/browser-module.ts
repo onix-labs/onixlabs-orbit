@@ -102,6 +102,9 @@ import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
 import { pageTypedContract } from '@shared/ipc/contracts/page-typed-contract';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
+import { getSpellCheckOptionsContract } from '@shared/ipc/contracts/get-spell-check-options-contract';
+import type { SpellCheckOptions } from '@shared/browser/spell-check-options';
+import { SpellCheckLanguages } from './spelling/spell-check-languages';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
 import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
 import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
@@ -431,6 +434,24 @@ export class BrowserModule extends FeatureModule {
         );
       }
     });
+    // Spell-check languages, in every page Orbit shows: its own (a message being written), the
+    // browser's, private windows' and docked apps'.
+    const spelling: SpellCheckLanguages = new SpellCheckLanguages(
+      (): ReadonlyArray<string> => preferences.preferences.spellCheckLanguages,
+      (): ReadonlyArray<string> => app.getPreferredSystemLanguages(),
+      process.platform === 'darwin',
+      context.logger,
+    );
+    spelling.add(sessions.defaultSession);
+    context.webSessions.onRegistered((entry: WebSessionEntry): void => {
+      spelling.add(entry.session);
+    });
+    preferences.onChanged((): void => {
+      spelling.apply();
+    });
+    context.ipc.handle(getSpellCheckOptionsContract, async (): Promise<SpellCheckOptions> =>
+      Promise.resolve(spelling.options(browserSession)),
+    );
     this.sharedSignInWindows.provide(signInWindows);
 
     const popupHosts: PopupHosts = new PopupHosts();

@@ -42,6 +42,7 @@ import type { AddressMenuRequest } from '../browser/address-menu-request';
 import type { TabListing } from '../browser/tab-listing';
 import type { WindowTabRequest } from '../browser/window-tab-request';
 import type { DefaultBrowserState } from '../browser/default-browser-state';
+import type { SpellCheckOptions } from '../browser/spell-check-options';
 import type { BlockingExceptionRequest } from '../browser/blocking-exception-request';
 import type { SearchSettings } from '../browser/search-settings';
 import type { SignInWindowState } from '../browser/sign-in-window-state';
@@ -124,6 +125,8 @@ export interface BrowserApi {
   /** Whether Orbit is the computer's web browser, and making it so. */
   getDefaultBrowser(): Promise<DefaultBrowserState>;
   makeDefaultBrowser(): Promise<DefaultBrowserState>;
+  /** The spell-check languages Orbit can offer, and the system's. */
+  getSpellCheckOptions(): Promise<SpellCheckOptions>;
   /** The sites ad and tracker blocking is off for. */
   listBlockingExceptions(): Promise<ReadonlyArray<string>>;
   removeBlockingException(request: BlockingExceptionRequest): Promise<ReadonlyArray<string>>;

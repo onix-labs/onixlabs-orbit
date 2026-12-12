@@ -8,6 +8,7 @@ import { BrowserSite } from './browser-site';
 import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 test('loops and mutes a sound from the page menu', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();
@@ -73,5 +74,29 @@ test('saves a page as a PDF from its menu, and shows the pages visited most on a
     await orbit.dispose();
     await site.stop();
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('checks spelling in the languages chosen in Settings, else the system’s', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const browserLanguages = async (): Promise<ReadonlyArray<string>> =>
+    orbit.application.evaluate(({ session }): ReadonlyArray<string> =>
+      session.fromPartition('persist:browser').getSpellCheckerLanguages(),
+    );
+  try {
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'Browser' }).click();
+    const useSystem: Locator = orbit.window.getByTestId('spelling-use-system');
+    await expect(useSystem.getByRole('switch')).toBeChecked();
+
+    await useSystem.click();
+    await orbit.window.getByTestId('spelling-language-fr').click();
+    await expect.poll(browserLanguages).toContain('fr');
+
+    await useSystem.click();
+    await expect(useSystem.getByRole('switch')).toBeChecked();
+    await expect.poll(browserLanguages).not.toContain('fr');
+  } finally {
+    await orbit.dispose();
   }
 });

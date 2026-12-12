@@ -26,6 +26,8 @@ export interface BrowserPreferences {
   readonly reader: ReaderStyle;
   /** Whether Inspect (the developer tools) is offered for pages in a packaged Orbit. */
   readonly developerTools: boolean;
+  /** The languages spell-check uses, or none for the system's. Ignored where the system's checker picks (macOS). */
+  readonly spellCheckLanguages: ReadonlyArray<string>;
   /** The user's own keyboard shortcuts, by command (`''` for none); the menu's own where there is none. */
   readonly shortcuts: Readonly<Record<string, string>>;
   /** Whether the user was told that macOS asks too, the first time a page wanted the location. */

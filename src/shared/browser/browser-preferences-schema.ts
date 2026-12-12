@@ -4,6 +4,7 @@ import type { BrowserPreferences } from './browser-preferences';
 import { PdfHandling } from './pdf-handling';
 import { ReaderFont, ReaderTheme } from './reader-style';
 import type { SearchShortcut } from './search-shortcut';
+import { spellCheckLanguageSchema } from './spell-check-language-schema';
 import { searchShortcutSchema } from './search-shortcut-schema';
 
 /**
@@ -30,6 +31,7 @@ export const browserPreferencesSchema: ZodType<BrowserPreferences> = z.strictObj
   httpsFirst: z.boolean(),
   importOffered: z.boolean(),
   developerTools: z.boolean(),
+  spellCheckLanguages: z.array(spellCheckLanguageSchema).max(20),
   locationExplained: z.boolean(),
   shortcuts: z
     .record(z.string().max(80), z.string().max(80))
