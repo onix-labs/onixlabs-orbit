@@ -40,7 +40,7 @@
           [maxLength]="300"
           [placeholder]="titlePlaceholder()"
           [value]="editing.title()"
-          [readOnly]="isReadOnly()"
+          [readOnly]="isLocked()"
           (input)="setTitle($event)"
         />
         <pebble-segmented-control
@@ -217,6 +217,7 @@
                 suggestions().length > 0 ? suggestionListId + '-' + activeSuggestion() : null
               "
               [value]="editing.body()"
+              [readOnly]="isOpening()"
               (input)="onInput()"
               (keydown)="onSourceKeydown($event)"
               (click)="onCaretMoved()"

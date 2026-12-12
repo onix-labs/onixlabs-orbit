@@ -63,6 +63,11 @@ export class NotesStore {
   public readonly draft: Signal<NoteDraft | undefined>;
   public readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   public readonly isLoaded: Signal<boolean>;
+  /**
+   * Whether another note is on its way in. The editor takes no typing meanwhile: it still shows the
+   * note being left, which has already been saved and is about to go.
+   */
+  public readonly isOpening: Signal<boolean>;
   public readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
   /** Whether Orbit runs on a Mac, where Apple Notes can be imported. */
   public readonly isMac: Signal<boolean>;
@@ -88,6 +93,7 @@ export class NotesStore {
   private readonly openDraft: WritableSignal<NoteDraft | undefined> = signal<NoteDraft | undefined>(undefined);
   private readonly linksHere: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly openings: WritableSignal<number> = signal<number>(0);
   private readonly onMac: WritableSignal<boolean> = signal<boolean>(false);
   private readonly allTemplates: WritableSignal<ReadonlyArray<NoteTemplate>> = signal<ReadonlyArray<NoteTemplate>>([]);
   private unsubscribe: Unsubscribe | undefined = undefined;
@@ -116,6 +122,7 @@ export class NotesStore {
     this.draft = this.openDraft.asReadonly();
     this.backlinks = this.linksHere.asReadonly();
     this.isLoaded = this.loaded.asReadonly();
+    this.isOpening = computed<boolean>((): boolean => this.openings() > 0);
     this.templates = this.allTemplates.asReadonly();
     this.isMac = this.onMac.asReadonly();
   }
@@ -249,13 +256,15 @@ export class NotesStore {
     if (this.openNote()?.id === id) {
       return;
     }
-    await this.leave();
-    const note: Note | undefined = await this.bridge.notes.getNote({ id });
-    if (note === undefined) {
-      this.toasts.show('That note no longer exists.', Intent.Warning);
-      return;
-    }
-    this.show(note);
+    await this.whileOpening(async (): Promise<void> => {
+      await this.leave();
+      const note: Note | undefined = await this.bridge.notes.getNote({ id });
+      if (note === undefined) {
+        this.toasts.show('That note no longer exists.', Intent.Warning);
+        return;
+      }
+      this.show(note);
+    });
   }
 
   public async create(): Promise<void> {
@@ -263,12 +272,14 @@ export class NotesStore {
     if (filter.scope !== NoteScope.All) {
       this.currentFilter.set(everyday);
     }
-    await this.leave();
-    const note: Note = await this.bridge.notes.createNote({
-      notebookId: filter.notebookId,
-      tags: filter.tag === undefined ? [] : [filter.tag],
+    await this.whileOpening(async (): Promise<void> => {
+      await this.leave();
+      const note: Note = await this.bridge.notes.createNote({
+        notebookId: filter.notebookId,
+        tags: filter.tag === undefined ? [] : [filter.tag],
+      });
+      this.show(note);
     });
-    this.show(note);
     await this.loadNotes();
   }
 
@@ -278,14 +289,16 @@ export class NotesStore {
     if (filter.scope !== NoteScope.All || filter.tag !== undefined) {
       this.currentFilter.set(everyday);
     }
-    await this.leave();
-    try {
-      const note: Note = await this.bridge.notes.createFromTemplate({ templateId, notebookId: filter.notebookId });
-      this.show(note);
-    } catch {
-      this.toasts.show('That template no longer exists.', Intent.Warning);
-      await this.loadTemplates();
-    }
+    await this.whileOpening(async (): Promise<void> => {
+      await this.leave();
+      try {
+        const note: Note = await this.bridge.notes.createFromTemplate({ templateId, notebookId: filter.notebookId });
+        this.show(note);
+      } catch {
+        this.toasts.show('That template no longer exists.', Intent.Warning);
+        await this.loadTemplates();
+      }
+    });
     await this.loadNotes();
   }
 
@@ -303,11 +316,13 @@ export class NotesStore {
 
   /** Opens today's daily note, made from its template if there is none yet. */
   public async openToday(): Promise<void> {
-    await this.leave();
-    const note: Note = await this.bridge.notes.openDailyNote();
-    if (this.openNote()?.id !== note.id) {
-      this.show(note);
-    }
+    await this.whileOpening(async (): Promise<void> => {
+      await this.leave();
+      const note: Note = await this.bridge.notes.openDailyNote();
+      if (this.openNote()?.id !== note.id) {
+        this.show(note);
+      }
+    });
     await this.refresh();
   }
 
@@ -397,12 +412,14 @@ export class NotesStore {
       await this.open(found.id);
       return;
     }
-    await this.leave();
-    const note: Note = await this.bridge.notes.createNote({
-      body: `# ${title}\n\n`,
-      notebookId: this.openNote()?.notebookId ?? this.currentFilter().notebookId,
+    await this.whileOpening(async (): Promise<void> => {
+      await this.leave();
+      const note: Note = await this.bridge.notes.createNote({
+        body: `# ${title}\n\n`,
+        notebookId: this.openNote()?.notebookId ?? this.currentFilter().notebookId,
+      });
+      this.show(note);
     });
-    this.show(note);
     this.toasts.show(`Created "${title}".`, Intent.Success);
     await this.refresh();
   }
@@ -615,8 +632,21 @@ export class NotesStore {
     await this.refresh();
   }
 
+  /** Holds the editor still while another note is on its way in, so no typing goes to the one leaving. */
+  private async whileOpening(work: () => Promise<void>): Promise<void> {
+    this.openings.update((count: number): number => count + 1);
+    try {
+      await work();
+    } finally {
+      this.openings.update((count: number): number => count - 1);
+    }
+  }
+
   private show(note: Note): void {
-    this.openDraft()?.dispose();
+    const previous: NoteDraft | undefined = this.openDraft();
+    if (previous !== undefined) {
+      void this.letGo(previous);
+    }
     this.chosenLinks.clear();
     const draft: NoteDraft = new NoteDraft(
       note,
@@ -631,6 +661,15 @@ export class NotesStore {
     this.openDraft.set(draft);
     this.openNote.set(note);
     void this.loadBacklinks(note.id);
+  }
+
+  // A draft edited after it was left (between the user opening another note and that note arriving)
+  // keeps those edits: they are saved before it goes.
+  private async letGo(draft: NoteDraft): Promise<void> {
+    if (draft.isDirty) {
+      await draft.flush(false);
+    }
+    draft.dispose();
   }
 
   /** Saves the open note as a checkpoint before another is opened (which lets the draft go). */
