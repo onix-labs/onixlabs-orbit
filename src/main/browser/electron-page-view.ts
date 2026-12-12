@@ -1,6 +1,8 @@
 import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
 import type { CertificateProblem } from '@shared/browser/certificate-problem';
+import type { MediaAction } from '@shared/browser/media-action';
+import { pageMediaActionContract } from '@shared/ipc/contracts/page-media-action-contract';
 
 import type { AppLogger } from '../logging/app-logger';
 import { AppLinkKind } from './app-links/app-link-kind';
@@ -16,6 +18,7 @@ import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
 import { keepTabHistory } from './keep-tab-history';
+import { mediaMenuStateOf } from './media-menu-state-of';
 import type { TabHistory } from './tab-history';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
 import type { SignInCredentials } from './page-prompts/sign-in-credentials';
@@ -112,8 +115,8 @@ export class ElectronPageView extends PageView {
 
   public load(url: string): void {
     // A page on the Mac's disk reaches here only from a file the user opened with Orbit (the tabs
-    // let no other way through); a page's own links to files are still stopped in `will-navigate`.
-    if (!isTabUrl(url) && !isLocalPageUrl(url)) {
+    // let no other way through), which granted it; a private window's tabs have no grants.
+    if (!isTabUrl(url) && !this.mayShowLocalPage(url)) {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }
@@ -266,6 +269,16 @@ export class ElectronPageView extends PageView {
     }
   }
 
+  public override runMediaAction(action: MediaAction): void {
+    if (this.contents.isDestroyed()) {
+      return;
+    }
+    // The page preload in the frame right-clicked remembers which element it was.
+    const frame: Electron.WebFrameMain | undefined = this.menuFrame;
+    const target: Electron.WebFrameMain = frame !== undefined && !frame.isDestroyed() ? frame : this.contents.mainFrame;
+    target.send(pageMediaActionContract.channel, pageMediaActionContract.payload.parse({ action }));
+  }
+
   public copy(): void {
     this.contents.copy();
   }
@@ -350,6 +363,12 @@ export class ElectronPageView extends PageView {
 
   public observe(observer: PageViewObserver): void {
     this.observer = observer;
+  }
+
+  // A page on the Mac's disk the user opened, or one beside it: always a page (`.html`), never
+  // another kind of file, and only in a tab given the grants.
+  private mayShowLocalPage(url: string): boolean {
+    return isLocalPageUrl(url) && this.delegates.localFiles?.mayLoad(url) === true;
   }
 
   private async loadQuietly(url: string): Promise<void> {
@@ -438,6 +457,10 @@ export class ElectronPageView extends PageView {
         mediaUrl: params.mediaType === 'video' || params.mediaType === 'audio' ? params.srcURL : '',
         mediaKind: params.mediaType === 'video' || params.mediaType === 'audio' ? params.mediaType : undefined,
         isInFrame: params.frame !== null && params.frame !== this.contents.mainFrame,
+        media:
+          params.mediaType === 'video' || params.mediaType === 'audio'
+            ? mediaMenuStateOf(params.mediaFlags)
+            : undefined,
       });
       // The frame right-clicked, for Reload Frame.
       this.menuFrame = params.frame ?? undefined;
@@ -447,8 +470,11 @@ export class ElectronPageView extends PageView {
     });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
       // A source view's links go to other source views. Anything else a tab can't show is stopped
-      // here, and a link meant for another app is passed on to be asked about.
-      if (!isTabUrl(event.url)) {
+      // here, and a link meant for another app is passed on to be asked about. A local page may
+      // follow its links to the pages beside it that the user's opening it allowed; a web page
+      // never reaches a file.
+      const isLocalLink: boolean = isLocalPageUrl(this.contents.getURL()) && this.mayShowLocalPage(event.url);
+      if (!isTabUrl(event.url) && !isLocalLink) {
         event.preventDefault();
         this.followAppLink(event.url, event.initiator?.url ?? this.contents.getURL());
       }

@@ -28,6 +28,7 @@ import type { SignInWindowOpener } from './sign-in-window-opener';
 import type { SuggestionService } from './suggestions/suggestion-service';
 import type { TabIdSource } from './tab-id-source';
 import type { ZoomLevels } from './zoom-levels';
+import type { LocalFileAccess } from './local-files/local-file-access';
 import type { DockedAppPages } from './window/docked-app-pages';
 import type { SiteIconRecorder } from './icons/site-icon-recorder';
 
@@ -67,6 +68,8 @@ export interface BrowserWindowsDependencies {
   readonly siteControls: (session: Session, isPrivate: boolean) => SiteControls;
   /** Ad and tracker blocking, as each window's shield menu changes it. */
   readonly blocking: BlockingControls;
+  /** The local files the user opened, which ordinary windows' tabs may show. */
+  readonly localFiles: LocalFileAccess;
   /** Blocks ordinary windows' pop-ups without a click. */
   readonly popupBlocker: PopupBlocker;
   /** Makes the same for a private window, remembering its allowed sites in memory only. */

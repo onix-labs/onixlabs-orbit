@@ -51,6 +51,7 @@ import { updateSearchSettingsContract } from '@shared/ipc/contracts/update-searc
 import { getBrowserPreferencesContract } from '@shared/ipc/contracts/get-browser-preferences-contract';
 import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
+import { getSpellCheckOptionsContract } from '@shared/ipc/contracts/get-spell-check-options-contract';
 import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
 import { showBlockingMenuContract } from '@shared/ipc/contracts/show-blocking-menu-contract';
@@ -148,6 +149,7 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     getPreferences: createEmptyInvoker(port, getBrowserPreferencesContract),
     getDefaultBrowser: createEmptyInvoker(port, getDefaultBrowserContract),
     makeDefaultBrowser: createEmptyInvoker(port, makeDefaultBrowserContract),
+    getSpellCheckOptions: createEmptyInvoker(port, getSpellCheckOptionsContract),
     listBlockingExceptions: createEmptyInvoker(port, listBlockingExceptionsContract),
     removeBlockingException: createInvoker(port, removeBlockingExceptionContract),
     showBlockingMenu: createInvoker(port, showBlockingMenuContract),

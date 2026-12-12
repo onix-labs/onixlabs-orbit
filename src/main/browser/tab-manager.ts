@@ -510,9 +510,16 @@ export class TabManager extends PageReports {
     this.closed.splice(0, this.closed.length, ...tabs.slice(-closedTabsKept));
   }
 
-  /** The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. */
+  /**
+   * The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. Local
+   * files aren't kept: a file opens only when the user opens it, not on a later start.
+   */
   public snapshot(): SavedTabs {
-    const tabs: Array<SavedTab> = this.order.flatMap((id: TabId): Array<SavedTab> => {
+    const kept: ReadonlyArray<TabId> = this.order.filter((id: TabId): boolean => {
+      const entry: TabEntry | undefined = this.tabs.get(id);
+      return entry !== undefined && !isLocalPageUrl(entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url);
+    });
+    const tabs: Array<SavedTab> = kept.flatMap((id: TabId): Array<SavedTab> => {
       const entry: TabEntry | undefined = this.tabs.get(id);
       if (entry === undefined) {
         return [];
@@ -525,7 +532,7 @@ export class TabManager extends PageReports {
           : { url, title: entry.state.title, isPinned: entry.state.isPinned, history },
       ];
     });
-    return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, this.order.indexOf(this.activeId)) };
+    return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, kept.indexOf(this.activeId)) };
   }
 
   public dispose(): void {

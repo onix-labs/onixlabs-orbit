@@ -1,0 +1,22 @@
+:host {
+  display: block;
+}
+
+.spelling__heading {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.spelling__muted {
+  color: var(--pebble-text-muted);
+}
+
+.spelling__languages {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}

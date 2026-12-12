@@ -1,3 +1,5 @@
+import type { MediaAction } from '@shared/browser/media-action';
+
 import type { PageViewObserver } from './page-view-observer';
 import type { TabHistory } from './tab-history';
 import type { ViewBounds } from './view-bounds';
@@ -93,6 +95,14 @@ export abstract class PageView {
   /** Reloads the frame inside the page that was right-clicked last. */
   public reloadMenuFrame(): void {
     // No frame to reload.
+  }
+
+  /**
+   * Plays, pauses, mutes, loops… the video or sound right-clicked last, in the frame it was in.
+   * @param _action What to do to it.
+   */
+  public runMediaAction(_action: MediaAction): void {
+    // No video or sound to act on.
   }
 
   /** Opens the developer tools for the page. Only offered when Orbit is not packaged. */
