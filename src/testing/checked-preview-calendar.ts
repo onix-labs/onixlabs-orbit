@@ -11,6 +11,9 @@ import { respondRequestSchema } from '@shared/calendar/requests/respond-request-
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import { saveEventRequestSchema } from '@shared/calendar/requests/save-event-request-schema';
+import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
+import { searchEventsRequestSchema } from '@shared/calendar/requests/search-events-request-schema';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import { updateCalendarRequestSchema } from '@shared/calendar/requests/update-calendar-request-schema';
 
@@ -40,6 +43,10 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
 
   public override async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
     await super.resolveUnsent(resolveUnsentRequestSchema.parse(request));
+  }
+
+  public override async searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult> {
+    return super.searchEvents(searchEventsRequestSchema.parse(request));
   }
 
   public override async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {
