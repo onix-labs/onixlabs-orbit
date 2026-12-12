@@ -9,6 +9,10 @@ export class SystemClock extends Clock {
     return new Date();
   }
 
+  public timeZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+
   public schedule(callback: () => void, delayMs: number): CancelTimer {
     const timer: ReturnType<typeof setTimeout> = setTimeout(callback, delayMs);
     // A pending approval or wake must never keep the app from quitting.

@@ -28,6 +28,7 @@ export function buildTranscript(messages: ReadonlyArray<ChatMessage>): ReadonlyA
             text: message.text,
             call: undefined,
             result: undefined,
+            attachment: message.attachment,
           },
         ];
       case ChatRole.Assistant:

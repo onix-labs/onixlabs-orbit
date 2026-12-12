@@ -13,13 +13,40 @@ import type { Suggestion } from '@shared/ai/suggestion';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { ModelProvider } from '../providers/model-provider';
 import type { ModelRequest } from '../providers/model-request';
+import type { ModelStreamEvent } from '../providers/model-stream-event';
 import type { ModelTool } from '../providers/model-tool';
 import { AiTestBed } from '../testing/ai-test-bed';
 import { ScriptedModelProvider } from '../testing/scripted-model-provider';
 import { scriptedCall } from '../testing/scripted-call';
 import { scriptedText } from '../testing/scripted-text';
 import { AgentRunMode } from './agent-run-mode';
+
+// Stands in for a model asked to "add a to-do for tomorrow": it can only know the date from the
+// newest [Sent …] line, as a real model must.
+class TomorrowModel extends ModelProvider {
+  public readonly requests: Array<ModelRequest> = [];
+
+  public async *stream(request: ModelRequest): AsyncGenerator<ModelStreamEvent> {
+    this.requests.push(request);
+    await Promise.resolve();
+    if (this.requests.length > 1) {
+      yield* scriptedText('Added.');
+      return;
+    }
+    const newest: ChatMessage | undefined = request.messages.findLast(
+      (message: ChatMessage): boolean => message.role === ChatRole.User,
+    );
+    const today: string = /^\[Sent [^(]*\((\d{4}-\d{2}-\d{2})\)/.exec(newest?.text ?? '')?.[1] ?? 'unknown';
+    const tomorrow: string = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    yield* scriptedCall('call-1', 'todos.create-todo', { title: 'Buy milk', due: tomorrow });
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(['tomorrow']);
+  }
+}
 
 describe('AgentLoop', (): void => {
   let bed: AiTestBed;
@@ -259,5 +286,52 @@ describe('AgentLoop', (): void => {
     await expect(bed.usage.list(1)).resolves.toEqual([
       expect.objectContaining({ model: 'claude-opus-5-5', inputTokens: 100, outputTokens: 20, costIsEstimate: true }),
     ]);
+  });
+
+  describe('knows the date', (): void => {
+    it('starts each user message with when it was sent, and keeps the system prompt free of it', async (): Promise<void> => {
+      bed.clock.moveTo('Europe/London');
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hi')]);
+
+      await bed.run(await bed.conversation('What day is it?'), provider, AgentRunMode.Chat);
+
+      expect(provider.requests[0]?.messages[0]?.text).toBe(
+        '[Sent Friday 20 November 2026 (2026-11-20), 09:00, Europe/London (UTC+00:00)]\nWhat day is it?',
+      );
+      expect(provider.requests[0]?.system).not.toContain('2026');
+    });
+
+    it('adds a to-do for tomorrow in the user’s own time zone', async (): Promise<void> => {
+      // 12:00 UTC on Friday 20 November is already 01:00 on Saturday in Auckland.
+      bed.clock.advance(3 * 60 * 60 * 1000);
+      bed.clock.moveTo('Pacific/Auckland');
+      await bed.policies.set('todos.create-todo', ActionPolicy.Allow);
+      const model: TomorrowModel = new TomorrowModel();
+
+      await bed.run(await bed.conversation('Add a to-do for tomorrow: buy milk'), model, AgentRunMode.Chat);
+
+      expect(bed.createdTodos).toEqual([{ title: 'Buy milk', due: '2026-11-22' }]);
+    });
+
+    it('keeps earlier messages word for word as the conversation goes on', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('Hello');
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hi'), scriptedText('Fine')]);
+      await bed.run(id, provider, AgentRunMode.Chat);
+      bed.clock.advance(2 * 24 * 60 * 60 * 1000);
+      await bed.conversations.append(id, {
+        role: ChatRole.User,
+        text: 'And now?',
+        toolCalls: [],
+        toolResults: [],
+        replay: undefined,
+        at: bed.clock.now().toISOString(),
+      });
+
+      await bed.run(id, provider, AgentRunMode.Chat);
+
+      const [first, second] = provider.requests;
+      expect(second?.messages.slice(0, first?.messages.length)).toEqual(first?.messages);
+      expect(second?.messages.at(-1)?.text).toContain('Sunday 22 November 2026');
+    });
   });
 });

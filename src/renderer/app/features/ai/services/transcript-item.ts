@@ -1,3 +1,4 @@
+import type { ChatAttachment } from '@shared/ai/chat-attachment';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 
@@ -12,4 +13,6 @@ export interface TranscriptItem {
   readonly text: string;
   readonly call: ChatToolCall | undefined;
   readonly result: ChatToolResult | undefined;
+  /** What the user attached to their message; only user lines carry one. */
+  readonly attachment?: ChatAttachment | undefined;
 }

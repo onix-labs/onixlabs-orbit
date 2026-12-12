@@ -3,6 +3,7 @@ import type { ChatMessage } from '@shared/ai/chat-message';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 import { z } from 'zod';
 
+import { withoutSentLine } from '../../time/without-sent-line';
 import { ModelFinishReason } from '../model-finish-reason';
 import { ModelProvider } from '../model-provider';
 import type { ModelRequest } from '../model-request';
@@ -34,7 +35,7 @@ export class EchoModelProvider extends ModelProvider {
     const last: ChatMessage | undefined = request.messages.findLast(
       (message: ChatMessage): boolean => message.role === ChatRole.User,
     );
-    const text: string = last?.text ?? '';
+    const text: string = withoutSentLine(last?.text ?? '');
     const call: RegExpExecArray | null = callPattern.exec(text.trim());
     const name: string | undefined = call?.[1];
     const isOffered: boolean = request.tools.some(

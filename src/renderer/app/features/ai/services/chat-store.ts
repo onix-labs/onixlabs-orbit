@@ -3,6 +3,7 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AgentEvent } from '@shared/ai/agent-event';
 import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import type { AgentSummary } from '@shared/ai/agent-summary';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { Conversation } from '@shared/ai/conversation';
@@ -87,7 +88,12 @@ export class ChatStore implements OnDestroy {
     this.saved.set(conversation.messages);
   }
 
-  public async send(text: string): Promise<void> {
+  /**
+   * Asks the open conversation's agent something, or starts a conversation.
+   * @param text The question.
+   * @param attached What the user is looking at, when the question is about it.
+   */
+  public async send(text: string, attached?: AttachedItem): Promise<void> {
     const trimmed: string = text.trim();
     if (trimmed === '' || this.running()) {
       return;
@@ -103,6 +109,8 @@ export class ChatStore implements OnDestroy {
         toolResults: [],
         replay: undefined,
         at: new Date().toISOString(),
+        // Shown as its chip until the saved copy, with what was read, replaces it.
+        attachment: attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
       },
     ]);
     try {
@@ -110,11 +118,16 @@ export class ChatStore implements OnDestroy {
         conversationId: this.openId(),
         agent: this.part(),
         text: trimmed,
+        attached,
       });
       this.openId.set(result.conversationId);
       await this.refreshList();
     } catch {
-      this.failure.set('The agent could not start. Check its connection in Assistant settings.');
+      this.failure.set(
+        attached === undefined
+          ? 'The agent could not start. Check its connection in Assistant settings.'
+          : `The agent could not start, or “${attached.title}” could not be read. Check that it is still open.`,
+      );
     }
   }
 

@@ -601,12 +601,19 @@ it, so a damaged database never loses the way to its backups).
   a pinned, SHA-256-checked Ollama.
 - **The agent loop** offers every registered action as a tool at each run, so agents see every
   part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+  Each user message reaches the model starting with a `[Sent …]` line (weekday, date, time, time
+  zone) written from its own stored time, so the system prompt stays fixed and cacheable while the
+  newest line tells the model what day it is.
 - **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
   that sends, deletes, books, pays or shares always asks and can't be allowed for good.
 - **Untrusted content**: results of reads from mail, the browser and the calendar (invitation
   titles and notes are other people's text), and of `notes.read-note` and `notes.search-notes`
   (notes can be imported, or saved from mail and pages), are fenced with random markers. After such
   content, nothing but an allowed read runs without the user. Wake messages are fenced too.
+- **Attached items**: a question may carry what the user is looking at (the open email, the page
+  on screen, the open note). The window only names it; `AttachmentReader` reads it through that
+  part's own read action, fenced the same way, keeps it with the message, and marks the
+  conversation untrusted from that message on.
 - **Agents**, one per part. `AgentWaker` wakes each only on its own part's events: mail on
   `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
   notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has

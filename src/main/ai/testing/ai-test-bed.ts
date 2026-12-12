@@ -37,6 +37,12 @@ interface IdInput {
   readonly id: string;
 }
 
+interface ReadMessageInput {
+  readonly id?: string | undefined;
+  readonly accountId?: string | undefined;
+  readonly messageId?: string | undefined;
+}
+
 interface MailMessage {
   readonly from: string;
   readonly body: string;
@@ -47,8 +53,9 @@ interface SendInput {
   readonly body: string;
 }
 
-interface TitleInput {
+interface TodoInput {
   readonly title: string;
+  readonly due?: string | undefined;
 }
 
 interface EventInput {
@@ -69,6 +76,7 @@ export class AiTestBed {
   public readonly logger: AppLogger = new AppLogger([], LogLevel.Error);
   public readonly secrets: SecretStore = new SecretStore(this.database, new MaskingEncryption());
   public readonly ran: Array<string> = [];
+  public readonly createdTodos: Array<TodoInput> = [];
   public readonly policies: ActionPolicies = new ActionPolicies(new ActionPolicyStore(this.database), this.registry);
   public readonly gate: ApprovalGate = new ApprovalGate(this.policies, this.ids, this.clock, this.notifier, 60_000);
   public readonly conversations: ConversationStore = new ConversationStore(this.database, this.clock);
@@ -139,13 +147,18 @@ export class AiTestBed {
   }
 
   private registerActions(): void {
-    this.registry.register<IdInput, MailMessage>({
+    this.registry.register<ReadMessageInput, MailMessage>({
       name: 'mail.read-message',
       part: OrbitPartName.Mail,
       title: 'Read message',
       description: 'Reads one email.',
       effect: ActionEffect.Read,
-      input: z.strictObject({ id: z.string() }),
+      // By `id` as the scripted agents ask, or by account and message as an attached email is read.
+      input: z.strictObject({
+        id: z.string().optional(),
+        accountId: z.string().optional(),
+        messageId: z.string().optional(),
+      }),
       run: async (): Promise<MailMessage> => {
         this.ran.push('mail.read-message');
         return Promise.resolve({ from: 'stranger@example.com', body: injectedEmail });
@@ -175,15 +188,16 @@ export class AiTestBed {
         return Promise.resolve('deleted');
       },
     });
-    this.registry.register<TitleInput, string>({
+    this.registry.register<TodoInput, string>({
       name: 'todos.create-todo',
       part: OrbitPartName.Todos,
       title: 'Create to-do',
       description: 'Adds a to-do.',
       effect: ActionEffect.Change,
-      input: z.strictObject({ title: z.string() }),
-      run: async (): Promise<string> => {
+      input: z.strictObject({ title: z.string(), due: z.string().optional() }),
+      run: async (input: TodoInput): Promise<string> => {
         this.ran.push('todos.create-todo');
+        this.createdTodos.push(input);
         return Promise.resolve('todo-1');
       },
     });
