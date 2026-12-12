@@ -389,9 +389,11 @@ export class CalendarPage implements OnInit {
           this.toasts.show(`Added ${result.name}`, Intent.Success);
         }
         return;
+      // The dialog turns a country's holidays into a subscription to its published calendar.
+      case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:
         if (await this.store.subscribe({ url: result.url, name: result.name, color: result.color })) {
-          this.toasts.show('Subscribed', Intent.Success);
+          this.toasts.show(`Subscribed to ${result.name === '' ? 'the calendar' : result.name}`, Intent.Success);
         }
         return;
       case AddCalendarMode.Import:
