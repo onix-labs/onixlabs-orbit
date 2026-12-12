@@ -1,0 +1,63 @@
+<div class="builder" [formGroup]="form">
+  @if (showsRule()) {
+    <div class="builder__rule" data-testid="repeat-builder">
+      <div class="builder__fields">
+        <pebble-text-field label="Every" [type]="numberType" formControlName="interval" data-testid="repeat-interval" />
+        <pebble-select
+          label="Unit"
+          [options]="frequencies"
+          formControlName="frequency"
+          data-testid="repeat-frequency"
+        />
+      </div>
+      @switch (frequency()) {
+        @case ('WEEKLY') {
+          <div class="builder__weekdays" role="group" aria-label="On these days">
+            @for (toggle of weekdayToggles(); track toggle.weekday) {
+              <button
+                type="button"
+                class="builder__weekday"
+                [class.builder__weekday--on]="weekdays().includes(toggle.weekday)"
+                [attr.aria-pressed]="weekdays().includes(toggle.weekday)"
+                [attr.aria-label]="toggle.label"
+                [attr.data-testid]="'repeat-day-' + toggle.weekday"
+                [disabled]="isDisabled()"
+                (click)="toggleWeekday(toggle.weekday)"
+              >
+                {{ toggle.short }}
+              </button>
+            }
+          </div>
+        }
+        @case ('MONTHLY') {
+          <pebble-select
+            label="On"
+            [options]="monthlyOptions()"
+            formControlName="monthly"
+            data-testid="repeat-monthly"
+          />
+        }
+        @case ('YEARLY') {
+          <pebble-select
+            label="On"
+            [options]="monthlyOptions()"
+            formControlName="monthly"
+            data-testid="repeat-monthly"
+          />
+        }
+      }
+      @if (sentence()) {
+        <p class="builder__sentence" data-testid="repeat-sentence">{{ sentence() }}</p>
+      }
+    </div>
+  }
+  <div class="builder__fields">
+    <pebble-select label="Ends" [options]="endOptions()" formControlName="end" data-testid="repeat-end" />
+    @if (showsCount()) {
+      <pebble-text-field label="Times" [type]="numberType" formControlName="count" data-testid="repeat-count" />
+    }
+    @if (showsUntil()) {
+      <pebble-text-field label="Last day" [type]="dateType" formControlName="until" data-testid="repeat-until" />
+    }
+  </div>
+</div>

@@ -5,7 +5,7 @@ import { Weekday } from '@shared/calendar/time/weekday';
 import { describe, expect, it } from 'vitest';
 
 import { RepeatChoice } from './repeat-choice';
-import { RepeatEndChoice } from './repeat-end-choice';
+import { RepeatEndChoice } from '../../../../shared/ui/repeat-builder/repeat-end-choice';
 import { repeatEndOfRule, repeatOfRule } from './repeat-of-rule';
 import { ruleForRepeat } from './rule-for-repeat';
 

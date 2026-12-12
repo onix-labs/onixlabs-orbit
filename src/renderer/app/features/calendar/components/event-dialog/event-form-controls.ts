@@ -13,15 +13,6 @@ export interface EventFormControls {
   readonly endTime: FormControl<string>;
   readonly timeZone: FormControl<string>;
   readonly repeat: FormControl<string>;
-  readonly repeatEnd: FormControl<string>;
-  readonly repeatCount: FormControl<string>;
-  readonly repeatUntil: FormControl<string>;
-  /** The Custom… builder: every this many… */
-  readonly customInterval: FormControl<string>;
-  /** …days, weeks, months or years (a {@link RecurrenceFrequency}). */
-  readonly customFrequency: FormControl<string>;
-  /** For months and years: on the day of the month or the weekday of it (a {@link MonthlyRepeat}). */
-  readonly customMonthly: FormControl<string>;
   readonly location: FormControl<string>;
   readonly onlineMeetingUrl: FormControl<string>;
   readonly attendee: FormControl<string>;

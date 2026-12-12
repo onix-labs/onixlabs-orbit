@@ -6,10 +6,10 @@ import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { Weekday } from '@shared/calendar/time/weekday';
 import { describe, expect, it } from 'vitest';
 
-import type { CustomRepeat } from './custom-repeat';
+import type { CustomRepeat } from '../../../../shared/ui/repeat-builder/custom-repeat';
 import { customRepeatOfRule } from './custom-repeat-of-rule';
 import { describeRepeat } from './describe-repeat';
-import { MonthlyRepeat } from './monthly-repeat';
+import { MonthlyRepeat } from '../../../../shared/ui/repeat-builder/monthly-repeat';
 import { ruleForCustomRepeat } from './rule-for-custom-repeat';
 
 /** Tuesday 24 November 2026: the fourth, and the last, Tuesday of its month. */

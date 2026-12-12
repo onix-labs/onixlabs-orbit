@@ -6,9 +6,9 @@ import type { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayIndex } from '@shared/calendar/time/weekday-index';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
 
-import type { CustomRepeat } from './custom-repeat';
-import { MonthlyRepeat } from './monthly-repeat';
-import { weekdayOrdinal } from './rule-for-repeat';
+import type { CustomRepeat } from '../../../../shared/ui/repeat-builder/custom-repeat';
+import { MonthlyRepeat } from '../../../../shared/ui/repeat-builder/monthly-repeat';
+import { weekdayOrdinal } from '@shared/calendar/time/weekday-ordinal';
 
 /**
  * The rule the builder's fields stand for, without its end (the dialog's end fields add that).

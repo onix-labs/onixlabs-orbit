@@ -49,22 +49,21 @@ import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { Weekday } from '@shared/calendar/time/weekday';
-import { weekdayIndex } from '@shared/calendar/time/weekday-index';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
-import { weekdaysInOrder } from '@shared/calendar/time/weekdays-in-order';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { enumMemberOf } from '../../enum-member-of';
 import { formatDate } from '../../layout/format-date';
 import { timeZoneOptions } from '../../layout/time-zone-options';
 import type { AttendeeRow } from './attendee-row';
-import type { CustomRepeat } from './custom-repeat';
+import type { CustomRepeat } from '../../../../shared/ui/repeat-builder/custom-repeat';
 import { customRepeatOfRule } from './custom-repeat-of-rule';
 import { describeRepeat } from './describe-repeat';
-import { MonthlyRepeat } from './monthly-repeat';
+import { MonthlyRepeat } from '../../../../shared/ui/repeat-builder/monthly-repeat';
 import { ruleForCustomRepeat } from './rule-for-custom-repeat';
-import type { WeekdayToggle } from './weekday-toggle';
-import { weekdayLetters } from './weekday-letters';
+import { RepeatBuilder } from '../../../../shared/ui/repeat-builder/repeat-builder';
+import type { RepeatBuilderValue } from '../../../../shared/ui/repeat-builder/repeat-builder-value';
+import { weekdayOrdinalNames } from '../../../../shared/ui/repeat-builder/weekday-ordinal-names';
 import { EventDialogAction } from './event-dialog-action';
 import type { EventDialogData } from './event-dialog-data';
 import type { EventDialogResult } from './event-dialog-result';
@@ -72,10 +71,10 @@ import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
 import { reminderOptions } from './reminder-options';
 import { RepeatChoice } from './repeat-choice';
-import type { RepeatEnd } from './repeat-end';
-import { RepeatEndChoice } from './repeat-end-choice';
+import type { RepeatEnd } from '../../../../shared/ui/repeat-builder/repeat-end';
 import { repeatEndOfRule, repeatOfRule } from './repeat-of-rule';
-import { ruleForRepeat, weekdayOrdinal } from './rule-for-repeat';
+import { weekdayOrdinal } from '@shared/calendar/time/weekday-ordinal';
+import { ruleForRepeat } from './rule-for-repeat';
 import { wallTextOf } from './wall-text-of';
 import type { WallText } from './wall-text';
 
@@ -85,13 +84,6 @@ const statusLabels: ReadonlyMap<ResponseStatus, string> = new Map<ResponseStatus
   [ResponseStatus.Declined, 'Declined'],
   [ResponseStatus.NeedsAction, 'Not answered'],
   [ResponseStatus.None, ''],
-]);
-const ordinals: ReadonlyMap<number, string> = new Map<number, string>([
-  [1, 'first'],
-  [2, 'second'],
-  [3, 'third'],
-  [4, 'fourth'],
-  [-1, 'last'],
 ]);
 /** Google keeps only busy and free. */
 const googleLacks: ReadonlySet<string> = new Set<string>([ShowAs.Tentative, ShowAs.Away]);
@@ -124,6 +116,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     Select,
     TextArea,
     TextField,
+    RepeatBuilder,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -145,19 +138,8 @@ export class EventDialog {
   protected readonly responses: typeof InvitationResponse = InvitationResponse;
   protected readonly reminders: ReadonlyArray<SelectOption> = reminderOptions;
   protected readonly zones: ReadonlyArray<SelectOption> = timeZoneOptions();
-  protected readonly repeatEnds: ReadonlyArray<SelectOption> = [
-    { value: RepeatEndChoice.Never, label: 'Never' },
-    { value: RepeatEndChoice.After, label: 'After a number of times' },
-    { value: RepeatEndChoice.OnDate, label: 'On a date' },
-  ];
   protected readonly scopes: ReadonlyArray<SegmentedOption>;
-  protected readonly frequencies: ReadonlyArray<SelectOption> = [
-    { value: RecurrenceFrequency.Daily, label: 'days' },
-    { value: RecurrenceFrequency.Weekly, label: 'weeks' },
-    { value: RecurrenceFrequency.Monthly, label: 'months' },
-    { value: RecurrenceFrequency.Yearly, label: 'years' },
-  ];
-  protected readonly weekdayToggles: ReadonlyArray<WeekdayToggle>;
+  protected readonly weekStart: Weekday;
   protected readonly event: CalendarEvent | undefined;
   protected readonly heading: string;
   protected readonly isInvitation: boolean;
@@ -178,20 +160,18 @@ export class EventDialog {
 
   protected readonly isAllDay: Signal<boolean>;
   protected readonly repeat: Signal<RepeatChoice>;
-  protected readonly repeatEnd: Signal<RepeatEndChoice>;
   protected readonly calendarId: Signal<string>;
   protected readonly meetingUrl: Signal<string>;
   protected readonly repeatOptions: Signal<ReadonlyArray<SelectOption>>;
   protected readonly attendeeRows: Signal<ReadonlyArray<AttendeeRow>>;
   protected readonly showsRepeatEnd: Signal<boolean>;
-  protected readonly showsCount: Signal<boolean>;
-  protected readonly showsUntil: Signal<boolean>;
   protected readonly cannotInvite: Signal<boolean>;
   protected readonly canJoin: Signal<boolean>;
   protected readonly isBuilder: Signal<boolean>;
-  protected readonly customFrequency: Signal<RecurrenceFrequency>;
-  protected readonly customWeekdays: WritableSignal<ReadonlyArray<Weekday>>;
-  protected readonly monthlyOptions: Signal<ReadonlyArray<SelectOption>>;
+  /** The Custom… builder's repeat, and when any repeat ends. */
+  protected readonly builderValue: WritableSignal<RepeatBuilderValue>;
+  /** The day the builder repeats from: the start date as typed. */
+  protected readonly builderStart: Signal<CivilDate>;
   protected readonly repeatSentence: Signal<string>;
   /** A whole Outlook or Google series stays in its calendar; one occurrence of it can move. */
   protected readonly isCalendarLocked: Signal<boolean>;
@@ -269,7 +249,15 @@ export class EventDialog {
       this.customRule === undefined ? undefined : customRepeatOfRule(this.customRule, seriesStart);
     const shownRepeat: RepeatChoice =
       initialRepeat === RepeatChoice.Custom && builder !== undefined ? RepeatChoice.Builder : initialRepeat;
-    this.customWeekdays = signal<ReadonlyArray<Weekday>>(builder?.weekdays ?? [weekdayOf(startDate)]);
+    this.builderValue = signal<RepeatBuilderValue>({
+      repeat: builder ?? {
+        frequency: RecurrenceFrequency.Weekly,
+        interval: 1,
+        weekdays: [weekdayOf(startDate)],
+        monthly: MonthlyRepeat.DayOfMonth,
+      },
+      end: repeatEnd,
+    });
     const reminder: number | undefined =
       event === undefined ? data.settings.defaultReminderMinutes : event.reminderMinutes;
     this.form = formBuilder.group<EventFormControls>({
@@ -282,12 +270,6 @@ export class EventDialog {
       endTime: formBuilder.control<string>(endText.time),
       timeZone: formBuilder.control<string>(zone),
       repeat: formBuilder.control<string>(shownRepeat),
-      repeatEnd: formBuilder.control<string>(repeatEnd.choice),
-      repeatCount: formBuilder.control<string>(String(repeatEnd.count)),
-      repeatUntil: formBuilder.control<string>(repeatEnd.until),
-      customInterval: formBuilder.control<string>(String(builder?.interval ?? 1)),
-      customFrequency: formBuilder.control<string>(builder?.frequency ?? RecurrenceFrequency.Weekly),
-      customMonthly: formBuilder.control<string>(builder?.monthly ?? MonthlyRepeat.DayOfMonth),
       location: formBuilder.control<string>(event?.location ?? ''),
       onlineMeetingUrl: formBuilder.control<string>(event?.onlineMeetingUrl ?? ''),
       attendee: formBuilder.control<string>(''),
@@ -307,14 +289,8 @@ export class EventDialog {
     const controls: EventFormControls = this.form.controls;
     this.isAllDay = toSignal(controls.isAllDay.valueChanges, { initialValue: controls.isAllDay.value });
     const repeatText: Signal<string> = toSignal(controls.repeat.valueChanges, { initialValue: controls.repeat.value });
-    const repeatEndText: Signal<string> = toSignal(controls.repeatEnd.valueChanges, {
-      initialValue: controls.repeatEnd.value,
-    });
     this.repeat = computed<RepeatChoice>(
       (): RepeatChoice => enumMemberOf(Object.values(RepeatChoice), repeatText()) ?? RepeatChoice.None,
-    );
-    this.repeatEnd = computed<RepeatEndChoice>(
-      (): RepeatEndChoice => enumMemberOf(Object.values(RepeatEndChoice), repeatEndText()) ?? RepeatEndChoice.Never,
     );
     this.calendarId = toSignal(controls.calendarId.valueChanges, { initialValue: controls.calendarId.value });
     this.meetingUrl = toSignal(controls.onlineMeetingUrl.valueChanges, {
@@ -335,7 +311,7 @@ export class EventDialog {
         { value: RepeatChoice.Monthly, label: `Every month on day ${String(date.day)}` },
         {
           value: RepeatChoice.MonthlyWeekday,
-          label: `Every month on the ${ordinals.get(weekdayOrdinal(date)) ?? ''} ${weekday}`,
+          label: `Every month on the ${weekdayOrdinalNames.get(weekdayOrdinal(date)) ?? ''} ${weekday}`,
         },
         { value: RepeatChoice.Yearly, label: `Every year on ${formatDate(date, { day: 'numeric', month: 'long' })}` },
         { value: RepeatChoice.Builder, label: 'Custom…' },
@@ -357,12 +333,6 @@ export class EventDialog {
       })),
     );
     this.showsRepeatEnd = computed<boolean>((): boolean => this.repeat() !== RepeatChoice.None);
-    this.showsCount = computed<boolean>(
-      (): boolean => this.showsRepeatEnd() && this.repeatEnd() === RepeatEndChoice.After,
-    );
-    this.showsUntil = computed<boolean>(
-      (): boolean => this.showsRepeatEnd() && this.repeatEnd() === RepeatEndChoice.OnDate,
-    );
     this.cannotInvite = computed<boolean>((): boolean => {
       const chosen: CalendarSummary | undefined = data.calendars.find(
         (item: CalendarSummary): boolean => item.id === this.calendarId(),
@@ -386,61 +356,20 @@ export class EventDialog {
         ? all.filter((option: SelectOption): boolean => !googleLacks.has(option.value))
         : all;
     });
-    const frequencyText: Signal<string> = toSignal(controls.customFrequency.valueChanges, {
-      initialValue: controls.customFrequency.value,
-    });
-    const intervalText: Signal<string> = toSignal(controls.customInterval.valueChanges, {
-      initialValue: controls.customInterval.value,
-    });
-    const monthlyText: Signal<string> = toSignal(controls.customMonthly.valueChanges, {
-      initialValue: controls.customMonthly.value,
-    });
-    const countText: Signal<string> = toSignal(controls.repeatCount.valueChanges, {
-      initialValue: controls.repeatCount.value,
-    });
-    const untilText: Signal<string> = toSignal(controls.repeatUntil.valueChanges, {
-      initialValue: controls.repeatUntil.value,
-    });
-    this.customFrequency = computed<RecurrenceFrequency>(
-      (): RecurrenceFrequency =>
-        enumMemberOf(Object.values(RecurrenceFrequency), frequencyText()) ?? RecurrenceFrequency.Weekly,
-    );
     const weekStart: Weekday = data.settings.weekStart;
-    this.weekdayToggles = [
-      ...weekdaysInOrder.slice(weekdayIndex(weekStart)),
-      ...weekdaysInOrder.slice(0, weekdayIndex(weekStart)),
-    ].map((weekday: Weekday): WeekdayToggle => ({
-      weekday,
-      short: weekdayLetters.get(weekday) ?? '',
-      label: formatDate(addDays({ year: 2026, month: 11, day: 22 }, weekdayIndex(weekday)), { weekday: 'long' }),
-    }));
-    this.monthlyOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> => {
-      const date: CivilDate = parseCivilDate(startDateValue()) ?? startDate;
-      const weekday: string = formatDate(date, { weekday: 'long' });
-      const ordinal: string = ordinals.get(weekdayOrdinal(date)) ?? '';
-      const isYearly: boolean = this.customFrequency() === RecurrenceFrequency.Yearly;
-      const month: string = formatDate(date, { month: 'long' });
-      return [
-        {
-          value: MonthlyRepeat.DayOfMonth,
-          label: isYearly ? `On ${formatDate(date, { day: 'numeric', month: 'long' })}` : `On day ${String(date.day)}`,
-        },
-        {
-          value: MonthlyRepeat.WeekdayOfMonth,
-          label: isYearly ? `On the ${ordinal} ${weekday} of ${month}` : `On the ${ordinal} ${weekday}`,
-        },
-      ];
-    });
+    this.weekStart = weekStart;
+    this.builderStart = computed<CivilDate>((): CivilDate => parseCivilDate(startDateValue()) ?? startDate);
     this.repeatSentence = computed<string>((): string => {
-      const date: CivilDate = parseCivilDate(startDateValue()) ?? startDate;
+      const date: CivilDate = this.builderStart();
+      const value: RepeatBuilderValue = this.builderValue();
       const rule: RecurrenceRule | undefined = ruleForRepeat(
         RepeatChoice.Builder,
         date,
-        { choice: this.repeatEnd(), count: Number(countText()) || 1, until: untilText() },
+        value.end,
         this.isAllDay(),
         zone,
         weekStart,
-        ruleForCustomRepeat(this.customOf(intervalText(), monthlyText()), date, weekStart),
+        ruleForCustomRepeat(value.repeat, date, weekStart),
       );
       return rule === undefined ? '' : describeRepeat(rule, date, zone);
     });
@@ -546,25 +475,6 @@ export class EventDialog {
     });
   }
 
-  protected toggleWeekday(weekday: Weekday): void {
-    this.customWeekdays.update((days: ReadonlyArray<Weekday>): ReadonlyArray<Weekday> => {
-      const next: ReadonlyArray<Weekday> = days.includes(weekday)
-        ? days.filter((day: Weekday): boolean => day !== weekday)
-        : [...days, weekday];
-      // A weekly repeat keeps at least one day.
-      return next.length === 0 ? days : next;
-    });
-  }
-
-  private customOf(interval: string, monthly: string): CustomRepeat {
-    return {
-      frequency: this.customFrequency(),
-      interval: Number(interval) || 1,
-      weekdays: this.customWeekdays(),
-      monthly: enumMemberOf(Object.values(MonthlyRepeat), monthly) ?? MonthlyRepeat.DayOfMonth,
-    };
-  }
-
   private scope(): EditScope {
     const chosen: EditScope | undefined = enumMemberOf(Object.values(EditScope), this.form.controls.scope.value);
     return this.isRecurring && chosen !== undefined ? chosen : EditScope.Series;
@@ -617,8 +527,7 @@ export class EventDialog {
     }
     [start, end] = this.seriesTimes(start, end, value.isAllDay);
     const repeatChoice: RepeatChoice = enumMemberOf(Object.values(RepeatChoice), value.repeat) ?? RepeatChoice.None;
-    const endChoice: RepeatEndChoice =
-      enumMemberOf(Object.values(RepeatEndChoice), value.repeatEnd) ?? RepeatEndChoice.Never;
+    const builder: RepeatBuilderValue = this.builderValue();
     const seriesStart: CivilDate = dateOf(start, zone);
     this.error.set(undefined);
     return {
@@ -635,16 +544,12 @@ export class EventDialog {
         ? ruleForRepeat(
             repeatChoice,
             seriesStart,
-            { choice: endChoice, count: Number(value.repeatCount) || 1, until: value.repeatUntil },
+            builder.end,
             value.isAllDay,
             zone,
             this.data.settings.weekStart,
             repeatChoice === RepeatChoice.Builder
-              ? ruleForCustomRepeat(
-                  this.customOf(value.customInterval, value.customMonthly),
-                  seriesStart,
-                  this.data.settings.weekStart,
-                )
+              ? ruleForCustomRepeat(builder.repeat, seriesStart, this.data.settings.weekStart)
               : this.customRule,
           )
         : undefined,
