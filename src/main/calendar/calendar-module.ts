@@ -21,6 +21,8 @@ import { RetryingHttpClient } from './http/retrying-http-client';
 import { sleep } from '../net/sleep';
 import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
+import { CalendarMeetingHandlers } from './meetings/calendar-meeting-handlers';
+import { CalendarMeetings } from './meetings/calendar-meetings';
 import { CalendarPrintHandlers } from './printing/calendar-print-handlers';
 import { ElectronCalendarPdfFiles } from './printing/electron-calendar-pdf-files';
 import { ElectronCalendarPrinter } from './printing/electron-calendar-printer';
@@ -177,7 +179,9 @@ export class CalendarModule extends FeatureModule {
     directory?.onAccountRemoved(async (accountId: AccountId): Promise<void> => {
       await sync.forgetAccount(accountId);
     });
-    new CalendarHandlers(service, sync, reminders, clock).register(context.ipc);
+    const meetings: CalendarMeetings = new CalendarMeetings(context.actions, events, calendars, accounts, clock);
+    new CalendarHandlers(service, sync, reminders, clock, meetings).register(context.ipc);
+    new CalendarMeetingHandlers(meetings).register(context.ipc);
     new CalendarPrintHandlers(new ElectronCalendarPrinter(), new ElectronCalendarPdfFiles()).register(context.ipc);
     new CalendarActions(service).register(context.actions);
     new CalendarTodoHandlers(new CalendarTodos(context.actions)).register(context.ipc);

@@ -22,4 +22,11 @@ export interface OutboxPayload {
   readonly fields?: ReadonlyArray<EventField> | undefined;
   readonly response?: InvitationResponse | undefined;
   readonly comment?: string | undefined;
+  /** A new time proposed with the answer (Outlook only), as ISO instants. */
+  readonly proposedStart?: string | undefined;
+  readonly proposedEnd?: string | undefined;
+  /** Asks the server for a Teams or Meet link with the change. */
+  readonly addVideoCall?: boolean | undefined;
+  /** Whether the attendees are told of the change; `undefined` tells them. */
+  readonly notifyAttendees?: boolean | undefined;
 }

@@ -418,6 +418,65 @@ describe('GoogleCalendarProvider', (): void => {
     expect(http.requests[1]?.headers['If-Match']).toBeUndefined();
   });
 
+  it('asks Google for a Meet call, and shows the link it made', async (): Promise<void> => {
+    answer = (): HttpResponse =>
+      json({ ...dinner, id: 'new-2', etag: '"9"', hangoutLink: 'https://meet.google.com/abc-defg-hij' });
+    const fetched: EventRecord = toEventRecord(
+      {
+        remoteId: 'dinner',
+        etag: '"1"',
+        isSeriesInstance: false,
+        data: { ...(await mapped(dinner)).data, attendees: [] },
+      },
+      calendar,
+      ids.eventId(),
+      now,
+    );
+
+    const created: Awaited<ReturnType<GoogleCalendarProvider['save']>> = await provider.save(account, calendar, {
+      event: fetched.event,
+      series: [],
+      scope: EditScope.Series,
+      addVideoCall: true,
+    });
+
+    expect(query(http.requests[0]).get('conferenceDataVersion')).toBe('1');
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toMatchObject({
+      conferenceData: { createRequest: { conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+    });
+    expect(created.onlineMeetingUrl).toBe('https://meet.google.com/abc-defg-hij');
+  });
+
+  it('changes and deletes a meeting without telling the guests when the user says not to', async (): Promise<void> => {
+    answer = (request: HttpRequest): HttpResponse =>
+      request.method === 'DELETE' ? { status: 204, headers: {}, body: '' } : json({ ...dinner, etag: '"8"' });
+    const fetched: EventRecord = toEventRecord(
+      { remoteId: 'dinner', etag: '"1"', isSeriesInstance: false, data: (await mapped(dinner)).data },
+      calendar,
+      ids.eventId(),
+      now,
+    );
+
+    await provider.save(account, calendar, {
+      event: fetched.event,
+      series: [],
+      remoteId: 'dinner',
+      etag: '"1"',
+      scope: EditScope.Series,
+      notifyAttendees: false,
+    });
+    await provider.delete(account, calendar, { remoteId: 'dinner', scope: EditScope.Series, notifyAttendees: false });
+
+    const writes: ReadonlyArray<HttpRequest> = http.requests.filter(
+      (request: HttpRequest): boolean => request.method !== 'GET',
+    );
+    expect(writes.map((request: HttpRequest): string | null => query(request).get('sendUpdates'))).toEqual([
+      'none',
+      'none',
+    ]);
+    expect(query(writes[0]).get('conferenceDataVersion')).toBeNull();
+  });
+
   it('waits out Google’s rate limit, and explains a Calendar API that is switched off', async (): Promise<void> => {
     let calls: number = 0;
     answer = (): HttpResponse => {

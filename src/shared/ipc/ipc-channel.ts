@@ -342,6 +342,8 @@ export enum IpcChannel {
   CalendarDismissReminder = 'calendar:dismiss-reminder',
   CalendarEnsureRange = 'calendar:ensure-range',
   CalendarGetSeriesRule = 'calendar:get-series-rule',
+  CalendarSuggestPeople = 'calendar:suggest-people',
+  CalendarListInvitationSenders = 'calendar:list-invitation-senders',
   CalendarResolveUnsent = 'calendar:resolve-unsent',
   CalendarListDueTodos = 'calendar:list-due-todos',
   CalendarCompleteTodo = 'calendar:complete-todo',

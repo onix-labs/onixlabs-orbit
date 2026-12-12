@@ -68,6 +68,7 @@ export class FakeGraphServer extends HttpClient {
   >();
   private readonly cancelled: Set<string> = new Set<string>();
   private readonly changes: Array<FakeGraphChange> = [];
+  private nextMeeting: number = 1;
   private clock: number = 1;
   private nextId: number = 1;
 
@@ -355,6 +356,12 @@ export class FakeGraphServer extends HttpClient {
     const zone: ZodSafeParseResult<FakeGraphTime> = timeSchema.safeParse(fields['start']);
     if (zone.success && zone.data.timeZone !== undefined) {
       result['originalStartTimeZone'] = zone.data.timeZone;
+    }
+    // As Outlook does, an online meeting asked for gets a Teams link of its own.
+    if (fields['isOnlineMeeting'] === true) {
+      result['onlineMeeting'] = {
+        joinUrl: `https://teams.microsoft.com/l/meetup-join/fake-${String(this.nextMeeting++)}`,
+      };
     }
     return result;
   }

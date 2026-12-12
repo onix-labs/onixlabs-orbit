@@ -1,0 +1,66 @@
+@if (isEditable()) {
+  <div class="picker__field">
+    <pebble-text-field
+      label="Invite people"
+      icon="user-plus"
+      placeholder="Name or name@example.com"
+      [formControl]="field"
+      [error]="error()"
+      data-testid="event-attendee"
+      (keydown)="onKeydown($event)"
+    />
+    @if (suggestions().length > 0) {
+      <ul class="picker__suggestions" role="listbox" aria-label="People you know" [id]="listId">
+        @for (person of suggestions(); track person.email; let index = $index) {
+          <li
+            class="picker__suggestion"
+            role="option"
+            data-testid="attendee-suggestion"
+            [class.picker__suggestion--active]="index === active()"
+            [attr.aria-selected]="index === active()"
+            (mousedown)="choose(person, $event)"
+          >
+            @if (person.name !== '') {
+              <span class="picker__name">{{ person.name }}</span>
+            }
+            <span class="picker__email">{{ person.email }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}
+@if (rows().length > 0) {
+  <ul class="picker__people" aria-label="People">
+    @for (row of rows(); track row.attendee.email) {
+      <li class="picker__person" data-testid="attendee-row">
+        <pebble-chip
+          [removable]="isEditable()"
+          [removeLabel]="'Remove ' + row.label"
+          (removed)="remove(row.attendee.email)"
+        >
+          {{ row.label }}
+          @if (row.status) {
+            · {{ row.status }}
+          }
+        </pebble-chip>
+        @if (isEditable()) {
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [variant]="ghost"
+            data-testid="attendee-role"
+            [attr.aria-pressed]="row.attendee.isOptional"
+            [attr.aria-label]="row.label + ' is ' + (row.attendee.isOptional ? 'optional' : 'required')"
+            (click)="toggleOptional(row.attendee.email)"
+          >
+            {{ row.attendee.isOptional ? 'Optional' : 'Required' }}
+          </button>
+        } @else if (row.attendee.isOptional) {
+          <span class="picker__role">Optional</span>
+        }
+      </li>
+    }
+  </ul>
+}

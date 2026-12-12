@@ -17,4 +17,9 @@ export interface SaveEventRequest {
    * (none stops the series repeating).
    */
   readonly repeatChanged?: boolean | undefined;
+  /**
+   * For a meeting the user organises: whether the attendees are told of the change. `undefined`
+   * tells them, as before.
+   */
+  readonly notifyAttendees?: boolean | undefined;
 }

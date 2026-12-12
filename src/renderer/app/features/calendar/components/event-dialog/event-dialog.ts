@@ -6,6 +6,7 @@ import {
   Inject,
   type Signal,
   signal,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -16,7 +17,6 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Checkbox } from '@pebble/components/checkbox/checkbox';
-import { Chip } from '@pebble/components/chip/chip';
 import { DialogShell } from '@pebble/components/dialog-shell/dialog-shell';
 import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
@@ -60,7 +60,6 @@ import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { enumMemberOf } from '../../enum-member-of';
 import { formatDate } from '../../layout/format-date';
 import { timeZoneOptions } from '../../layout/time-zone-options';
-import type { AttendeeRow } from './attendee-row';
 import type { CustomRepeat } from '../../../../shared/ui/repeat-builder/custom-repeat';
 import { customRepeatOfRule } from './custom-repeat-of-rule';
 import { describeRepeat } from './describe-repeat';
@@ -82,6 +81,10 @@ import { weekdayOrdinal } from '@shared/calendar/time/weekday-ordinal';
 import { ruleForRepeat } from './rule-for-repeat';
 import { wallTextOf } from './wall-text-of';
 import type { WallText } from './wall-text';
+import { AttendeePicker } from '../attendee-picker/attendee-picker';
+import { InvitationReply } from '../invitation-reply/invitation-reply';
+import type { ProposedTime } from '../invitation-reply/proposed-time';
+import { MeetingOptions } from '../meeting-options/meeting-options';
 
 const statusLabels: ReadonlyMap<ResponseStatus, string> = new Map<ResponseStatus, string>([
   [ResponseStatus.Accepted, 'Accepted'],
@@ -92,7 +95,6 @@ const statusLabels: ReadonlyMap<ResponseStatus, string> = new Map<ResponseStatus
 ]);
 /** Google keeps only busy and free. */
 const googleLacks: ReadonlySet<string> = new Set<string>([ShowAs.Tentative, ShowAs.Away]);
-const emailPattern: RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function dateOf(text: string, timeZone: string): CivilDate {
   const date: CivilDate | undefined = parseCivilDate(text);
@@ -114,7 +116,6 @@ function dateOf(text: string, timeZone: string): CivilDate {
     Badge,
     Button,
     Checkbox,
-    Chip,
     DialogShell,
     Icon,
     Notice,
@@ -123,6 +124,9 @@ function dateOf(text: string, timeZone: string): CivilDate {
     TextArea,
     TextField,
     RepeatBuilder,
+    AttendeePicker,
+    MeetingOptions,
+    InvitationReply,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -137,7 +141,6 @@ export class EventDialog {
   protected readonly dateType: TextFieldType = TextFieldType.Date;
   protected readonly timeType: TextFieldType = TextFieldType.Time;
   protected readonly urlType: TextFieldType = TextFieldType.Url;
-  protected readonly emailType: TextFieldType = TextFieldType.Email;
   protected readonly numberType: TextFieldType = TextFieldType.Number;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly info: Intent = Intent.Info;
@@ -162,16 +165,27 @@ export class EventDialog {
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
   protected readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
-  protected readonly attendeeError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** Meetings: a Teams or Meet call to ask for, and the account a meeting on Orbit's own calendar is sent from. */
+  protected readonly addVideoCall: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly organizerAccountId: WritableSignal<string> = signal<string>('');
+  /** Each person's answer, by address. */
+  protected readonly attendeeStatuses: ReadonlyMap<string, string>;
+  /** The service of the calendar chosen. */
+  protected readonly chosenSource: Signal<CalendarSourceKind | undefined>;
+  protected readonly hasAttendees: Signal<boolean>;
+  protected readonly hasLink: Signal<boolean>;
+  /** An invitation's note and new time: Outlook alone takes a proposal through its API. */
+  protected readonly canPropose: boolean;
+  protected readonly comment: WritableSignal<string> = signal<string>('');
+  protected readonly proposalStart: WallText;
+  protected readonly proposalEnd: WallText;
 
   protected readonly isAllDay: Signal<boolean>;
   protected readonly repeat: Signal<RepeatChoice>;
   protected readonly calendarId: Signal<string>;
   protected readonly meetingUrl: Signal<string>;
   protected readonly repeatOptions: Signal<ReadonlyArray<SelectOption>>;
-  protected readonly attendeeRows: Signal<ReadonlyArray<AttendeeRow>>;
   protected readonly showsRepeatEnd: Signal<boolean>;
-  protected readonly cannotInvite: Signal<boolean>;
   protected readonly canJoin: Signal<boolean>;
   protected readonly isBuilder: Signal<boolean>;
   /** The Custom… builder's repeat, and when any repeat ends. */
@@ -186,6 +200,8 @@ export class EventDialog {
   protected readonly mailLink: Signal<MailMessageLink | undefined>;
 
   private readonly previousAttendees: ReadonlyArray<CalendarAttendee>;
+  private readonly picker: Signal<AttendeePicker | undefined> = viewChild(AttendeePicker);
+  private readonly reply: Signal<InvitationReply | undefined> = viewChild(InvitationReply);
   private readonly customRule: RecurrenceRule | undefined;
 
   public constructor(
@@ -284,7 +300,6 @@ export class EventDialog {
       repeat: formBuilder.control<string>(shownRepeat),
       location: formBuilder.control<string>(event?.location ?? ''),
       onlineMeetingUrl: formBuilder.control<string>(event?.onlineMeetingUrl ?? ''),
-      attendee: formBuilder.control<string>(''),
       notes: formBuilder.control<string>(event?.notes ?? data.prefill?.notes ?? ''),
       reminder: formBuilder.control<string>(reminder === undefined ? '' : String(reminder)),
       showAs: formBuilder.control<string>(event?.showAs ?? ''),
@@ -333,24 +348,22 @@ export class EventDialog {
       }
       return options;
     });
-    this.attendeeRows = computed<ReadonlyArray<AttendeeRow>>((): ReadonlyArray<AttendeeRow> =>
-      this.attendees().map((attendee: AttendeeDraft): AttendeeRow => ({
-        attendee,
-        label: attendee.name === '' ? attendee.email : `${attendee.name} <${attendee.email}>`,
-        status:
-          statusLabels.get(
-            this.previousAttendees.find((old: CalendarAttendee): boolean => old.email === attendee.email)?.response ??
-              ResponseStatus.None,
-          ) ?? '',
-      })),
+    this.attendeeStatuses = new Map<string, string>(
+      this.previousAttendees.map((attendee: CalendarAttendee): [string, string] => [
+        attendee.email,
+        statusLabels.get(attendee.response) ?? '',
+      ]),
     );
     this.showsRepeatEnd = computed<boolean>((): boolean => this.repeat() !== RepeatChoice.None);
-    this.cannotInvite = computed<boolean>((): boolean => {
-      const chosen: CalendarSummary | undefined = data.calendars.find(
-        (item: CalendarSummary): boolean => item.id === this.calendarId(),
-      );
-      return this.attendees().length > 0 && chosen?.source === CalendarSourceKind.Local && !this.isInvitation;
-    });
+    this.chosenSource = computed<CalendarSourceKind | undefined>(
+      (): CalendarSourceKind | undefined =>
+        data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source,
+    );
+    this.hasAttendees = computed<boolean>((): boolean => this.attendees().length > 0);
+    this.hasLink = computed<boolean>((): boolean => this.meetingUrl().trim() !== '');
+    this.canPropose = this.isInvitation && !this.isReadOnly && calendar?.source === CalendarSourceKind.Microsoft;
+    this.proposalStart = startText;
+    this.proposalEnd = endText;
     this.canJoin = computed<boolean>((): boolean => /^https:\/\//i.test(this.meetingUrl()));
     this.isBuilder = computed<boolean>((): boolean => this.repeat() === RepeatChoice.Builder);
     this.showAsOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> => {
@@ -423,40 +436,32 @@ export class EventDialog {
     });
   }
 
-  protected addAttendee(): void {
-    const email: string = this.form.controls.attendee.value.trim().toLowerCase();
-    if (email === '') {
-      return;
-    }
-    if (!emailPattern.test(email)) {
-      this.attendeeError.set('That is not an email address.');
-      return;
-    }
-    this.attendeeError.set(undefined);
-    if (!this.attendees().some((attendee: AttendeeDraft): boolean => attendee.email === email)) {
-      this.attendees.update((list: ReadonlyArray<AttendeeDraft>): ReadonlyArray<AttendeeDraft> => [
-        ...list,
-        { email, name: '', isOptional: false },
-      ]);
-    }
-    this.form.controls.attendee.setValue('');
-  }
-
-  protected removeAttendee(email: string): void {
-    this.attendees.update((list: ReadonlyArray<AttendeeDraft>): ReadonlyArray<AttendeeDraft> =>
-      list.filter((attendee: AttendeeDraft): boolean => attendee.email !== email),
-    );
-  }
-
   protected async join(): Promise<void> {
     await this.bridge.app.openExternal({ url: this.meetingUrl() });
   }
 
   protected answer(response: InvitationResponse): void {
     const event: CalendarEvent | undefined = this.event;
-    if (event !== undefined) {
-      this.dialogRef.close({ action: EventDialogAction.Respond, respond: { eventId: event.id, response } });
+    if (event === undefined) {
+      return;
     }
+    const reply: InvitationReply | undefined = this.reply();
+    if (reply?.isProposalInvalid() === true) {
+      this.error.set('The new time must end after it starts.');
+      return;
+    }
+    // Outlook takes a new time only with Maybe or Decline.
+    const proposal: ProposedTime | undefined = response === InvitationResponse.Accept ? undefined : reply?.proposal();
+    const comment: string = this.comment().trim();
+    this.dialogRef.close({
+      action: EventDialogAction.Respond,
+      respond: {
+        eventId: event.id,
+        response,
+        ...(comment === '' ? {} : { comment }),
+        ...(proposal === undefined ? {} : { proposedStart: proposal.start, proposedEnd: proposal.end }),
+      },
+    });
   }
 
   protected remove(): void {
@@ -480,7 +485,9 @@ export class EventDialog {
       this.dialogRef.close();
       return;
     }
-    this.addAttendee();
+    if (this.picker()?.commit() === false) {
+      return;
+    }
     const draft: EventDraft | undefined = this.draft();
     if (draft === undefined) {
       return;
@@ -585,6 +592,22 @@ export class EventDialog {
       reminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
       showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
       isPrivate: value.isPrivate ? true : this.event?.isPrivate === undefined ? undefined : false,
+      ...this.meetingFields(url),
+    };
+  }
+
+  /** Asks for a Teams or Meet call, and names who sends a meeting on Orbit's own calendar. */
+  private meetingFields(url: string): Pick<EventDraft, 'addVideoCall' | 'organizerAccountId'> {
+    const source: CalendarSourceKind | undefined = this.chosenSource();
+    const wantsCall: boolean =
+      this.addVideoCall() &&
+      url === '' &&
+      (source === CalendarSourceKind.Microsoft || source === CalendarSourceKind.Google);
+    const sender: string = this.organizerAccountId();
+    const sendsOwn: boolean = source === CalendarSourceKind.Local && this.attendees().length > 0 && sender !== '';
+    return {
+      ...(wantsCall ? { addVideoCall: true } : {}),
+      ...(sendsOwn ? { organizerAccountId: sender } : {}),
     };
   }
 

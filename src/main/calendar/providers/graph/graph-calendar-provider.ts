@@ -262,9 +262,12 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'POST',
         `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events`,
-        graphEventBody(
-          write.event,
-          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        this.withVideoCall(
+          graphEventBody(
+            write.event,
+            write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+          ),
+          write,
         ),
       );
       return this.writeResult(response);
@@ -290,10 +293,13 @@ export class GraphCalendarProvider extends CalendarProvider {
         `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
         // One occurrence has no repeat of its own; a single event's is sent only when it changed,
         // and only the parts the user changed go, so what Orbit doesn't show is kept.
-        onlyChangedFields(
-          graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
-          graphKeys,
-          write.fields,
+        this.withVideoCall(
+          onlyChangedFields(
+            graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
+            graphKeys,
+            write.fields,
+          ),
+          write,
         ),
         write.etag,
       );
@@ -325,7 +331,12 @@ export class GraphCalendarProvider extends CalendarProvider {
       delete body['start'];
       delete body['end'];
     }
-    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(seriesId)}`, body);
+    await this.send(
+      account,
+      'PATCH',
+      `${base}/me/events/${encodeURIComponent(seriesId)}`,
+      this.withVideoCall(body, write),
+    );
     // Every occurrence changes with the series; the next sync brings their new versions. The
     // occurrence keeps its own id: the series' is not its.
     return { remoteId: write.remoteId, etag: undefined };
@@ -383,10 +394,19 @@ export class GraphCalendarProvider extends CalendarProvider {
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
     const action: string = responseActions.get(response.response) ?? 'accept';
     const remoteId: string = response.record.remoteId ?? '';
-    await this.send(account, 'POST', `${base}/me/events/${encodeURIComponent(remoteId)}/${action}`, {
-      comment: response.comment ?? '',
-      sendResponse: true,
-    });
+    const body: Record<string, unknown> = { comment: response.comment ?? '', sendResponse: true };
+    // Outlook takes a proposed time only with a tentative answer or a decline.
+    if (
+      response.proposedStart !== undefined &&
+      response.proposedEnd !== undefined &&
+      response.response !== InvitationResponse.Accept
+    ) {
+      body['proposedNewTime'] = {
+        start: { dateTime: response.proposedStart.replace(/Z$/, ''), timeZone: 'UTC' },
+        end: { dateTime: response.proposedEnd.replace(/Z$/, ''), timeZone: 'UTC' },
+      };
+    }
+    await this.send(account, 'POST', `${base}/me/events/${encodeURIComponent(remoteId)}/${action}`, body);
     return undefined;
   }
 
@@ -419,7 +439,21 @@ export class GraphCalendarProvider extends CalendarProvider {
 
   private writeResult(response: HttpResponse): RemoteWriteResult {
     const event: GraphEventDto = graphEventDtoSchema.parse(this.json(response));
-    return { remoteId: event.id, etag: event['@odata.etag'] ?? undefined };
+    return {
+      remoteId: event.id,
+      etag: event['@odata.etag'] ?? undefined,
+      onlineMeetingUrl: event.onlineMeeting?.joinUrl ?? undefined,
+    };
+  }
+
+  /**
+   * Asks Outlook to make a Teams meeting for the event. Personal Outlook.com accounts may make a
+   * Skype one instead, or none; the link, whatever it is, arrives in the answer or the next sync.
+   */
+  private withVideoCall(body: Record<string, unknown>, write: RemoteWrite): Record<string, unknown> {
+    return write.addVideoCall === true
+      ? { ...body, isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' }
+      : body;
   }
 
   private async collect(account: Account, firstUrl: string): Promise<ReadonlyArray<unknown>> {

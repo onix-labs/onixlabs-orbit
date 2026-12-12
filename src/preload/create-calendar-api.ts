@@ -44,6 +44,11 @@ import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensu
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
+import { calendarListInvitationSendersContract } from '@shared/ipc/contracts/calendar-list-invitation-senders-contract';
+import { calendarSuggestPeopleContract } from '@shared/ipc/contracts/calendar-suggest-people-contract';
+import type { CalendarPerson } from '@shared/calendar/models/calendar-person';
+import type { InvitationSender } from '@shared/calendar/models/invitation-sender';
+import type { SuggestPeopleRequest } from '@shared/calendar/requests/suggest-people-request';
 import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-settings-contract';
 import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
 import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
@@ -117,6 +122,14 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const suggestPeople: Invoker<SuggestPeopleRequest, ReadonlyArray<CalendarPerson>> = createInvoker(
+    port,
+    calendarSuggestPeopleContract,
+  );
+  const listInvitationSenders: Invoker<undefined, ReadonlyArray<InvitationSender>> = createInvoker(
+    port,
+    calendarListInvitationSendersContract,
+  );
   const searchEvents: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
     port,
     calendarSearchEventsContract,
@@ -172,6 +185,9 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     },
     savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
+    suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>
+      suggestPeople(request),
+    listInvitationSenders: async (): Promise<ReadonlyArray<InvitationSender>> => listInvitationSenders(undefined),
     ensureRange: async (request: OccurrenceRangeRequest): Promise<void> => {
       await ensureRange(request);
     },

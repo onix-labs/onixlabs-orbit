@@ -72,47 +72,20 @@
       }
     </div>
     <div class="event-form__people">
-      @if (!isReadOnly && !isInvitation) {
-        <div class="event-form__join">
-          <pebble-text-field
-            class="event-form__grow"
-            label="Invite people"
-            icon="user-plus"
-            placeholder="name@example.com"
-            [type]="emailType"
-            formControlName="attendee"
-            [error]="attendeeError()"
-            data-testid="event-attendee"
-            (keydown.enter)="$event.preventDefault(); addAttendee()"
-          />
-          <button type="button" pebble-button [size]="small" data-testid="event-add-attendee" (click)="addAttendee()">
-            Add
-          </button>
-        </div>
-      }
-      @if (attendeeRows().length > 0) {
-        <ul class="event-form__attendees" aria-label="People">
-          @for (row of attendeeRows(); track row.attendee.email) {
-            <li>
-              <pebble-chip
-                [removable]="!isReadOnly && !isInvitation"
-                [removeLabel]="'Remove ' + row.label"
-                (removed)="removeAttendee(row.attendee.email)"
-              >
-                {{ row.label }}
-                @if (row.status) {
-                  · {{ row.status }}
-                }
-              </pebble-chip>
-            </li>
-          }
-        </ul>
-      }
-      @if (cannotInvite()) {
-        <pebble-notice [intent]="warning">
-          Orbit's own calendars can't send invitations. Choose a Microsoft, Google or iCloud calendar to invite people.
-        </pebble-notice>
-      }
+      <app-attendee-picker
+        [(attendees)]="attendees"
+        [statuses]="attendeeStatuses"
+        [isEditable]="!isReadOnly && !isInvitation"
+      />
+      <app-meeting-options
+        [source]="chosenSource()"
+        [hasAttendees]="hasAttendees()"
+        [hasLink]="hasLink()"
+        [isEditable]="!isReadOnly && !isInvitation"
+        [organizerEmail]="event?.organizer?.email ?? ''"
+        [(addVideoCall)]="addVideoCall"
+        [(organizerAccountId)]="organizerAccountId"
+      />
     </div>
     <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
     @if (mailLink()) {
@@ -148,6 +121,13 @@
     }
 
     @if (isInvitation && !isReadOnly) {
+      <app-invitation-reply
+        [canPropose]="canPropose"
+        [start]="proposalStart"
+        [end]="proposalEnd"
+        [timeZone]="form.controls.timeZone.value"
+        [(comment)]="comment"
+      />
       <ng-container ngProjectAs="[pebbleDialogActions]">
         <button type="button" pebble-button pebbleDialogActions (click)="answer(responses.Decline)">Decline</button>
         <button type="button" pebble-button pebbleDialogActions (click)="answer(responses.Tentative)">Maybe</button>

@@ -7,6 +7,9 @@ import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarPerson } from '@shared/calendar/models/calendar-person';
+import type { InvitationSender } from '@shared/calendar/models/invitation-sender';
+import type { SuggestPeopleRequest } from '@shared/calendar/requests/suggest-people-request';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -337,6 +340,35 @@ export class PreviewCalendar implements CalendarApi {
   /** The preview's account series are Orbit's own, so none needs fetching. */
   public async getSeriesRule(_request: EventRequest): Promise<SeriesRuleResult> {
     return Promise.resolve({});
+  }
+
+  /** People Mail would suggest; tests may change them. */
+  public people: ReadonlyArray<CalendarPerson> = [
+    { email: 'ada@example.com', name: 'Ada Lovelace' },
+    { email: 'grace@example.com', name: 'Grace Hopper' },
+  ];
+
+  /** Accounts that could send invitations; the preview has none unless a test adds them. */
+  public invitationSenders: ReadonlyArray<InvitationSender> = [];
+
+  public async suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> {
+    const typed: string = request.query.trim().toLowerCase();
+    return Promise.resolve(
+      typed === ''
+        ? []
+        : this.people.filter(
+            (person: CalendarPerson): boolean =>
+              person.email.startsWith(typed) ||
+              person.name
+                .toLowerCase()
+                .split(' ')
+                .some((word: string): boolean => word.startsWith(typed)),
+          ),
+    );
+  }
+
+  public async listInvitationSenders(): Promise<ReadonlyArray<InvitationSender>> {
+    return Promise.resolve(this.invitationSenders);
   }
 
   /** Ranges asked for, for tests; the preview keeps everything already. */

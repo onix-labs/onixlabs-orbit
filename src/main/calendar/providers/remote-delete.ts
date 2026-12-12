@@ -8,4 +8,6 @@ export interface RemoteDelete {
   readonly etag?: string | undefined;
   readonly seriesRemoteId?: string | undefined;
   readonly scope: EditScope;
+  /** Whether the attendees are told it is cancelled, where the server lets Orbit choose; `undefined` tells them. */
+  readonly notifyAttendees?: boolean | undefined;
 }
