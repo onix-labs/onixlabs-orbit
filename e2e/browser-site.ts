@@ -16,6 +16,13 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
   ['/b', page('Page B', '<h1>Page B</h1><p>The second page.</p>')],
   ['/c', page('Page C', '<h1>Page C</h1><p>The third page.</p>')],
   [
+    '/sound',
+    page(
+      'Sound',
+      '<h1>Sound</h1><audio id="sound" controls preload="auto" src="/silence.wav" style="width: 400px"></audio>',
+    ),
+  ],
+  [
     '/find',
     page(
       'Find me',
@@ -243,6 +250,25 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
 ]);
 
 // A one-page PDF that says hello, with its cross-reference table worked out.
+// Two seconds of silence as a WAV (8 kHz, 8-bit, mono), for the page menu's sound items.
+function silentWav(): Buffer {
+  const samples: number = 16000;
+  const header: Buffer = Buffer.alloc(44);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(36 + samples, 4);
+  header.write('WAVEfmt ', 8, 'latin1');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(8000, 24);
+  header.writeUInt32LE(8000, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36, 'latin1');
+  header.writeUInt32LE(samples, 40);
+  return Buffer.concat([header, Buffer.alloc(samples, 128)]);
+}
+
 function tinyPdf(): Buffer {
   const objects: ReadonlyArray<string> = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -317,6 +343,9 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
   } else if (url.pathname === '/ads/banners/top.gif') {
     response.writeHead(200, { 'Content-Type': 'image/gif' });
     response.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
+  } else if (url.pathname === '/silence.wav') {
+    response.writeHead(200, { 'Content-Type': 'audio/wav' });
+    response.end(silentWav());
   } else if (url.pathname === '/doc.pdf') {
     response.writeHead(200, { 'Content-Type': 'application/pdf' });
     response.end(tinyPdf());

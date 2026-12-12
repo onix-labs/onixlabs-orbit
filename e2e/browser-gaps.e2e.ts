@@ -2,12 +2,39 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { BrowserSite } from './browser-site';
 import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+
+test('loops and mutes a sound from the page menu', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/sound'));
+    const page: Page = await ui.webPage('/sound');
+    const sound: Locator = page.locator('#sound');
+    await expect
+      .poll(async (): Promise<number> => sound.evaluate((audio: HTMLAudioElement) => audio.readyState))
+      .toBeGreaterThan(0);
+
+    await sound.click({ button: 'right' });
+    await chooseMenuItem(await ui.interactivePopup(), 'loop-media');
+    await expect.poll(async (): Promise<boolean> => sound.evaluate((audio: HTMLAudioElement) => audio.loop)).toBe(true);
+
+    await sound.click({ button: 'right' });
+    await chooseMenuItem(await ui.interactivePopup(), 'mute-media');
+    await expect
+      .poll(async (): Promise<boolean> => sound.evaluate((audio: HTMLAudioElement) => audio.muted))
+      .toBe(true);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
 
 test('saves a page as a PDF from its menu, and shows the pages visited most on a new tab', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();

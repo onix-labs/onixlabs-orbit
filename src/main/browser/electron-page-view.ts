@@ -1,6 +1,8 @@
 import { type BrowserWindow, type ContextMenuParams, type Session, type WebContents, WebContentsView } from 'electron';
 
 import type { CertificateProblem } from '@shared/browser/certificate-problem';
+import type { MediaAction } from '@shared/browser/media-action';
+import { pageMediaActionContract } from '@shared/ipc/contracts/page-media-action-contract';
 
 import type { AppLogger } from '../logging/app-logger';
 import { AppLinkKind } from './app-links/app-link-kind';
@@ -15,6 +17,7 @@ import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
 import { keepTabHistory } from './keep-tab-history';
+import { mediaMenuStateOf } from './media-menu-state-of';
 import type { TabHistory } from './tab-history';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
 import type { SignInCredentials } from './page-prompts/sign-in-credentials';
@@ -263,6 +266,16 @@ export class ElectronPageView extends PageView {
     }
   }
 
+  public override runMediaAction(action: MediaAction): void {
+    if (this.contents.isDestroyed()) {
+      return;
+    }
+    // The page preload in the frame right-clicked remembers which element it was.
+    const frame: Electron.WebFrameMain | undefined = this.menuFrame;
+    const target: Electron.WebFrameMain = frame !== undefined && !frame.isDestroyed() ? frame : this.contents.mainFrame;
+    target.send(pageMediaActionContract.channel, pageMediaActionContract.payload.parse({ action }));
+  }
+
   public copy(): void {
     this.contents.copy();
   }
@@ -435,6 +448,10 @@ export class ElectronPageView extends PageView {
         mediaUrl: params.mediaType === 'video' || params.mediaType === 'audio' ? params.srcURL : '',
         mediaKind: params.mediaType === 'video' || params.mediaType === 'audio' ? params.mediaType : undefined,
         isInFrame: params.frame !== null && params.frame !== this.contents.mainFrame,
+        media:
+          params.mediaType === 'video' || params.mediaType === 'audio'
+            ? mediaMenuStateOf(params.mediaFlags)
+            : undefined,
       });
       // The frame right-clicked, for Reload Frame.
       this.menuFrame = params.frame ?? undefined;

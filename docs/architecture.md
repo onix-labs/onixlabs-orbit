@@ -370,16 +370,19 @@ window reports.
   makes up moves nothing. Private windows' tabs never move into another window (each private window
   has its own session); Move Tab to New Window there reopens the address in a new private window.
 - **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
-  Copy Address; Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
+  Copy Address, and Play/Pause, Mute, Loop, Show Controls and Picture in Picture, from the state
+  Chromium reports (`mediaFlags`). The page preload in the frame right-clicked remembers the element
+  from the real `contextmenu` event and does the chosen thing to it in its isolated world
+  (`answer-media-actions.ts`, `page:media-action`), with no `executeJavaScript`; picture-in-picture
+  works because the right-click is itself the user's press. Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
   and Print. The mouse's back and forward buttons go back and forward (the page preload reports a
   real press; Windows and Linux send `app-command`), as does the Mac's three-finger swipe (Electron
   hears no two-finger swipe). A web link dropped on the tab strip opens in a new tab (never a file).
   The new tab page lists the eight pages visited most (none in a private window). Settings ›
   Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
   proxy. A site asking for a client certificate gets one only after the user picks it (Electron
-  would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
-  and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
-  a spell-check language picker (macOS uses its own checker and languages).
+  would send the first), remembered per site until Orbit quits. Not built: opening `file://` pages,
+  and a spell-check language picker (macOS uses its own checker and languages).
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
   the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
   side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a
