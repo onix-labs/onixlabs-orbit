@@ -19,12 +19,14 @@ import type { ConversationListRequest } from '@shared/ai/conversation-list-reque
 import type { ConversationRequest } from '@shared/ai/conversation-request';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
 import type { ExportActivityRequest } from '@shared/ai/export-activity-request';
+import type { ModelPriceInfo } from '@shared/ai/model-price-info';
 import type { OllamaModelRequest } from '@shared/ai/ollama-model-request';
 import type { OllamaProgress } from '@shared/ai/ollama-progress';
 import type { OllamaProgressListener } from '@shared/ai/ollama-progress-listener';
 import type { OllamaStatus } from '@shared/ai/ollama-status';
 import type { SendMessageRequest } from '@shared/ai/send-message-request';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
+import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
 import type { SetPolicyRequest } from '@shared/ai/set-policy-request';
 import type { Suggestion } from '@shared/ai/suggestion';
 import type { SuggestionListRequest } from '@shared/ai/suggestion-list-request';
@@ -56,12 +58,14 @@ import { listAgentsContract } from '@shared/ipc/contracts/list-agents-contract';
 import { listAiConnectionsContract } from '@shared/ipc/contracts/list-ai-connections-contract';
 import { listApprovalsContract } from '@shared/ipc/contracts/list-approvals-contract';
 import { listConversationsContract } from '@shared/ipc/contracts/list-conversations-contract';
+import { listModelPricesContract } from '@shared/ipc/contracts/list-model-prices-contract';
 import { listSuggestionsContract } from '@shared/ipc/contracts/list-suggestions-contract';
 import { ollamaProgressContract } from '@shared/ipc/contracts/ollama-progress-contract';
 import { pullOllamaModelContract } from '@shared/ipc/contracts/pull-ollama-model-contract';
 import { removeAiConnectionContract } from '@shared/ipc/contracts/remove-ai-connection-contract';
 import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract';
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
+import { setModelPriceContract } from '@shared/ipc/contracts/set-model-price-contract';
 import { setBackgroundBudgetContract } from '@shared/ipc/contracts/set-background-budget-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
 import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
@@ -165,6 +169,14 @@ export function createAiApi(port: IpcRendererPort): AiApi {
     port,
     backgroundBudgetChangedContract,
   );
+  const listModelPrices: Invoker<undefined, ReadonlyArray<ModelPriceInfo>> = createInvoker(
+    port,
+    listModelPricesContract,
+  );
+  const setModelPrice: Invoker<SetModelPriceRequest, ReadonlyArray<ModelPriceInfo>> = createInvoker(
+    port,
+    setModelPriceContract,
+  );
   return {
     listConnections: async (): Promise<ReadonlyArray<AiConnection>> => listConnections(undefined),
     addConnection: async (request: AddConnectionRequest): Promise<AiConnection> => addConnection(request),
@@ -206,5 +218,8 @@ export function createAiApi(port: IpcRendererPort): AiApi {
     setBackgroundBudget: async (budget: BackgroundBudget): Promise<BackgroundBudgetStatus> =>
       setBackgroundBudget(budget),
     onBackgroundBudgetChanged: (listener: BackgroundBudgetListener): Unsubscribe => onBackgroundBudgetChanged(listener),
+    listModelPrices: async (): Promise<ReadonlyArray<ModelPriceInfo>> => listModelPrices(undefined),
+    setModelPrice: async (request: SetModelPriceRequest): Promise<ReadonlyArray<ModelPriceInfo>> =>
+      setModelPrice(request),
   };
 }

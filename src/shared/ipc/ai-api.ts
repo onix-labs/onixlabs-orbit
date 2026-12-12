@@ -19,11 +19,13 @@ import type { ConversationListRequest } from '../ai/conversation-list-request';
 import type { ConversationRequest } from '../ai/conversation-request';
 import type { ConversationSummary } from '../ai/conversation-summary';
 import type { ExportActivityRequest } from '../ai/export-activity-request';
+import type { ModelPriceInfo } from '../ai/model-price-info';
 import type { OllamaModelRequest } from '../ai/ollama-model-request';
 import type { OllamaProgressListener } from '../ai/ollama-progress-listener';
 import type { OllamaStatus } from '../ai/ollama-status';
 import type { SendMessageRequest } from '../ai/send-message-request';
 import type { SendMessageResult } from '../ai/send-message-result';
+import type { SetModelPriceRequest } from '../ai/set-model-price-request';
 import type { SetPolicyRequest } from '../ai/set-policy-request';
 import type { Suggestion } from '../ai/suggestion';
 import type { SuggestionListRequest } from '../ai/suggestion-list-request';
@@ -77,4 +79,7 @@ export interface AiApi {
   getBackgroundBudget(): Promise<BackgroundBudgetStatus>;
   setBackgroundBudget(budget: BackgroundBudget): Promise<BackgroundBudgetStatus>;
   onBackgroundBudgetChanged(listener: BackgroundBudgetListener): Unsubscribe;
+  /** What every connected model costs, or that its price is unknown. */
+  listModelPrices(): Promise<ReadonlyArray<ModelPriceInfo>>;
+  setModelPrice(request: SetModelPriceRequest): Promise<ReadonlyArray<ModelPriceInfo>>;
 }

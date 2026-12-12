@@ -14,10 +14,13 @@ import type { ConversationRequest } from '@shared/ai/conversation-request';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
 import type { ExportActivityRequest } from '@shared/ai/export-activity-request';
 import { ExportFormat } from '@shared/ai/export-format';
+import { AiPreset } from '@shared/ai/ai-preset';
+import type { ModelPriceInfo } from '@shared/ai/model-price-info';
 import type { OllamaModelRequest } from '@shared/ai/ollama-model-request';
 import type { OllamaStatus } from '@shared/ai/ollama-status';
 import type { SendMessageRequest } from '@shared/ai/send-message-request';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
+import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
 import type { SetPolicyRequest } from '@shared/ai/set-policy-request';
 import type { Suggestion } from '@shared/ai/suggestion';
 import type { SuggestionListRequest } from '@shared/ai/suggestion-list-request';
@@ -46,11 +49,13 @@ import { listAgentsContract } from '@shared/ipc/contracts/list-agents-contract';
 import { listAiConnectionsContract } from '@shared/ipc/contracts/list-ai-connections-contract';
 import { listApprovalsContract } from '@shared/ipc/contracts/list-approvals-contract';
 import { listConversationsContract } from '@shared/ipc/contracts/list-conversations-contract';
+import { listModelPricesContract } from '@shared/ipc/contracts/list-model-prices-contract';
 import { listSuggestionsContract } from '@shared/ipc/contracts/list-suggestions-contract';
 import { pullOllamaModelContract } from '@shared/ipc/contracts/pull-ollama-model-contract';
 import { removeAiConnectionContract } from '@shared/ipc/contracts/remove-ai-connection-contract';
 import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract';
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
+import { setModelPriceContract } from '@shared/ipc/contracts/set-model-price-contract';
 import { setBackgroundBudgetContract } from '@shared/ipc/contracts/set-background-budget-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
 import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
@@ -70,6 +75,7 @@ import type { ConnectionService } from '../../ai/connections/connection-service'
 import type { OllamaService } from '../../ai/ollama/ollama-service';
 import type { ActionPolicies } from '../../ai/policy/action-policies';
 import type { BackgroundAllowance } from '../../ai/usage/background-allowance';
+import type { ModelPriceBook } from '../../ai/usage/model-price-book';
 import type { UsageStore } from '../../ai/usage/usage-store';
 import type { IpcRegistry } from '../ipc-registry';
 
@@ -89,6 +95,7 @@ export class AiHandlers {
     private readonly allowance: BackgroundAllowance,
     private readonly ollama: OllamaService,
     private readonly files: FileSaver,
+    private readonly prices: ModelPriceBook,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -126,6 +133,28 @@ export class AiHandlers {
     registry.handle(getBackgroundBudgetContract, async (): Promise<BackgroundBudgetStatus> => this.allowance.status());
     registry.handle(setBackgroundBudgetContract, async (budget: BackgroundBudget): Promise<BackgroundBudgetStatus> =>
       this.allowance.setBudget(budget),
+    );
+    registry.handle(listModelPricesContract, async (): Promise<ReadonlyArray<ModelPriceInfo>> => this.listPrices());
+    registry.handle(
+      setModelPriceContract,
+      async (request: SetModelPriceRequest): Promise<ReadonlyArray<ModelPriceInfo>> => {
+        await this.prices.set(request);
+        return this.listPrices();
+      },
+    );
+  }
+
+  // Every model a connection offers; Ollama's run on this computer, so they cost nothing.
+  private async listPrices(): Promise<ReadonlyArray<ModelPriceInfo>> {
+    const connections: ReadonlyArray<AiConnection> = await this.connections.list();
+    const local: ReadonlySet<string> = new Set<string>(
+      connections
+        .filter((connection: AiConnection): boolean => connection.preset === AiPreset.Ollama)
+        .flatMap((connection: AiConnection): ReadonlyArray<string> => connection.models),
+    );
+    return this.prices.describe(
+      connections.flatMap((connection: AiConnection): ReadonlyArray<string> => connection.models),
+      local,
     );
   }
 

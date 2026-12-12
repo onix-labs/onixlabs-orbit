@@ -1,0 +1,54 @@
+:host {
+  display: block;
+}
+
+.prices {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-sm);
+}
+
+.prices__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2) var(--pebble-space-3);
+  padding: var(--pebble-space-2) 0;
+  border-top: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.prices__model {
+  min-width: 12rem;
+}
+
+.prices__price {
+  flex: 1;
+  color: var(--pebble-text-muted);
+}
+
+.prices__form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.prices__actions {
+  display: flex;
+  gap: var(--pebble-space-1);
+}
+
+.prices__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--pebble-danger);
+}
+
+.prices__empty {
+  color: var(--pebble-text-muted);
+}
