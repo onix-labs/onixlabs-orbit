@@ -93,7 +93,8 @@
   opacity: 0.4;
 }
 
-.cdk-drag-animating,
+// A released row lands at once rather than gliding back: a row dropped on the sidebar is moved or
+// changed as it lands, and a glide still running then left its preview behind.
 .pane__list.cdk-drop-list-dragging app-todo-row:not(.cdk-drag-placeholder) {
   transition: transform var(--pebble-duration) var(--pebble-ease-out);
 }

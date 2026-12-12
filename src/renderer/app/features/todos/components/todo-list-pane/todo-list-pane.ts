@@ -1,9 +1,11 @@
-import { CdkDrag, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, type CdkDragDrop, type CdkDragEnd, CdkDropList } from '@angular/cdk/drag-drop';
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
+  Inject,
   input,
   type InputSignal,
   output,
@@ -39,14 +41,17 @@ import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoQuery } from '@shared/todos/todo-query';
 import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
+import type { TodoDrop } from '../../models/todo-drop';
 import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
 import { describeDue } from '../../utils/describe-due';
 import { groupOverdue } from '../../utils/group-overdue';
+import { todoDropTargetOf } from '../../utils/todo-drop-target-of';
 import { TodoRow } from '../todo-row/todo-row';
 import type { QuickAddControls } from './quick-add-controls';
 
@@ -99,6 +104,8 @@ export class TodoListPane {
   public readonly completion: OutputEmitterRef<TodoCompletion> = output<TodoCompletion>();
   public readonly opened: OutputEmitterRef<TodoId> = output<TodoId>();
   public readonly reordered: OutputEmitterRef<ReorderMove> = output<ReorderMove>();
+  /** A row dragged out onto the sidebar: onto a list, Today or Flagged. */
+  public readonly dropped: OutputEmitterRef<TodoDrop> = output<TodoDrop>();
   public readonly searched: OutputEmitterRef<string> = output<string>();
   public readonly settings: OutputEmitterRef<void> = output();
   public readonly exported: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
@@ -131,7 +138,10 @@ export class TodoListPane {
     read: ElementRef<HTMLElement>,
   });
 
-  public constructor(formBuilder: NonNullableFormBuilder) {
+  public constructor(
+    formBuilder: NonNullableFormBuilder,
+    @Inject(DOCUMENT) private readonly document: Document,
+  ) {
     this.form = formBuilder.group<QuickAddControls>({
       text: formBuilder.control<string>(''),
       search: formBuilder.control<string>(''),
@@ -172,7 +182,22 @@ export class TodoListPane {
   }
 
   protected drop(event: CdkDragDrop<ReadonlyArray<Todo>>): void {
-    this.reordered.emit({ from: event.previousIndex, to: event.currentIndex });
+    if (event.previousContainer === event.container && this.canReorder()) {
+      this.reordered.emit({ from: event.previousIndex, to: event.currentIndex });
+    }
+  }
+
+  // The sidebar is another component, so where a drag ends is found from the point it ended at; the
+  // drag preview lets the pointer through, so the entry under it is the one aimed at.
+  protected dragEnded(todo: Todo, event: CdkDragEnd): void {
+    const key: string | null | undefined = this.document
+      .elementFromPoint(event.dropPoint.x, event.dropPoint.y)
+      ?.closest('[data-todo-drop]')
+      ?.getAttribute('data-todo-drop');
+    const target: TodoQuery | undefined = key === null || key === undefined ? undefined : todoDropTargetOf(key);
+    if (target !== undefined) {
+      this.dropped.emit({ todoId: todo.id, target });
+    }
   }
 
   protected listNameOf(todo: Todo): string | undefined {

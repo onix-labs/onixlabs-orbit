@@ -50,6 +50,7 @@ import type { ReorderMove } from '../../models/reorder-move';
 import { smartListEntries } from '../../models/smart-list-entries';
 import type { SmartListEntry } from '../../models/smart-list-entry';
 import type { TodoCompletion } from '../../models/todo-completion';
+import type { TodoDrop } from '../../models/todo-drop';
 import { TodosStore } from '../../services/todos-store';
 
 /**
@@ -214,6 +215,12 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       },
       undoDelay,
     );
+  }
+
+  protected async dropTodo(drop: TodoDrop): Promise<void> {
+    await this.attempt('Orbit couldn’t move that to-do.', async (): Promise<void> => {
+      await this.store.drop(drop);
+    });
   }
 
   protected async reorder(move: ReorderMove): Promise<void> {

@@ -31,6 +31,7 @@ import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ReorderMove } from '../models/reorder-move';
 import { smartListEntries } from '../models/smart-list-entries';
 import type { SmartListEntry } from '../models/smart-list-entry';
+import type { TodoDrop } from '../models/todo-drop';
 
 const noCounts: SmartListCounts = { today: 0, overdue: 0, upcoming: 0, flagged: 0, completed: 0, anytime: 0, all: 0 };
 
@@ -300,6 +301,26 @@ export class TodosStore {
     }
     await this.bridge.todos.deleteTodo({ todoId });
     await this.refresh();
+  }
+
+  /**
+   * Acts on a to-do dropped onto the sidebar: a list moves it there, Today makes it due today
+   * (keeping its time), Flagged flags it.
+   */
+  public async drop(drop: TodoDrop): Promise<void> {
+    const todo: Todo | undefined = this.todosState().find((candidate: Todo): boolean => candidate.id === drop.todoId);
+    const { listId, smartList }: TodoQuery = drop.target;
+    let changes: TodoChanges | undefined = undefined;
+    if (listId !== undefined && listId !== todo?.listId) {
+      changes = { listId };
+    } else if (smartList === SmartListKind.Today) {
+      changes = { due: { ...todo?.due, date: localDateOf(new Date()) } };
+    } else if (smartList === SmartListKind.Flagged && todo?.isFlagged !== true) {
+      changes = { isFlagged: true };
+    }
+    if (changes !== undefined) {
+      await this.update(drop.todoId, changes);
+    }
   }
 
   /** Moves an open to-do within the list showing; done ones keep their places after. */

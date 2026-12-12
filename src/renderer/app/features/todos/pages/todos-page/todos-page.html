@@ -38,6 +38,7 @@
       (completion)="complete($event)"
       (opened)="open($event)"
       (reordered)="reorder($event)"
+      (dropped)="dropTodo($event)"
       (searched)="search($event)"
       (settings)="openSettings()"
       (exported)="exportTodos($event, currentList()?.id)"

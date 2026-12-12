@@ -5,6 +5,7 @@ import type { TodoQuery } from '@shared/todos/todo-query';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PreviewTodos } from '../../../../core/platform/preview-todos';
+import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { TodoSidebar } from './todo-sidebar';
 
@@ -61,6 +62,17 @@ describe('TodoSidebar', (): void => {
     expect(chosen).toEqual([{ tag: 'money' }]);
     expect(queryByTestId(fixture, 'tag-money')?.getAttribute('aria-current')).toBe('page');
     expect(queryByTestId(fixture, 'tag-health')?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('takes dropped to-dos on each list, Today and Flagged', (): void => {
+    const keys: ReadonlyArray<string | null> = [...hostElement(fixture).querySelectorAll('[data-todo-drop]')].map(
+      (element: Element): string | null => element.getAttribute('data-todo-drop'),
+    );
+    expect(keys).toEqual([
+      'smart:today',
+      'smart:flagged',
+      ...lists.map((list: TodoListSummary): string => `list:${list.id}`),
+    ]);
   });
 
   it('adds a list by name', async (): Promise<void> => {

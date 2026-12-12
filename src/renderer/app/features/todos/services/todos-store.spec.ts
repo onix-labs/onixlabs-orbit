@@ -142,6 +142,31 @@ describe('TodosStore', (): void => {
     expect(store.tags()).not.toContain('wellbeing');
   });
 
+  it('moves a to-do dropped on another list, and makes one dropped on Today due today', async (): Promise<void> => {
+    const [home, , work]: ReadonlyArray<TodoListSummary> = store.lists();
+    await store.select({ listId: home?.id });
+    const passport: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Renew passport') ?? never();
+
+    await store.drop({ todoId: passport.id, target: { smartList: SmartListKind.Today } });
+    expect(store.todos().find((todo: Todo): boolean => todo.id === passport.id)?.due?.date).toBe(
+      localDateOf(new Date()),
+    );
+
+    await store.drop({ todoId: passport.id, target: { listId: work?.id } });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).not.toContain('Renew passport');
+    await store.select({ listId: work?.id });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Renew passport');
+  });
+
+  it('flags a to-do dropped on Flagged', async (): Promise<void> => {
+    await store.select({ listId: store.lists()[1]?.id });
+    const bread: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Bread') ?? never();
+
+    await store.drop({ todoId: bread.id, target: { smartList: SmartListKind.Flagged } });
+
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.isFlagged).toBe(true);
+  });
+
   it('reloads when the main process says something changed', async (): Promise<void> => {
     const shopping: TodoListSummary | undefined = store.lists()[1];
     await bridge.todos.createTodo({

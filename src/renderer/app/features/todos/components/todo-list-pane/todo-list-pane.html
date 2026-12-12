@@ -125,7 +125,7 @@
           role="list"
           cdkDropList
           [cdkDropListData]="group.todos"
-          [cdkDropListDisabled]="!canReorder()"
+          [cdkDropListSortingDisabled]="!canReorder()"
           (cdkDropListDropped)="drop($event)"
           [attr.data-testid]="group.key === 'all' ? 'todo-rows' : 'todo-rows-' + group.key"
         >
@@ -134,7 +134,7 @@
               role="listitem"
               cdkDrag
               [cdkDragData]="todo"
-              [cdkDragDisabled]="!canReorder()"
+              (cdkDragEnded)="dragEnded(todo, $event)"
               [todo]="todo"
               [today]="today()"
               [isOpen]="todo.id === openTodoId()"
