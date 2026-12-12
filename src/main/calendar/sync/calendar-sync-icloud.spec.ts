@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { CalendarProvider } from '../providers/calendar-provider';
 import { CalDavCalendarProvider } from '../providers/caldav/caldav-calendar-provider';
+import { ICloudServerSource } from '../providers/caldav/icloud-server-source';
 import type { CalendarRecord } from '../storage/calendar-record';
 import { CalendarTestBed } from '../testing/calendar-test-bed';
 import { createTestSync } from '../testing/create-test-sync';
@@ -51,7 +52,7 @@ describe('CalendarSync with iCloud', (): void => {
       new FakeAccountDirectory(icloud, passwords),
       bed.ids,
       (): string => 'Europe/London',
-      { url: FakeCalDavServer.url, isTestServer: true },
+      new ICloudServerSource({ url: FakeCalDavServer.url, isTestServer: true }),
     );
     sync = createTestSync(bed, new Map<AccountProvider, CalendarProvider>([[AccountProvider.ICloud, provider]]));
   });

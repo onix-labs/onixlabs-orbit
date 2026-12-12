@@ -72,7 +72,8 @@ function isRemote(calendar: CalendarRecord): boolean {
   return (
     calendar.source === CalendarSourceKind.Microsoft ||
     calendar.source === CalendarSourceKind.Google ||
-    calendar.source === CalendarSourceKind.ICloud
+    calendar.source === CalendarSourceKind.ICloud ||
+    calendar.source === CalendarSourceKind.CalDav
   );
 }
 
