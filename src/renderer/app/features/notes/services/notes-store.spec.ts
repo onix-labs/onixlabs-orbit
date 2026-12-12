@@ -126,6 +126,31 @@ describe('NotesStore', (): void => {
     });
   });
 
+  it('holds the editor still while another note is on its way in', async (): Promise<void> => {
+    const project: Note | undefined = await bridge.notes.findNote({ title: 'Project plan' });
+
+    const opening: Promise<void> = store.open(project?.id ?? never());
+
+    expect(store.isOpening()).toBe(true);
+    await opening;
+    expect(store.isOpening()).toBe(false);
+    expect(store.current()?.title).toBe('Project plan');
+  });
+
+  it('keeps what was typed into a note after it was left, as another opened', async (): Promise<void> => {
+    const welcome: Note | undefined = store.current();
+    const project: Note | undefined = await bridge.notes.findNote({ title: 'Project plan' });
+
+    const opening: Promise<void> = store.open(project?.id ?? never());
+    store.edit({ body: '# Welcome to Notes\n\nTyped as it went' });
+    await opening;
+
+    expect(store.current()?.title).toBe('Project plan');
+    await expect
+      .poll(async (): Promise<string | undefined> => (await bridge.notes.getNote({ id: welcome?.id ?? never() }))?.body)
+      .toBe('# Welcome to Notes\n\nTyped as it went');
+  });
+
   it('ticks a checklist item in the open note', (): void => {
     store.toggleTask(1);
     expect(store.draft()?.body()).toContain('- [x] Paste images straight in');

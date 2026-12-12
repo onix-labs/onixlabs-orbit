@@ -125,6 +125,9 @@ export class NoteEditor {
   protected readonly mode: Signal<EditorMode>;
   protected readonly isFocused: Signal<boolean>;
   protected readonly isReadOnly: Signal<boolean>;
+  /** Takes no typing: a note in the trash, or one being left while another opens. */
+  protected readonly isLocked: Signal<boolean>;
+  protected readonly isOpening: Signal<boolean>;
   protected readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   protected readonly wordCount: Signal<number>;
   protected readonly saveLabel: Signal<string>;
@@ -153,6 +156,8 @@ export class NoteEditor {
     this.mode = store.mode;
     this.isFocused = store.isFocused;
     this.isReadOnly = store.isReadOnly;
+    this.isOpening = store.isOpening;
+    this.isLocked = computed<boolean>((): boolean => this.isReadOnly() || this.isOpening());
     this.backlinks = store.backlinks;
     this.wordCount = computed<number>((): number => countWords(this.draft()?.body() ?? ''));
     this.saveLabel = computed<string>((): string => this.describe(this.draft()?.state() ?? SaveState.Saved));
@@ -289,7 +294,7 @@ export class NoteEditor {
 
   protected run(command: MarkdownCommand): void {
     const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isReadOnly()) {
+    if (area === undefined || this.isLocked()) {
       return;
     }
     this.write(area, applyMarkdownCommand(this.editOf(area), command));
@@ -311,7 +316,7 @@ export class NoteEditor {
 
   protected onSourceKeydown(event: KeyboardEvent): void {
     const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isReadOnly()) {
+    if (area === undefined || this.isLocked()) {
       return;
     }
     if (this.suggestions().length > 0 && this.handleSuggestionKey(event)) {
@@ -403,7 +408,7 @@ export class NoteEditor {
 
   private async insertImages(images: ReadonlyArray<File>): Promise<void> {
     const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isReadOnly()) {
+    if (area === undefined || this.isLocked()) {
       return;
     }
     try {
@@ -419,7 +424,7 @@ export class NoteEditor {
 
   private async insertFiles(keep: () => Promise<ReadonlyArray<string>>): Promise<void> {
     const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isReadOnly()) {
+    if (area === undefined || this.isLocked()) {
       return;
     }
     try {
