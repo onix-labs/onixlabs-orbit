@@ -36,6 +36,8 @@ import { aiMigrations } from './storage/ai-migrations';
 import { SuggestionStore } from './suggestions/suggestion-store';
 import type { Clock } from './time/clock';
 import { SystemClock } from './time/system-clock';
+import { BackgroundAllowance } from './usage/background-allowance';
+import { BackgroundBudgetStore } from './usage/background-budget-store';
 import { UsageStore } from './usage/usage-store';
 
 const ollamaUrl: string = 'http://127.0.0.1:11434';
@@ -84,6 +86,13 @@ export class AiModule extends FeatureModule {
     const suggestions: SuggestionStore = new SuggestionStore(context.database, ids, clock);
     const activity: ActivityLog = new ActivityLog(context.database, clock);
     const usage: UsageStore = new UsageStore(context.database, clock);
+    const allowance: BackgroundAllowance = new BackgroundAllowance(
+      new BackgroundBudgetStore(context.database),
+      usage,
+      clock,
+      notifier,
+      context.logger,
+    );
     const loop: AgentLoop = new AgentLoop(
       context.actions,
       conversations,
@@ -96,6 +105,7 @@ export class AiModule extends FeatureModule {
       ids,
       context.logger,
       new ContextLimits(isFake ? positiveNumber(process.env['ORBIT_FAKE_AI_MESSAGE_TOKENS']) : undefined),
+      allowance,
     );
     const engine: AssistantEngine = new AssistantEngine(
       agents,
@@ -109,12 +119,16 @@ export class AiModule extends FeatureModule {
       ids,
       clock,
       context.logger,
+      allowance,
     );
     this.engine = engine;
     const waker: AgentWaker = new AgentWaker(
       engine,
       clock,
-      { batchDelayMs: 30_000, minIntervalMs: 2 * 60_000, maxBatch: 10 },
+      // The end-to-end tests may wake agents at once, to see the background budget at work.
+      isFake && process.env['ORBIT_FAKE_AI_FAST_WAKE'] === '1'
+        ? { batchDelayMs: 500, minIntervalMs: 500, maxBatch: 10 }
+        : { batchDelayMs: 30_000, minIntervalMs: 2 * 60_000, maxBatch: 10 },
       context.logger,
     );
     waker.listen(context.orbitEvents, agentDefinitions);
@@ -135,6 +149,7 @@ export class AiModule extends FeatureModule {
       gate,
       activity,
       usage,
+      allowance,
       ollama,
       new ElectronFileSaver(),
     ).register(context.ipc);

@@ -585,6 +585,10 @@ it, so a damaged database never loses the way to its backups).
   a pinned, SHA-256-checked Ollama.
 - **The agent loop** offers every registered action as a tool at each run, so agents see every
   part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+  Before each call it estimates the conversation against the model's window (`ContextLimits`) and
+  `shortenConversation` trims what is sent: old action results first, then old turns folded into
+  a summary of excerpts (never across an untrusted fence), then the newest results cut short. The
+  stored conversation keeps everything; the chat says when its start is being shortened.
 - **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
   that sends, deletes, books, pays or shares always asks and can't be allowed for good.
 - **Untrusted content**: results of reads from mail, the browser and the calendar (invitation
@@ -595,7 +599,13 @@ it, so a damaged database never loses the way to its backups).
   `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
   notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has
   no wake events on purpose: pages load all the time, so it works only when asked. Events are
-  batched (30 s), wakes spaced (2 min), and a woken agent may only read and suggest.
+  batched (30 s), wakes spaced (2 min), and a woken agent may only read and suggest. Each agent
+  may have a cheaper model for this background work.
+- **The background budget** (`BackgroundAllowance`, Assistant › Usage): a daily and monthly limit in
+  dollars or tokens on what agents spend by themselves (default $1 a day, $20 a month; Ollama is
+  free, unpriced models count at the dearest rate). Once reached, agents don't wake and a woken run
+  stops before its next call; chat is never blocked, only told. Today's spend shows beneath the
+  assistant's navigation.
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.

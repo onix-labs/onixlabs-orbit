@@ -33,6 +33,7 @@ import type { StoredConversation } from './conversations/stored-conversation';
 import type { IdSource } from './ids/id-source';
 import type { SuggestionStore } from './suggestions/suggestion-store';
 import type { Clock } from './time/clock';
+import type { BackgroundAllowance } from './usage/background-allowance';
 
 const inputSchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
 
@@ -57,6 +58,7 @@ export class AssistantEngine extends WakeTarget {
     private readonly ids: IdSource,
     private readonly clock: Clock,
     private readonly logger: AppLogger,
+    private readonly allowance: BackgroundAllowance,
   ) {
     super();
   }
@@ -132,8 +134,15 @@ export class AssistantEngine extends WakeTarget {
     return true;
   }
 
+  /**
+   * Whether an agent may wake: it is switched on, and the background budget is not used up. While
+   * the budget is used up, events are passed over rather than saved for later, so a new day does not
+   * start with a flood of catch-up work.
+   * @param part The agent's part.
+   * @returns Returns whether it may wake.
+   */
   public async canWake(part: OrbitPartName): Promise<boolean> {
-    return this.agents.isEnabled(part);
+    return (await this.agents.isEnabled(part)) && !(await this.allowance.isPaused());
   }
 
   public async isKnown(subjectKey: string): Promise<boolean> {

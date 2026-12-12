@@ -21,6 +21,11 @@ import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalId } from '@shared/ai/approval-id';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ApprovalsChangedListener } from '@shared/ai/approvals-changed-listener';
+import type { BackgroundBudget } from '@shared/ai/background-budget';
+import type { BackgroundBudgetListener } from '@shared/ai/background-budget-listener';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
+import type { BackgroundSpend } from '@shared/ai/background-spend';
+import { BudgetUnit } from '@shared/ai/budget-unit';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -33,6 +38,7 @@ import type { ConversationListRequest } from '@shared/ai/conversation-list-reque
 import { ConversationOrigin } from '@shared/ai/conversation-origin';
 import type { ConversationRequest } from '@shared/ai/conversation-request';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
+import { defaultBackgroundBudget } from '@shared/ai/default-background-budget';
 import type { ExportActivityRequest } from '@shared/ai/export-activity-request';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
 import { isAiConnectionId } from '@shared/ai/is-ai-connection-id';
@@ -156,6 +162,8 @@ export class PreviewAi implements AiApi {
   private readonly approvalListeners: Set<ApprovalsChangedListener> = new Set<ApprovalsChangedListener>();
   private readonly suggestionListeners: Set<SuggestionsChangedListener> = new Set<SuggestionsChangedListener>();
   private readonly ollamaListeners: Set<OllamaProgressListener> = new Set<OllamaProgressListener>();
+  private readonly budgetListeners: Set<BackgroundBudgetListener> = new Set<BackgroundBudgetListener>();
+  private budget: BackgroundBudget = defaultBackgroundBudget;
   private ollamaModels: Array<string> = [];
   public exported: number = 0;
 
@@ -500,6 +508,30 @@ export class PreviewAi implements AiApi {
         costIsEstimate: false,
       },
     ]);
+  }
+
+  public async getBackgroundBudget(): Promise<BackgroundBudgetStatus> {
+    return Promise.resolve(this.budgetStatus());
+  }
+
+  public async setBackgroundBudget(budget: BackgroundBudget): Promise<BackgroundBudgetStatus> {
+    this.budget = budget;
+    const status: BackgroundBudgetStatus = this.budgetStatus();
+    for (const listener of this.budgetListeners) {
+      listener(status);
+    }
+    return Promise.resolve(status);
+  }
+
+  public onBackgroundBudgetChanged(listener: BackgroundBudgetListener): Unsubscribe {
+    return this.subscribe(this.budgetListeners, listener);
+  }
+
+  private budgetStatus(): BackgroundBudgetStatus {
+    const today: BackgroundSpend = { tokens: 14_200, cost: 0.0856, costIsEstimate: true };
+    const limit: number | undefined = this.budget.daily;
+    const spent: number = this.budget.unit === BudgetUnit.Tokens ? today.tokens : today.cost;
+    return { budget: this.budget, today, month: today, isPaused: limit !== undefined && spent >= limit };
   }
 
   private async run(conversation: PreviewConversation, text: string): Promise<void> {

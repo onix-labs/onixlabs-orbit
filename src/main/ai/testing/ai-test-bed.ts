@@ -28,6 +28,8 @@ import { ActionPolicyStore } from '../policy/action-policy-store';
 import type { ModelProvider } from '../providers/model-provider';
 import { aiMigrations } from '../storage/ai-migrations';
 import { SuggestionStore } from '../suggestions/suggestion-store';
+import { BackgroundAllowance } from '../usage/background-allowance';
+import { BackgroundBudgetStore } from '../usage/background-budget-store';
 import { UsageStore } from '../usage/usage-store';
 import { ManualClock } from './manual-clock';
 import { MaskingEncryption } from './masking-encryption';
@@ -76,6 +78,14 @@ export class AiTestBed {
   public readonly suggestions: SuggestionStore = new SuggestionStore(this.database, this.ids, this.clock);
   public readonly activity: ActivityLog = new ActivityLog(this.database, this.clock);
   public readonly usage: UsageStore = new UsageStore(this.database, this.clock);
+  public readonly budgets: BackgroundBudgetStore = new BackgroundBudgetStore(this.database);
+  public readonly allowance: BackgroundAllowance = new BackgroundAllowance(
+    this.budgets,
+    this.usage,
+    this.clock,
+    this.notifier,
+    this.logger,
+  );
   public readonly loop: AgentLoop = new AgentLoop(
     this.registry,
     this.conversations,
@@ -88,6 +98,7 @@ export class AiTestBed {
     this.ids,
     this.logger,
     new ContextLimits(),
+    this.allowance,
     4,
   );
 

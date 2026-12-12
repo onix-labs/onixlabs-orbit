@@ -4,6 +4,7 @@ import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import { ActionPolicy } from '@shared/ai/action-policy';
 import { AiPreset } from '@shared/ai/ai-preset';
 import { ApprovalDecision } from '@shared/ai/approval-decision';
+import { BudgetUnit } from '@shared/ai/budget-unit';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
@@ -271,6 +272,7 @@ describe('AgentLoop', (): void => {
       bed.ids,
       bed.logger,
       new ContextLimits(100),
+      bed.allowance,
       4,
     );
     const id: ConversationId = await bed.conversation('Read m1 for me');
@@ -311,6 +313,30 @@ describe('AgentLoop', (): void => {
     ).toContain('was removed');
     await expect(bed.conversations.messages(id)).resolves.toHaveLength(7);
     await expect(bed.conversations.get(id)).resolves.toMatchObject({ isShortened: true });
+  });
+
+  it('stops a woken agent before its next call once the background budget is used up', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 100, monthly: undefined });
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+      scriptedText('Nothing to suggest.'),
+    ]);
+
+    await expect(bed.run(await bed.conversation('New mail', true), provider, AgentRunMode.Wake)).resolves.toBe(
+      RunFinishReason.BudgetReached,
+    );
+
+    expect(provider.requests).toHaveLength(1);
+    expect(bed.notifier.budget).toMatchObject({ today: { tokens: 120 }, isPaused: true });
+  });
+
+  it('never holds back what the user asks for, even past the background budget', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 1, monthly: undefined });
+    await bed.run(await bed.conversation('New mail', true), new ScriptedModelProvider([]), AgentRunMode.Wake);
+
+    await expect(
+      bed.run(await bed.conversation('Hi'), new ScriptedModelProvider([scriptedText('Hello')]), AgentRunMode.Chat),
+    ).resolves.toBe(RunFinishReason.Completed);
   });
 
   it('records usage per agent and model, with an estimated cost', async (): Promise<void> => {

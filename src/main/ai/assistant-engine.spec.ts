@@ -5,6 +5,7 @@ import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import type { AgentEvent } from '@shared/ai/agent-event';
 import type { AiConnection } from '@shared/ai/ai-connection';
 import { AiPreset } from '@shared/ai/ai-preset';
+import { BudgetUnit } from '@shared/ai/budget-unit';
 import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ConversationId } from '@shared/ai/conversation-id';
@@ -23,6 +24,7 @@ import { ConnectionStore } from './connections/connection-store';
 import type { StoredConnection } from './connections/stored-connection';
 import type { ModelProvider } from './providers/model-provider';
 import { ModelProviderFactory } from './providers/model-provider-factory';
+import type { ModelStreamEvent } from './providers/model-stream-event';
 import { AiTestBed } from './testing/ai-test-bed';
 import { ScriptedModelProvider } from './testing/scripted-model-provider';
 import { scriptedCall } from './testing/scripted-call';
@@ -43,17 +45,12 @@ describe('AssistantEngine', (): void => {
   let agents: AgentDirectory;
   let engine: AssistantEngine;
   let connection: AiConnection;
+  let connections: ConnectionService;
 
   beforeEach(async (): Promise<void> => {
     bed = await AiTestBed.create();
     factory = new OneProviderFactory();
-    const connections: ConnectionService = new ConnectionService(
-      new ConnectionStore(bed.database),
-      bed.secrets,
-      factory,
-      bed.ids,
-      bed.clock,
-    );
+    connections = new ConnectionService(new ConnectionStore(bed.database), bed.secrets, factory, bed.ids, bed.clock);
     agents = new AgentDirectory(new AgentSettingsStore(bed.database), connections);
     engine = new AssistantEngine(
       agents,
@@ -67,6 +64,7 @@ describe('AssistantEngine', (): void => {
       bed.ids,
       bed.clock,
       bed.logger,
+      bed.allowance,
     );
     connection = await connections.add({
       preset: AiPreset.Ollama,
@@ -170,6 +168,56 @@ describe('AssistantEngine', (): void => {
     expect(log.map((entry: { decision: ActivityDecision }): ActivityDecision => entry.decision)).toEqual([
       ActivityDecision.ApprovedOnce,
     ]);
+  });
+
+  it('wakes no more than the background budget allows, across a flood of events', async (): Promise<void> => {
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: connection.id,
+      model: undefined,
+      backgroundModel: undefined,
+    });
+    // Ollama is free, so the flood runs on a priced model for this test.
+    const priced: AiConnection = await connections.add({
+      preset: AiPreset.Anthropic,
+      label: 'Claude',
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'sk-ant-test',
+      models: ['claude-haiku-5-5'],
+      defaultModel: 'claude-haiku-5-5',
+    });
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: priced.id,
+      model: undefined,
+      backgroundModel: undefined,
+    });
+    // Each answer is 120 tokens: two wakes reach 240, past the 200 allowed.
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 200, monthly: undefined });
+    const provider: ScriptedModelProvider = new ScriptedModelProvider(
+      Array.from({ length: 20 }, (): ReadonlyArray<ModelStreamEvent> => scriptedText('Nothing to suggest.')),
+    );
+    factory.provider = provider;
+
+    for (let index: number = 0; index < 20; index++) {
+      if (await engine.canWake(OrbitPartName.Mail)) {
+        await engine.wake(OrbitPartName.Mail, [
+          {
+            part: OrbitPartName.Mail,
+            kind: 'mail.message-received',
+            subjectKey: `message-${String(index)}`,
+            summary: 'Hello',
+            details: {},
+            occurredAt: '2026-11-20T09:00:00.000Z',
+          },
+        ]);
+      }
+    }
+
+    expect(provider.requests).toHaveLength(2);
+    expect(bed.notifier.budget?.isPaused).toBe(true);
   });
 
   it('never brings back a dismissed suggestion for the same thing', async (): Promise<void> => {

@@ -11,4 +11,6 @@ export interface UsageRecord {
   readonly model: string;
   readonly agent: OrbitPartName;
   readonly usage: ModelUsage;
+  /** Whether the agent was doing work by itself, which counts against the background budget. */
+  readonly isBackground: boolean;
 }

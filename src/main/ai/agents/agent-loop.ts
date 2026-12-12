@@ -36,6 +36,7 @@ import type { ModelUsage } from '../providers/model-usage';
 import { toWireToolName } from '../providers/to-wire-tool-name';
 import type { SuggestionStore } from '../suggestions/suggestion-store';
 import type { Clock } from '../time/clock';
+import type { BackgroundAllowance } from '../usage/background-allowance';
 import type { UsageStore } from '../usage/usage-store';
 import { isUntrustedSource } from '../untrusted/is-untrusted-source';
 import { wrapUntrusted } from '../untrusted/wrap-untrusted';
@@ -72,7 +73,8 @@ const declinedStatuses: ReadonlyMap<ActivityDecision, ToolCallStatus> = new Map<
 /**
  * Runs an agent: calls the model with every part's actions as tools, runs the calls it makes
  * through the approval gate, feeds the results back, and repeats until the model answers without a
- * tool call, the step cap is reached, or the user stops it. Everything streams to windows as it
+ * tool call, the step cap is reached, the user stops it, or (for a woken agent) the background
+ * budget is used up. Everything streams to windows as it
  * happens, and every call is written to the activity log.
  */
 export class AgentLoop {
@@ -88,6 +90,7 @@ export class AgentLoop {
     private readonly ids: IdSource,
     private readonly logger: AppLogger,
     private readonly limits: ContextLimits,
+    private readonly allowance: BackgroundAllowance,
     private readonly maxSteps: number = 8,
   ) {}
 
@@ -123,6 +126,10 @@ export class AgentLoop {
     for (let step: number = 0; step < this.maxSteps; step++) {
       if (run.signal.aborted) {
         return RunFinishReason.Stopped;
+      }
+      // Checked before every call, so a woken agent overshoots the budget by one call at most.
+      if (run.mode === AgentRunMode.Wake && (await this.allowance.isPaused())) {
+        return RunFinishReason.BudgetReached;
       }
       const sent: ShortenedConversation = shortenConversation(
         await this.conversations.messages(run.conversationId),
@@ -338,7 +345,16 @@ export class AgentLoop {
 
   private async recordUsage(run: AgentRun, usage: ModelUsage): Promise<void> {
     try {
-      await this.usage.record({ provider: run.preset, model: run.model, agent: run.agent.part, usage });
+      await this.usage.record({
+        provider: run.preset,
+        model: run.model,
+        agent: run.agent.part,
+        usage,
+        isBackground: run.mode === AgentRunMode.Wake,
+      });
+      if (run.mode === AgentRunMode.Wake) {
+        await this.allowance.announce();
+      }
     } catch (error: unknown) {
       this.logger.warn('ai', 'Usage could not be recorded.', error);
     }

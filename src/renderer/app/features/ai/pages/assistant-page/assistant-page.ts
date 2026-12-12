@@ -76,6 +76,8 @@ export class AssistantPage {
   protected readonly form: FormGroup<ComposerFormControls>;
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
   protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
+  protected readonly isBackgroundPaused: Signal<boolean>;
+  protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
   private isStarted: boolean = false;
 
   public constructor(
@@ -94,6 +96,7 @@ export class AssistantPage {
         .approvals()
         .filter((approval: ApprovalRequest): boolean => id !== undefined && approval.conversationId === id);
     });
+    this.isBackgroundPaused = computed<boolean>((): boolean => state.budget()?.isPaused ?? false);
     void state.start();
     // Without an agent in the address (the side strip), the one last shown, with its conversation.
     effect((): void => {
