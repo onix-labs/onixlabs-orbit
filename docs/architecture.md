@@ -526,6 +526,16 @@ repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and c
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 
+The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
+by how many events it has). The calendar's settings add ISO week numbers to the month view and the
+mini month, a second time zone's hours beside the day and week views (labelled with the offset on
+the view's first day), the hour height (compact, comfortable, spacious) and the hour those views
+open at. Print and Save as PDF build a script-free document of the view in the window
+(`printDocument`) and lay it out in a hidden window in the main process (`ElectronCalendarPrinter`,
+as mail's printer does). Add a calendar › Holidays subscribes to a country's public holidays from
+a fixed list of published addresses (Google's public holiday calendars, and GOV.UK's bank
+holidays for the UK's nations); Orbit carries no holiday data of its own.
+
 ## To-dos
 
 `src/main/todos/` (400+): Orbit's own lists in SQLite, working offline, with due days and times in
