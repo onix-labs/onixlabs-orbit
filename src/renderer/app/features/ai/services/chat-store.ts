@@ -60,6 +60,7 @@ export class ChatStore implements OnDestroy {
   >(new Map<ConversationId, LiveRun>());
   private readonly failure: WritableSignal<string> = signal<string>('');
   private readonly sending: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly connected: WritableSignal<boolean> = signal<boolean>(true);
   private unsubscribe: Unsubscribe | undefined = undefined;
 
   public readonly agentPart: Signal<OrbitPartName> = this.part.asReadonly();
@@ -73,6 +74,8 @@ export class ChatStore implements OnDestroy {
     const agent: AgentSummary | undefined = this.agent();
     return agent !== undefined && agent.enabled && agent.connectionId !== undefined;
   });
+  /** Whether any AI connection is set up; until one is, no agent can answer. */
+  public readonly hasConnection: Signal<boolean> = this.connected.asReadonly();
   /** Whether the open conversation has grown long enough that its start is shortened when sent. */
   public readonly isShortened: Signal<boolean> = computed<boolean>(
     (): boolean =>
@@ -142,7 +145,9 @@ export class ChatStore implements OnDestroy {
     this.unsubscribe ??= this.bridge.ai.onAgentEvent((event: AgentEvent): void => {
       void this.follow(event);
     });
-    this.agentList.set(await this.bridge.ai.listAgents());
+    const [agents, connections] = await Promise.all([this.bridge.ai.listAgents(), this.bridge.ai.listConnections()]);
+    this.agentList.set(agents);
+    this.connected.set(connections.length > 0);
     await this.selectAgent(part);
   }
 

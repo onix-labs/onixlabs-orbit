@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   input,
   type InputSignal,
@@ -34,6 +35,7 @@ import type { ConversationSummary } from '@shared/ai/conversation-summary';
 
 import { AppPath } from '../../../../app-path';
 import { AssistantHandoff } from '../../../../shared/parts/assistant-handoff';
+import type { AssistantRequest } from '../../../../shared/parts/assistant-request';
 import { AiPath } from '../../ai-path';
 import { AiShell } from '../../components/ai-shell/ai-shell';
 import { AnswerText } from '../../components/answer-text/answer-text';
@@ -71,7 +73,9 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
 /**
  * The assistant: pick a part's agent, see its conversations (including the ones it started when
  * woken), and chat with it, with tool calls and approvals in line. Opened from a part's Ask button,
- * the question starts with what the user had open attached, as a chip they can remove.
+ * the question starts with what the user had open attached, as a chip they can remove, and with any
+ * question the part wrote (Translate Page's) in the box, to read and send. While it shows, a part
+ * can hand it something more, which it takes at once.
  */
 @Component({
   selector: 'app-assistant-page',
@@ -108,6 +112,7 @@ export class AssistantPage {
   protected readonly danger: Intent = Intent.Danger;
   protected readonly info: Intent = Intent.Info;
   protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
+  protected readonly connectionsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Connections];
   protected readonly form: FormGroup<ComposerFormControls>;
   /** The question being reworded, by its place among the conversation's messages. */
   protected readonly editForm: FormGroup<ComposerFormControls>;
@@ -121,17 +126,28 @@ export class AssistantPage {
   /** What the next question is about, handed over by a part's Ask button. */
   protected readonly attached: WritableSignal<AttachedItem | undefined>;
   private isStarted: boolean = false;
+  /** The agent the part that opened this asked for, used when the address names none. */
+  private readonly requestedPart: OrbitPartName | undefined;
 
   public constructor(
     protected readonly store: ChatStore,
     private readonly state: AssistantState,
     private readonly last: LastConversation,
     private readonly toasts: PebbleToasts,
-    handoff: AssistantHandoff,
+    private readonly handoff: AssistantHandoff,
     formBuilder: NonNullableFormBuilder,
+    destroyRef: DestroyRef,
   ) {
-    this.attached = signal<AttachedItem | undefined>(handoff.take());
-    this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
+    const request: AssistantRequest | undefined = handoff.takeRequest();
+    this.requestedPart = request?.part;
+    this.attached = signal<AttachedItem | undefined>(request?.item);
+    this.form = formBuilder.group<ComposerFormControls>({
+      text: formBuilder.control<string>(request?.question ?? ''),
+    });
+    handoff.openReceiver();
+    destroyRef.onDestroy((): void => {
+      handoff.closeReceiver();
+    });
     this.editForm = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     // Opening another conversation leaves any rewording behind.
     this.editingIndex = linkedSignal<ConversationId | undefined, number | undefined>({
@@ -158,10 +174,18 @@ export class AssistantPage {
     void state.start();
     // Without an agent in the address (the side strip), the one last shown, with its conversation.
     effect((): void => {
-      const part: OrbitPartName = toPartName(this.agent(), last.part);
+      const part: OrbitPartName = toPartName(this.agent() ?? this.requestedPart, last.part);
       untracked((): void => {
         void this.show(part);
       });
+    });
+    // Something handed over while this shows (Translate Page beside the page) lands here at once.
+    effect((): void => {
+      if (handoff.pending() !== undefined) {
+        untracked((): void => {
+          void this.receive();
+        });
+      }
     });
     effect((): void => {
       const part: OrbitPartName = store.agentPart();
@@ -246,6 +270,20 @@ export class AssistantPage {
 
   protected async answer(approval: ApprovalRequest, decision: ApprovalDecision): Promise<void> {
     await this.state.answer(approval.id, decision);
+  }
+
+  private async receive(): Promise<void> {
+    const request: AssistantRequest | undefined = this.handoff.takeRequest();
+    if (request === undefined) {
+      return;
+    }
+    if (request.part !== undefined && request.part !== this.store.agentPart()) {
+      await this.store.selectAgent(request.part);
+    }
+    this.attached.set(request.item);
+    if (request.question !== undefined) {
+      this.form.controls.text.setValue(request.question);
+    }
   }
 
   private async show(part: OrbitPartName): Promise<void> {
