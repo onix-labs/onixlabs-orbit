@@ -103,4 +103,17 @@ export const aiMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 604,
+    description: 'Prices the user enters, model limits the services report, and a model per conversation',
+    statements: [
+      `CREATE TABLE ai_model_prices (
+        model TEXT PRIMARY KEY,
+        input_per_million REAL NOT NULL,
+        output_per_million REAL NOT NULL
+      )`,
+      "ALTER TABLE ai_connections ADD COLUMN model_limits TEXT NOT NULL DEFAULT '[]'",
+      'ALTER TABLE ai_conversations ADD COLUMN model TEXT',
+    ],
+  },
 ];

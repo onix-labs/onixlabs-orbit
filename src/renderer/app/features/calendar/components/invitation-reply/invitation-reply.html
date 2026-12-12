@@ -1,0 +1,49 @@
+<pebble-text-area
+  label="Note to the organiser"
+  [rows]="2"
+  autoGrow
+  [(value)]="comment"
+  data-testid="invitation-comment"
+/>
+@if (canPropose()) {
+  <pebble-switch [(value)]="isProposing" data-testid="invitation-propose">Propose a new time</pebble-switch>
+  @if (isProposing()) {
+    <div class="reply__times">
+      <pebble-text-field
+        label="From"
+        [type]="dateType"
+        [value]="startDate() ?? start().date"
+        (valueChange)="startDate.set($event)"
+        data-testid="propose-start-date"
+      />
+      <pebble-text-field
+        label="At"
+        [type]="timeType"
+        [value]="startTime() ?? start().time"
+        (valueChange)="startTime.set($event)"
+        data-testid="propose-start-time"
+      />
+      <pebble-text-field
+        label="To"
+        [type]="dateType"
+        [value]="endDate() ?? end().date"
+        (valueChange)="endDate.set($event)"
+        data-testid="propose-end-date"
+      />
+      <pebble-text-field
+        label="At"
+        [type]="timeType"
+        [value]="endTime() ?? end().time"
+        (valueChange)="endTime.set($event)"
+        data-testid="propose-end-time"
+      />
+    </div>
+    <p class="reply__hint" [class.reply__hint--invalid]="isProposalInvalid()">
+      @if (isProposalInvalid()) {
+        The new time must end after it starts.
+      } @else {
+        Sent with Maybe or Decline, in {{ timeZone() }}.
+      }
+    </p>
+  }
+}

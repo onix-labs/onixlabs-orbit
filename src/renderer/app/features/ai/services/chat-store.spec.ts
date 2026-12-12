@@ -113,6 +113,29 @@ describe('ChatStore', (): void => {
     expect(store.isShortened()).toBe(false);
   });
 
+  it('answers with the agent’s model until another is picked for the conversation', async (): Promise<void> => {
+    await create();
+    expect(store.model()).toBe('preview');
+    expect(store.modelOptions().map((option: { value: string }): string => option.value)).toEqual([
+      'preview',
+      'preview-large',
+    ]);
+
+    store.chooseModel('preview-large');
+    await store.send('Hello');
+    await settle();
+
+    const id: ConversationId | undefined = store.conversations()[0]?.id;
+    expect(store.conversations()[0]?.model).toBe('preview-large');
+    store.newConversation();
+    expect(store.model()).toBe('preview');
+    if (id === undefined) {
+      throw new Error('No conversation.');
+    }
+    await store.open(id);
+    expect(store.model()).toBe('preview-large');
+  });
+
   it('shows a tool call waiting for approval, then its result', async (): Promise<void> => {
     await create();
     await store.send('Remind me to buy milk');

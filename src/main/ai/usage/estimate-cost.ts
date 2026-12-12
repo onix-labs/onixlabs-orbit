@@ -1,19 +1,17 @@
 import type { ModelPrice } from './model-price';
-import { modelPrices } from './model-prices';
 
 /**
- * Estimates a call's cost from the price table. A dated or suffixed name (`gpt-4.1-mini-2025-04-14`)
- * uses the longest listed name it starts with.
- * @param model The model's name.
+ * Works out what a call cost at a price.
+ * @param price The model's price, or `undefined` when it is not known.
  * @param inputTokens Tokens in.
  * @param outputTokens Tokens out.
- * @returns Returns the estimate in US dollars, or `undefined` for a model not in the table.
+ * @returns Returns the cost in US dollars, or `undefined` when the price is not known.
  */
-export function estimateCost(model: string, inputTokens: number, outputTokens: number): number | undefined {
-  const name: string | undefined = [...modelPrices.keys()]
-    .filter((listed: string): boolean => model === listed || model.startsWith(`${listed}-`))
-    .sort((a: string, b: string): number => b.length - a.length)[0];
-  const price: ModelPrice | undefined = name === undefined ? undefined : modelPrices.get(name);
+export function estimateCost(
+  price: ModelPrice | undefined,
+  inputTokens: number,
+  outputTokens: number,
+): number | undefined {
   if (price === undefined) {
     return undefined;
   }

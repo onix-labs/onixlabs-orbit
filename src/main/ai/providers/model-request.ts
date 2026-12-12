@@ -11,4 +11,6 @@ export interface ModelRequest {
   readonly system: string;
   readonly messages: ReadonlyArray<ChatMessage>;
   readonly tools: ReadonlyArray<ModelTool>;
+  /** The longest answer the model may write, when the service reported it. */
+  readonly maxOutputTokens?: number | undefined;
 }

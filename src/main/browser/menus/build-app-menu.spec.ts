@@ -122,6 +122,19 @@ describe('buildAppMenu', (): void => {
       expect(new Set(accelerators).size).toBe(accelerators.length);
     });
 
+    it('puts Show Assistant Panel in View, after the side panel', (): void => {
+      const view: AppMenuItem | undefined = extended('darwin').find(
+        (item: AppMenuItem): boolean => item.label === 'View',
+      );
+      const labels: ReadonlyArray<string | undefined> =
+        view?.submenu?.map((item: AppMenuItem): string | undefined => item.label) ?? [];
+      expect(labels.indexOf('Show Assistant Panel')).toBe(labels.indexOf('Show Side Panel') + 1);
+      expect(
+        view?.submenu?.find((item: AppMenuItem): boolean => item.menuCommand === MenuCommand.ToggleAssistantPanel)
+          ?.accelerator,
+      ).toBe('Alt+CmdOrCtrl+A');
+    });
+
     it('puts Settings in the File menu away from macOS', (): void => {
       const file: AppMenuItem | undefined = extended('win32').find(
         (item: AppMenuItem): boolean => item.label === 'File',

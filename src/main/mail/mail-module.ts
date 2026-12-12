@@ -72,6 +72,7 @@ import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
+import { registerCalendarMailActions } from './actions/register-calendar-mail-actions';
 import { registerMailActions } from './actions/register-mail-actions';
 import { registerShowMessageAction } from './actions/register-show-message-action';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
@@ -393,6 +394,7 @@ export class MailModule extends FeatureModule {
     ).register(context.ipc);
     registerMailActions(context.actions, service);
     registerShowMessageAction(context.actions, new MessageLocator(cache, service), mailOpener);
+    registerCalendarMailActions(context.actions, service);
     // File › New (⌘N) starts a message while mail shows; this item does from anywhere.
     context.menu.add({
       section: AppMenuSection.File,

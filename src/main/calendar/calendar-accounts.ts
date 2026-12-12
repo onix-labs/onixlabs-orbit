@@ -21,6 +21,11 @@ export class CalendarAccounts {
     return this.directory === undefined ? [] : this.directory.list(AccountCapability.Calendar);
   }
 
+  /** The accounts that send mail, which can send the invitations of meetings on Orbit's own calendars. */
+  public async mailAccounts(): Promise<ReadonlyArray<Account>> {
+    return this.directory === undefined ? [] : this.directory.list(AccountCapability.Mail);
+  }
+
   public async get(accountId: AccountId): Promise<Account | undefined> {
     return this.directory?.get(accountId);
   }

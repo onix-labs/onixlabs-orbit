@@ -15,4 +15,5 @@ export const saveEventRequestSchema: ZodType<SaveEventRequest> = z.strictObject(
   occurrenceStart: eventTimeSchema.optional(),
   draft: eventDraftSchema,
   repeatChanged: z.boolean().optional(),
+  notifyAttendees: z.boolean().optional(),
 });

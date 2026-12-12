@@ -1,0 +1,22 @@
+<div class="picker">
+  <pebble-select
+    class="picker__select"
+    label="Model"
+    [options]="menu()"
+    [value]="value() ?? ''"
+    (valueChange)="choose($event)"
+    data-testid="model-picker"
+  />
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    [disabled]="isRefreshing()"
+    data-testid="refresh-models"
+    title="Ask the service which models it offers now"
+    (click)="refreshed.emit()"
+  >
+    {{ isRefreshing() ? 'Checking…' : 'Check for new models' }}
+  </button>
+</div>

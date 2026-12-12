@@ -6,6 +6,7 @@ import type { UpdateAgentRequest } from '@shared/ai/update-agent-request';
 import { AiSetupError } from '../ai-setup-error';
 import type { ConnectionService } from '../connections/connection-service';
 import type { StoredConnection } from '../connections/stored-connection';
+import type { ModelInfo } from '../providers/model-info';
 import type { AgentDefinition } from './agent-definition';
 import { agentDefinitions } from './agent-definitions';
 import { AgentRunMode } from './agent-run-mode';
@@ -89,9 +90,11 @@ export class AgentDirectory {
    * The agent, ready to run.
    * @param part The agent's part.
    * @param mode Whether the user asked or the agent woke by itself, which may use a cheaper model.
-   * @returns Returns the agent with its provider and model.
+   * @param chosen The model chosen for the conversation, which wins over the agent's own.
+   * @returns Returns the agent with its provider and model. A model the connection no longer offers
+   * (since a test found the service's live list) gives way to the connection's default.
    */
-  public async resolve(part: OrbitPartName, mode: AgentRunMode): Promise<ResolvedAgent> {
+  public async resolve(part: OrbitPartName, mode: AgentRunMode, chosen?: string): Promise<ResolvedAgent> {
     const definition: AgentDefinition = findAgentDefinition(part);
     const settings: AgentSettings = await this.settings.get(part);
     if (!settings.enabled) {
@@ -102,13 +105,22 @@ export class AgentDirectory {
     if (connection === undefined) {
       throw new AiSetupError(`Choose an AI connection for the ${definition.name} in Assistant settings.`);
     }
-    const chosen: string | undefined =
-      mode === AgentRunMode.Wake ? (settings.backgroundModel ?? settings.model) : settings.model;
-    const model: string = chosen ?? connection.defaultModel;
+    const wanted: string | undefined =
+      chosen ?? (mode === AgentRunMode.Wake ? (settings.backgroundModel ?? settings.model) : settings.model);
+    const model: string =
+      wanted !== undefined && (connection.models.length === 0 || connection.models.includes(wanted))
+        ? wanted
+        : connection.defaultModel;
     if (model === '') {
       throw new AiSetupError(`Choose a model for the ${definition.name} in Assistant settings.`);
     }
-    return { definition, provider: await this.connections.provider(connection), preset: connection.preset, model };
+    return {
+      definition,
+      provider: await this.connections.provider(connection),
+      preset: connection.preset,
+      model,
+      limits: connection.modelLimits.find((limits: ModelInfo): boolean => limits.id === model),
+    };
   }
 
   private summary(definition: AgentDefinition, settings: AgentSettings): AgentSummary {

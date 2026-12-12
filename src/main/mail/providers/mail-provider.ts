@@ -11,7 +11,7 @@ import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
-import type { CalendarReply } from '../cross-part/calendar-reply';
+import type { CalendarMessage } from '../cross-part/calendar-message';
 import type { AttachmentContent } from './attachment-content';
 import type { InlinePart } from './inline-part';
 import { inlinePictureLimits } from './inline-picture-limits';
@@ -181,11 +181,13 @@ export abstract class MailProvider {
   ): Promise<void>;
 
   /**
-   * Sends an invitation reply to its organiser. Only ever called because the user pressed Accept,
-   * Maybe or Decline on an invitation kept only in Orbit, under a note that a reply will be sent.
-   * @param reply The reply.
+   * Sends an iTIP message: a reply to an invitation's organiser, or an invitation, update or
+   * cancellation to a meeting's attendees. Only ever called because the user pressed Accept, Maybe
+   * or Decline on an invitation kept only in Orbit, or saved or deleted a meeting on one of Orbit's
+   * own calendars, under a note that the people would be told.
+   * @param message The message.
    */
-  public abstract sendCalendarReply(reply: CalendarReply): Promise<void>;
+  public abstract sendCalendarMessage(message: CalendarMessage): Promise<void>;
 
   /**
    * Saves a draft in the account's Drafts folder, without sending it.

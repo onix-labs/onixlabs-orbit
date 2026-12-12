@@ -27,4 +27,8 @@ export interface RemoteWrite {
   readonly repeat?: RepeatChange | undefined;
   /** For an update: the parts that changed, the only ones sent; `undefined` sends them all. */
   readonly fields?: ReadonlyArray<EventField> | undefined;
+  /** Asks the server for a Teams or Meet link with the change. */
+  readonly addVideoCall?: boolean | undefined;
+  /** Whether the attendees are told of the change, where the server lets Orbit choose; `undefined` tells them. */
+  readonly notifyAttendees?: boolean | undefined;
 }

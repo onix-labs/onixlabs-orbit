@@ -20,7 +20,7 @@ import { NetworkError } from '../../net/network-error';
 import { buildMimeMessage } from '../compose/build-mime-message';
 import type { MimeMessageInput } from '../compose/mime-message-input';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
-import type { CalendarReply } from '../cross-part/calendar-reply';
+import type { CalendarMessage } from '../cross-part/calendar-message';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 import type { AttachmentContent } from '../providers/attachment-content';
@@ -329,22 +329,23 @@ export class ImapMailProvider extends MailProvider {
     }
   }
 
-  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
+  public async sendCalendarMessage(message: CalendarMessage): Promise<void> {
     const { smtp } = await this.link();
     const raw: string = buildMimeMessage({
       from: this.from(),
-      to: [reply.to],
+      to: message.to,
       cc: [],
       bcc: [],
-      subject: reply.subject,
-      text: reply.text,
-      html: renderMailMarkdown(reply.text),
+      subject: message.subject,
+      text: message.text,
+      html: renderMailMarkdown(message.text),
       date: new Date(this.now()),
-      calendarReply: reply.ics,
+      calendarReply: message.ics,
+      calendarMethod: message.method,
       messageId: this.newMessageId(),
       boundary: this.boundary(),
     });
-    await smtp.send(this.account.email, uniqueAddresses([reply.to]), raw);
+    await smtp.send(this.account.email, uniqueAddresses(message.to), raw);
   }
 
   public async saveDraft(

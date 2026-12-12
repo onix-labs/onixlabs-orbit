@@ -443,6 +443,7 @@ export class CalendarSync {
           etag: entry.payload.etag,
           seriesRemoteId: entry.payload.seriesRemoteId,
           scope: entry.payload.scope ?? EditScope.Series,
+          notifyAttendees: entry.payload.notifyAttendees,
         });
       }
       return;
@@ -473,6 +474,8 @@ export class CalendarSync {
         series,
         response,
         comment: entry.payload.comment,
+        proposedStart: entry.payload.proposedStart,
+        proposedEnd: entry.payload.proposedEnd,
         ownEmails: await this.deps.accounts.ownEmails(),
       });
       await this.applyResult(series, result);
@@ -489,6 +492,8 @@ export class CalendarSync {
       originalStart: entry.payload.originalStart,
       repeat: entry.payload.repeat,
       fields: entry.payload.fields,
+      addVideoCall: entry.payload.addVideoCall,
+      notifyAttendees: entry.payload.notifyAttendees,
     });
     await this.applyResult(
       record.event.isSeriesInstance ||
@@ -507,9 +512,17 @@ export class CalendarSync {
         remoteId: result?.remoteId ?? record.remoteId,
         etag: result === undefined ? record.etag : result.etag,
         rawIcs: result?.rawIcs ?? record.rawIcs,
+        // A Teams or Meet link the server just made shows at once, with its Join button.
+        event:
+          result?.onlineMeetingUrl === undefined || result.onlineMeetingUrl === ''
+            ? record.event
+            : { ...record.event, onlineMeetingUrl: result.onlineMeetingUrl },
         syncState: SyncState.Synced,
       })),
     );
+    if (result?.onlineMeetingUrl !== undefined && result.onlineMeetingUrl !== '') {
+      this.deps.changed('event');
+    }
   }
 
   /** Moves a change from the outbox to the changes waiting on the user, with their version. */

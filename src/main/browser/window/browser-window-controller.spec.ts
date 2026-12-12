@@ -733,6 +733,13 @@ describe('BrowserWindowController', (): void => {
     ]);
   });
 
+  it('asks the window’s page to translate the page, from the browser menu and the page menu', async (): Promise<void> => {
+    popups.menuAnswer = 'translate-page';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    await controller.showPageMenu(active(), plainRequest);
+    expect(events.commands).toEqual([ShellCommand.TranslatePage, ShellCommand.TranslatePage]);
+  });
+
   it('opens a private window from the browser menu', async (): Promise<void> => {
     popups.menuAnswer = 'new-private-window';
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });

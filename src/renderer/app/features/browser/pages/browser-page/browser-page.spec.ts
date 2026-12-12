@@ -1,12 +1,16 @@
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { ShellCommand } from '@shared/browser/shell-command';
 import type { TabId } from '@shared/browser/tab-id';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import type { AssistantPanelRequest } from '../../../../shared/parts/assistant-panel-request';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
@@ -88,6 +92,34 @@ describe('BrowserPage', (): void => {
     bridge.browser.sendShellCommand({ command: ShellCommand.Find });
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'find-bar')).toBeDefined();
+  });
+
+  it('asks for the assistant beside the page, with a question for its translation, when the menu asks', async (): Promise<void> => {
+    const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
+
+    bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
+    await fixture.whenStable();
+
+    expect(requests.asks()).toBe(1);
+    const request: AssistantPanelRequest | undefined = requests.take();
+    expect(request?.part).toBe(OrbitPartName.Browser);
+    expect(request?.item).toMatchObject({ kind: AttachmentKind.Page });
+    expect(request?.question).toMatch(/^Translate this page into .+\. Keep its headings and lists/);
+  });
+
+  it('does not translate again when the browser page is made anew', async (): Promise<void> => {
+    const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
+    bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
+    await fixture.whenStable();
+    requests.take();
+    fixture.destroy();
+
+    const again: ComponentFixture<BrowserPage> = TestBed.createComponent(BrowserPage);
+    await again.whenStable();
+    await again.whenStable();
+
+    expect(requests.asks()).toBe(1);
+    expect(requests.pending()).toBeUndefined();
   });
 
   it('closes the find bar the menu opened, and keeps it closed', async (): Promise<void> => {

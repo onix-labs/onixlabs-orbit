@@ -1,5 +1,7 @@
 import type { CalendarEvent } from '../calendar/models/calendar-event';
 import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence';
+import type { CalendarPerson } from '../calendar/models/calendar-person';
+import type { InvitationSender } from '../calendar/models/invitation-sender';
 import type { CalendarSettings } from '../calendar/models/calendar-settings';
 import type { CalendarSummary } from '../calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '../calendar/models/calendar-sync-status';
@@ -29,7 +31,10 @@ import type { SearchEventsResult } from '../calendar/requests/search-events-resu
 import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
+import type { SchedulesRequest } from '../calendar/requests/schedules-request';
+import type { SchedulesResult } from '../calendar/requests/schedules-result';
 import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
+import type { SuggestPeopleRequest } from '../calendar/requests/suggest-people-request';
 import type { UpdateCalendarRequest } from '../calendar/requests/update-calendar-request';
 import type { Unsubscribe } from './unsubscribe';
 
@@ -64,6 +69,12 @@ export interface CalendarApi {
   ensureRange(request: OccurrenceRangeRequest): Promise<void>;
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
+  /** People to invite for what was typed, from those Mail knows. */
+  suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>>;
+  /** The mail accounts that can send the invitations of a meeting on one of Orbit's own calendars. */
+  listInvitationSenders(): Promise<ReadonlyArray<InvitationSender>>;
+  /** When a meeting's people are free and busy, and times that suit them all. */
+  getSchedules(request: SchedulesRequest): Promise<SchedulesResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;
   /** The open to-dos due on the days shown, from the to-dos part; none when it isn't there. */
   listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>>;
