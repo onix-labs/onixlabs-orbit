@@ -14,4 +14,8 @@ export interface AgentSummary {
   readonly connectionId: AiConnectionId | undefined;
   /** The model to use; `undefined` uses the connection's default. */
   readonly model: string | undefined;
+  /** The model for work it does by itself; `undefined` uses {@link model}. */
+  readonly backgroundModel: string | undefined;
+  /** Whether it wakes by itself when something happens in its part. */
+  readonly wakesByItself: boolean;
 }

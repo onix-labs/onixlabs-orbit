@@ -3,22 +3,30 @@ import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence'
 import type { CalendarSettings } from '../calendar/models/calendar-settings';
 import type { CalendarSummary } from '../calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '../calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '../calendar/models/calendar-todo';
 import type { ReminderItem } from '../calendar/models/reminder-item';
 import type { UnsentChange } from '../calendar/models/unsent-change';
 import type { CalendarChangeListener } from '../calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '../calendar/requests/calendar-request';
+import type { CalendarTodoRequest } from '../calendar/requests/calendar-todo-request';
 import type { CreateCalendarRequest } from '../calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '../calendar/requests/delete-event-request';
+import type { DueTodosRequest } from '../calendar/requests/due-todos-request';
 import type { EventRequest } from '../calendar/requests/event-request';
 import type { ExportResult } from '../calendar/requests/export-result';
 import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
 import type { ImportResult } from '../calendar/requests/import-result';
+import type { MoveTodoRequest } from '../calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '../calendar/requests/occurrence-range-request';
+import type { PrintCalendarRequest } from '../calendar/requests/print-calendar-request';
 import type { ReminderRequest } from '../calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '../calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '../calendar/requests/respond-request';
 import type { RespondResult } from '../calendar/requests/respond-result';
 import type { SaveEventRequest } from '../calendar/requests/save-event-request';
+import type { SearchEventsRequest } from '../calendar/requests/search-events-request';
+import type { SearchEventsResult } from '../calendar/requests/search-events-result';
+import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
 import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
@@ -57,5 +65,17 @@ export interface CalendarApi {
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;
+  /** The open to-dos due on the days shown, from the to-dos part; none when it isn't there. */
+  listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>>;
+  /** Completes a to-do ticked on the calendar, in To-dos. */
+  completeTodo(request: CalendarTodoRequest): Promise<void>;
+  /** Gives a to-do dragged on the calendar its new due day and time, in To-dos. */
+  moveTodo(request: MoveTodoRequest): Promise<void>;
+  /** Finds events by their title, location, notes or people, each once, nearest to now first. */
+  searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult>;
+  /** Prints a view through the system's print dialog. */
+  print(request: PrintCalendarRequest): Promise<void>;
+  /** Keeps a view as a PDF where the user chooses. */
+  savePdf(request: PrintCalendarRequest): Promise<SavedPdfResult>;
   onChanged(listener: CalendarChangeListener): Unsubscribe;
 }

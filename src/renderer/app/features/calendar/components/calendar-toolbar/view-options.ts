@@ -10,4 +10,5 @@ export const viewOptions: ReadonlyArray<SegmentedOption> = [
   { value: CalendarViewKind.Week, label: 'Week' },
   { value: CalendarViewKind.Month, label: 'Month' },
   { value: CalendarViewKind.Agenda, label: 'Agenda' },
+  { value: CalendarViewKind.Year, label: 'Year' },
 ];

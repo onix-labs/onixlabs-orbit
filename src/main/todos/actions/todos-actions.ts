@@ -21,7 +21,9 @@ import { TodoListNotFoundError } from '../todo-list-not-found-error';
 import type { TodoService } from '../todo-service';
 import type { CompleteTodoActionInput } from './complete-todo-action-input';
 import type { CreateTodoActionInput } from './create-todo-action-input';
+import type { DueTodosActionInput } from './due-todos-action-input';
 import type { NoActionInput } from './no-action-input';
+import { selectDueTodos } from './select-due-todos';
 import { todoIdTextSchema } from './todo-id-text-schema';
 import { todoListIdTextSchema } from './todo-list-id-text-schema';
 import { todoStepIdTextSchema } from './todo-step-id-text-schema';
@@ -29,7 +31,23 @@ import { todoStepIdTextSchema } from './todo-step-id-text-schema';
 /** The most to-dos `todos.list-todos` answers with, to keep an agent's context small. */
 const listLimit: number = 200;
 
+/** The most to-dos `todos.list-due-todos` answers with: a month on the calendar rarely holds more. */
+const dueLimit: number = 500;
+/** The longest span `todos.list-due-todos` takes, about a year and a half. */
+const dueSpanDays: number = 550;
+
 const noInput: ZodType<NoActionInput> = z.strictObject({});
+
+const dueInput: ZodType<DueTodosActionInput> = z
+  .strictObject({
+    from: z.iso.date().describe('The first day, YYYY-MM-DD.'),
+    to: z.iso.date().describe('The last day, YYYY-MM-DD.'),
+  })
+  .refine(
+    (input: DueTodosActionInput): boolean =>
+      input.from <= input.to && Date.parse(input.to) - Date.parse(input.from) <= dueSpanDays * 86_400_000,
+    { message: `from must not be after to, and the span at most ${String(dueSpanDays)} days.` },
+  );
 
 const queryInput: ZodType<TodoQuery> = z.strictObject({
   listId: todoListIdTextSchema.optional(),
@@ -109,12 +127,22 @@ export class TodosActions {
       run: async (query: TodoQuery): Promise<ReadonlyArray<Todo>> =>
         (await this.todos.listTodos(query)).slice(0, listLimit),
     });
+    registry.register<DueTodosActionInput, ReadonlyArray<Todo>>({
+      name: 'todos.list-due-todos',
+      part: OrbitPartName.Todos,
+      title: 'List due to-dos',
+      description: `Lists the open to-dos due on the days from one date to another (both included, YYYY-MM-DD), in the order they are due, from every list. Answers with at most ${String(dueLimit)}.`,
+      effect: ActionEffect.Read,
+      input: dueInput,
+      run: async (input: DueTodosActionInput): Promise<ReadonlyArray<Todo>> =>
+        selectDueTodos(await this.todos.listTodos({}), input.from, input.to).slice(0, dueLimit),
+    });
     registry.register<CreateTodoActionInput, Todo>({
       name: 'todos.create-todo',
       part: OrbitPartName.Todos,
       title: 'Create to-do',
       description:
-        'Adds a to-do to a list (the first list when no listId is given), with optional notes, due day and time (due.date YYYY-MM-DD, due.time HH:MM), reminder, repeat, priority, flag, tags and steps. Answers with the new to-do.',
+        'Adds a to-do to a list (the first list when no listId is given), with optional notes, due day and time (due.date YYYY-MM-DD, due.time HH:MM), reminder, repeat, priority, flag, tags, steps and source (the email or web page it was made from, which the user can open from the to-do). Answers with the new to-do.',
       effect: ActionEffect.Change,
       input: createInput,
       run: async (input: CreateTodoActionInput): Promise<Todo> =>

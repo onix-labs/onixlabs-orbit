@@ -56,4 +56,13 @@ describe('MenuCommandRouter', (): void => {
     expect(router.url).toBe('/browser');
     expect(bridge.browser.opened).toEqual([{ isPrivate: false }]);
   });
+
+  it('opens the quick-add window for Quick Add To-do, staying where it is', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    await router.navigateByUrl('/notes');
+    bridge.chooseMenuCommand(MenuCommand.QuickAddTodo);
+    await settle();
+    expect(router.url).toBe('/notes');
+    expect(bridge.todos.quickAddShown).toEqual([true]);
+  });
 });

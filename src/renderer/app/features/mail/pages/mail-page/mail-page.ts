@@ -66,6 +66,7 @@ import type { MailSearchFilters } from '@shared/mail/mail-search-filters';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import type { MailtoDraft } from '@shared/mail/mailto-draft';
@@ -106,11 +107,13 @@ import { MailShortcut } from '../../services/mail-shortcut';
 import { mailShortcutForKey } from '../../services/mail-shortcut-for-key';
 import { mailCategoryNames } from '../../services/mail-category-names';
 import { MailStore } from '../../services/mail-store';
+import { attachedEmail } from '../../services/attached-email';
 import { hasFilters } from '../../services/has-filters';
 import { periodStart } from '../../services/period-start';
 import { RecentSearches } from '../../services/recent-searches';
 import { SearchPeriod } from '../../services/search-period';
 import { SearchScope } from '../../services/search-scope';
+import { newEventQueryOf } from './new-event-query-of';
 import type { SearchFormControls } from './search-form-controls';
 
 /**
@@ -151,6 +154,8 @@ const nearEndPixels: number = 1200;
 })
 export class MailPage implements OnInit {
   protected readonly assistantPart: OrbitPartName = OrbitPartName.Mail;
+  /** The open email, which the Ask button attaches to the question. */
+  protected readonly openEmail: Signal<AttachedItem | undefined>;
   protected readonly sizes: WritableSignal<ReadonlyArray<number>> = signal<ReadonlyArray<number>>([232, 380]);
   protected readonly settingsPath: AppPath = AppPath.Settings;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
@@ -230,6 +235,9 @@ export class MailPage implements OnInit {
     private readonly bridge: OrbitBridge,
     formBuilder: NonNullableFormBuilder,
   ) {
+    this.openEmail = computed<AttachedItem | undefined>((): AttachedItem | undefined =>
+      attachedEmail(store.shownMessage()),
+    );
     this.shown = computed<string>((): string => {
       const view: ListView = store.view();
       if (view.isUnreadOnly) {
@@ -360,6 +368,14 @@ export class MailPage implements OnInit {
     this.resetFilters();
     this.searchForm.controls.query.setValue('');
     await this.store.selectFolder(folder);
+  }
+
+  /** Opens the calendar's event window for a new event made from the open message. */
+  protected async newEventFromMessage(): Promise<void> {
+    const message: MailMessage | undefined = this.store.message();
+    if (message !== undefined) {
+      await this.router.navigate(['/', AppPath.Calendar], { queryParams: newEventQueryOf(message) });
+    }
   }
 
   protected async open(message: MailMessageSummary): Promise<void> {

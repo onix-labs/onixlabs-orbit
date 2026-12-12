@@ -5,6 +5,7 @@ import { repeatRuleSchema } from './repeat-rule-schema';
 import type { TodoDraft } from './todo-draft';
 import { todoDueSchema } from './todo-due-schema';
 import { TodoPriority } from './todo-priority';
+import { todoSourceSchema } from './todo-source-schema';
 import { todoStepDraftSchema } from './todo-step-draft-schema';
 import { todoTagSchema } from './todo-tag-schema';
 
@@ -24,4 +25,5 @@ export const todoDraftSchema: ZodType<TodoDraft> = z.strictObject({
   tags: z.array(todoTagSchema).max(50).optional(),
   steps: z.array(todoStepDraftSchema).max(500).optional(),
   section: z.string().trim().min(1).max(200).optional(),
+  source: todoSourceSchema.optional(),
 });

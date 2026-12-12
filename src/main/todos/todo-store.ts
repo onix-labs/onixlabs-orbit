@@ -13,6 +13,8 @@ import type { TodoSection } from '@shared/todos/todo-section';
 import type { TodoSectionId } from '@shared/todos/todo-section-id';
 import type { TodoStep } from '@shared/todos/todo-step';
 import { todoStepSchema } from '@shared/todos/todo-step-schema';
+import type { TodoSource } from '@shared/todos/todo-source';
+import { todoSourceSchema } from '@shared/todos/todo-source-schema';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import { z, type ZodSafeParseResult, type ZodType } from 'zod';
@@ -34,7 +36,7 @@ const fieldTimesSchema: ZodType<FieldTimes> = z.partialRecord(z.enum(TodoField),
 
 const todoColumns: string = `id, list_id, title, notes, due_date, due_time, due_time_zone, reminder_at, repeat_rule,
   priority, is_flagged, completed_at, is_archived, sort_order, tags, steps, field_times, created_at, updated_at,
-  start_date, section_id`;
+  source, start_date, section_id`;
 
 // Records a change for a linked list's push; a list that is not linked keeps no change log.
 const recordChangeSql: string = `INSERT INTO todo_changes (list_id, todo_id, remote_id, is_deleted, changed_at)
@@ -215,14 +217,14 @@ export class TodoStore {
       statements.push(...this.removalStatements(previousListId, todo.id, todo.updatedAt));
     }
     statements.push({
-      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET list_id = excluded.list_id, title = excluded.title, notes = excluded.notes,
           due_date = excluded.due_date, due_time = excluded.due_time, due_time_zone = excluded.due_time_zone,
           reminder_at = excluded.reminder_at, repeat_rule = excluded.repeat_rule, priority = excluded.priority,
           is_flagged = excluded.is_flagged, completed_at = excluded.completed_at, is_archived = excluded.is_archived,
           sort_order = excluded.sort_order, tags = excluded.tags, steps = excluded.steps,
-          field_times = excluded.field_times, updated_at = excluded.updated_at, start_date = excluded.start_date,
-          section_id = excluded.section_id,
+          field_times = excluded.field_times, updated_at = excluded.updated_at, source = excluded.source,
+          start_date = excluded.start_date, section_id = excluded.section_id,
           reminder_fired_at = CASE WHEN todos.reminder_at IS excluded.reminder_at THEN todos.reminder_fired_at END,
           due_posted_at = CASE WHEN todos.due_date IS excluded.due_date AND todos.due_time IS excluded.due_time
             AND todos.due_time_zone IS excluded.due_time_zone THEN todos.due_posted_at END`,
@@ -246,6 +248,7 @@ export class TodoStore {
         JSON.stringify(fieldTimes),
         todo.createdAt,
         todo.updatedAt,
+        todo.source === undefined ? null : JSON.stringify(todo.source),
         todo.startDate ?? null,
         todo.sectionId ?? null,
       ],
@@ -593,6 +596,8 @@ export class TodoStore {
       order: this.number(row['sort_order']),
       steps: this.readJson(row['steps'], stepsSchema, []),
       tags: this.readJson(row['tags'], tagsSchema, []),
+      // A source that no longer checks out (changed outside Orbit) is dropped, never opened.
+      source: this.readJson<TodoSource | undefined>(row['source'], todoSourceSchema, undefined),
       createdAt: this.text(row['created_at']),
       updatedAt: this.text(row['updated_at']),
     };

@@ -483,6 +483,7 @@ export class TodoService {
         isCompleted: step.isCompleted ?? false,
       })),
       tags: [...new Set<string>(draft.tags ?? [])],
+      ...(draft.source === undefined ? {} : { source: draft.source }),
       createdAt: now,
       updatedAt: now,
     };

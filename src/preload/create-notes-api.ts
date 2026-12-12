@@ -4,6 +4,16 @@ import type { LinksRenamed } from '@shared/notes/links-renamed';
 import type { LinksRenamedListener } from '@shared/notes/links-renamed-listener';
 import type { UndoLinksRenamedRequest } from '@shared/notes/undo-links-renamed-request';
 import { addAttachmentContract } from '@shared/ipc/contracts/add-attachment-contract';
+import { addFileAttachmentContract } from '@shared/ipc/contracts/add-file-attachment-contract';
+import { attachmentUsageContract } from '@shared/ipc/contracts/attachment-usage-contract';
+import { chooseAttachmentsContract } from '@shared/ipc/contracts/choose-attachments-contract';
+import { getAttachmentContract } from '@shared/ipc/contracts/get-attachment-contract';
+import { openNoteAttachmentContract } from '@shared/ipc/contracts/open-note-attachment-contract';
+import { previewNoteAttachmentContract } from '@shared/ipc/contracts/preview-note-attachment-contract';
+import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
+import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 import { createNoteContract } from '@shared/ipc/contracts/create-note-contract';
 import { createNotebookContract } from '@shared/ipc/contracts/create-notebook-contract';
 import { deleteNoteContract } from '@shared/ipc/contracts/delete-note-contract';
@@ -11,6 +21,18 @@ import { deleteNotebookContract } from '@shared/ipc/contracts/delete-notebook-co
 import { emptyTrashContract } from '@shared/ipc/contracts/empty-trash-contract';
 import { exportNoteContract } from '@shared/ipc/contracts/export-note-contract';
 import { exportNotesContract } from '@shared/ipc/contracts/export-notes-contract';
+import { printNoteContract } from '@shared/ipc/contracts/print-note-contract';
+import { createFromTemplateContract } from '@shared/ipc/contracts/create-from-template-contract';
+import { deleteTemplateContract } from '@shared/ipc/contracts/delete-template-contract';
+import { listTemplatesContract } from '@shared/ipc/contracts/list-templates-contract';
+import { saveTemplateContract } from '@shared/ipc/contracts/save-template-contract';
+import { openDailyNoteContract } from '@shared/ipc/contracts/open-daily-note-contract';
+import { setDailyTemplateContract } from '@shared/ipc/contracts/set-daily-template-contract';
+import type { DailyTemplateRequest } from '@shared/notes/daily-template-request';
+import type { CreateFromTemplateRequest } from '@shared/notes/create-from-template-request';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import type { SaveTemplateRequest } from '@shared/notes/save-template-request';
+import type { TemplateRequest } from '@shared/notes/template-request';
 import { findNoteContract } from '@shared/ipc/contracts/find-note-contract';
 import { getNoteContract } from '@shared/ipc/contracts/get-note-contract';
 import { getRevisionContract } from '@shared/ipc/contracts/get-revision-contract';
@@ -107,6 +129,13 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const importNotes: Invoker<ImportNotesRequest, ImportResult | undefined> = createInvoker(port, importNotesContract);
   const exportNotes: Invoker<ExportNotesRequest, ExportResult | undefined> = createInvoker(port, exportNotesContract);
   const exportNote: Invoker<ExportNoteRequest, ExportResult | undefined> = createInvoker(port, exportNoteContract);
+  const printNote: Invoker<NoteRequest, boolean> = createInvoker(port, printNoteContract);
+  const listTemplates: Invoker<undefined, ReadonlyArray<NoteTemplate>> = createInvoker(port, listTemplatesContract);
+  const saveTemplate: Invoker<SaveTemplateRequest, NoteTemplate> = createInvoker(port, saveTemplateContract);
+  const deleteTemplate: Invoker<TemplateRequest, boolean> = createInvoker(port, deleteTemplateContract);
+  const createFromTemplate: Invoker<CreateFromTemplateRequest, Note> = createInvoker(port, createFromTemplateContract);
+  const openDailyNote: Invoker<undefined, Note> = createInvoker(port, openDailyNoteContract);
+  const setDailyTemplate: Invoker<DailyTemplateRequest, boolean> = createInvoker(port, setDailyTemplateContract);
   const onNotesChanged: Subscriber<NotesChanged> = createSubscriber(port, notesChangedContract);
   const getMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, getNotesMirrorContract);
   const chooseMirrorFolder: Invoker<undefined, NotesMirrorStatus> = createInvoker(
@@ -117,6 +146,21 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const onMirrorChanged: Subscriber<NotesMirrorStatus> = createSubscriber(port, notesMirrorChangedContract);
   const undoLinksRenamed: Invoker<UndoLinksRenamedRequest, number> = createInvoker(port, undoLinksRenamedContract);
   const onLinksRenamed: Subscriber<LinksRenamed> = createSubscriber(port, notesLinksRenamedContract);
+  const addFileAttachment: Invoker<AddFileAttachmentRequest, Attachment> = createInvoker(
+    port,
+    addFileAttachmentContract,
+  );
+  const chooseAttachments: Invoker<undefined, ReadonlyArray<Attachment>> = createInvoker(
+    port,
+    chooseAttachmentsContract,
+  );
+  const getAttachment: Invoker<AttachmentRequest, Attachment | undefined> = createInvoker(port, getAttachmentContract);
+  const openAttachment: Invoker<OpenNoteAttachmentRequest, OpenNoteAttachmentResult> = createInvoker(
+    port,
+    openNoteAttachmentContract,
+  );
+  const previewAttachment: Invoker<AttachmentRequest, boolean> = createInvoker(port, previewNoteAttachmentContract);
+  const getAttachmentUsage: Invoker<undefined, AttachmentUsage> = createInvoker(port, attachmentUsageContract);
   return {
     listNotes: async (request: ListNotesRequest): Promise<ReadonlyArray<NoteSummary>> => listNotes(request),
     getNote: async (request: NoteRequest): Promise<Note | undefined> => getNote(request),
@@ -141,6 +185,13 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     importNotes: async (request: ImportNotesRequest): Promise<ImportResult | undefined> => importNotes(request),
     exportNotes: async (request: ExportNotesRequest): Promise<ExportResult | undefined> => exportNotes(request),
     exportNote: async (request: ExportNoteRequest): Promise<ExportResult | undefined> => exportNote(request),
+    printNote: async (request: NoteRequest): Promise<boolean> => printNote(request),
+    listTemplates: async (): Promise<ReadonlyArray<NoteTemplate>> => listTemplates(undefined),
+    saveTemplate: async (request: SaveTemplateRequest): Promise<NoteTemplate> => saveTemplate(request),
+    deleteTemplate: async (request: TemplateRequest): Promise<boolean> => deleteTemplate(request),
+    createFromTemplate: async (request: CreateFromTemplateRequest): Promise<Note> => createFromTemplate(request),
+    openDailyNote: async (): Promise<Note> => openDailyNote(undefined),
+    setDailyTemplate: async (request: DailyTemplateRequest): Promise<boolean> => setDailyTemplate(request),
     onChanged: (listener: NotesChangedListener): Unsubscribe => onNotesChanged(listener),
     getMirror: async (): Promise<NotesMirrorStatus> => getMirror(undefined),
     chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),
@@ -148,5 +199,12 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     onMirrorChanged: (listener: NotesMirrorStatusListener): Unsubscribe => onMirrorChanged(listener),
     undoLinksRenamed: async (request: UndoLinksRenamedRequest): Promise<number> => undoLinksRenamed(request),
     onLinksRenamed: (listener: LinksRenamedListener): Unsubscribe => onLinksRenamed(listener),
+    addFileAttachment: async (request: AddFileAttachmentRequest): Promise<Attachment> => addFileAttachment(request),
+    chooseAttachments: async (): Promise<ReadonlyArray<Attachment>> => chooseAttachments(undefined),
+    getAttachment: async (request: AttachmentRequest): Promise<Attachment | undefined> => getAttachment(request),
+    openAttachment: async (request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult> =>
+      openAttachment(request),
+    previewAttachment: async (request: AttachmentRequest): Promise<boolean> => previewAttachment(request),
+    getAttachmentUsage: async (): Promise<AttachmentUsage> => getAttachmentUsage(undefined),
   };
 }

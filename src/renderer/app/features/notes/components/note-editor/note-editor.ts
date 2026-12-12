@@ -28,6 +28,7 @@ import { Toolbar } from '@pebble/components/toolbar/toolbar';
 import { Tooltip } from '@pebble/components/tooltip/tooltip';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { countWords } from '@shared/notes/count-words';
 import { deriveTitle } from '@shared/notes/derive-title';
@@ -38,6 +39,9 @@ import { noteLimits } from '@shared/notes/note-limits';
 import type { NoteLink } from '@shared/notes/note-link';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import { titleKey } from '@shared/notes/title-key';
+import { firstValueFrom } from 'rxjs';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotebookNode } from '../../services/notebook-node';
 import { normalizeTags } from '@shared/notes/normalize-tags';
@@ -55,11 +59,14 @@ import type { LinkQuery } from '../../editing/link-query';
 import type { MarkdownCommand } from '../../editing/markdown-command';
 import type { TextEdit } from '../../editing/text-edit';
 import { EditorMode } from '../../services/editor-mode';
+import { NoteAttachments } from '../../services/note-attachments';
 import type { NoteDraft } from '../../services/note-draft';
 import { NotesStore } from '../../services/notes-store';
 import { SaveState } from '../../services/save-state';
 import { LinkSuggestions } from '../link-suggestions/link-suggestions';
 import { MarkdownPreview } from '../markdown-preview/markdown-preview';
+import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
+import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
 import { RevisionSheet } from '../revision-sheet/revision-sheet';
 
 const day: number = 24 * 60 * 60 * 1000;
@@ -68,7 +75,7 @@ const modeValues: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Spli
 /**
  * The third pane: the open note's title, notebook and tags, a Markdown source editor with a
  * formatting toolbar and shortcuts, a live preview beside it (or instead of it), `[[` link
- * suggestions, pasted and dropped images, the word count and where saving has got to.
+ * suggestions, pasted and dropped images, attached files, the word count and where saving has got to.
  */
 @Component({
   selector: 'app-note-editor',
@@ -136,8 +143,10 @@ export class NoteEditor {
 
   public constructor(
     private readonly store: NotesStore,
+    private readonly attachments: NoteAttachments,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
+    private readonly dialogs: PebbleDialog,
   ) {
     this.note = store.current;
     this.draft = store.draft;
@@ -199,6 +208,42 @@ export class NoteEditor {
 
   protected async exportAs(format: NoteExportFormat): Promise<void> {
     await this.store.exportNote(format);
+  }
+
+  protected async print(): Promise<void> {
+    await this.store.printNote();
+  }
+
+  protected async saveAsTemplate(): Promise<void> {
+    const data: NotebookNameData = {
+      heading: 'Save as template',
+      name: this.note()?.title ?? '',
+      confirmLabel: 'Save',
+      placeholder: 'Weekly review',
+    };
+    const name: string | undefined = await firstValueFrom(
+      this.dialogs.open<string, NotebookNameData, NotebookNameDialog>(NotebookNameDialog, {
+        data,
+        label: data.heading,
+        width: '26rem',
+      }).closed,
+    );
+    if (name === undefined) {
+      return;
+    }
+    const isTaken: boolean = this.store
+      .templates()
+      .some((template: NoteTemplate): boolean => titleKey(template.name) === titleKey(name));
+    const confirmed: boolean =
+      !isTaken ||
+      (await this.confirm.ask({
+        heading: `Replace the template “${name}”?`,
+        message: 'Notes already made from it stay as they are.',
+        confirmLabel: 'Replace',
+      }));
+    if (confirmed) {
+      await this.store.saveAsTemplate(name);
+    }
   }
 
   protected async move(value: string): Promise<void> {
@@ -334,14 +379,26 @@ export class NoteEditor {
     }
   }
 
+  /** Pictures dropped show in place; any other file becomes a chip that opens it. */
   protected async onDrop(event: DragEvent): Promise<void> {
-    const images: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])].filter((file: File): boolean =>
-      file.type.startsWith('image/'),
-    );
+    const files: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])];
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const images: ReadonlyArray<File> = files.filter((file: File): boolean => file.type.startsWith('image/'));
+    const others: ReadonlyArray<File> = files.filter((file: File): boolean => !file.type.startsWith('image/'));
     if (images.length > 0) {
-      event.preventDefault();
       await this.insertImages(images);
     }
+    if (others.length > 0) {
+      await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.attach(others));
+    }
+  }
+
+  /** The toolbar's Attach Files button: the main process shows the file chooser. */
+  protected async chooseFiles(): Promise<void> {
+    await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.choose());
   }
 
   private async insertImages(images: ReadonlyArray<File>): Promise<void> {
@@ -354,17 +411,36 @@ export class NoteEditor {
       for (const image of images) {
         pieces.push(await this.store.attachImage(image, image.name === '' ? 'Pasted image' : image.name));
       }
-      const edit: TextEdit = this.editOf(area);
-      const inserted: string = pieces.join('\n');
-      const caret: number = edit.selectionStart + inserted.length;
-      this.write(area, {
-        text: `${edit.text.slice(0, edit.selectionStart)}${inserted}${edit.text.slice(edit.selectionEnd)}`,
-        selectionStart: caret,
-        selectionEnd: caret,
-      });
+      this.insert(area, pieces);
     } catch {
       this.toasts.show('That image could not be added.', Intent.Danger);
     }
+  }
+
+  private async insertFiles(keep: () => Promise<ReadonlyArray<string>>): Promise<void> {
+    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
+    if (area === undefined || this.isReadOnly()) {
+      return;
+    }
+    try {
+      this.insert(area, await keep());
+    } catch {
+      this.toasts.show('That file could not be attached.', Intent.Danger);
+    }
+  }
+
+  private insert(area: HTMLTextAreaElement, pieces: ReadonlyArray<string>): void {
+    if (pieces.length === 0) {
+      return;
+    }
+    const edit: TextEdit = this.editOf(area);
+    const inserted: string = pieces.join('\n');
+    const caret: number = edit.selectionStart + inserted.length;
+    this.write(area, {
+      text: `${edit.text.slice(0, edit.selectionStart)}${inserted}${edit.text.slice(edit.selectionEnd)}`,
+      selectionStart: caret,
+      selectionEnd: caret,
+    });
   }
 
   private handleSuggestionKey(event: KeyboardEvent): boolean {

@@ -12,4 +12,5 @@ export const updateAgentRequestSchema: ZodType<UpdateAgentRequest> = z.strictObj
   enabled: z.boolean(),
   connectionId: z.union([aiConnectionIdSchema, z.undefined()]),
   model: z.union([z.string().trim().min(1).max(200), z.undefined()]),
+  backgroundModel: z.union([z.string().trim().min(1).max(200), z.undefined()]),
 });

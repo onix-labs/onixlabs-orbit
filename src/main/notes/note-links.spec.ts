@@ -162,5 +162,6 @@ describe('Links between notes', (): void => {
       }
     }
     expect(seen.size).toBe(5000);
-  });
+    // Saving 5,000 notes takes over a second alone and several times that when every suite runs at once.
+  }, 60_000);
 });

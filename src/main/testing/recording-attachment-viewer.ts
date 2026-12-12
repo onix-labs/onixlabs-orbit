@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AttachmentViewer } from '../mail/attachments/attachment-viewer';
+import { AttachmentViewer } from '../files/attachment-viewer';
 
 /**
  * {@link AttachmentViewer} that keeps the PDFs it was asked to show and the files dragged out.

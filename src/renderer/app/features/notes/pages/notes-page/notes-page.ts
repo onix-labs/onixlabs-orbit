@@ -15,6 +15,7 @@ import { NoteList } from '../../components/note-list/note-list';
 import { NotesSidebar } from '../../components/notes-sidebar/notes-sidebar';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { NotesStore } from '../../services/notes-store';
+import { listenForToday } from './listen-for-today';
 
 /**
  * Notes: notebooks, tags and pinned notes; the list; the open note. Focus mode leaves only the
@@ -46,7 +47,8 @@ export class NotesPage implements OnInit {
     });
   }
 
-  // File › New (⌘N) brings the user here with `new=1`, once the notes have loaded.
+  // File › New (⌘N) brings the user here with `new=1`, and Today's Note (⇧⌘D) with `today=1`,
+  // once the notes have loaded.
   public ngOnInit(): void {
     void this.startAndListen();
   }
@@ -60,6 +62,9 @@ export class NotesPage implements OnInit {
     await this.store.start();
     listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       void this.store.create();
+    });
+    listenForToday(this.route, this.router, this.destroyRef, (): void => {
+      void this.store.openToday();
     });
   }
 }

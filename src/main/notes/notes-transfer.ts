@@ -13,6 +13,8 @@ import type { NoteExporter } from './export/note-exporter';
 import { safeFileName } from './export/safe-file-name';
 import type { FileEntry } from './files/file-entry';
 import type { NoteFiles } from './files/note-files';
+import type { AppleNotesImporter } from './import/apple/apple-notes-importer';
+import type { EvernoteImporter } from './import/evernote/evernote-importer';
 import type { NoteImporter } from './import/note-importer';
 import type { ZipArchive } from './import/zip-archive';
 import { NotesError } from './notes-error';
@@ -29,6 +31,8 @@ export class NotesTransfer {
     private readonly dialogs: NotesDialogs,
     private readonly files: NoteFiles,
     private readonly importer: NoteImporter,
+    private readonly evernote: EvernoteImporter,
+    private readonly appleNotes: AppleNotesImporter,
     private readonly exporter: NoteExporter,
     private readonly archives: ZipArchive,
     private readonly service: NotesService,
@@ -37,6 +41,12 @@ export class NotesTransfer {
   ) {}
 
   public async importNotes(source: ImportSource, senderId: number): Promise<ImportResult | undefined> {
+    if (source === ImportSource.Evernote) {
+      return this.importEvernote(senderId);
+    }
+    if (source === ImportSource.AppleNotes) {
+      return this.importAppleNotes();
+    }
     const chosen: string | undefined =
       source === ImportSource.Notion
         ? await this.dialogs.chooseNotionExport(senderId)
@@ -62,16 +72,46 @@ export class NotesTransfer {
   }
 
   public async exportNote(id: NoteId, format: NoteExportFormat, senderId: number): Promise<ExportResult | undefined> {
-    const note: Note | undefined = await this.service.getNote(id);
-    if (note === undefined) {
-      throw new NotesError('There is no such note.');
-    }
+    const note: Note = await this.noteOf(id);
     const file: string | undefined = await this.dialogs.chooseExportFile(senderId, safeFileName(note.title), format);
     if (file === undefined) {
       return undefined;
     }
     const result: ExportResult = await this.exporter.exportNote(note, file, format);
     this.dialogs.reveal(result.path);
+    return result;
+  }
+
+  /** Opens the system's print dialog for a note, laid out as its PDF is. */
+  public async printNote(id: NoteId): Promise<void> {
+    await this.exporter.printNote(await this.noteOf(id));
+  }
+
+  private async noteOf(id: NoteId): Promise<Note> {
+    const note: Note | undefined = await this.service.getNote(id);
+    if (note === undefined) {
+      throw new NotesError('There is no such note.');
+    }
+    return note;
+  }
+
+  private async importAppleNotes(): Promise<ImportResult> {
+    const result: ImportResult = await this.service.serially(async (): Promise<ImportResult> =>
+      this.appleNotes.importAll(),
+    );
+    this.notifier.changed(undefined);
+    return result;
+  }
+
+  private async importEvernote(senderId: number): Promise<ImportResult | undefined> {
+    const chosen: ReadonlyArray<string> | undefined = await this.dialogs.chooseEvernoteExports(senderId);
+    if (chosen === undefined) {
+      return undefined;
+    }
+    const result: ImportResult = await this.service.serially(async (): Promise<ImportResult> =>
+      this.evernote.importFiles(chosen),
+    );
+    this.notifier.changed(undefined);
     return result;
   }
 

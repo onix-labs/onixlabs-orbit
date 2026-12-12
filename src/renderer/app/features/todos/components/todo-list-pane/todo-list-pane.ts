@@ -15,12 +15,10 @@ import {
   viewChild,
   type WritableSignal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
-import { Chip } from '@pebble/components/chip/chip';
 import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Icon } from '@pebble/components/icon/icon';
 import { Kbd } from '@pebble/components/kbd/kbd';
@@ -33,9 +31,6 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
-import { describeRepeat } from '@shared/todos/describe-repeat';
-import { parseQuickAdd } from '@shared/todos/parse-quick-add';
-import type { QuickAddResult } from '@shared/todos/quick-add-result';
 import type { Todo } from '@shared/todos/todo';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
@@ -43,7 +38,6 @@ import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
 import type { TodoSection } from '@shared/todos/todo-section';
-import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
@@ -52,12 +46,12 @@ import type { TodoArrangement } from '../../models/todo-arrangement';
 import type { TodoDrop } from '../../models/todo-drop';
 import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
-import { describeDue } from '../../utils/describe-due';
 import { groupBySection } from '../../utils/group-by-section';
 import { groupOverdue } from '../../utils/group-overdue';
 import { todoDropTargetOf } from '../../utils/todo-drop-target-of';
 import { TodoRow } from '../todo-row/todo-row';
-import type { QuickAddControls } from './quick-add-controls';
+import { QuickAddBox } from '../quick-add-box/quick-add-box';
+import type { TodoSearchControls } from './todo-search-controls';
 
 /**
  * The to-dos showing: a heading, quick add (which shows what it understood as you type), search,
@@ -72,7 +66,7 @@ import type { QuickAddControls } from './quick-add-controls';
     CdkDropList,
     CdkDropListGroup,
     Button,
-    Chip,
+    QuickAddBox,
     EmptyState,
     Icon,
     Kbd,
@@ -132,8 +126,7 @@ export class TodoListPane {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly danger: Intent = Intent.Danger;
-  protected readonly info: Intent = Intent.Info;
-  protected readonly form: FormGroup<QuickAddControls>;
+  protected readonly form: FormGroup<TodoSearchControls>;
   protected readonly showDone: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly link: Signal<TodoListLink | undefined> = computed<TodoListLink | undefined>(
     (): TodoListLink | undefined => this.list()?.link,
@@ -146,12 +139,7 @@ export class TodoListPane {
       return this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }];
     },
   );
-  /** What quick add has understood so far, shown as chips under the field. */
-  protected readonly preview: Signal<ReadonlyArray<string>>;
-
-  private readonly quickAddField: Signal<ElementRef<HTMLElement>> = viewChild.required('quickAdd', {
-    read: ElementRef<HTMLElement>,
-  });
+  private readonly quickAddBox: Signal<QuickAddBox> = viewChild.required(QuickAddBox);
   private readonly searchField: Signal<ElementRef<HTMLElement>> = viewChild.required('searchField', {
     read: ElementRef<HTMLElement>,
   });
@@ -160,30 +148,17 @@ export class TodoListPane {
     formBuilder: NonNullableFormBuilder,
     @Inject(DOCUMENT) private readonly document: Document,
   ) {
-    this.form = formBuilder.group<QuickAddControls>({
-      text: formBuilder.control<string>(''),
-      search: formBuilder.control<string>(''),
-    });
-    const text: Signal<string> = toSignal(this.form.controls.text.valueChanges, { initialValue: '' });
-    this.preview = computed<ReadonlyArray<string>>((): ReadonlyArray<string> => this.describe(text()));
+    this.form = formBuilder.group<TodoSearchControls>({ search: formBuilder.control<string>('') });
   }
 
   /** Puts the cursor in quick add (N, ⌘N). */
   public focusQuickAdd(): void {
-    this.quickAddField().nativeElement.querySelector('input')?.focus();
+    this.quickAddBox().focus();
   }
 
   /** Puts the cursor in search (/, ⌘F). */
   public focusSearch(): void {
     this.searchField().nativeElement.querySelector('input')?.focus();
-  }
-
-  protected add(): void {
-    const text: string = this.form.controls.text.value.trim();
-    if (text !== '') {
-      this.added.emit(text);
-    }
-    this.form.controls.text.setValue('');
   }
 
   protected search(): void {
@@ -228,27 +203,5 @@ export class TodoListPane {
       return undefined;
     }
     return this.lists().find((list: TodoListSummary): boolean => list.id === todo.listId)?.name;
-  }
-
-  private describe(text: string): ReadonlyArray<string> {
-    if (text.trim() === '') {
-      return [];
-    }
-    const parsed: QuickAddResult = parseQuickAdd(text, new Date());
-    const parts: Array<string> = [];
-    if (parsed.due !== undefined) {
-      parts.push(describeDue(parsed.due, this.today()));
-    }
-    if (parsed.repeat !== undefined) {
-      parts.push(describeRepeat(parsed.repeat));
-    }
-    if (parsed.priority !== undefined && parsed.priority !== TodoPriority.None) {
-      parts.push(`${parsed.priority} priority`);
-    }
-    if (parsed.isFlagged) {
-      parts.push('Flagged');
-    }
-    parts.push(...parsed.tags.map((tag: string): string => `#${tag}`));
-    return parts;
   }
 }

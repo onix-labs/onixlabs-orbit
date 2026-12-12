@@ -5,9 +5,13 @@ import type { AddConnectionRequest } from '../ai/add-connection-request';
 import type { AgentEventListener } from '../ai/agent-event-listener';
 import type { AgentSummary } from '../ai/agent-summary';
 import type { AiConnection } from '../ai/ai-connection';
+import type { BackgroundBudget } from '../ai/background-budget';
+import type { BackgroundBudgetListener } from '../ai/background-budget-listener';
+import type { BackgroundBudgetStatus } from '../ai/background-budget-status';
 import type { ApprovalAnswer } from '../ai/approval-answer';
 import type { ApprovalRequest } from '../ai/approval-request';
 import type { ApprovalsChangedListener } from '../ai/approvals-changed-listener';
+import type { BranchConversationRequest } from '../ai/branch-conversation-request';
 import type { ConnectionRequest } from '../ai/connection-request';
 import type { ConnectionTestResult } from '../ai/connection-test-result';
 import type { Conversation } from '../ai/conversation';
@@ -33,7 +37,7 @@ import type { Unsubscribe } from './unsubscribe';
 
 /**
  * The AI engine and the agents: connections, Ollama, agents, rules, conversations, approvals,
- * suggestions, the activity log and usage. Keys go in and never come back out.
+ * suggestions, the activity log, usage and the background budget. Keys go in and never come back out.
  */
 export interface AiApi {
   listConnections(): Promise<ReadonlyArray<AiConnection>>;
@@ -55,6 +59,10 @@ export interface AiApi {
   deleteConversation(request: ConversationRequest): Promise<boolean>;
   sendMessage(request: SendMessageRequest): Promise<SendMessageResult>;
   stopRun(request: ConversationRequest): Promise<boolean>;
+  /** Lets the agent go on where it left off (the step limit, a stop or a failure). */
+  continueRun(request: ConversationRequest): Promise<boolean>;
+  /** Asks again from an earlier question, in a new conversation. */
+  branchConversation(request: BranchConversationRequest): Promise<SendMessageResult>;
   onAgentEvent(listener: AgentEventListener): Unsubscribe;
   listApprovals(): Promise<ReadonlyArray<ApprovalRequest>>;
   answerApproval(answer: ApprovalAnswer): Promise<ReadonlyArray<ApprovalRequest>>;
@@ -66,4 +74,7 @@ export interface AiApi {
   listActivity(query: ActivityQuery): Promise<ReadonlyArray<ActivityEntry>>;
   exportActivity(request: ExportActivityRequest): Promise<boolean>;
   getUsage(query: UsageQuery): Promise<ReadonlyArray<UsageRow>>;
+  getBackgroundBudget(): Promise<BackgroundBudgetStatus>;
+  setBackgroundBudget(budget: BackgroundBudget): Promise<BackgroundBudgetStatus>;
+  onBackgroundBudgetChanged(listener: BackgroundBudgetListener): Unsubscribe;
 }

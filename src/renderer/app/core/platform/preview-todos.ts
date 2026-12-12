@@ -2,6 +2,9 @@ import type { DeleteTodoListRequest } from '@shared/todos/delete-todo-list-reque
 import { defaultReminderAt } from '@shared/todos/default-reminder-at';
 import { defaultTodoReminderSettings } from '@shared/todos/default-todo-reminder-settings';
 import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import { defaultQuickAddShortcut } from '@shared/todos/default-quick-add-shortcut';
+import type { QuickAddShortcutState } from '@shared/todos/quick-add-shortcut-state';
+import type { SetQuickAddShortcutRequest } from '@shared/todos/set-quick-add-shortcut-request';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import type { TodosApi } from '@shared/ipc/todos-api';
@@ -86,6 +89,7 @@ export class PreviewTodos implements TodosApi {
   private sections: Array<TodoSection> = [];
   private readonly listeners: Set<TodosChangedListener> = new Set<TodosChangedListener>();
   private reminderSettings: TodoReminderSettings = defaultTodoReminderSettings;
+  private quickAddShortcut: QuickAddShortcutState = { shortcut: defaultQuickAddShortcut, isActive: true };
   private readonly remoteLists: ReadonlyArray<RemoteTodoList> = [
     { id: 'remote-tasks', name: 'Tasks' },
     { id: 'remote-holiday', name: 'Holiday packing' },
@@ -134,6 +138,8 @@ export class PreviewTodos implements TodosApi {
   }
 
   public readonly deletedAtService: Array<TodoListId> = [];
+  /** Sources opened, for tests; the preview has no Mail or browser to show them in. */
+  public readonly openedSources: Array<TodoId> = [];
 
   public async deleteList(request: DeleteTodoListRequest): Promise<TodosOverview> {
     if (request.alsoAtService === true) {
@@ -221,6 +227,15 @@ export class PreviewTodos implements TodosApi {
       this.changed();
     }
     return Promise.resolve({ todo: updated, next });
+  }
+
+  public async openSource(request: TodoRequest): Promise<boolean> {
+    const todo: Todo | undefined = this.todos.find((candidate: Todo): boolean => candidate.id === request.todoId);
+    if (todo?.source === undefined) {
+      return Promise.resolve(false);
+    }
+    this.openedSources.push(todo.id);
+    return Promise.resolve(true);
   }
 
   public async deleteTodo(request: TodoRequest): Promise<TodosOverview> {
@@ -408,6 +423,28 @@ export class PreviewTodos implements TodosApi {
     return this.todos.find((todo: Todo): boolean => todo.id === todoId);
   }
 
+  /** How often the quick-add window was opened and closed, for tests. */
+  public readonly quickAddShown: Array<boolean> = [];
+
+  public async showQuickAdd(): Promise<boolean> {
+    this.quickAddShown.push(true);
+    return Promise.resolve(true);
+  }
+
+  public async closeQuickAdd(): Promise<boolean> {
+    this.quickAddShown.push(false);
+    return Promise.resolve(true);
+  }
+
+  public async getQuickAddShortcut(): Promise<QuickAddShortcutState> {
+    return Promise.resolve(this.quickAddShortcut);
+  }
+
+  public async setQuickAddShortcut(request: SetQuickAddShortcutRequest): Promise<QuickAddShortcutState> {
+    this.quickAddShortcut = { shortcut: request.shortcut, isActive: request.shortcut !== '' };
+    return Promise.resolve(this.quickAddShortcut);
+  }
+
   public async getReminderSettings(): Promise<TodoReminderSettings> {
     return Promise.resolve(this.reminderSettings);
   }
@@ -470,6 +507,7 @@ export class PreviewTodos implements TodosApi {
         isCompleted: step.isCompleted ?? false,
       })),
       tags: [...(draft.tags ?? [])],
+      ...(draft.source === undefined ? {} : { source: draft.source }),
       createdAt: now,
       updatedAt: now,
     };

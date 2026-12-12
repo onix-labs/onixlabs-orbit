@@ -37,6 +37,7 @@ import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
@@ -51,6 +52,9 @@ import { changedFieldsOf } from './mapping/changed-fields-of';
 import { toIcsEventData } from './mapping/to-ics-event-data';
 import { toOccurrence } from './mapping/to-occurrence';
 import { CalendarReadOnlyError } from './providers/subscription/calendar-read-only-error';
+import { buildEventSearchQuery } from './search/build-event-search-query';
+import { nearestOccurrence } from './search/nearest-occurrence';
+import type { SearchHit } from './search/search-hit';
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
@@ -67,12 +71,21 @@ import { unsentVersionOf } from './storage/unsent-version-of';
 import { SyncState } from './storage/sync-state';
 
 const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
+/**
+ * How many matching events a search places on their dates, nearest first, of those that may have
+ * an occurrence to come and of those that have ended: enough for each list, with room for series
+ * whose next date is further off than their place in the queue suggests.
+ */
+const searchCandidates: number = 250;
+/** How many a search shows of those to come, and of those that have been. */
+const searchResults: number = 100;
 
 function isRemote(calendar: CalendarRecord): boolean {
   return (
     calendar.source === CalendarSourceKind.Microsoft ||
     calendar.source === CalendarSourceKind.Google ||
-    calendar.source === CalendarSourceKind.ICloud
+    calendar.source === CalendarSourceKind.ICloud ||
+    calendar.source === CalendarSourceKind.CalDav
   );
 }
 
@@ -202,6 +215,60 @@ export class CalendarService {
         return unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown;
       },
     );
+  }
+
+  /**
+   * The events whose title, location, notes or people contain every word typed, in the calendars
+   * that are switched on: each once (a repeating one at its next occurrence, or its last when it
+   * has ended), those to come apart from those that have been, both nearest to now first.
+   * @param text What the user typed.
+   * @param now The moment, in milliseconds since the epoch.
+   * @returns Returns what was found.
+   */
+  public async searchEvents(text: string, now: number): Promise<SearchEventsResult> {
+    const query: string | undefined = buildEventSearchQuery(text);
+    if (query === undefined) {
+      return { upcoming: [], past: [] };
+    }
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => calendar.isVisible,
+    );
+    const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
+      calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
+    );
+    const [matches, unsaved] = await Promise.all([
+      this.deps.events.search(
+        calendars.map((calendar: CalendarRecord): CalendarId => calendar.id),
+        query,
+        now,
+        searchCandidates,
+      ),
+      this.deps.unsent.failedEventIds(),
+    ]);
+    const zone: string = this.viewTimeZone();
+    const upcoming: Array<SearchHit> = [];
+    const past: Array<SearchHit> = [];
+    for (const match of matches) {
+      const occurrence: ExpandedOccurrence | undefined = nearestOccurrence(match, now, zone);
+      if (occurrence === undefined) {
+        continue;
+      }
+      const shown: CalendarOccurrence = toOccurrence(
+        occurrence,
+        colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+      );
+      const hit: SearchHit = {
+        occurrence: unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown,
+        start: eventTimeRange(shown.start, zone),
+      };
+      (eventTimeRange(shown.end, zone) > now ? upcoming : past).push(hit);
+    }
+    upcoming.sort((left: SearchHit, right: SearchHit): number => left.start - right.start);
+    past.sort((left: SearchHit, right: SearchHit): number => right.start - left.start);
+    return {
+      upcoming: upcoming.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+      past: past.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+    };
   }
 
   /** The invitations still waiting for an answer, from now on. */

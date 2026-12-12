@@ -10,6 +10,8 @@ export enum CalendarSourceKind {
   Google = 'google',
   /** An iCloud calendar, through CalDAV. */
   ICloud = 'icloud',
+  /** A calendar on any other CalDAV server (Fastmail, Nextcloud, a work server), with its own password. */
+  CalDav = 'caldav',
   /** A read-only calendar published at a webcal or https address. */
   Subscribed = 'subscribed',
 }

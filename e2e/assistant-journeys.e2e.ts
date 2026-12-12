@@ -128,3 +128,48 @@ test('never lets sending or deleting run without asking', async (): Promise<void
     await orbit.dispose();
   }
 });
+
+test('“summarise this” from an open email asks about that email', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await setUpMailAgent(orbit);
+    await orbit.window.getByTestId('part-mail').click();
+    await orbit.window.getByTestId('message-row').filter({ hasText: 'Calm interfaces' }).click();
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Issue 142: Calm interfaces');
+
+    await orbit.window.getByTestId('ask-mail').click();
+    const chip: Locator = orbit.window.getByTestId('attachment-chip');
+    await expect(chip).toContainText('Issue 142: Calm interfaces');
+    await ask(orbit, 'Summarise this');
+
+    // The echo repeats what the model was given: the question, then the email, fenced as untrusted.
+    const answer: Locator = orbit.window.getByTestId('message-assistant').last();
+    await expect(answer).toContainText('You said: Summarise this');
+    await expect(answer).toContainText('The user attached the email they have open');
+    await expect(answer).toContainText('source=mail.read-message');
+    await expect(answer).toContainText('Calm interfaces');
+    await expect(orbit.window.getByTestId('message-attachment')).toContainText('Issue 142: Calm interfaces');
+    await expect(chip).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('the attached item can be taken off before asking', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await setUpMailAgent(orbit);
+    await orbit.window.getByTestId('part-mail').click();
+    await orbit.window.getByTestId('message-row').filter({ hasText: 'Calm interfaces' }).click();
+    await orbit.window.getByTestId('ask-mail').click();
+    await orbit.window.getByTestId('attachment-chip').getByRole('button').click();
+    await expect(orbit.window.getByTestId('attachment-chip')).toHaveCount(0);
+
+    await ask(orbit, 'Hello there');
+
+    await expect(orbit.window.getByTestId('message-assistant').last()).toHaveText('You said: Hello there');
+    await expect(orbit.window.getByTestId('message-attachment')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});

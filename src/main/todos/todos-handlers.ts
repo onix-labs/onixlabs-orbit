@@ -13,6 +13,7 @@ import { linkListTodosContract } from '@shared/ipc/contracts/link-list-todos-con
 import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
 import { listTodosTodosContract } from '@shared/ipc/contracts/list-todos-todos-contract';
 import { moveListTodosContract } from '@shared/ipc/contracts/move-list-todos-contract';
+import { openSourceTodosContract } from '@shared/ipc/contracts/open-source-todos-contract';
 import { reorderListsTodosContract } from '@shared/ipc/contracts/reorder-lists-todos-contract';
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
 import { renameTagTodosContract } from '@shared/ipc/contracts/rename-tag-todos-contract';
@@ -62,6 +63,7 @@ import type { IpcRegistry } from '../ipc/ipc-registry';
 import type { TodoTransfer } from './files/todo-transfer';
 import type { TodoSyncEngine } from './sync/todo-sync-engine';
 import type { TodoService } from './todo-service';
+import type { TodoSourceOpener } from './todo-source-opener';
 
 /**
  * Answers the to-dos part's requests.
@@ -71,6 +73,7 @@ export class TodosHandlers {
     private readonly todos: TodoService,
     private readonly sync: TodoSyncEngine,
     private readonly transfer: TodoTransfer,
+    private readonly sources: TodoSourceOpener,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -108,6 +111,9 @@ export class TodosHandlers {
       await this.todos.deleteTodo(request.todoId);
       return this.todos.overview();
     });
+    registry.handle(openSourceTodosContract, async (request: TodoRequest): Promise<boolean> =>
+      this.sources.open((await this.todos.getTodo(request.todoId)).source),
+    );
     registry.handle(reorderTodosTodosContract, async (request: ReorderTodosRequest): Promise<TodosOverview> => {
       await this.todos.reorderTodos(request.todoIds);
       return this.todos.overview();

@@ -33,6 +33,8 @@ import type { TodosOverview } from '../todos/todos-overview';
 import type { UpdateTodoListRequest } from '../todos/update-todo-list-request';
 import type { UpdateTodoRequest } from '../todos/update-todo-request';
 import type { TodosChangedListener } from '../todos/todos-changed-listener';
+import type { QuickAddShortcutState } from '../todos/quick-add-shortcut-state';
+import type { SetQuickAddShortcutRequest } from '../todos/set-quick-add-shortcut-request';
 import type { Unsubscribe } from './unsubscribe';
 
 /**
@@ -73,6 +75,16 @@ export interface TodosApi {
   deleteSection(request: TodoSectionRequest): Promise<TodosOverview>;
   /** Puts a list's sections in a new order. */
   reorderSections(request: ReorderTodoSectionsRequest): Promise<TodosOverview>;
+  /** Opens the email or web page a to-do was made from; answers whether it could. */
+  openSource(request: TodoRequest): Promise<boolean>;
+  /** Opens the small quick-add window over whatever is in front. */
+  showQuickAdd(): Promise<boolean>;
+  /** Closes the quick-add window (from inside it). */
+  closeQuickAdd(): Promise<boolean>;
+  /** Reads the shortcut that opens quick add over any app. */
+  getQuickAddShortcut(): Promise<QuickAddShortcutState>;
+  /** Changes or turns off (`''`) that shortcut. */
+  setQuickAddShortcut(request: SetQuickAddShortcutRequest): Promise<QuickAddShortcutState>;
   /** Lists the services a list can be linked to, and whether each can be used now. */
   getLinkServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>>;
   /** Lists the lists a service has, to link to or import. */

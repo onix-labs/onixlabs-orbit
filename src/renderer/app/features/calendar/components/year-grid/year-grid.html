@@ -1,0 +1,39 @@
+<div class="year" data-testid="year-grid">
+  @for (month of months(); track month.key) {
+    <section class="year__month" [attr.aria-label]="month.heading">
+      <button
+        type="button"
+        class="year__heading"
+        [attr.data-testid]="'year-month-' + month.key"
+        (click)="pickMonth.emit(month.first)"
+      >
+        {{ month.heading }}
+      </button>
+      <div class="year__days" role="grid">
+        @for (weekday of weekdays(); track weekday.key) {
+          <abbr class="year__weekday" [attr.title]="weekday.long">{{ weekday.short }}</abbr>
+        }
+        @for (day of month.days; track day.key) {
+          @if (day.isInMonth) {
+            <button
+              type="button"
+              class="year__day"
+              [class.year__day--today]="day.isToday"
+              [class.year__day--busy-1]="day.busyLevel === 1"
+              [class.year__day--busy-2]="day.busyLevel === 2"
+              [class.year__day--busy-3]="day.busyLevel === 3"
+              [attr.aria-label]="day.ariaLabel"
+              [attr.aria-current]="day.isToday ? 'date' : null"
+              [attr.data-testid]="'year-day-' + day.key"
+              (click)="pickDay.emit(day.date)"
+            >
+              {{ day.label }}
+            </button>
+          } @else {
+            <span class="year__blank" aria-hidden="true"></span>
+          }
+        }
+      </div>
+    </section>
+  }
+</div>

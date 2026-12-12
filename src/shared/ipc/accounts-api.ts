@@ -1,5 +1,7 @@
 import type { AccountRequest } from '../accounts/account-request';
 import type { AddAccountRequest } from '../accounts/add-account-request';
+import type { ConnectCalDavRequest } from '../accounts/connect-caldav-request';
+import type { ConnectCalDavResult } from '../accounts/connect-caldav-result';
 import type { ConnectICloudRequest } from '../accounts/connect-icloud-request';
 import type { ConnectMailServerRequest } from '../accounts/connect-mail-server-request';
 import type { GuessMailServersRequest } from '../mail/guess-mail-servers-request';
@@ -25,6 +27,8 @@ export interface AccountsApi {
   connectMailServer(request: ConnectMailServerRequest): Promise<SignInResult>;
   /** The servers Orbit suggests for an address. */
   guessMailServers(request: GuessMailServersRequest): Promise<MailServerGuess>;
+  /** Adds any other calendar account over CalDAV, or signs one in again, once its server finds the calendars. */
+  connectCalDav(request: ConnectCalDavRequest): Promise<ConnectCalDavResult>;
   cancelSignIn(): Promise<boolean>;
   remove(request: AccountRequest): Promise<boolean>;
   getSignInSettings(): Promise<SignInSettings>;

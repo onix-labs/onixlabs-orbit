@@ -159,6 +159,12 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   public readonly selection: Signal<MailboxSelection>;
   public readonly query: Signal<string>;
   public readonly message: Signal<MailMessage | undefined>;
+  /**
+   * The message the reading pane is about: the one being opened while it loads, else the open one.
+   * While the clicked message loads, the previous one is still in `message`, so anything that acts
+   * on "the email the user is looking at" (the assistant's Ask) reads this instead.
+   */
+  public readonly shownMessage: Signal<MailMessageSummary | undefined>;
   public readonly isLoading: Signal<boolean>;
   public readonly isOpening: Signal<boolean>;
   public readonly error: Signal<string | undefined>;
@@ -251,6 +257,10 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     ReadonlyArray<MailMessageSummary>
   >([]);
   private readonly openMessage: WritableSignal<MailMessage | undefined> = signal<MailMessage | undefined>(undefined);
+  /** The message last asked to open, until it has opened or failed to. */
+  private readonly requested: WritableSignal<Pick<MailMessageSummary, 'accountId' | 'id'> | undefined> = signal<
+    Pick<MailMessageSummary, 'accountId' | 'id'> | undefined
+  >(undefined);
   private readonly loading: WritableSignal<boolean> = signal<boolean>(false);
   private readonly opening: WritableSignal<boolean> = signal<boolean>(false);
   private readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
@@ -387,6 +397,20 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     this.selection = this.chosen.asReadonly();
     this.query = this.searchQuery.asReadonly();
     this.message = this.openMessage.asReadonly();
+    this.shownMessage = computed<MailMessageSummary | undefined>((): MailMessageSummary | undefined => {
+      const open: MailMessage | undefined = this.openMessage();
+      const wanted: Pick<MailMessageSummary, 'accountId' | 'id'> | undefined = this.requested();
+      if (wanted === undefined || (open?.id === wanted.id && open.accountId === wanted.accountId)) {
+        return open;
+      }
+      // Never the previous message: if the one loading is not listed, there is nothing to name yet.
+      return [
+        ...this.rows().flatMap((row: MailConversation): ReadonlyArray<MailMessageSummary> => row.messages),
+        ...this.threadList(),
+      ].find(
+        (message: MailMessageSummary): boolean => message.id === wanted.id && message.accountId === wanted.accountId,
+      );
+    });
     this.isLoading = this.loading.asReadonly();
     this.isOpening = this.opening.asReadonly();
     this.error = this.failure.asReadonly();
@@ -523,6 +547,7 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    */
   public async open(summary: Pick<MailMessageSummary, 'accountId' | 'id'>): Promise<void> {
     this.opening.set(true);
+    this.requested.set({ accountId: summary.accountId, id: summary.id });
     try {
       const message: MailMessage = await this.bridge.mail.getMessage({
         accountId: summary.accountId,
@@ -540,6 +565,10 @@ export class MailStore implements OnDestroy, ComposeOutbox {
       this.toasts.show('Orbit could not open that message.', Intent.Danger);
     } finally {
       this.opening.set(false);
+      // A later click may already be loading another message; that one is still the one shown.
+      if (this.requested()?.id === summary.id && this.requested()?.accountId === summary.accountId) {
+        this.requested.set(undefined);
+      }
     }
   }
 

@@ -4,6 +4,7 @@ import type { TodoId } from './todo-id';
 import type { TodoListId } from './todo-list-id';
 import type { TodoPriority } from './todo-priority';
 import type { TodoSectionId } from './todo-section-id';
+import type { TodoSource } from './todo-source';
 import type { TodoStep } from './todo-step';
 
 /**
@@ -39,6 +40,8 @@ export interface Todo {
   readonly order: number;
   readonly steps: ReadonlyArray<TodoStep>;
   readonly tags: ReadonlyArray<string>;
+  /** The email or web page it was made from, if it was. */
+  readonly source?: TodoSource | undefined;
   readonly createdAt: string;
   readonly updatedAt: string;
 }

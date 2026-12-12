@@ -83,27 +83,9 @@
     <pebble-notice [intent]="danger" heading="The last sync failed">{{ error }}</pebble-notice>
   }
 
-  <form class="pane__forms" [formGroup]="form">
-    <div class="pane__quick-add">
-      <pebble-text-field
-        #quickAdd
-        (keydown.enter)="$event.preventDefault(); add()"
-        label="Add a to-do"
-        hideLabel
-        icon="plus"
-        placeholder="Add a to-do: “Call mum tomorrow 5pm !high #family”"
-        formControlName="text"
-        data-testid="quick-add"
-      />
-      @if (preview().length > 0) {
-        <div class="pane__preview" aria-live="polite" data-testid="quick-add-preview">
-          @for (part of preview(); track part) {
-            <pebble-chip [intent]="info">{{ part }}</pebble-chip>
-          }
-        </div>
-      }
-    </div>
-    <div class="pane__search">
+  <div class="pane__forms">
+    <app-quick-add-box [lists]="lists()" [today]="today()" (added)="added.emit($event)" />
+    <form class="pane__search" [formGroup]="form">
       <pebble-text-field
         #searchField
         (keydown.escape)="clearSearch()"
@@ -116,8 +98,8 @@
         data-testid="todo-search"
         (input)="search()"
       />
-    </div>
-  </form>
+    </form>
+  </div>
 
   <div class="pane__scroll">
     @if (todos().length === 0 && sections().length === 0) {

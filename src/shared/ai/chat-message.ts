@@ -1,3 +1,4 @@
+import type { ChatAttachment } from './chat-attachment';
 import type { ChatReplay } from './chat-replay';
 import type { ChatRole } from './chat-role';
 import type { ChatToolCall } from './chat-tool-call';
@@ -14,4 +15,14 @@ export interface ChatMessage {
   readonly toolResults: ReadonlyArray<ChatToolResult>;
   readonly replay: ChatReplay | undefined;
   readonly at: string;
+  /**
+   * Set on an answer cut short when the run failed or was stopped: what had arrived is kept for the
+   * user, but it is never sent back to the model.
+   */
+  readonly incomplete?: boolean | undefined;
+  /**
+   * What the user attached to this message. Optional because messages saved before attachments
+   * existed have no such key.
+   */
+  readonly attachment?: ChatAttachment | undefined;
 }

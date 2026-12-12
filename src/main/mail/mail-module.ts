@@ -11,8 +11,8 @@ import { MailOutboxStore } from './outbox/mail-outbox-store';
 import { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
 import { MailStorageHandlers } from './outbox/mail-storage-handlers';
 import { mailOutboxRefusedContract } from '@shared/ipc/contracts/mail-outbox-refused-contract';
-import { ElectronAttachmentViewer } from './attachments/electron-attachment-viewer';
-import { ShellFileOpener } from './attachments/shell-file-opener';
+import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
+import { ShellFileOpener } from '../files/shell-file-opener';
 import { MailAttachmentHandlers } from './attachments/mail-attachment-handlers';
 import { AttachmentTransfers } from './attachments/attachment-transfers';
 import { ElectronSaveLocationPicker } from './attachments/electron-save-location-picker';
@@ -41,6 +41,17 @@ import { LiveMailServerCheck } from './imap/live-mail-server-check';
 import { MailServerAccounts } from './imap/mail-server-accounts';
 import { MailServerHandlers } from './imap/mail-server-handlers';
 import { MailServerSettingsStore } from './imap/mail-server-settings-store';
+import { CalDavAccounts } from '../accounts/caldav/caldav-accounts';
+import { CalDavAddressFinder } from '../accounts/caldav/caldav-address-finder';
+import { CalDavHandlers } from '../accounts/caldav/caldav-handlers';
+import { CalDavServerSettingsStore } from '../accounts/caldav/caldav-server-settings-store';
+import { DnsServiceRecordLookup } from '../accounts/caldav/dns-service-record-lookup';
+import { LiveCalDavServerCheck } from '../accounts/caldav/live-caldav-server-check';
+import { FetchHttpClient as CalendarFetchHttpClient } from '../calendar/http/fetch-http-client';
+import { CalDavCalendarProvider } from '../calendar/providers/caldav/caldav-calendar-provider';
+import { StoredCalDavServerSource } from '../calendar/providers/caldav/stored-caldav-server-source';
+import { IdSource } from '../calendar/support/id-source';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
 import { createAccountId } from '../accounts/create-account-id';
 import { ICloudCredentialCheck } from '../accounts/icloud/icloud-credential-check';
@@ -62,6 +73,7 @@ import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
+import { registerShowMessageAction } from './actions/register-show-message-action';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
 import { MailContactStore } from './contacts/mail-contact-store';
@@ -72,6 +84,7 @@ import { LocalDraftStore } from './compose/local-draft-store';
 import { MailSignatureHandlers } from './compose/mail-signature-handlers';
 import { MailSignatureStore } from './compose/mail-signature-store';
 import { MailCopies } from './cross-part/mail-copies';
+import { MessageLocator } from './cross-part/message-locator';
 import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
@@ -149,6 +162,7 @@ export class MailModule extends FeatureModule {
     );
 
     const mailServers: MailServerSettingsStore = new MailServerSettingsStore(context.database);
+    const calDavServers: CalDavServerSettingsStore = new CalDavServerSettingsStore(context.database);
     const cache: MailCacheStore = new MailCacheStore(context.database);
     const mode: MailSearchMode = await cache.open();
     context.logger.info('mail', `Mail search uses ${mode}.`);
@@ -201,10 +215,11 @@ export class MailModule extends FeatureModule {
     connection.onChange((): void => {
       void publishChange(undefined);
     });
+    const mailOpener: ElectronMailOpener = new ElectronMailOpener(context.windows, context.events, context.logger);
     const notifications: NewMailNotifications = new NewMailNotifications(
       async (): Promise<MailNotificationSettings> => notificationSettings.read(),
       new ElectronMailNotifier(),
-      new ElectronMailOpener(context.windows, context.events, context.logger),
+      mailOpener,
       context.logger,
     );
     const synchronizer: MailSynchronizer = new MailSynchronizer(
@@ -285,6 +300,7 @@ export class MailModule extends FeatureModule {
       await scheduledStore.forgetAccount(accountId);
       await snoozeStore.forgetAccount(accountId);
       await mailServers.forget(accountId);
+      await calDavServers.forget(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -299,6 +315,29 @@ export class MailModule extends FeatureModule {
         passwords,
         mailServers,
         new LiveMailServerCheck(),
+        createAccountId,
+        now,
+        async (): Promise<void> => manager.notifyChanged(),
+        context.logger,
+      ),
+    ).register(context.ipc);
+    // Calendar-only accounts on other CalDAV servers sign in here with the rest; calendar syncs them.
+    new CalDavHandlers(
+      new CalDavAccounts(
+        accounts,
+        passwords,
+        calDavServers,
+        new CalDavAddressFinder(new DnsServiceRecordLookup()),
+        new LiveCalDavServerCheck(
+          new CalDavCalendarProvider(
+            new CalendarFetchHttpClient(),
+            directory,
+            new IdSource(),
+            (): string => Intl.DateTimeFormat().resolvedOptions().timeZone,
+            new StoredCalDavServerSource(calDavServers),
+            CalendarSourceKind.CalDav,
+          ),
+        ),
         createAccountId,
         now,
         async (): Promise<void> => manager.notifyChanged(),
@@ -353,6 +392,7 @@ export class MailModule extends FeatureModule {
       new MailCopies(service, context.actions),
     ).register(context.ipc);
     registerMailActions(context.actions, service);
+    registerShowMessageAction(context.actions, new MessageLocator(cache, service), mailOpener);
     // File › New (⌘N) starts a message while mail shows; this item does from anywhere.
     context.menu.add({
       section: AppMenuSection.File,

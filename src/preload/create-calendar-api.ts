@@ -3,29 +3,38 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
 import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CalendarTodoRequest } from '@shared/calendar/requests/calendar-todo-request';
 import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { DueTodosRequest } from '@shared/calendar/requests/due-todos-request';
 import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
+import type { SavedPdfResult } from '@shared/calendar/requests/saved-pdf-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import type { CalendarApi } from '@shared/ipc/calendar-api';
 import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
+import { calendarCompleteTodoContract } from '@shared/ipc/contracts/calendar-complete-todo-contract';
 import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
 import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
 import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
@@ -39,15 +48,20 @@ import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-
 import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
 import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
 import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
+import { calendarListDueTodosContract } from '@shared/ipc/contracts/calendar-list-due-todos-contract';
 import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
 import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
 import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-unsent-contract';
+import { calendarMoveTodoContract } from '@shared/ipc/contracts/calendar-move-todo-contract';
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
 import { calendarSyncNowContract } from '@shared/ipc/contracts/calendar-sync-now-contract';
+import { calendarPrintContract } from '@shared/ipc/contracts/calendar-print-contract';
+import { calendarSavePdfContract } from '@shared/ipc/contracts/calendar-save-pdf-contract';
 import { calendarUpdateCalendarContract } from '@shared/ipc/contracts/calendar-update-calendar-contract';
 import { calendarUpdateSettingsContract } from '@shared/ipc/contracts/calendar-update-settings-contract';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
@@ -103,12 +117,24 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const searchEvents: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
+    port,
+    calendarSearchEventsContract,
+  );
   const ensureRange: Invoker<OccurrenceRangeRequest, undefined> = createInvoker(port, calendarEnsureRangeContract);
   const listReminders: Invoker<undefined, ReadonlyArray<ReminderItem>> = createInvoker(
     port,
     calendarListRemindersContract,
   );
   const dismissReminder: Invoker<ReminderRequest, undefined> = createInvoker(port, calendarDismissReminderContract);
+  const listDueTodos: Invoker<DueTodosRequest, ReadonlyArray<CalendarTodo>> = createInvoker(
+    port,
+    calendarListDueTodosContract,
+  );
+  const completeTodo: Invoker<CalendarTodoRequest, undefined> = createInvoker(port, calendarCompleteTodoContract);
+  const moveTodo: Invoker<MoveTodoRequest, undefined> = createInvoker(port, calendarMoveTodoContract);
+  const print: Invoker<PrintCalendarRequest, undefined> = createInvoker(port, calendarPrintContract);
+  const savePdf: Invoker<PrintCalendarRequest, SavedPdfResult> = createInvoker(port, calendarSavePdfContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -140,6 +166,11 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     resolveUnsent: async (request: ResolveUnsentRequest): Promise<void> => {
       await resolveUnsent(request);
     },
+    searchEvents: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchEvents(request),
+    print: async (request: PrintCalendarRequest): Promise<void> => {
+      await print(request);
+    },
+    savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
     ensureRange: async (request: OccurrenceRangeRequest): Promise<void> => {
       await ensureRange(request);
@@ -147,6 +178,13 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     listReminders: async (): Promise<ReadonlyArray<ReminderItem>> => listReminders(undefined),
     dismissReminder: async (request: ReminderRequest): Promise<void> => {
       await dismissReminder(request);
+    },
+    listDueTodos: async (request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>> => listDueTodos(request),
+    completeTodo: async (request: CalendarTodoRequest): Promise<void> => {
+      await completeTodo(request);
+    },
+    moveTodo: async (request: MoveTodoRequest): Promise<void> => {
+      await moveTodo(request);
     },
     onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
   };

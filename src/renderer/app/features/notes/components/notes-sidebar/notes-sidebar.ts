@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type OnInit,
+  type Signal,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -18,14 +26,19 @@ import { NoteScope } from '@shared/notes/note-scope';
 import type { NoteSummary } from '@shared/notes/note-summary';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
+import type { NoteTemplate } from '@shared/notes/note-template';
 import type { TagCount } from '@shared/notes/tag-count';
+import { formatBytes } from '@shared/downloads/format-bytes';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
 import { firstValueFrom } from 'rxjs';
 
 import type { NoteFilter } from '../../services/note-filter';
 import type { NotebookNode } from '../../services/notebook-node';
+import { NoteAttachments } from '../../services/note-attachments';
 import { NotesStore } from '../../services/notes-store';
 import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
 import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
+import { TemplateSheet } from '../template-sheet/template-sheet';
 
 /**
  * The first pane: the everyday list, the archive and the trash, pinned notes, the notebook tree
@@ -33,12 +46,12 @@ import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-dat
  */
 @Component({
   selector: 'app-notes-sidebar',
-  imports: [Button, Icon, Menu, MenuDivider, MenuItem, MenuTrigger, NavItem, ScrollArea, Tooltip],
+  imports: [Button, Icon, Menu, MenuDivider, MenuItem, MenuTrigger, NavItem, ScrollArea, TemplateSheet, Tooltip],
   templateUrl: './notes-sidebar.html',
   styleUrl: './notes-sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NotesSidebar {
+export class NotesSidebar implements OnInit {
   protected readonly scopes: typeof NoteScope = NoteScope;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
   protected readonly sizes: typeof ButtonSize = ButtonSize;
@@ -47,9 +60,15 @@ export class NotesSidebar {
   protected readonly tree: Signal<ReadonlyArray<NotebookNode>>;
   protected readonly tags: Signal<ReadonlyArray<TagCount>>;
   protected readonly openId: Signal<NoteId | undefined>;
+  /** "3 attached files, 4.2 MB", or nothing before the figure arrives or while there are none. */
+  protected readonly usage: Signal<string>;
+  protected readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
+  protected readonly isMac: Signal<boolean>;
+  protected readonly templatesOpen: WritableSignal<boolean> = signal<boolean>(false);
 
   public constructor(
     private readonly store: NotesStore,
+    private readonly attachments: NoteAttachments,
     private readonly dialogs: PebbleDialog,
     private readonly confirm: PebbleConfirm,
   ) {
@@ -57,7 +76,21 @@ export class NotesSidebar {
     this.pinned = store.pinned;
     this.tree = store.notebookTree;
     this.tags = store.tags;
+    this.templates = store.templates;
+    this.isMac = store.isMac;
     this.openId = computed<NoteId | undefined>((): NoteId | undefined => store.current()?.id);
+    this.usage = computed<string>((): string => {
+      const usage: AttachmentUsage | undefined = attachments.usage();
+      if (usage === undefined || usage.files === 0) {
+        return '';
+      }
+      const files: string = usage.files === 1 ? '1 attached file' : `${String(usage.files)} attached files`;
+      return `${files}, ${formatBytes(usage.bytes)}`;
+    });
+  }
+
+  public ngOnInit(): void {
+    void this.attachments.refreshUsage();
   }
 
   protected isScope(scope: NoteScope): boolean {
@@ -83,6 +116,14 @@ export class NotesSidebar {
 
   protected async create(): Promise<void> {
     await this.store.create();
+  }
+
+  protected async openToday(): Promise<void> {
+    await this.store.openToday();
+  }
+
+  protected async createFromTemplate(id: number): Promise<void> {
+    await this.store.createFromTemplate(id);
   }
 
   protected async newNotebook(parent?: Notebook): Promise<void> {
@@ -134,6 +175,22 @@ export class NotesSidebar {
 
   protected async importNotion(): Promise<void> {
     await this.store.importNotes(ImportSource.Notion);
+  }
+
+  protected async importEvernote(): Promise<void> {
+    await this.store.importNotes(ImportSource.Evernote);
+  }
+
+  protected async importAppleNotes(): Promise<void> {
+    const confirmed: boolean = await this.confirm.ask({
+      heading: 'Import from Apple Notes?',
+      message:
+        'Orbit reads the notes in the Notes app on this Mac and copies them into an “Apple Notes” notebook; nothing in Notes changes. macOS asks first whether Orbit may control Notes. Titles, text, lists, tables, links, dates and folders come across, and pictures where Notes includes them. Locked notes, drawings, scanned documents and other attachments, and ticks on checklists do not; locked notes are listed as left out.',
+      confirmLabel: 'Import',
+    });
+    if (confirmed) {
+      await this.store.importNotes(ImportSource.AppleNotes);
+    }
   }
 
   protected isNotebook(id: NotebookId): boolean {

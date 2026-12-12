@@ -78,6 +78,9 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
     if (context.platform === 'darwin') {
       menu.item(PageMenuCommand.LookUp, `Look Up “${quote}”`, { icon: 'book' });
     }
+    if (isWebUrl(request.pageUrl)) {
+      menu.item(PageMenuCommand.SaveSelectionToNotes, 'Save Selection to Notes', { icon: 'notes' });
+    }
   }
   menu
     .separator()

@@ -5,6 +5,7 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { MenuCommand } from '@shared/menus/menu-command';
 import type { MenuCommandListener } from '@shared/menus/menu-command-listener';
 import type { AppInfo } from '@shared/models/app-info';
+import type { CopyTextRequest } from '@shared/models/copy-text-request';
 import { defaultSettings } from '@shared/models/default-settings';
 import type { ExternalUrlRequest } from '@shared/models/external-url-request';
 import type { OrbitSettings } from '@shared/models/orbit-settings';
@@ -30,6 +31,8 @@ import { PreviewBackup } from './preview-backup';
  */
 export class PreviewOrbitBridge extends OrbitBridge {
   public readonly openedLinks: Array<string> = [];
+  /** What was put on the clipboard, in order. */
+  public readonly copiedTexts: Array<string> = [];
 
   private current: OrbitSettings = defaultSettings;
   private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
@@ -44,6 +47,10 @@ export class PreviewOrbitBridge extends OrbitBridge {
       Promise.resolve({ name: 'Orbit', version: '0.0.0-preview', platform: PlatformName.Mac, isPackaged: false }),
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => {
       this.openedLinks.push(request.url);
+      return Promise.resolve(true);
+    },
+    copyText: async (request: CopyTextRequest): Promise<boolean> => {
+      this.copiedTexts.push(request.text);
       return Promise.resolve(true);
     },
     onMenuCommand: (listener: MenuCommandListener): Unsubscribe => {

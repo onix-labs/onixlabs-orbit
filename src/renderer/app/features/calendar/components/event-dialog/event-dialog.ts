@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { Badge } from '@pebble/components/badge/badge';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
@@ -17,6 +18,7 @@ import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Checkbox } from '@pebble/components/checkbox/checkbox';
 import { Chip } from '@pebble/components/chip/chip';
 import { DialogShell } from '@pebble/components/dialog-shell/dialog-shell';
+import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
@@ -49,8 +51,11 @@ import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { Weekday } from '@shared/calendar/time/weekday';
+import { findMailMessageLink } from '@shared/mail/find-mail-message-link';
+import type { MailMessageLink } from '@shared/mail/mail-message-link';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
 
+import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { enumMemberOf } from '../../enum-member-of';
 import { formatDate } from '../../layout/format-date';
@@ -111,6 +116,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     Checkbox,
     Chip,
     DialogShell,
+    Icon,
     Notice,
     SegmentedControl,
     Select,
@@ -176,6 +182,9 @@ export class EventDialog {
   /** A whole Outlook or Google series stays in its calendar; one occurrence of it can move. */
   protected readonly isCalendarLocked: Signal<boolean>;
 
+  /** The email this event was made from, when its notes link to one. */
+  protected readonly mailLink: Signal<MailMessageLink | undefined>;
+
   private readonly previousAttendees: ReadonlyArray<CalendarAttendee>;
   private readonly customRule: RecurrenceRule | undefined;
 
@@ -183,6 +192,7 @@ export class EventDialog {
     formBuilder: NonNullableFormBuilder,
     private readonly dialogRef: DialogRef<EventDialogResult>,
     private readonly bridge: OrbitBridge,
+    private readonly router: Router,
     @Inject(DIALOG_DATA) private readonly data: EventDialogData,
   ) {
     const { event, occurrence, timeZone } = data;
@@ -214,11 +224,13 @@ export class EventDialog {
       { value: EditScope.Series, label: 'All events' },
     ];
     this.attendees = signal<ReadonlyArray<AttendeeDraft>>(
-      this.previousAttendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
-        email: attendee.email,
-        name: attendee.name,
-        isOptional: attendee.isOptional,
-      })),
+      event === undefined && data.prefill !== undefined
+        ? data.prefill.attendees
+        : this.previousAttendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
+            email: attendee.email,
+            name: attendee.name,
+            isOptional: attendee.isOptional,
+          })),
     );
     const writable: ReadonlyArray<CalendarSummary> = data.calendars.filter(
       (item: CalendarSummary): boolean =>
@@ -261,7 +273,7 @@ export class EventDialog {
     const reminder: number | undefined =
       event === undefined ? data.settings.defaultReminderMinutes : event.reminderMinutes;
     this.form = formBuilder.group<EventFormControls>({
-      title: formBuilder.control<string>(event?.title ?? ''),
+      title: formBuilder.control<string>(event?.title ?? data.prefill?.title ?? ''),
       calendarId: formBuilder.control<string>(event?.calendarId ?? data.defaultCalendarId),
       isAllDay: formBuilder.control<boolean>(isAllDay),
       startDate: formBuilder.control<string>(startText.date),
@@ -273,7 +285,7 @@ export class EventDialog {
       location: formBuilder.control<string>(event?.location ?? ''),
       onlineMeetingUrl: formBuilder.control<string>(event?.onlineMeetingUrl ?? ''),
       attendee: formBuilder.control<string>(''),
-      notes: formBuilder.control<string>(event?.notes ?? ''),
+      notes: formBuilder.control<string>(event?.notes ?? data.prefill?.notes ?? ''),
       reminder: formBuilder.control<string>(reminder === undefined ? '' : String(reminder)),
       showAs: formBuilder.control<string>(event?.showAs ?? ''),
       isPrivate: formBuilder.control<boolean>(event?.isPrivate === true),
@@ -373,6 +385,10 @@ export class EventDialog {
       );
       return rule === undefined ? '' : describeRepeat(rule, date, zone);
     });
+    const notesText: Signal<string> = toSignal(controls.notes.valueChanges, { initialValue: controls.notes.value });
+    this.mailLink = computed<MailMessageLink | undefined>((): MailMessageLink | undefined =>
+      findMailMessageLink(notesText()),
+    );
     const scopeText: Signal<string> = toSignal(controls.scope.valueChanges, { initialValue: controls.scope.value });
     const locksCalendar: boolean = event?.isSeriesInstance === true && !this.isInvitation && !this.isReadOnly;
     this.isCalendarLocked = computed<boolean>(
@@ -393,6 +409,18 @@ export class EventDialog {
 
   protected cancel(): void {
     this.dialogRef.close();
+  }
+
+  /** Opens the email the notes link to, in Mail, leaving the event as it was. */
+  protected openEmail(): void {
+    const link: MailMessageLink | undefined = this.mailLink();
+    if (link === undefined) {
+      return;
+    }
+    this.dialogRef.close();
+    void this.router.navigate(['/', AppPath.Mail], {
+      queryParams: { openAccount: link.accountId, openMessage: link.messageId },
+    });
   }
 
   protected addAttendee(): void {

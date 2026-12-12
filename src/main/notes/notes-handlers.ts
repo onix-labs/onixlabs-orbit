@@ -8,6 +8,7 @@ import { deleteNotebookContract } from '@shared/ipc/contracts/delete-notebook-co
 import { emptyTrashContract } from '@shared/ipc/contracts/empty-trash-contract';
 import { exportNoteContract } from '@shared/ipc/contracts/export-note-contract';
 import { exportNotesContract } from '@shared/ipc/contracts/export-notes-contract';
+import { printNoteContract } from '@shared/ipc/contracts/print-note-contract';
 import { findNoteContract } from '@shared/ipc/contracts/find-note-contract';
 import { getNoteContract } from '@shared/ipc/contracts/get-note-contract';
 import { getRevisionContract } from '@shared/ipc/contracts/get-revision-contract';
@@ -139,5 +140,9 @@ export class NotesHandlers {
       async (request: ExportNoteRequest, sender: IpcInvocation): Promise<ExportResult | undefined> =>
         this.transfer.exportNote(request.id, request.format, sender.senderId),
     );
+    registry.handle(printNoteContract, async (request: NoteRequest): Promise<boolean> => {
+      await this.transfer.printNote(request.id);
+      return true;
+    });
   }
 }

@@ -25,6 +25,13 @@ blockquote { margin-left: 0; padding-left: 1rem; border-left: 3px solid #ced4da;
 table { border-collapse: collapse; }
 th, td { padding: 0.25rem 0.75rem; border: 1px solid #ced4da; }
 .wiki-link { color: inherit; text-decoration: underline dotted; }
+@page { margin: 2cm; }
+@media print {
+  body { max-width: none; margin: 0; padding: 0; font-size: 11pt; }
+  pre { white-space: pre-wrap; }
+  img, pre, blockquote, table { break-inside: avoid; }
+  h1, h2, h3, h4 { break-after: avoid; }
+}
 </style>
 </head>
 <body>

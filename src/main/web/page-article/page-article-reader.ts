@@ -8,8 +8,11 @@ const timeoutMs: number = 5000;
 
 /** Asks a page's preload for its article; Electron's in the app, a stand-in in tests. */
 export abstract class PageArticleSender {
-  /** @returns Returns `false` when the page isn't open. */
-  public abstract send(contentsId: number, token: string): boolean;
+  /**
+   * @param withPictures Whether the page should send its pictures' addresses too.
+   * @returns Returns `false` when the page isn't open.
+   */
+  public abstract send(contentsId: number, token: string, withPictures: boolean): boolean;
 }
 
 /** Where a page's answer came from, as Electron (not the page) says. */
@@ -40,9 +43,10 @@ export class PageArticleReader {
 
   /**
    * @param contentsId The page.
+   * @param withPictures Whether to bring the pictures' addresses (saving a page), or text alone.
    * @returns Returns the article, or `undefined` when the page has none, isn't open or didn't answer.
    */
-  public async read(contentsId: number): Promise<PageArticle | undefined> {
+  public async read(contentsId: number, withPictures: boolean = false): Promise<PageArticle | undefined> {
     const token: string = this.newToken();
     return new Promise<PageArticle | undefined>((resolve: (article: PageArticle | undefined) => void): void => {
       const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
@@ -56,7 +60,7 @@ export class PageArticleReader {
           resolve(article);
         },
       });
-      if (!this.sender.send(contentsId, token)) {
+      if (!this.sender.send(contentsId, token, withPictures)) {
         this.pending.get(token)?.resolve(undefined);
         this.pending.delete(token);
       }

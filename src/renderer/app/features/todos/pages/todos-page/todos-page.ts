@@ -25,6 +25,7 @@ import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import type { SmartListCounts } from '@shared/todos/smart-list-counts';
 import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
@@ -207,6 +208,19 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     await this.attempt('Orbit couldn’t save that change.', async (): Promise<void> => {
       await this.store.update(todoId, changes);
     });
+  }
+
+  /** Opens the email (in Mail, wherever it has moved) or the page the to-do was made from. */
+  protected async openSource(todo: Todo): Promise<void> {
+    const isOpened: boolean = await this.store.openSource(todo.id);
+    if (!isOpened) {
+      this.toasts.show(
+        todo.source?.kind === TodoSourceKind.Mail
+          ? 'Orbit couldn’t find that email. It may have been deleted, or its account removed.'
+          : 'Orbit couldn’t open that page.',
+        Intent.Danger,
+      );
+    }
   }
 
   /** Deletes at once with an Undo, as completing does; nothing is sent until the Undo has gone. */

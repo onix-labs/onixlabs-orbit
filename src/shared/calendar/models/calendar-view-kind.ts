@@ -7,4 +7,5 @@ export enum CalendarViewKind {
   Week = 'week',
   Month = 'month',
   Agenda = 'agenda',
+  Year = 'year',
 }

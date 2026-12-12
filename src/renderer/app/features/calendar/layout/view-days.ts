@@ -2,6 +2,7 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { dayNumber } from '@shared/calendar/time/day-number';
 import { startOfWeek } from '@shared/calendar/time/start-of-week';
 import { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
@@ -23,7 +24,7 @@ function span(start: CivilDate, length: number): ReadonlyArray<CivilDate> {
 
 /**
  * The days a view shows around the focused date: one day, a working week, a week, the six weeks a
- * month grid covers, or the agenda's month ahead.
+ * month grid covers, the agenda's month ahead, or the focused date's whole year.
  * @param view The view.
  * @param focus The focused date.
  * @param settings The calendar settings (week start, working days).
@@ -49,5 +50,9 @@ export function viewDays(
       return span(startOfWeek({ ...focus, day: 1 }, settings.weekStart), 42);
     case CalendarViewKind.Agenda:
       return span(focus, agendaLength);
+    case CalendarViewKind.Year: {
+      const first: CivilDate = { year: focus.year, month: 1, day: 1 };
+      return span(first, dayNumber({ year: focus.year + 1, month: 1, day: 1 }) - dayNumber(first));
+    }
   }
 }

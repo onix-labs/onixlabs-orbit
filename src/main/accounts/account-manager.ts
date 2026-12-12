@@ -36,6 +36,7 @@ const providerNames: ReadonlyMap<AccountProvider, string> = new Map<AccountProvi
   [AccountProvider.Google, 'Google'],
   [AccountProvider.ICloud, 'iCloud'],
   [AccountProvider.Imap, 'your mail server'],
+  [AccountProvider.CalDav, 'your calendar server'],
 ]);
 
 /**
@@ -102,7 +103,7 @@ export class AccountManager {
         message: 'iCloud signs in with an app-specific password. Enter a new one to sign in again.',
       };
     }
-    if (account.provider === AccountProvider.Imap) {
+    if (account.provider === AccountProvider.Imap || account.provider === AccountProvider.CalDav) {
       return {
         outcome: SignInOutcome.Failed,
         account: undefined,

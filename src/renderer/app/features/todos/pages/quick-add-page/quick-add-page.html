@@ -1,0 +1,11 @@
+<section class="quick" aria-label="Quick add a to-do" data-testid="quick-add-window">
+  <h1 class="quick__heading">New to-do</h1>
+  <app-quick-add-box [lists]="lists()" [today]="today" (added)="add($event)" />
+  @if (problem(); as text) {
+    <p class="quick__problem" role="alert" data-testid="quick-add-problem">{{ text }}</p>
+  }
+  <p class="quick__hint">
+    <pebble-kbd>↩</pebble-kbd> adds it, <pebble-kbd>Esc</pebble-kbd> closes. Type <code>/</code> and a list's name to
+    choose the list.
+  </p>
+</section>

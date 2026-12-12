@@ -14,4 +14,6 @@ export const agentSummarySchema: ZodType<AgentSummary> = z.object({
   enabled: z.boolean(),
   connectionId: z.union([aiConnectionIdSchema, z.undefined()]),
   model: z.union([z.string(), z.undefined()]),
+  backgroundModel: z.union([z.string(), z.undefined()]),
+  wakesByItself: z.boolean(),
 });

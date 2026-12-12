@@ -62,6 +62,7 @@
         (completedChange)="complete({ todoId: todo.id, isCompleted: $event })"
         (deleted)="remove(todo)"
         (closed)="closeDetail()"
+        (sourceOpened)="openSource(todo)"
       />
     } @else {
       <div class="todos__tile todos__empty" data-testid="no-todo-open">

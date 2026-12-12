@@ -8,8 +8,10 @@ import {
   Inject,
   type OnInit,
   type Signal,
+  viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
@@ -18,14 +20,13 @@ import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
-import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
-import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
@@ -33,15 +34,20 @@ import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import { civilDateOf } from '@shared/calendar/time/civil-date-of';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
+import type { EventDraft } from '@shared/calendar/models/event-draft';
+import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
 import type { Weekday } from '@shared/calendar/time/weekday';
+import { PopupPlacement } from '@shared/popups/popup-placement';
 import { wallMinute } from '../../layout/wall-minute';
 import { firstValueFrom } from 'rxjs';
 
@@ -57,6 +63,7 @@ import type { EditCalendarResult } from '../../components/edit-calendar-dialog/e
 import { EventDialog } from '../../components/event-dialog/event-dialog';
 import { EventDialogAction } from '../../components/event-dialog/event-dialog-action';
 import type { EventDialogData } from '../../components/event-dialog/event-dialog-data';
+import type { EventPrefill } from '../../components/event-dialog/event-prefill';
 import type { EventDialogResult } from '../../components/event-dialog/event-dialog-result';
 import type { InvitationAnswer } from '../../components/invitation-list/invitation-answer';
 import { InvitationList } from '../../components/invitation-list/invitation-list';
@@ -65,21 +72,40 @@ import { MonthGrid } from '../../components/month-grid/month-grid';
 import { SettingsDialog } from '../../components/settings-dialog/settings-dialog';
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
+import type { TodoMove } from '../../layout/todo-move';
 import { ReminderList } from '../../components/reminder-list/reminder-list';
+import { SearchResults } from '../../components/search-results/search-results';
+import { occurrenceDay } from '../../layout/occurrence-day';
+import { CalendarSearch } from '../../services/calendar-search';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
-import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
+import type { EventTimes } from '../../editing/event-times';
+import type { OccurrenceMove } from '../../editing/occurrence-move';
+import { YearGrid } from '../../components/year-grid/year-grid';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
+import { buildEventMenu } from '../../editing/build-event-menu';
+import { calendarItemPrefix } from '../../editing/calendar-item-prefix';
+import { describeOccurrence } from '../../editing/describe-occurrence';
+import { draftOfEvent } from '../../editing/draft-of-event';
+import { EventMenuItem } from '../../editing/event-menu-item';
+import { isSingleEvent } from '../../editing/is-single-event';
+import { quickAddDraft } from '../../editing/quick-add-draft';
+import { QuickAdd } from '../../components/quick-add/quick-add';
+import { occurrenceKey } from '../../editing/occurrence-key';
+import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
 import { viewShortcuts } from './calendar-shortcut';
+import { eventPrefillOf } from './event-prefill-of';
 import { isTypingTarget } from './is-typing-target';
 
 const tick: number = 30_000;
 
 /**
  * The calendar: a mini month, the calendar list and invitations beside the chosen view (day, work
- * week, week, month or agenda), with keyboard shortcuts (T for today, arrows to move, D, X, W, M
- * and A for the views, N for a new event).
+ * week, week, month, agenda or year), with keyboard shortcuts (T for today, arrows to move, D, X,
+ * W, M, A and Y for the views, N for a new event, / to search). On an event, the arrows go to the
+ * one before or after, Return opens it, and Delete or Backspace deletes it; right-clicking it offers
+ * a menu.
  */
 @Component({
   selector: 'app-calendar-page',
@@ -93,9 +119,12 @@ const tick: number = 30_000;
     MiniMonth,
     MonthGrid,
     Notice,
+    QuickAdd,
     TimeGrid,
     UnsentChanges,
     ReminderList,
+    SearchResults,
+    YearGrid,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -120,15 +149,26 @@ export class CalendarPage implements OnInit {
   protected readonly settings: Signal<CalendarSettings>;
   protected readonly error: Signal<string | undefined>;
   protected readonly weekStart: Signal<Weekday>;
+  protected readonly startMinute: Signal<number | undefined>;
   protected readonly isSyncing: Signal<boolean>;
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
   protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
   protected readonly isLoadingRange: Signal<boolean>;
   protected readonly reminders: Signal<ReadonlyArray<ReminderItem>>;
+  protected readonly todos: Signal<ReadonlyArray<CalendarTodo>>;
+  protected readonly showsTodos: Signal<boolean>;
+  protected readonly searchQuery: Signal<string>;
+  protected readonly searchResult: Signal<SearchEventsResult>;
+  protected readonly isSearching: Signal<boolean>;
+  protected readonly isSearchActive: Signal<boolean>;
+  protected readonly searchError: Signal<string | undefined>;
+
+  private readonly toolbar: Signal<CalendarToolbar> = viewChild.required(CalendarToolbar);
 
   public constructor(
     private readonly store: CalendarViewStore,
+    private readonly searcher: CalendarSearch,
     private readonly dialogs: PebbleDialog,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
@@ -152,7 +192,18 @@ export class CalendarPage implements OnInit {
     this.unsent = store.unsent;
     this.isLoadingRange = store.isLoadingRange;
     this.reminders = store.reminders;
+    this.todos = store.todos;
+    this.showsTodos = store.showsTodos;
+    this.searchQuery = searcher.query;
+    this.searchResult = searcher.result;
+    this.isSearching = searcher.isSearching;
+    this.isSearchActive = searcher.isActive;
+    this.searchError = searcher.error;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
+    this.startMinute = computed<number | undefined>((): number | undefined => {
+      const hour: number | undefined = store.settings().startHour;
+      return hour === undefined ? undefined : hour * 60;
+    });
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
       const status: CalendarSyncStatus | undefined = store.status();
@@ -183,19 +234,51 @@ export class CalendarPage implements OnInit {
 
   // File › New (⌘N) brings the user here with `new=1`.
   public ngOnInit(): void {
-    void this.store.start();
+    const started: Promise<void> = this.store.start();
+    // Back from To-dos, say: what is due may have changed there.
+    void this.store.refreshTodos();
     listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       void this.newEvent();
+    });
+    // Mail's "New event from this message" brings the user here with `newEvent=1` and what the
+    // event starts with; the query is cleared at once so the same request works again.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
+      const prefill: EventPrefill | undefined = eventPrefillOf(params);
+      if (prefill === undefined) {
+        return;
+      }
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { newEvent: null, title: null, notes: null, attendee: null, attendeeName: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+      void this.newEventOnceStarted(started, prefill);
     });
   }
 
   protected onKey(event: KeyboardEvent): void {
-    if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) {
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'z') {
+      // Held here, the key never reaches Edit › Undo, which has nothing to undo outside a field.
+      event.preventDefault();
+      void (event.shiftKey ? this.redo() : this.undo());
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+    if (this.onEventKey(event)) {
+      event.preventDefault();
       return;
     }
     const key: string = event.key.toLowerCase();
     const view: CalendarViewKind | undefined = viewShortcuts.get(key);
-    if (view !== undefined) {
+    if (key === '/') {
+      this.toolbar().focusSearch();
+    } else if (view !== undefined) {
       this.store.setView(view);
     } else if (key === 't') {
       this.store.goToday();
@@ -209,6 +292,18 @@ export class CalendarPage implements OnInit {
       return;
     }
     event.preventDefault();
+  }
+
+  protected search(text: string): void {
+    this.searcher.search(text);
+  }
+
+  /** Goes to the result's day and opens it; the search steps aside so the day shows. */
+  protected async openSearchResult(occurrence: CalendarOccurrence): Promise<void> {
+    this.searcher.clear();
+    this.store.goTo(occurrenceDay(occurrence.start, this.timeZone()));
+    this.store.setView(CalendarViewKind.Day);
+    await this.openOccurrence(occurrence);
   }
 
   protected setView(view: CalendarViewKind): void {
@@ -232,8 +327,24 @@ export class CalendarPage implements OnInit {
     this.store.setView(CalendarViewKind.Day);
   }
 
+  protected openMonth(date: CivilDate): void {
+    this.store.goTo(date);
+    this.store.setView(CalendarViewKind.Month);
+  }
+
   protected async syncNow(): Promise<void> {
     await this.store.syncNow();
+  }
+
+  protected async print(): Promise<void> {
+    await this.store.print();
+  }
+
+  protected async savePdf(): Promise<void> {
+    const fileName: string | undefined = await this.store.savePdf();
+    if (fileName !== undefined) {
+      this.toasts.show(`Saved ${fileName}`, Intent.Success);
+    }
   }
 
   protected async snoozeReminder(reminder: ReminderItem): Promise<void> {
@@ -269,8 +380,30 @@ export class CalendarPage implements OnInit {
     await this.store.toggleCalendar(calendar);
   }
 
+  protected async toggleTodos(): Promise<void> {
+    await this.store.toggleTodos();
+  }
+
+  protected async completeTodo(todo: CalendarTodo): Promise<void> {
+    if (await this.store.completeTodo(todo)) {
+      this.toasts.show(`Completed “${todo.title}”`, Intent.Success);
+    }
+  }
+
+  protected async moveTodo(move: TodoMove): Promise<void> {
+    if (await this.store.moveTodo(move.todo, move.due)) {
+      this.toasts.show(`Moved “${move.todo.title}”`, Intent.Success);
+    }
+  }
+
+  // The event window needs the calendars, which the first visit is still fetching.
+  private async newEventOnceStarted(started: Promise<void>, prefill: EventPrefill): Promise<void> {
+    await started;
+    await this.newEvent(undefined, prefill);
+  }
+
   /** A new event at the next hour on the focused day, or as the user dragged it out. */
-  protected async newEvent(selection?: TimeGridSelection): Promise<void> {
+  protected async newEvent(selection?: TimeGridSelection, prefill?: EventPrefill): Promise<void> {
     const zone: string = this.timeZone();
     let start: string;
     let end: string;
@@ -283,7 +416,7 @@ export class CalendarPage implements OnInit {
     } else {
       ({ start, end, isAllDay } = selection);
     }
-    await this.openDialog({ start, end, isAllDay });
+    await this.openDialog({ start, end, isAllDay, prefill });
   }
 
   protected async newEventOn(date: CivilDate): Promise<void> {
@@ -308,7 +441,7 @@ export class CalendarPage implements OnInit {
     });
   }
 
-  protected async moved(change: TimeGridMove): Promise<void> {
+  protected async moved(change: OccurrenceMove): Promise<void> {
     const { occurrence } = change;
     let event: CalendarEvent;
     try {
@@ -316,34 +449,103 @@ export class CalendarPage implements OnInit {
     } catch {
       return;
     }
+    const times: EventTimes = { start: change.start, end: change.end, isAllDay: occurrence.isAllDay };
+    if (change.isCopy) {
+      await this.copyTo(event, times);
+      return;
+    }
     const isOccurrence: boolean = occurrence.isRecurring;
-    const saved: boolean = await this.store.save({
-      eventId: event.id,
-      // Dragging moves the one occurrence the user grabbed, never the whole series.
-      scope: isOccurrence ? EditScope.Occurrence : EditScope.Series,
-      occurrenceStart: isOccurrence ? occurrence.occurrenceStart : undefined,
-      draft: {
-        calendarId: event.calendarId,
-        title: event.title,
-        location: event.location,
-        notes: event.notes,
-        onlineMeetingUrl: event.onlineMeetingUrl,
-        isAllDay: false,
-        start: change.start,
-        end: change.end,
-        timeZone: event.timeZone,
-        recurrence: event.recurrence,
-        // The draft carries who is invited, not how they answered.
-        attendees: event.attendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
-          email: attendee.email,
-          name: attendee.name,
-          isOptional: attendee.isOptional,
-        })),
-        reminderMinutes: event.reminderMinutes,
+    const saved: CalendarEvent | undefined = await this.store.changeEvent(
+      {
+        eventId: event.id,
+        // Dragging moves the one occurrence the user grabbed, never the whole series.
+        scope: isOccurrence ? EditScope.Occurrence : EditScope.Series,
+        occurrenceStart: isOccurrence ? occurrence.occurrenceStart : undefined,
+        draft: draftOfEvent(event, times),
       },
+      draftOfEvent(event, occurrence),
+      `Move ${event.title}`,
+    );
+    if (saved !== undefined) {
+      this.showUndoable(`Moved ${event.title}`, Intent.Success);
+    }
+  }
+
+  /** Adds the event a quick-add line describes, and shows its day. */
+  protected async quickAdd(text: string): Promise<void> {
+    const calendarId: CalendarId | undefined = this.defaultCalendarId();
+    if (calendarId === undefined) {
+      this.toasts.show('Add a calendar first.', Intent.Warning);
+      return;
+    }
+    const draft: EventDraft | undefined = quickAddDraft(text, {
+      now: new Date(this.now()),
+      calendarId,
+      timeZone: this.timeZone(),
+      weekStart: this.weekStart(),
+      reminderMinutes: this.settings().defaultReminderMinutes,
     });
-    if (saved) {
-      this.toasts.show(`Moved ${event.title}`, Intent.Success);
+    if (draft === undefined) {
+      return;
+    }
+    if ((await this.store.createEvent({ scope: EditScope.Series, draft }, `Add ${draft.title}`)) === undefined) {
+      return;
+    }
+    const day: CivilDate | undefined = draft.isAllDay
+      ? parseCivilDate(draft.start)
+      : civilDateOf(Date.parse(draft.start), this.timeZone());
+    if (day !== undefined) {
+      this.store.goTo(day);
+    }
+    this.showUndoable(`Added ${draft.title}`, Intent.Success);
+  }
+
+  protected async undo(): Promise<void> {
+    const label: string | undefined = await this.store.undo();
+    if (label !== undefined) {
+      this.toasts.show(`Undone: ${label}`, Intent.Neutral);
+    }
+  }
+
+  protected async redo(): Promise<void> {
+    const label: string | undefined = await this.store.redo();
+    if (label !== undefined) {
+      this.toasts.show(`Redone: ${label}`, Intent.Neutral);
+    }
+  }
+
+  protected async showEventMenu(request: OccurrenceMenuRequest): Promise<void> {
+    const { occurrence } = request;
+    const choice: string | undefined = await this.store.showMenu({
+      anchor: { x: request.x, y: request.y, width: 0, height: 0 },
+      placement: PopupPlacement.Pointer,
+      label: occurrence.title,
+      entries: buildEventMenu(occurrence, this.store.writableCalendars()),
+    });
+    if (choice?.startsWith(calendarItemPrefix) === true) {
+      const calendar: CalendarSummary | undefined = this.store
+        .writableCalendars()
+        .find((item: CalendarSummary): boolean => `${calendarItemPrefix}${item.id}` === choice);
+      if (calendar !== undefined) {
+        await this.moveToCalendar(occurrence, calendar);
+      }
+      return;
+    }
+    switch (choice) {
+      case EventMenuItem.Open:
+        await this.openOccurrence(occurrence);
+        return;
+      case EventMenuItem.Duplicate:
+        await this.duplicate(occurrence);
+        return;
+      case EventMenuItem.Copy:
+        await this.copy(occurrence);
+        return;
+      case EventMenuItem.Delete:
+        await this.deleteOccurrence(occurrence);
+        return;
+      default:
+        return;
     }
   }
 
@@ -371,9 +573,11 @@ export class CalendarPage implements OnInit {
           this.toasts.show(`Added ${result.name}`, Intent.Success);
         }
         return;
+      // The dialog turns a country's holidays into a subscription to its published calendar.
+      case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:
         if (await this.store.subscribe({ url: result.url, name: result.name, color: result.color })) {
-          this.toasts.show('Subscribed', Intent.Success);
+          this.toasts.show(`Subscribed to ${result.name === '' ? 'the calendar' : result.name}`, Intent.Success);
         }
         return;
       case AddCalendarMode.Import:
@@ -450,14 +654,9 @@ export class CalendarPage implements OnInit {
   }
 
   private async openDialog(
-    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule'>,
+    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule' | 'prefill'>,
   ): Promise<void> {
-    const defaultCalendarId: CalendarId | undefined =
-      this.settings().defaultCalendarId ??
-      this.store
-        .writableCalendars()
-        .find((calendar: CalendarSummary): boolean => calendar.source === CalendarSourceKind.Local)?.id ??
-      this.store.writableCalendars()[0]?.id;
+    const defaultCalendarId: CalendarId | undefined = this.defaultCalendarId();
     if (defaultCalendarId === undefined) {
       this.toasts.show('Add a calendar first.', Intent.Warning);
       return;
@@ -483,13 +682,13 @@ export class CalendarPage implements OnInit {
     }
     switch (result.action) {
       case EventDialogAction.Save:
-        if (result.save !== undefined && (await this.store.save(result.save))) {
-          this.toasts.show(result.save.eventId === undefined ? 'Event added' : 'Event saved', Intent.Success);
+        if (result.save !== undefined) {
+          await this.saveFromDialog(result.save, details.event, details.occurrence);
         }
         return;
       case EventDialogAction.Delete:
-        if (result.remove !== undefined && (await this.store.remove(result.remove))) {
-          this.toasts.show('Event deleted', Intent.Neutral);
+        if (result.remove !== undefined) {
+          await this.deleteFromDialog(result.remove, details.event);
         }
         return;
       case EventDialogAction.Respond:
@@ -498,6 +697,235 @@ export class CalendarPage implements OnInit {
         }
         return;
     }
+  }
+
+  /**
+   * Saves what the event window asked for, so that ⌘Z can take it back: a new event is deleted
+   * again, and a change puts the event (or the one date) back as it was. Changing "this and
+   * following" dates, or a whole series an account expands, splits or rewrites the series in ways a
+   * single save can't put back, so those can't be undone.
+   */
+  private async saveFromDialog(
+    request: SaveEventRequest,
+    event: CalendarEvent | undefined,
+    occurrence: CalendarOccurrence | undefined,
+  ): Promise<void> {
+    if (request.eventId === undefined || event === undefined) {
+      const title: string = request.draft.title === '' ? 'New event' : request.draft.title;
+      if ((await this.store.createEvent(request, `Add ${title}`)) !== undefined) {
+        this.showUndoable('Event added', Intent.Success);
+      }
+      return;
+    }
+    const canUndo: boolean =
+      request.scope !== EditScope.Following && !(event.isSeriesInstance && request.scope === EditScope.Series);
+    const before: EventDraft | undefined = !canUndo
+      ? undefined
+      : draftOfEvent(event, request.scope === EditScope.Occurrence && occurrence !== undefined ? occurrence : event);
+    if ((await this.store.changeEvent(request, before, `Change ${event.title}`)) === undefined) {
+      return;
+    }
+    if (canUndo) {
+      this.showUndoable('Event saved', Intent.Success);
+    } else {
+      this.toasts.show('Event saved', Intent.Success);
+    }
+  }
+
+  /** Deletes what the event window asked; a single event can be made again with ⌘Z. */
+  private async deleteFromDialog(request: DeleteEventRequest, event: CalendarEvent | undefined): Promise<void> {
+    const before: EventDraft | undefined =
+      event === undefined || !isSingleEvent(event) ? undefined : draftOfEvent(event, event);
+    if (await this.store.deleteEvent(request, before, `Delete ${event?.title ?? 'event'}`)) {
+      if (before === undefined) {
+        this.toasts.show('Event deleted', Intent.Neutral);
+      } else {
+        this.showUndoable('Event deleted', Intent.Neutral);
+      }
+    }
+  }
+
+  private showUndoable(message: string, intent: Intent): void {
+    this.toasts.show(message, intent, {
+      label: 'Undo',
+      run: (): void => {
+        void this.undo();
+      },
+    });
+  }
+
+  /**
+   * The keys that act on the event the keyboard is on: the arrows go to the one before or after,
+   * and Delete or Backspace deletes it. Return opens it, as a button does.
+   * @returns Returns whether the key was used.
+   */
+  private onEventKey(event: KeyboardEvent): boolean {
+    const element: HTMLElement | undefined = this.occurrenceElementOf(event.target);
+    const occurrence: CalendarOccurrence | undefined = this.occurrenceOf(element);
+    if (element === undefined || occurrence === undefined) {
+      return false;
+    }
+    switch (event.key) {
+      case 'Delete':
+      case 'Backspace':
+        void this.deleteOccurrence(occurrence);
+        return true;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        this.focusNeighbour(element, -1);
+        return true;
+      case 'ArrowRight':
+      case 'ArrowDown':
+        this.focusNeighbour(element, 1);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private occurrenceElementOf(target: EventTarget | null): HTMLElement | undefined {
+    const element: Element | null = target instanceof Element ? target.closest('[data-occurrence]') : null;
+    return element instanceof HTMLElement ? element : undefined;
+  }
+
+  private occurrenceOf(element: HTMLElement | undefined): CalendarOccurrence | undefined {
+    const key: string | undefined = element?.dataset['occurrence'];
+    return key === undefined
+      ? undefined
+      : this.occurrences().find((occurrence: CalendarOccurrence): boolean => occurrenceKey(occurrence) === key);
+  }
+
+  /** Moves the keyboard to the next (1) or previous (-1) event shown; the views list them in time order. */
+  private focusNeighbour(element: HTMLElement, direction: number): void {
+    const key: string | undefined = element.dataset['occurrence'];
+    const all: ReadonlyArray<HTMLElement> = [
+      ...this.document.querySelectorAll<HTMLElement>('.calendar__view [data-occurrence]'),
+    ];
+    let index: number = all.indexOf(element) + direction;
+    // An event over several days is drawn once a day; step past its other pieces.
+    while (all[index]?.dataset['occurrence'] === key) {
+      index += direction;
+    }
+    all[index]?.focus();
+  }
+
+  /**
+   * Deletes an event, asking first when it repeats; only the one occurrence goes, and that can't
+   * be undone. A single event can be made again with ⌘Z.
+   */
+  private async deleteOccurrence(occurrence: CalendarOccurrence): Promise<void> {
+    if (occurrence.isReadOnly || occurrence.isInvitation) {
+      return;
+    }
+    if (occurrence.isRecurring) {
+      const confirmed: boolean = await this.confirm.ask({
+        heading: `Delete “${occurrence.title}” on this day?`,
+        message:
+          'It repeats: only this one is deleted, and that can’t be undone. To delete them all, open it and choose All events.',
+        confirmLabel: 'Delete',
+        destructive: true,
+      });
+      if (
+        confirmed &&
+        (await this.store.remove({
+          eventId: occurrence.eventId,
+          scope: EditScope.Occurrence,
+          occurrenceStart: occurrence.occurrenceStart,
+        }))
+      ) {
+        this.toasts.show(`Deleted ${occurrence.title}`, Intent.Neutral);
+      }
+      return;
+    }
+    let event: CalendarEvent;
+    try {
+      event = await this.store.getEvent(occurrence.eventId);
+    } catch {
+      return;
+    }
+    if (
+      await this.store.deleteEvent(
+        { eventId: event.id, scope: EditScope.Series },
+        isSingleEvent(event) ? draftOfEvent(event, event) : undefined,
+        `Delete ${event.title}`,
+      )
+    ) {
+      this.showUndoable(`Deleted ${event.title}`, Intent.Neutral);
+    }
+  }
+
+  /**
+   * A copy of the event at the same time, in the same calendar (or the usual one, for an event the
+   * user can't change). Only this occurrence of a repeating event is copied, and nobody is invited,
+   * so nothing is sent to anyone unasked.
+   */
+  private async duplicate(occurrence: CalendarOccurrence): Promise<void> {
+    let event: CalendarEvent;
+    try {
+      event = await this.store.getEvent(occurrence.eventId);
+    } catch {
+      this.toasts.show('That event is no longer in your calendar.', Intent.Warning);
+      return;
+    }
+    await this.copyTo(event, occurrence);
+  }
+
+  /** A one-off copy of an occurrence at other times (or the same), inviting nobody; ⌘Z removes it. */
+  private async copyTo(event: CalendarEvent, times: EventTimes): Promise<void> {
+    const isOwn: boolean =
+      !event.isInvitation &&
+      this.store.writableCalendars().some((calendar: CalendarSummary): boolean => calendar.id === event.calendarId);
+    const calendarId: CalendarId | undefined = isOwn ? event.calendarId : this.defaultCalendarId();
+    if (calendarId === undefined) {
+      this.toasts.show('Add a calendar first.', Intent.Warning);
+      return;
+    }
+    const saved: CalendarEvent | undefined = await this.store.createEvent(
+      {
+        scope: EditScope.Series,
+        draft: { ...draftOfEvent(event, times), calendarId, recurrence: undefined, attendees: [] },
+      },
+      `Duplicate ${event.title}`,
+    );
+    if (saved !== undefined) {
+      this.showUndoable(`Duplicated ${event.title}`, Intent.Success);
+    }
+  }
+
+  private async copy(occurrence: CalendarOccurrence): Promise<void> {
+    if (await this.store.copyText(describeOccurrence(occurrence, this.timeZone()))) {
+      this.toasts.show('Copied', Intent.Neutral);
+    }
+  }
+
+  private async moveToCalendar(occurrence: CalendarOccurrence, calendar: CalendarSummary): Promise<void> {
+    if (calendar.id === occurrence.calendarId) {
+      return;
+    }
+    let event: CalendarEvent;
+    try {
+      event = await this.store.getEvent(occurrence.eventId);
+    } catch {
+      return;
+    }
+    const saved: CalendarEvent | undefined = await this.store.changeEvent(
+      { eventId: event.id, scope: EditScope.Series, draft: { ...draftOfEvent(event, event), calendarId: calendar.id } },
+      draftOfEvent(event, event),
+      `Move ${event.title} to ${calendar.name}`,
+    );
+    if (saved !== undefined) {
+      this.showUndoable(`Moved ${event.title} to ${calendar.name}`, Intent.Success);
+    }
+  }
+
+  private defaultCalendarId(): CalendarId | undefined {
+    return (
+      this.settings().defaultCalendarId ??
+      this.store
+        .writableCalendars()
+        .find((calendar: CalendarSummary): boolean => calendar.source === CalendarSourceKind.Local)?.id ??
+      this.store.writableCalendars()[0]?.id
+    );
   }
 
   private announceAnswer(result: RespondResult | undefined): void {

@@ -8,6 +8,7 @@ import type { ConnectionService } from '../connections/connection-service';
 import type { StoredConnection } from '../connections/stored-connection';
 import type { AgentDefinition } from './agent-definition';
 import { agentDefinitions } from './agent-definitions';
+import { AgentRunMode } from './agent-run-mode';
 import type { AgentSettings } from './agent-settings';
 import type { AgentSettingsStore } from './agent-settings-store';
 import { findAgentDefinition } from './find-agent-definition';
@@ -40,6 +41,7 @@ export class AgentDirectory {
       enabled: request.enabled,
       connectionId: request.connectionId,
       model: request.model,
+      backgroundModel: request.backgroundModel,
     };
     await this.settings.save(settings);
     return this.summary(findAgentDefinition(request.part), settings);
@@ -72,12 +74,24 @@ export class AgentDirectory {
     for (const definition of agentDefinitions) {
       const settings: AgentSettings = await this.settings.get(definition.part);
       if (settings.connectionId === connectionId) {
-        await this.settings.save({ ...settings, enabled: false, connectionId: undefined, model: undefined });
+        await this.settings.save({
+          ...settings,
+          enabled: false,
+          connectionId: undefined,
+          model: undefined,
+          backgroundModel: undefined,
+        });
       }
     }
   }
 
-  public async resolve(part: OrbitPartName): Promise<ResolvedAgent> {
+  /**
+   * The agent, ready to run.
+   * @param part The agent's part.
+   * @param mode Whether the user asked or the agent woke by itself, which may use a cheaper model.
+   * @returns Returns the agent with its provider and model.
+   */
+  public async resolve(part: OrbitPartName, mode: AgentRunMode): Promise<ResolvedAgent> {
     const definition: AgentDefinition = findAgentDefinition(part);
     const settings: AgentSettings = await this.settings.get(part);
     if (!settings.enabled) {
@@ -88,7 +102,9 @@ export class AgentDirectory {
     if (connection === undefined) {
       throw new AiSetupError(`Choose an AI connection for the ${definition.name} in Assistant settings.`);
     }
-    const model: string = settings.model ?? connection.defaultModel;
+    const chosen: string | undefined =
+      mode === AgentRunMode.Wake ? (settings.backgroundModel ?? settings.model) : settings.model;
+    const model: string = chosen ?? connection.defaultModel;
     if (model === '') {
       throw new AiSetupError(`Choose a model for the ${definition.name} in Assistant settings.`);
     }
@@ -103,6 +119,8 @@ export class AgentDirectory {
       enabled: settings.enabled,
       connectionId: settings.connectionId,
       model: settings.model,
+      backgroundModel: settings.backgroundModel,
+      wakesByItself: definition.wakeKinds.length > 0,
     };
   }
 }

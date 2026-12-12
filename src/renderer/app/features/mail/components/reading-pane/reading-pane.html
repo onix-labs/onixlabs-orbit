@@ -39,6 +39,18 @@
       type="button"
       pebble-button
       pebbleToolbarEnd
+      data-testid="new-event-from-message"
+      title="New event from this message"
+      [size]="small"
+      [variant]="ghost"
+      (click)="newEvent.emit()"
+    >
+      <pebble-icon name="calendar-plus" label="New event from this message" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleToolbarEnd
       data-testid="create-todo"
       title="Create a to-do from this email"
       [size]="small"

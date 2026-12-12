@@ -5,6 +5,8 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 
+import type { EventPrefill } from './event-prefill';
+
 /**
  * What the event dialog opens with: an event to change, or the times of a new one.
  */
@@ -26,4 +28,6 @@ export interface EventDialogData {
   readonly start: string;
   readonly end: string;
   readonly isAllDay: boolean;
+  /** For a new event handed over by another part (an email): what it starts with. */
+  readonly prefill?: EventPrefill | undefined;
 }

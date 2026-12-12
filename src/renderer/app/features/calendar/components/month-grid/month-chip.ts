@@ -9,4 +9,5 @@ export interface MonthChip {
   readonly label: string;
   readonly colorClass: string;
   readonly isTentative: boolean;
+  readonly isDraggable: boolean;
 }

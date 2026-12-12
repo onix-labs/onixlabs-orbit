@@ -1,0 +1,36 @@
+<form [formGroup]="form">
+  <pebble-text-field
+    #field
+    (keydown.enter)="$event.preventDefault(); add()"
+    (keydown.tab)="completeList($event)"
+    label="Add a to-do"
+    hideLabel
+    icon="plus"
+    placeholder="Add a to-do: “Call mum tomorrow 5pm !high #family /Work”"
+    formControlName="text"
+    data-testid="quick-add"
+  />
+</form>
+@if (suggestions().length > 0) {
+  <div class="box__row" role="group" aria-label="Lists" data-testid="list-suggestions">
+    @for (suggestion of suggestions(); track suggestion.name) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        [attr.data-testid]="'list-suggestion-' + suggestion.name"
+        (click)="suggest(suggestion)"
+      >
+        <pebble-icon name="list" /> {{ suggestion.name }}
+      </button>
+    }
+  </div>
+}
+@if (preview().length > 0) {
+  <div class="box__row" aria-live="polite" data-testid="quick-add-preview">
+    @for (part of preview(); track part) {
+      <pebble-chip [intent]="info">{{ part }}</pebble-chip>
+    }
+  </div>
+}

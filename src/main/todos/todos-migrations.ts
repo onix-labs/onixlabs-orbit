@@ -94,11 +94,16 @@ export const todosMigrations: ReadonlyArray<Migration> = [
   },
   {
     version: 403,
+    description: 'To-dos: the email or web page each was made from',
+    statements: ['ALTER TABLE todos ADD COLUMN source TEXT'],
+  },
+  {
+    version: 404,
     description: 'To-dos: the day each to-do becomes relevant',
     statements: ['ALTER TABLE todos ADD COLUMN start_date TEXT'],
   },
   {
-    version: 404,
+    version: 405,
     description: 'To-dos: sections inside a list',
     statements: [
       `CREATE TABLE todo_sections (

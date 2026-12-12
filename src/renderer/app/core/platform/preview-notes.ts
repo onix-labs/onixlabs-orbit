@@ -6,12 +6,20 @@ import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
 import type { NotesMirrorStatusListener } from '@shared/notes/notes-mirror-status-listener';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request';
+import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
+import { NoteAttachmentRisk } from '@shared/notes/note-attachment-risk';
+import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentData } from '@shared/notes/attachment-data';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import type { AttachmentRequest } from '@shared/notes/attachment-request';
 import { countWords } from '@shared/notes/count-words';
+import type { CreateFromTemplateRequest } from '@shared/notes/create-from-template-request';
 import type { CreateNoteRequest } from '@shared/notes/create-note-request';
+import type { DailyTemplateRequest } from '@shared/notes/daily-template-request';
+import { fillTemplate } from '@shared/notes/fill-template';
 import type { CreateNotebookRequest } from '@shared/notes/create-notebook-request';
 import { deriveTitle } from '@shared/notes/derive-title';
 import type { ExportNoteRequest } from '@shared/notes/export-note-request';
@@ -35,6 +43,9 @@ import { NoteScope } from '@shared/notes/note-scope';
 import { NoteSort } from '@shared/notes/note-sort';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import type { SaveTemplateRequest } from '@shared/notes/save-template-request';
+import type { TemplateRequest } from '@shared/notes/template-request';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotebookRequest } from '@shared/notes/notebook-request';
@@ -59,17 +70,50 @@ import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
  */
 export class PreviewNotes implements NotesApi {
   public readonly requests: Array<string> = [];
+  /** What the file chooser "chooses", for tests. */
+  public toChoose: ReadonlyArray<AddFileAttachmentRequest> = [];
+  /** Files opened in their default app, and PDFs previewed, for tests. */
+  public readonly opened: Array<AttachmentId> = [];
+  public readonly previewed: Array<AttachmentId> = [];
 
   private readonly notes: Map<NoteId, Note> = new Map<NoteId, Note>();
   private readonly notebooks: Map<NotebookId, Notebook> = new Map<NotebookId, Notebook>();
   private readonly revisions: Array<NoteRevisionDetail> = [];
+  private readonly templates: Map<number, NoteTemplate> = new Map<number, NoteTemplate>([
+    [
+      1,
+      {
+        id: 1,
+        name: 'Daily log',
+        title: '',
+        body: '# {{today}}\n\n## Plan\n\n- [ ] \n\n## Notes\n\n## Done\n',
+        tags: ['daily'],
+        isDaily: true,
+        updatedAt: '2026-11-20T09:00:00.000Z',
+      },
+    ],
+    [
+      2,
+      {
+        id: 2,
+        name: 'Meeting notes',
+        title: '',
+        body: '# Meeting: {{today}}\n\n## Agenda\n\n- \n\n## Actions\n\n- [ ] \n',
+        tags: ['meeting'],
+        isDaily: false,
+        updatedAt: '2026-11-20T09:00:00.000Z',
+      },
+    ],
+  ]);
   private readonly images: Map<AttachmentId, AttachmentData> = new Map<AttachmentId, AttachmentData>();
+  private readonly files: Map<AttachmentId, Attachment> = new Map<AttachmentId, Attachment>();
   private readonly listeners: Set<NotesChangedListener> = new Set<NotesChangedListener>();
   private readonly mirrorListeners: Set<NotesMirrorStatusListener> = new Set<NotesMirrorStatusListener>();
   private readonly renameListeners: Set<LinksRenamedListener> = new Set<LinksRenamedListener>();
   private mirror: NotesMirrorStatus = { folder: undefined, lastSyncedAt: undefined, lastError: undefined, notes: 0 };
   private clock: number = Date.parse('2026-11-20T09:00:00.000Z');
   private nextRevision: number = 1;
+  private daily: NoteId | undefined = undefined;
 
   public constructor(withSamples: boolean = true) {
     if (withSamples) {
@@ -369,6 +413,83 @@ export class PreviewNotes implements NotesApi {
     return Promise.resolve(undefined);
   }
 
+  public async printNote(request: NoteRequest): Promise<boolean> {
+    this.requests.push('printNote');
+    return Promise.resolve(this.notes.has(request.id));
+  }
+
+  public async listTemplates(): Promise<ReadonlyArray<NoteTemplate>> {
+    return Promise.resolve(
+      [...this.templates.values()].sort((left: NoteTemplate, right: NoteTemplate): number =>
+        left.name.localeCompare(right.name),
+      ),
+    );
+  }
+
+  public async saveTemplate(request: SaveTemplateRequest): Promise<NoteTemplate> {
+    const note: Note | undefined = this.notes.get(request.noteId);
+    if (note === undefined) {
+      throw new Error('There is no such note.');
+    }
+    const name: string = request.name.trim();
+    const existing: NoteTemplate | undefined = [...this.templates.values()].find(
+      (each: NoteTemplate): boolean => titleKey(each.name) === titleKey(name),
+    );
+    const template: NoteTemplate = {
+      id: existing?.id ?? this.templates.size + 1,
+      name,
+      title: note.customTitle,
+      body: note.body,
+      tags: note.tags,
+      isDaily: existing?.isDaily ?? false,
+      updatedAt: this.tick(),
+    };
+    this.templates.set(template.id, template);
+    return Promise.resolve(template);
+  }
+
+  public async deleteTemplate(request: TemplateRequest): Promise<boolean> {
+    return Promise.resolve(this.templates.delete(request.id));
+  }
+
+  public async openDailyNote(): Promise<Note> {
+    this.requests.push('openDailyNote');
+    const existing: Note | undefined = this.daily === undefined ? undefined : this.notes.get(this.daily);
+    if (existing !== undefined && existing.state !== NoteState.Trashed) {
+      return existing;
+    }
+    const template: NoteTemplate | undefined = [...this.templates.values()].find(
+      (each: NoteTemplate): boolean => each.isDaily,
+    );
+    const note: Note =
+      template === undefined
+        ? await this.createNote({ body: fillTemplate('# {{today}}\n\n', new Date(this.clock)) })
+        : await this.createFromTemplate({ templateId: template.id });
+    this.daily = note.id;
+    return note;
+  }
+
+  public async setDailyTemplate(request: DailyTemplateRequest): Promise<boolean> {
+    for (const [id, template] of this.templates) {
+      this.templates.set(id, { ...template, isDaily: id === request.id });
+    }
+    return Promise.resolve(true);
+  }
+
+  public async createFromTemplate(request: CreateFromTemplateRequest): Promise<Note> {
+    const template: NoteTemplate | undefined = this.templates.get(request.templateId);
+    if (template === undefined) {
+      throw new Error('There is no such template.');
+    }
+    const now: Date = new Date(this.clock);
+    return this.createNote({
+      notebookId: request.notebookId,
+      title: fillTemplate(template.title, now),
+      body: fillTemplate(template.body, now),
+      tags: template.tags,
+    });
+  }
+
   public async getMirror(): Promise<NotesMirrorStatus> {
     return Promise.resolve(this.mirror);
   }
@@ -404,6 +525,61 @@ export class PreviewNotes implements NotesApi {
     return (): void => {
       this.renameListeners.delete(listener);
     };
+  }
+
+  public async addFileAttachment(request: AddFileAttachmentRequest): Promise<Attachment> {
+    const isPdf: boolean = request.bytes[0] === 0x25 && request.bytes[1] === 0x50;
+    const extension: string = /\.([a-z0-9]{1,10})$/i.exec(request.fileName)?.[1]?.toLowerCase() ?? 'bin';
+    const id: string = `${(this.files.size + this.images.size + 1).toString(16).padStart(64, 'f')}.${extension}`;
+    if (!isAttachmentId(id)) {
+      throw new Error('Could not make an attachment id.');
+    }
+    const attachment: Attachment = {
+      id,
+      fileName: request.fileName,
+      mediaType: isPdf ? 'application/pdf' : 'application/octet-stream',
+      size: request.bytes.byteLength,
+    };
+    this.files.set(id, attachment);
+    return Promise.resolve(attachment);
+  }
+
+  public async chooseAttachments(): Promise<ReadonlyArray<Attachment>> {
+    const kept: Array<Attachment> = [];
+    for (const file of this.toChoose) {
+      kept.push(await this.addFileAttachment(file));
+    }
+    return kept;
+  }
+
+  public async getAttachment(request: AttachmentRequest): Promise<Attachment | undefined> {
+    return Promise.resolve(this.files.get(request.id));
+  }
+
+  /** Programs ask first, as in the main process. */
+  public async openAttachment(request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult> {
+    const isProgram: boolean = /\.(exe|app|dmg|pkg|sh)$/i.test(this.files.get(request.id)?.fileName ?? '');
+    if (isProgram && !request.isConfirmed) {
+      return Promise.resolve({ isOpened: false, risk: NoteAttachmentRisk.Dangerous });
+    }
+    this.opened.push(request.id);
+    return Promise.resolve(isProgram ? { isOpened: true, risk: NoteAttachmentRisk.Dangerous } : { isOpened: true });
+  }
+
+  public async previewAttachment(request: AttachmentRequest): Promise<boolean> {
+    const isPdf: boolean = this.files.get(request.id)?.mediaType === 'application/pdf';
+    if (isPdf) {
+      this.previewed.push(request.id);
+    }
+    return Promise.resolve(isPdf);
+  }
+
+  public async getAttachmentUsage(): Promise<AttachmentUsage> {
+    const sizes: ReadonlyArray<number> = [...this.files.values()].map((file: Attachment): number => file.size);
+    return Promise.resolve({
+      files: this.files.size + this.images.size,
+      bytes: sizes.reduce((total: number, size: number): number => total + size, 0),
+    });
   }
 
   /** Acts as the main process saying a rename brought links up to date, for tests. */

@@ -31,11 +31,12 @@ describe('TodosActions', (): void => {
     new TodosActions(bed.service).register(registry);
   });
 
-  it('registers the six actions with honest effects and JSON Schemas', (): void => {
+  it('registers the seven actions with honest effects and JSON Schemas', (): void => {
     const summaries: ReadonlyArray<ActionSummary> = registry.list(OrbitPartName.Todos);
     expect(summaries.map((summary: ActionSummary): [string, ActionEffect] => [summary.name, summary.effect])).toEqual([
       ['todos.list-lists', ActionEffect.Read],
       ['todos.list-todos', ActionEffect.Read],
+      ['todos.list-due-todos', ActionEffect.Read],
       ['todos.create-todo', ActionEffect.Change],
       ['todos.update-todo', ActionEffect.Change],
       ['todos.complete-todo', ActionEffect.Change],
@@ -61,6 +62,40 @@ describe('TodosActions', (): void => {
     expect(await action('todos.list-lists').invoke({})).toMatchObject([{ name: 'Inbox', openCount: 0 }]);
     await action('todos.delete-todo').invoke({ todoId: todo?.id });
     expect(await bed.service.listTodos({ listId: list.id })).toEqual([]);
+  });
+
+  it('lists the open to-dos due in a span of days, in the order they are due', async (): Promise<void> => {
+    const friday: Todo = await bed.service.createTodo(list.id, {
+      title: 'Send invoice',
+      due: { date: '2026-12-18', time: '15:00' },
+    });
+    const thursday: Todo = await bed.service.createTodo(list.id, { title: 'Pay rent', due: { date: '2026-12-17' } });
+    const done: Todo = await bed.service.createTodo(list.id, { title: 'Done already', due: { date: '2026-12-17' } });
+    await bed.service.completeTodo(done.id, true);
+    await bed.service.createTodo(list.id, { title: 'Next month', due: { date: '2027-01-04' } });
+    await bed.service.createTodo(list.id, { title: 'Some day' });
+
+    const due: unknown = await action('todos.list-due-todos').invoke({ from: '2026-12-14', to: '2026-12-20' });
+
+    expect(due).toEqual([thursday, friday]);
+  });
+
+  it('lists a to-do by its due day for the calendar even before its start date', async (): Promise<void> => {
+    const waiting: Todo = await bed.service.createTodo(list.id, {
+      title: 'File the return',
+      due: { date: '2026-12-18' },
+      startDate: '2026-12-16',
+    });
+
+    const due: unknown = await action('todos.list-due-todos').invoke({ from: '2026-12-14', to: '2026-12-20' });
+
+    expect(due).toEqual([waiting]);
+  });
+
+  it('refuses a due span that runs backwards or is too long', async (): Promise<void> => {
+    await expect(action('todos.list-due-todos').invoke({ from: '2026-12-20', to: '2026-12-14' })).rejects.toThrow();
+    await expect(action('todos.list-due-todos').invoke({ from: '2026-01-01', to: '2028-01-01' })).rejects.toThrow();
+    await expect(action('todos.list-due-todos').invoke({ from: 'friday', to: '2026-12-14' })).rejects.toThrow();
   });
 
   it('refuses ids that are not to-do ids', async (): Promise<void> => {
