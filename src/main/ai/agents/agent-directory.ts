@@ -6,6 +6,7 @@ import type { UpdateAgentRequest } from '@shared/ai/update-agent-request';
 import { AiSetupError } from '../ai-setup-error';
 import type { ConnectionService } from '../connections/connection-service';
 import type { StoredConnection } from '../connections/stored-connection';
+import type { ModelInfo } from '../providers/model-info';
 import type { AgentDefinition } from './agent-definition';
 import { agentDefinitions } from './agent-definitions';
 import { AgentRunMode } from './agent-run-mode';
@@ -108,7 +109,13 @@ export class AgentDirectory {
     if (model === '') {
       throw new AiSetupError(`Choose a model for the ${definition.name} in Assistant settings.`);
     }
-    return { definition, provider: await this.connections.provider(connection), preset: connection.preset, model };
+    return {
+      definition,
+      provider: await this.connections.provider(connection),
+      preset: connection.preset,
+      model,
+      limits: connection.modelLimits.find((limits: ModelInfo): boolean => limits.id === model),
+    };
   }
 
   private summary(definition: AgentDefinition, settings: AgentSettings): AgentSummary {

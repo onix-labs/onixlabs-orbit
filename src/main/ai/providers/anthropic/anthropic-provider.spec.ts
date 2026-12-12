@@ -142,6 +142,22 @@ describe('AnthropicProvider', (): void => {
     );
   });
 
+  it('takes each model’s limits from the model list', async (): Promise<void> => {
+    const fetch: FetchFunction = async (): Promise<Response> =>
+      Promise.resolve(
+        Response.json({
+          data: [{ id: 'claude-opus-5-5', max_input_tokens: 1_000_000, max_tokens: 128_000 }, { id: 'claude-x' }],
+          has_more: false,
+        }),
+      );
+    await expect(
+      new AnthropicProvider('https://api.anthropic.com', 'key', fetch).listModelInfo(new AbortController().signal),
+    ).resolves.toEqual([
+      { id: 'claude-opus-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000 },
+      { id: 'claude-x', contextWindow: undefined, maxOutputTokens: undefined },
+    ]);
+  });
+
   it('lists models', async (): Promise<void> => {
     const fetch: FetchFunction = async (): Promise<Response> =>
       Promise.resolve(

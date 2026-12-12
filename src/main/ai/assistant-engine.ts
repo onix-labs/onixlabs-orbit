@@ -312,6 +312,7 @@ export class AssistantEngine extends WakeTarget {
         provider: agent.provider,
         preset: agent.preset,
         model: agent.model,
+        limits: agent.limits,
         subjectKeys,
         signal: controller.signal,
       });
