@@ -42,6 +42,12 @@
           Switch the {{ agent.name }} on and choose an AI connection for it in <a [routerLink]="agentsLink">Agents</a>.
         </pebble-notice>
       }
+      @if (store.isShortened()) {
+        <pebble-notice [intent]="info" data-testid="conversation-shortened">
+          This conversation has grown long, so its start is shortened before it goes to the AI. Everything is still kept
+          here.
+        </pebble-notice>
+      }
     }
 
     <div class="assistant__transcript" data-testid="transcript" aria-live="polite">

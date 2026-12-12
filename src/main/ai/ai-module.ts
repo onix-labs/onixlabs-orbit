@@ -16,6 +16,7 @@ import { ApprovalGate } from './approvals/approval-gate';
 import { AssistantEngine } from './assistant-engine';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
+import { ContextLimits } from './context/context-limits';
 import { ConversationStore } from './conversations/conversation-store';
 import { IdSource } from './ids/id-source';
 import { OllamaClient } from './ollama/ollama-client';
@@ -29,6 +30,7 @@ import { resilientFetch } from './providers/resilient-fetch';
 import { sleep } from '../net/sleep';
 import { HttpModelProviderFactory } from './providers/http-model-provider-factory';
 import type { ModelProviderFactory } from './providers/model-provider-factory';
+import { positiveNumber } from './positive-number';
 import { PublisherAiNotifier } from './publisher-ai-notifier';
 import { aiMigrations } from './storage/ai-migrations';
 import { SuggestionStore } from './suggestions/suggestion-store';
@@ -62,10 +64,10 @@ export class AiModule extends FeatureModule {
     );
     const notifier: AiNotifier = new PublisherAiNotifier(context.events);
     // Only an unpackaged app run by the end-to-end tests may swap the real services for the echo.
-    const factory: ModelProviderFactory =
-      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_AI'] === '1'
-        ? new EchoModelProviderFactory()
-        : new HttpModelProviderFactory(fetcher);
+    const isFake: boolean = !context.appInfo.isPackaged && process.env['ORBIT_FAKE_AI'] === '1';
+    const factory: ModelProviderFactory = isFake
+      ? new EchoModelProviderFactory()
+      : new HttpModelProviderFactory(fetcher);
 
     const connections: ConnectionService = new ConnectionService(
       new ConnectionStore(context.database),
@@ -93,6 +95,7 @@ export class AiModule extends FeatureModule {
       clock,
       ids,
       context.logger,
+      new ContextLimits(isFake ? positiveNumber(process.env['ORBIT_FAKE_AI_MESSAGE_TOKENS']) : undefined),
     );
     const engine: AssistantEngine = new AssistantEngine(
       agents,

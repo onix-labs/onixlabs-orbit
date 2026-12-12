@@ -21,6 +21,9 @@ import type { ActivityLog } from '../activity/activity-log';
 import type { AiNotifier } from '../ai-notifier';
 import type { ApprovalGate } from '../approvals/approval-gate';
 import type { Authorisation } from '../approvals/authorisation';
+import type { ContextLimits } from '../context/context-limits';
+import type { ShortenedConversation } from '../context/shortened-conversation';
+import { shortenConversation } from '../context/shorten-conversation';
 import type { ConversationStore } from '../conversations/conversation-store';
 import type { StoredConversation } from '../conversations/stored-conversation';
 import type { IdSource } from '../ids/id-source';
@@ -84,6 +87,7 @@ export class AgentLoop {
     private readonly clock: Clock,
     private readonly ids: IdSource,
     private readonly logger: AppLogger,
+    private readonly limits: ContextLimits,
     private readonly maxSteps: number = 8,
   ) {}
 
@@ -113,13 +117,27 @@ export class AgentLoop {
       run.mode,
       this.registry.get('browser.search-web') !== undefined,
     );
+    const limit: number = this.limits.forMessages(run.model, system, JSON.stringify(tools));
+    let isMarkedShortened: boolean = false;
     await this.closeUnansweredCalls(run);
     for (let step: number = 0; step < this.maxSteps; step++) {
       if (run.signal.aborted) {
         return RunFinishReason.Stopped;
       }
-      const messages: ReadonlyArray<ChatMessage> = await this.conversations.messages(run.conversationId);
-      const answer: ModelAnswer = await this.ask(run, { model: run.model, system, messages, tools });
+      const sent: ShortenedConversation = shortenConversation(
+        await this.conversations.messages(run.conversationId),
+        limit,
+      );
+      if (sent.isShortened && !isMarkedShortened) {
+        await this.conversations.markShortened(run.conversationId);
+        isMarkedShortened = true;
+      }
+      const answer: ModelAnswer = await this.ask(run, {
+        model: run.model,
+        system,
+        messages: sent.messages,
+        tools,
+      });
       await this.append(run, ChatRole.Assistant, answer.text, answer.calls, [], answer.replay);
       if (answer.calls.length === 0) {
         return RunFinishReason.Completed;

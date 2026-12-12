@@ -384,6 +384,7 @@ export class PreviewAi implements AiApi {
           title: request.text.slice(0, 80),
           origin: ConversationOrigin.Chat,
           updatedAt: new Date().toISOString(),
+          isShortened: false,
           isRunning: false,
         },
         messages: [],

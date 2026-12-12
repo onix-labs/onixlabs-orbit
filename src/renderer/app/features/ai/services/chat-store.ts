@@ -48,6 +48,11 @@ export class ChatStore implements OnDestroy {
     const agent: AgentSummary | undefined = this.agent();
     return agent !== undefined && agent.enabled && agent.connectionId !== undefined;
   });
+  /** Whether the open conversation has grown long enough that its start is shortened when sent. */
+  public readonly isShortened: Signal<boolean> = computed<boolean>(
+    (): boolean =>
+      this.list().find((summary: ConversationSummary): boolean => summary.id === this.openId())?.isShortened ?? false,
+  );
   private readonly run: Signal<LiveRun | undefined> = computed<LiveRun | undefined>((): LiveRun | undefined => {
     const id: ConversationId | undefined = this.openId();
     return id === undefined ? undefined : this.live().get(id);

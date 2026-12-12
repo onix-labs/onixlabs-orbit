@@ -71,6 +71,7 @@ export class AssistantPage {
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly danger: Intent = Intent.Danger;
+  protected readonly info: Intent = Intent.Info;
   protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
   protected readonly form: FormGroup<ComposerFormControls>;
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;

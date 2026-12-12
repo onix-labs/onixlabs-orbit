@@ -44,6 +44,7 @@ describe('ChatStore', (): void => {
       'assistant:You asked the Email agent: “Hello”. This is the preview agent; connect a real AI in Assistant settings.',
     ]);
     expect(store.conversations()).toHaveLength(1);
+    expect(store.isShortened()).toBe(false);
   });
 
   it('shows a tool call waiting for approval, then its result', async (): Promise<void> => {

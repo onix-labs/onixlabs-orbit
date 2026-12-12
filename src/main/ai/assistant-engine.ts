@@ -72,6 +72,7 @@ export class AssistantEngine extends WakeTarget {
         title: request.text.replace(/\s+/g, ' ').trim().slice(0, 80),
         origin: ConversationOrigin.Chat,
         hasUntrusted: false,
+        isShortened: false,
         updatedAt: '',
       });
     } else {
@@ -150,6 +151,7 @@ export class AssistantEngine extends WakeTarget {
       // The events carry text from emails and invitations, so the gate treats it as untrusted from
       // the first word.
       hasUntrusted: true,
+      isShortened: false,
       updatedAt: '',
     });
     await this.conversations.append(id, {
@@ -317,6 +319,7 @@ export class AssistantEngine extends WakeTarget {
       title: conversation.title,
       origin: conversation.origin,
       updatedAt: conversation.updatedAt,
+      isShortened: conversation.isShortened,
       isRunning: this.running.has(conversation.id),
     };
   }

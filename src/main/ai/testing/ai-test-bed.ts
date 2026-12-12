@@ -20,6 +20,7 @@ import { AgentLoop } from '../agents/agent-loop';
 import type { AgentRunMode } from '../agents/agent-run-mode';
 import { mailAgent } from '../agents/mail-agent';
 import { ApprovalGate } from '../approvals/approval-gate';
+import { ContextLimits } from '../context/context-limits';
 import { ConversationStore } from '../conversations/conversation-store';
 import { IdSource } from '../ids/id-source';
 import { ActionPolicies } from '../policy/action-policies';
@@ -86,6 +87,7 @@ export class AiTestBed {
     this.clock,
     this.ids,
     this.logger,
+    new ContextLimits(),
     4,
   );
 
@@ -105,6 +107,7 @@ export class AiTestBed {
       title: text,
       origin: ConversationOrigin.Chat,
       hasUntrusted,
+      isShortened: false,
       updatedAt: '',
     });
     await this.conversations.append(id, {
