@@ -27,6 +27,8 @@ import { composeWakeMessage } from './agents/compose-wake-message';
 import type { ResolvedAgent } from './agents/resolved-agent';
 import { WakeTarget } from './agents/wake-target';
 import { AiSetupError } from './ai-setup-error';
+import type { AttachmentReader } from './attachments/attachment-reader';
+import type { AttachmentReading } from './attachments/attachment-reading';
 import type { AiNotifier } from './ai-notifier';
 import type { ApprovalGate } from './approvals/approval-gate';
 import type { Authorisation } from './approvals/authorisation';
@@ -60,12 +62,16 @@ export class AssistantEngine extends WakeTarget {
     private readonly ids: IdSource,
     private readonly clock: Clock,
     private readonly logger: AppLogger,
+    private readonly attachments: AttachmentReader,
   ) {
     super();
   }
 
   public async send(request: SendMessageRequest): Promise<ConversationId> {
     const agent: ResolvedAgent = await this.agents.resolve(request.agent);
+    // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
+    const reading: AttachmentReading | undefined =
+      request.attached === undefined ? undefined : await this.attachments.read(request.attached);
     let id: ConversationId;
     if (request.conversationId === undefined) {
       id = this.ids.conversation();
@@ -74,7 +80,9 @@ export class AssistantEngine extends WakeTarget {
         agent: request.agent,
         title: toTitle(request.text),
         origin: ConversationOrigin.Chat,
-        hasUntrusted: false,
+        // An attached email or page is someone else's text, so the gate treats it as untrusted
+        // from the first word, as it does a wake message.
+        hasUntrusted: reading?.isUntrusted ?? false,
         updatedAt: '',
       });
     } else {
@@ -86,6 +94,9 @@ export class AssistantEngine extends WakeTarget {
       if (this.running.has(id)) {
         throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
       }
+      if (reading?.isUntrusted === true) {
+        await this.conversations.markUntrusted(id);
+      }
     }
     await this.conversations.append(id, {
       role: ChatRole.User,
@@ -94,6 +105,7 @@ export class AssistantEngine extends WakeTarget {
       toolResults: [],
       replay: undefined,
       at: this.clock.now().toISOString(),
+      attachment: reading?.attachment,
     });
     void this.start(id, agent, AgentRunMode.Chat, []);
     return id;
@@ -142,7 +154,8 @@ export class AssistantEngine extends WakeTarget {
         ? source.title
         : toTitle(request.text),
       origin: ConversationOrigin.Chat,
-      // What came before is carried over, untrusted content included, so the gate stays as strict.
+      // What came before is carried over, untrusted content and attachments included, so the gate
+      // stays as strict.
       hasUntrusted: source.hasUntrusted,
       updatedAt: '',
     });
@@ -156,6 +169,8 @@ export class AssistantEngine extends WakeTarget {
       toolResults: [],
       replay: undefined,
       at: this.clock.now().toISOString(),
+      // The question keeps what was attached to it, as it was read then.
+      attachment: messages[request.messageIndex]?.attachment,
     });
     void this.start(id, agent, AgentRunMode.Chat, []);
     return id;

@@ -41,6 +41,7 @@ import { AgentRunMode } from './agent-run-mode';
 import { composeSystemPrompt } from './compose-system-prompt';
 import { describeRunFailure } from './describe-run-failure';
 import { suggestTool } from './suggest-tool';
+import { toModelMessages } from './to-model-messages';
 import type { SuggestionInput } from './suggestion-input';
 import { suggestionInputSchema } from './suggestion-input-schema';
 
@@ -120,8 +121,11 @@ export class AgentLoop {
         return RunFinishReason.Stopped;
       }
       // An answer cut short is kept for the user but not sent back: the model starts again.
-      const messages: ReadonlyArray<ChatMessage> = (await this.conversations.messages(run.conversationId)).filter(
-        (message: ChatMessage): boolean => message.incomplete !== true,
+      const messages: ReadonlyArray<ChatMessage> = toModelMessages(
+        (await this.conversations.messages(run.conversationId)).filter(
+          (message: ChatMessage): boolean => message.incomplete !== true,
+        ),
+        this.clock.timeZone(),
       );
       const answer: ModelAnswer = await this.ask(run, { model: run.model, system, messages, tools });
       await this.append(run, ChatRole.Assistant, answer.text, answer.calls, [], answer.replay);

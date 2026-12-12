@@ -11,6 +11,7 @@ interface PendingTimer {
  */
 export class ManualClock extends Clock {
   private current: number;
+  private zone: string = 'UTC';
   private readonly timers: Set<PendingTimer> = new Set<PendingTimer>();
 
   public constructor(start: string = '2026-11-20T09:00:00.000Z') {
@@ -20,6 +21,10 @@ export class ManualClock extends Clock {
 
   public now(): Date {
     return new Date(this.current);
+  }
+
+  public timeZone(): string {
+    return this.zone;
   }
 
   public schedule(callback: () => void, delayMs: number): CancelTimer {
@@ -32,6 +37,14 @@ export class ManualClock extends Clock {
 
   public get pendingTimers(): number {
     return this.timers.size;
+  }
+
+  /**
+   * Puts the clock in another time zone, as if the user had travelled.
+   * @param timeZone An IANA time zone.
+   */
+  public moveTo(timeZone: string): void {
+    this.zone = timeZone;
   }
 
   /**

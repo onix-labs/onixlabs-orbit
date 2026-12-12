@@ -451,6 +451,15 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
   iCloud marks the account as needing sign-in (`reportPasswordRefused`), so it is not sent again
   until the user enters a new one. Passwords go only over HTTPS to `*.icloud.com`
   (`mayReceiveICloudPassword`), redirects included.
+- **Other calendar accounts** (`AccountProvider.CalDav`, calendar only) sign in the same way
+  (`connect-caldav`, `CalDavAccounts`): the server address typed, or worked out from the email
+  (`CalDavAddressFinder`: known providers, the `_caldavs._tcp` SRV and TXT records, then the domain
+  for `/.well-known/caldav`). `LiveCalDavServerCheck` runs the calendar's own discovery before
+  anything is kept; the server's settings go in `caldav_servers` (211), the password in `secrets`.
+  `http:` is refused unless the user insisted. The password goes only to the origin given and those
+  the user confirmed (`mayReceiveCalDavPassword`); a redirect anywhere else stops before sending
+  (`CalDavUntrustedAddressError`) and is offered for confirmation, unless it leads from a public
+  host to a private or loopback one (`isPrivateHost`), which is refused outright.
 - **Accounts changing**: the directory tells parts when accounts change (`onAccountsChanged`: the
   calendar syncs soon, so a new account's calendars show without a restart) and when one is removed
   (`onAccountRemoved`: the calendar deletes its calendars and events).
@@ -479,8 +488,10 @@ used only by the tests). A series written in UTC repeats at the same UTC time; a
 Orbit can't follow (BYHOUR, an hourly repeat) is kept as written and marked "Repeat may be shown
 wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
-sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
-only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
+sync-token changes between, ETag `If-Match` writes), CalDAV for iCloud (an app-specific password,
+sent only to iCloud's hosts) and any other server (`CalDavServerSource` says where each account's
+server is and where its password may go), and read-only webcal subscriptions. Answers are read no
+further than 20 MB, and a certificate that doesn't match stops a request before it is sent. A provider may answer a fetch with
 only what changed (`isIncremental`), which the sync applies without dropping anything else:
 Microsoft through Graph's calendarView delta (the window whole once a day, a delta link between),
 Google through its sync token, and iCloud through RFC 6578 sync-collection and calendar-multiget
@@ -505,7 +516,12 @@ windows close is the app shell's decision, not the calendar's. Calendars are che
 (at most every two minutes). A range query reads only the series that may reach it: each row keeps
 when its series ends at the latest and which occurrence a changed one replaces (migration 302).
 Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and
-recolours any calendar (Orbit's own name and colour; the account keeps its own).
+recolours any calendar (Orbit's own name and colour; the account keeps its own). Search (the
+header's field, or /) is FTS5 over each event's title, location, notes and people
+(`calendar_events_fts`, migration 305, kept in step by triggers on `calendar_events`), in the
+calendars that are switched on: each event or series once, at its next occurrence or else its
+last, those to come apart from those that have been, nearest first (`calendar:search-events`). It
+covers only the events kept on this computer.
 
 Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
 repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.
@@ -585,12 +601,19 @@ it, so a damaged database never loses the way to its backups).
   a pinned, SHA-256-checked Ollama.
 - **The agent loop** offers every registered action as a tool at each run, so agents see every
   part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+  Each user message reaches the model starting with a `[Sent …]` line (weekday, date, time, time
+  zone) written from its own stored time, so the system prompt stays fixed and cacheable while the
+  newest line tells the model what day it is.
 - **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
   that sends, deletes, books, pays or shares always asks and can't be allowed for good.
 - **Untrusted content**: results of reads from mail, the browser and the calendar (invitation
   titles and notes are other people's text), and of `notes.read-note` and `notes.search-notes`
   (notes can be imported, or saved from mail and pages), are fenced with random markers. After such
   content, nothing but an allowed read runs without the user. Wake messages are fenced too.
+- **Attached items**: a question may carry what the user is looking at (the open email, the page
+  on screen, the open note). The window only names it; `AttachmentReader` reads it through that
+  part's own read action, fenced the same way, keeps it with the message, and marks the
+  conversation untrusted from that message on.
 - **Agents**, one per part. `AgentWaker` wakes each only on its own part's events: mail on
   `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
   notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has

@@ -14,6 +14,7 @@ import { AgentWaker } from './agents/agent-waker';
 import { AiNotifier } from './ai-notifier';
 import { ApprovalGate } from './approvals/approval-gate';
 import { AssistantEngine } from './assistant-engine';
+import { AttachmentReader } from './attachments/attachment-reader';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { ConversationStore } from './conversations/conversation-store';
@@ -106,6 +107,7 @@ export class AiModule extends FeatureModule {
       ids,
       clock,
       context.logger,
+      new AttachmentReader(context.actions, ids),
     );
     this.engine = engine;
     const waker: AgentWaker = new AgentWaker(

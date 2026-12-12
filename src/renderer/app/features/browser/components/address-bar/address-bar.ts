@@ -19,6 +19,7 @@ import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import { ShellCommand } from '@shared/browser/shell-command';
 import type { ShellCommandEvent } from '@shared/browser/shell-command-event';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -28,6 +29,7 @@ import type { Suggestion } from '@shared/popups/suggestion';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { anchorOf } from '../../services/anchor-of';
+import { attachedPage } from '../../services/attached-page';
 import { BrowserStore } from '../../services/browser-store';
 import { shortAddress } from '../../services/short-address';
 import type { AddressFormControls } from './address-form-controls';
@@ -47,6 +49,10 @@ import type { AddressFormControls } from './address-form-controls';
 export class AddressBar {
   protected readonly assistantPart: OrbitPartName = OrbitPartName.Browser;
   public readonly tab: InputSignal<TabState | undefined> = input<TabState | undefined>(undefined);
+  /** The page on screen, which the Ask button attaches to the question. */
+  protected readonly openPage: Signal<AttachedItem | undefined> = computed<AttachedItem | undefined>(
+    (): AttachedItem | undefined => attachedPage(this.tab()),
+  );
   public readonly isBookmarked: InputSignal<boolean> = input<boolean>(false);
   public readonly isSidePanelOpen: InputSignal<boolean> = input<boolean>(false);
   /** Whether reader view is showing the tab's article. */

@@ -1,0 +1,45 @@
+<div class="results" data-testid="calendar-search-results" [attr.aria-busy]="isSearching()">
+  @if (error(); as message) {
+    <pebble-empty-state icon="search" heading="Search didn’t work" [text]="message" />
+  } @else {
+    @for (section of sections(); track section.key) {
+      <section class="results__group" [attr.aria-label]="section.heading">
+        <h2 class="results__heading">{{ section.heading }}</h2>
+        <ul class="results__list" [attr.data-testid]="'calendar-search-' + section.key">
+          @for (entry of section.entries; track entry.key) {
+            <li>
+              <button
+                type="button"
+                class="search-entry"
+                [class]="entry.colorClass"
+                data-testid="calendar-search-result"
+                (click)="open.emit(entry.occurrence)"
+              >
+                <span class="search-entry__dot"></span>
+                <span class="search-entry__date">{{ entry.date }}</span>
+                <span class="search-entry__time">{{ entry.time }}</span>
+                <span class="search-entry__title">{{ entry.occurrence.title }}</span>
+                @if (entry.occurrence.isRecurring) {
+                  <pebble-icon class="search-entry__repeat" name="repeat" label="Repeats" />
+                }
+                @if (entry.occurrence.location) {
+                  <span class="search-entry__location"
+                    ><pebble-icon name="map-pin" /> {{ entry.occurrence.location }}</span
+                  >
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    } @empty {
+      @if (!isSearching()) {
+        <pebble-empty-state
+          icon="search"
+          heading="Nothing matches"
+          text="Search looks through titles, places, notes and people in the calendars that are switched on, for the events kept on this computer."
+        />
+      }
+    }
+  }
+</div>

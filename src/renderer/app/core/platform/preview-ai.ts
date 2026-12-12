@@ -46,6 +46,7 @@ import type { OllamaProgressListener } from '@shared/ai/ollama-progress-listener
 import type { OllamaStatus } from '@shared/ai/ollama-status';
 import { OllamaTask } from '@shared/ai/ollama-task';
 import { RunFinishReason } from '@shared/ai/run-finish-reason';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { SendMessageRequest } from '@shared/ai/send-message-request';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
 import type { SetPolicyRequest } from '@shared/ai/set-policy-request';
@@ -394,7 +395,11 @@ export class PreviewAi implements AiApi {
     } else {
       conversation = this.require(request.conversationId);
     }
-    conversation.messages.push(this.message(ChatRole.User, request.text, [], []));
+    const attached: AttachedItem | undefined = request.attached;
+    conversation.messages.push({
+      ...this.message(ChatRole.User, request.text, [], []),
+      attachment: attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+    });
     void this.run(conversation, request.text);
     return Promise.resolve({ conversationId: conversation.summary.id });
   }

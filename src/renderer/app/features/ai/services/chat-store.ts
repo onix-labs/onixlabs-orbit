@@ -3,6 +3,8 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AgentEvent } from '@shared/ai/agent-event';
 import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import type { AgentSummary } from '@shared/ai/agent-summary';
+import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ChatAttachment } from '@shared/ai/chat-attachment';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { Conversation } from '@shared/ai/conversation';
@@ -26,8 +28,16 @@ const unfinishedReasons: ReadonlyMap<RunFinishReason, UnfinishedReason> = new Ma
   [RunFinishReason.Stopped, UnfinishedReason.Stopped],
 ]);
 
-function question(text: string): ChatMessage {
-  return { role: ChatRole.User, text, toolCalls: [], toolResults: [], replay: undefined, at: new Date().toISOString() };
+function question(text: string, attachment: ChatAttachment | undefined): ChatMessage {
+  return {
+    role: ChatRole.User,
+    text,
+    toolCalls: [],
+    toolResults: [],
+    replay: undefined,
+    at: new Date().toISOString(),
+    attachment,
+  };
 }
 
 /**
@@ -149,7 +159,12 @@ export class ChatStore implements OnDestroy {
     this.saved.set(conversation.messages);
   }
 
-  public async send(text: string): Promise<void> {
+  /**
+   * Asks the open conversation's agent something, or starts a conversation.
+   * @param text The question.
+   * @param attached What the user is looking at, when the question is about it.
+   */
+  public async send(text: string, attached?: AttachedItem): Promise<void> {
     const trimmed: string = text.trim();
     if (trimmed === '' || this.running()) {
       return;
@@ -158,16 +173,26 @@ export class ChatStore implements OnDestroy {
     // Shown at once; the saved copy replaces it when the run ends.
     this.saved.update((messages: ReadonlyArray<ChatMessage>): ReadonlyArray<ChatMessage> => [
       ...messages,
-      question(trimmed),
+      // Shown as its chip until the saved copy, with what was read, replaces it.
+      question(
+        trimmed,
+        attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+      ),
     ]);
-    await this.starting(async (): Promise<void> => {
-      const result: SendMessageResult = await this.bridge.ai.sendMessage({
-        conversationId: this.openId(),
-        agent: this.part(),
-        text: trimmed,
-      });
-      this.openId.set(result.conversationId);
-    });
+    await this.starting(
+      async (): Promise<void> => {
+        const result: SendMessageResult = await this.bridge.ai.sendMessage({
+          conversationId: this.openId(),
+          agent: this.part(),
+          text: trimmed,
+          attached,
+        });
+        this.openId.set(result.conversationId);
+      },
+      attached === undefined
+        ? undefined
+        : `The agent could not start, or “${attached.title}” could not be read. Check that it is still open.`,
+    );
   }
 
   /** Lets the agent go on where it stopped: its step limit, a stop, or a failure. */
@@ -196,6 +221,8 @@ export class ChatStore implements OnDestroy {
     }
     this.failure.set('');
     const earlier: ReadonlyArray<ChatMessage> = this.saved().slice(0, messageIndex);
+    // The question keeps what was attached to it; the engine carries the same across.
+    const attachment: ChatAttachment | undefined = this.saved()[messageIndex]?.attachment;
     await this.starting(async (): Promise<void> => {
       const result: SendMessageResult = await this.bridge.ai.branchConversation({
         conversationId: id,
@@ -203,7 +230,7 @@ export class ChatStore implements OnDestroy {
         text: trimmed,
       });
       this.openId.set(result.conversationId);
-      this.saved.set([...earlier, question(trimmed)]);
+      this.saved.set([...earlier, question(trimmed, attachment)]);
     });
   }
 
@@ -271,18 +298,17 @@ export class ChatStore implements OnDestroy {
     await this.refreshList();
   }
 
-  // Starts a run, saying so plainly when the engine refuses: it answers with what to set up.
-  private async starting(start: () => Promise<void>): Promise<void> {
+  // Starts a run, saying so plainly when the engine refuses.
+  private async starting(
+    start: () => Promise<void>,
+    fallback: string = 'The agent could not start. Check its connection in Assistant settings.',
+  ): Promise<void> {
     this.sending.set(true);
     try {
       await start();
       await this.refreshList();
-    } catch (error: unknown) {
-      this.failure.set(
-        error instanceof Error && error.message !== ''
-          ? error.message
-          : 'The agent could not start. Check its connection in Assistant settings.',
-      );
+    } catch {
+      this.failure.set(fallback);
     } finally {
       this.sending.set(false);
     }

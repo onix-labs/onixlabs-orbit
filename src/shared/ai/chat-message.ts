@@ -1,3 +1,4 @@
+import type { ChatAttachment } from './chat-attachment';
 import type { ChatReplay } from './chat-replay';
 import type { ChatRole } from './chat-role';
 import type { ChatToolCall } from './chat-tool-call';
@@ -19,4 +20,9 @@ export interface ChatMessage {
    * user, but it is never sent back to the model.
    */
   readonly incomplete?: boolean | undefined;
+  /**
+   * What the user attached to this message. Optional because messages saved before attachments
+   * existed have no such key.
+   */
+  readonly attachment?: ChatAttachment | undefined;
 }

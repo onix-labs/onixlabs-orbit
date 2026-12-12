@@ -22,6 +22,10 @@ import { sleep } from '../net/sleep';
 import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
 import { CalDavCalendarProvider } from './providers/caldav/caldav-calendar-provider';
+import { ICloudServerSource } from './providers/caldav/icloud-server-source';
+import { StoredCalDavServerSource } from './providers/caldav/stored-caldav-server-source';
+import { CalDavServerSettingsStore } from '../accounts/caldav/caldav-server-settings-store';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarProvider } from './providers/calendar-provider';
 import { GoogleCalendarProvider } from './providers/google/google-calendar-provider';
 import { GraphCalendarProvider } from './providers/graph/graph-calendar-provider';
@@ -104,7 +108,18 @@ export class CalendarModule extends FeatureModule {
           directory,
           ids,
           zone,
-          iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL']),
+          new ICloudServerSource(iCloudEndpointFor(context.appInfo.isPackaged, process.env['ORBIT_ICLOUD_CALDAV_URL'])),
+        ),
+      );
+      providers.set(
+        AccountProvider.CalDav,
+        new CalDavCalendarProvider(
+          http,
+          directory,
+          ids,
+          zone,
+          new StoredCalDavServerSource(new CalDavServerSettingsStore(context.database)),
+          CalendarSourceKind.CalDav,
         ),
       );
     }

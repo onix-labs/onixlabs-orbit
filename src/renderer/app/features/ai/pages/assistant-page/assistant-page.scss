@@ -112,6 +112,23 @@
   white-space: normal;
 }
 
+.assistant__attached {
+  align-self: flex-end;
+  max-width: 44rem;
+}
+
+.assistant__attachment {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  min-width: 0;
+}
+
+.assistant__attachment-label {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
 .assistant__composer {
   display: flex;
   align-items: flex-end;

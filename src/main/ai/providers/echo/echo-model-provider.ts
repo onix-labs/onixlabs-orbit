@@ -3,6 +3,7 @@ import type { ChatMessage } from '@shared/ai/chat-message';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 import { z } from 'zod';
 
+import { withoutSentLine } from '../../time/without-sent-line';
 import { ModelFinishReason } from '../model-finish-reason';
 import { ModelProvider } from '../model-provider';
 import type { ModelRequest } from '../model-request';
@@ -30,7 +31,9 @@ export class EchoModelProvider extends ModelProvider {
     const asked: number = request.messages.findLastIndex(
       (message: ChatMessage): boolean => message.role === ChatRole.User,
     );
-    const repeat: RegExpExecArray | null = repeatPattern.exec(request.messages[asked]?.text.trim() ?? '');
+    const repeat: RegExpExecArray | null = repeatPattern.exec(
+      withoutSentLine(request.messages[asked]?.text ?? '').trim(),
+    );
     if (repeat !== null && this.isCall(request, repeat[2] ?? '')) {
       const done: number = request.messages
         .slice(asked)
@@ -53,7 +56,7 @@ export class EchoModelProvider extends ModelProvider {
     const last: ChatMessage | undefined = request.messages.findLast(
       (message: ChatMessage): boolean => message.role === ChatRole.User,
     );
-    const text: string = last?.text ?? '';
+    const text: string = withoutSentLine(last?.text ?? '');
     if (this.isCall(request, text)) {
       yield* this.call(request, text);
       return;

@@ -16,6 +16,7 @@ import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { flushAsync } from '../../../../../../testing/flush-async';
 import { wallMinute } from '../../layout/wall-minute';
+import { CalendarSearch } from '../../services/calendar-search';
 import { CalendarViewStore } from '../../services/calendar-view-store';
 import { CalendarPage } from './calendar-page';
 
@@ -29,6 +30,7 @@ describe('CalendarPage', (): void => {
         provideRouter([]),
         { provide: OrbitBridge, useValue: new CheckedPreviewOrbitBridge() },
         CalendarViewStore,
+        CalendarSearch,
       ],
     });
     store = TestBed.inject(CalendarViewStore);
@@ -166,6 +168,49 @@ describe('CalendarPage', (): void => {
     await fixture.whenStable();
 
     expect(queryByTestId(fixture, 'reminder-list')).toBeUndefined();
+  });
+
+  it('searches from the header, reached with /, and opens a result on its day', async (): Promise<void> => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }));
+    const field: HTMLInputElement | null = document.querySelector('[data-testid="calendar-search"] input');
+    if (field === null) {
+      throw new Error('No search field.');
+    }
+    expect(document.activeElement).toBe(field);
+
+    field.value = 'smile';
+    field.dispatchEvent(new Event('input'));
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 200);
+    });
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')?.textContent).toContain('Dentist');
+    queryByTestId(fixture, 'calendar-search-result')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeUndefined();
+    expect(store.view()).toBe(CalendarViewKind.Day);
+    expect(document.querySelector<HTMLInputElement>('[data-testid="event-title"] input')?.value).toBe('Dentist');
+  });
+
+  it('empties the search with Escape', async (): Promise<void> => {
+    const field: HTMLInputElement | null = document.querySelector('[data-testid="calendar-search"] input');
+    if (field === null) {
+      throw new Error('No search field.');
+    }
+    field.value = 'dentist';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeDefined();
+
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeUndefined();
+    expect(field.value).toBe('');
   });
 
   it('leaves keys typed into fields alone', (): void => {
