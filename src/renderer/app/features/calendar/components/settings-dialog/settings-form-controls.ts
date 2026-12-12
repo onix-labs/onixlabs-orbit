@@ -19,4 +19,5 @@ export interface SettingsFormControls {
   readonly reminder: FormControl<string>;
   readonly defaultView: FormControl<string>;
   readonly showWeekNumbers: FormControl<boolean>;
+  readonly secondTimeZone: FormControl<string>;
 }

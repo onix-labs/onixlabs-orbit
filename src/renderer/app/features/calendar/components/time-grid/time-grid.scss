@@ -10,7 +10,9 @@
 @include colors.color-classes('grid-chip');
 
 .grid {
-  --grid-gutter: 3.5rem;
+  --grid-hours-width: 3.5rem;
+  // One column of hours per zone shown.
+  --grid-gutter: calc(var(--grid-hours-width) * var(--grid-zones, 1));
 
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
@@ -81,12 +83,33 @@
 .grid__body {
   position: relative;
   display: grid;
-  grid-template-columns: var(--grid-gutter) minmax(0, 1fr);
+  grid-template-columns: repeat(var(--grid-zones, 1), var(--grid-hours-width)) minmax(0, 1fr);
   height: calc(24 * 3rem);
 }
 
 .grid__hours {
   position: relative;
+}
+
+.grid__hours--second {
+  border-right: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid__zones {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-zones, 1), minmax(0, 1fr));
+  align-items: end;
+  padding-bottom: var(--pebble-space-2);
+}
+
+.grid__zone {
+  padding-right: var(--pebble-space-2);
+  overflow: hidden;
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .grid__hour {

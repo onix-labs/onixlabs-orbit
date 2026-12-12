@@ -47,7 +47,8 @@ function minutesOf(text: string): number | undefined {
 
 /**
  * The calendar's settings: when weeks start, working days and hours, where new events go, the
- * time zone, the default reminder, the view the calendar opens on and whether weeks are numbered.
+ * time zone and a second one, the default reminder, the view the calendar opens on and whether
+ * weeks are numbered.
  */
 @Component({
   selector: 'app-settings-dialog',
@@ -68,6 +69,7 @@ export class SettingsDialog {
     { value: Weekday.Saturday, label: 'Saturday' },
   ];
   protected readonly zones: ReadonlyArray<SelectOption>;
+  protected readonly secondZones: ReadonlyArray<SelectOption>;
   protected readonly reminders: ReadonlyArray<SelectOption> = reminderOptions;
   protected readonly views: ReadonlyArray<SelectOption> = viewOptions;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
@@ -81,6 +83,7 @@ export class SettingsDialog {
   ) {
     const { settings } = data;
     this.zones = [{ value: '', label: `Follow this computer (${systemTimeZone()})` }, ...timeZoneOptions()];
+    this.secondZones = [{ value: '', label: 'None' }, ...timeZoneOptions()];
     this.calendarOptions = [
       { value: '', label: "Orbit's own calendar" },
       ...data.calendars
@@ -118,6 +121,7 @@ export class SettingsDialog {
       ),
       defaultView: formBuilder.control<string>(settings.defaultView),
       showWeekNumbers: formBuilder.control<boolean>(settings.showWeekNumbers),
+      secondTimeZone: formBuilder.control<string>(settings.secondTimeZone),
     });
   }
 
@@ -149,6 +153,7 @@ export class SettingsDialog {
       defaultReminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
       defaultView: view,
       showWeekNumbers: value.showWeekNumbers,
+      secondTimeZone: value.secondTimeZone,
     });
   }
 }

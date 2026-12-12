@@ -1,8 +1,13 @@
 @let ghostNow = ghost();
 @let line = nowLine();
-<div class="grid" [style.--grid-days]="columnCount()" data-testid="time-grid">
+<div class="grid" [style.--grid-days]="columnCount()" [style.--grid-zones]="zoneCount()" data-testid="time-grid">
   <div class="grid__head">
-    <div class="grid__gutter"></div>
+    <div class="grid__gutter grid__zones">
+      @if (secondZoneName()) {
+        <span class="grid__zone" data-testid="second-zone-name">{{ secondZoneName() }}</span>
+        <span class="grid__zone" data-testid="zone-name">{{ zoneName() }}</span>
+      }
+    </div>
     @for (column of columns(); track column.key) {
       <div class="grid__day-head" [class.grid__day-head--today]="column.isToday" [attr.aria-label]="column.ariaLabel">
         <span class="grid__weekday">{{ column.weekday }}</span>
@@ -28,6 +33,13 @@
   </div>
   <div class="grid__scroll" #scroller>
     <div class="grid__body">
+      @if (secondHours().length > 0) {
+        <div class="grid__hours grid__hours--second" aria-hidden="true" data-testid="second-zone-hours">
+          @for (hour of secondHours(); track hour.key) {
+            <span class="grid__hour" [style.top]="hour.top">{{ hour.label }}</span>
+          }
+        </div>
+      }
       <div class="grid__hours" aria-hidden="true">
         @for (hour of hours; track hour.key) {
           <span class="grid__hour" [style.top]="hour.top">{{ hour.label }}</span>

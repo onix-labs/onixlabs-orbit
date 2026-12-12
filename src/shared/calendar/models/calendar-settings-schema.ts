@@ -23,6 +23,10 @@ export const calendarSettingsSchema: ZodType<CalendarSettings> = z
     defaultReminderMinutes: z.int().min(0).max(40_320).optional(),
     defaultView: z.enum(CalendarViewKind),
     showWeekNumbers: z.boolean(),
+    secondTimeZone: z
+      .string()
+      .max(64)
+      .refine((zone: string): boolean => zone === '' || isTimeZone(zone), { message: 'Not a time zone.' }),
   })
   .refine((settings: CalendarSettings): boolean => settings.workingHoursEnd > settings.workingHoursStart, {
     message: 'Working hours must end after they start.',

@@ -28,7 +28,10 @@
       <pebble-text-field label="Working hours end" [type]="timeType" formControlName="workEnd" />
     </div>
     <pebble-select label="New events go in" [options]="calendarOptions" formControlName="defaultCalendarId" />
-    <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+    <div class="settings__grid">
+      <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+      <pebble-select label="Second time zone" [options]="secondZones" formControlName="secondTimeZone" />
+    </div>
     <pebble-select label="Default reminder" [options]="reminders" formControlName="reminder" />
     <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
     <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Save</button>

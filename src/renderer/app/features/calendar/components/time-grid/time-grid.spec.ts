@@ -73,6 +73,19 @@ describe('TimeGrid', (): void => {
     expect(queryByTestId(fixture, 'now-line')?.style.top).toBe('50%');
   });
 
+  it("shows only the user's hours until a second zone is chosen", async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'second-zone-hours')).toBeUndefined();
+
+    fixture.componentRef.setInput('secondTimeZone', 'Asia/Kolkata');
+    await fixture.whenStable();
+
+    const hours: HTMLElement | undefined = queryByTestId(fixture, 'second-zone-hours');
+    expect(hours?.querySelectorAll('.grid__hour')).toHaveLength(24);
+    expect(hours?.textContent).toContain(':30');
+    expect(queryByTestId(fixture, 'second-zone-name')?.textContent.trim()).not.toBe('');
+    expect(queryByTestId(fixture, 'zone-name')?.textContent.trim()).not.toBe('');
+  });
+
   it('opens an event that is clicked', (): void => {
     const seen: Array<CalendarOccurrence> = [];
     fixture.componentInstance.open.subscribe((occurrence: CalendarOccurrence): void => {

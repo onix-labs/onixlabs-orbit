@@ -16,6 +16,8 @@ import { layoutDay } from './layout-day';
 import type { MonthCell } from './month-cell';
 import { monthWeeks } from './month-weeks';
 import type { PositionedOccurrence } from './positioned-occurrence';
+import type { HourLabel } from '../components/time-grid/hour-label';
+import { secondZoneHours } from './second-zone-hours';
 import { viewDays } from './view-days';
 import { weekNumberOfRow } from './week-number-of-row';
 
@@ -107,6 +109,24 @@ describe('calendar layout', (): void => {
     expect(cell).toMatchObject({ key: '2026-11-20', isToday: true, isInMonth: true });
     expect(cell?.occurrences).toHaveLength(1);
     expect(weeks[0]?.[0]?.isInMonth).toBe(false);
+  });
+
+  it("labels the user's hours with a second zone's clock", (): void => {
+    const hours: ReadonlyArray<HourLabel> = secondZoneHours(friday, 'Europe/London', 'America/New_York');
+    const hourIn: (instant: number, zone: string) => string = (instant: number, zone: string): string =>
+      new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone: zone }).format(instant);
+
+    expect(hours).toHaveLength(24);
+    expect(hours[0]?.label).toBe('');
+    // 14:00 in London on 20 November is 09:00 in New York.
+    expect(hours[14]?.label).toBe(hourIn(Date.UTC(2026, 10, 20, 14), 'America/New_York'));
+    expect(hours[14]?.top).toBe(`${String((14 / 24) * 100)}%`);
+  });
+
+  it('shows the minutes of a zone a half hour apart', (): void => {
+    const hours: ReadonlyArray<HourLabel> = secondZoneHours(friday, 'UTC', 'Asia/Kolkata');
+
+    expect(hours[9]?.label).toContain('30');
   });
 
   it('numbers a row by the ISO week of its Thursday', (): void => {
