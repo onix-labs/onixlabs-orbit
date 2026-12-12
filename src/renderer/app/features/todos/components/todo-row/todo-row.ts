@@ -59,7 +59,7 @@ export class TodoRow {
   );
   protected readonly repeat: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
     const rule: Todo['repeat'] = this.todo().repeat;
-    return rule === undefined ? undefined : describeRepeat(rule);
+    return rule === undefined ? undefined : describeRepeat(rule, this.todo().due?.date);
   });
   protected readonly steps: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
     const steps: ReadonlyArray<TodoStep> = this.todo().steps;

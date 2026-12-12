@@ -86,6 +86,20 @@ describe('TodoService', (): void => {
     expect(cleared.startDate).toBeUndefined();
   });
 
+  it('repeats on the first Monday of the month, and stops after its last day', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Team breakfast',
+      due: { date: '2026-12-07' },
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [], weekOfMonth: 1, until: '2027-01-31' },
+    });
+
+    const first: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    expect(first.next?.due).toEqual({ date: '2027-01-04' });
+
+    const second: CompleteTodoResult = await bed.service.completeTodo(first.next?.id ?? todo.id, true);
+    expect(second.next).toBeUndefined();
+  });
+
   it('renames a tag on every to-do in every list, merging with a tag already in use', async (): Promise<void> => {
     const other: TodoList = await bed.service.createList({ name: 'Work' });
     const first: Todo = await bed.service.createTodo(list.id, { title: 'Bank', tags: ['money', 'bills'] });

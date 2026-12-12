@@ -30,7 +30,9 @@ export const graphTaskSchema: ZodType<GraphTask> = z.looseObject({
         type: z.string(),
         interval: z.number(),
         daysOfWeek: z.array(z.string()).optional(),
+        index: z.string().optional(),
       }),
+      range: z.looseObject({ type: z.string(), endDate: z.string().optional() }).optional(),
     })
     .nullable()
     .optional(),

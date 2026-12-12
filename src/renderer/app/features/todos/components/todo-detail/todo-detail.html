@@ -68,34 +68,22 @@
 
     <fieldset class="detail__group">
       <legend class="detail__legend">Repeat</legend>
-      <div class="detail__row">
-        <pebble-select
-          class="detail__grow"
-          label="Repeats"
-          hideLabel
-          [options]="repeats"
-          formControlName="repeat"
-          data-testid="detail-repeat"
-          (valueChange)="setRepeat($event)"
+      <pebble-select
+        label="Repeats"
+        hideLabel
+        [options]="repeats"
+        formControlName="repeat"
+        data-testid="detail-repeat"
+        (valueChange)="setRepeat($event)"
+      />
+      @if (builderValue(); as builder) {
+        <app-repeat-builder
+          [value]="builder"
+          [start]="builderStart()"
+          [endChoices]="endChoices"
+          [sentence]="repeatSentence()"
+          (valueChange)="setBuilder($event)"
         />
-        @if (repeatChoice()) {
-          <pebble-text-field
-            class="detail__interval"
-            label="Every"
-            [type]="numberType"
-            formControlName="interval"
-            data-testid="detail-interval"
-          />
-        }
-      </div>
-      @if (repeatChoice() === 'weekly' && item.repeat) {
-        <div class="detail__chips" role="group" aria-label="On these days">
-          @for (day of weekdays; track day[0]) {
-            <pebble-chip selectable [selected]="hasWeekday(day[0])" (selectedChange)="toggleWeekday(day[0], $event)">
-              {{ day[1] }}
-            </pebble-chip>
-          }
-        </div>
       }
     </fieldset>
 

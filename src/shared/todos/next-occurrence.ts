@@ -1,5 +1,6 @@
 import { addDays } from './add-days';
 import { addMonths } from './add-months';
+import { nthWeekdayOfMonth } from './nth-weekday-of-month';
 import { RepeatFrequency } from './repeat-frequency';
 import type { RepeatRule } from './repeat-rule';
 import type { TodoDue } from './todo-due';
@@ -25,13 +26,21 @@ export function nextOccurrence(due: TodoDue, rule: RepeatRule): TodoDue {
       date = rule.weekdays.length === 0 ? addDays(due.date, 7 * interval) : nextWeekday(due.date, rule, interval);
       break;
     case RepeatFrequency.Monthly:
-      date = addMonths(due.date, interval);
+      date = onMonth(due.date, rule, interval);
       break;
     case RepeatFrequency.Yearly:
-      date = addMonths(due.date, 12 * interval);
+      date = onMonth(due.date, rule, 12 * interval);
       break;
   }
   return { ...due, date };
+}
+
+// The same day of the month, or the same weekday at the same place in it ("the first Monday").
+function onMonth(date: string, rule: RepeatRule, months: number): string {
+  if (rule.weekOfMonth === undefined) {
+    return addMonths(date, months);
+  }
+  return nthWeekdayOfMonth(addMonths(`${date.slice(0, 8)}01`, months), weekdayOf(date), rule.weekOfMonth);
 }
 
 // Weeks run Monday to Sunday, as in the UK. Only every `interval`-th week (counting the current one

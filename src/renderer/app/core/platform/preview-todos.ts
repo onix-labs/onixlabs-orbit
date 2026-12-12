@@ -20,6 +20,7 @@ import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportRemoteListRequest } from '@shared/todos/import-remote-list-request';
 import type { ImportTodosRequest } from '@shared/todos/import-todos-request';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { isAfterRepeatEnd } from '@shared/todos/is-after-repeat-end';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
 import type { LinkTodoListRequest } from '@shared/todos/link-todo-list-request';
 import type { ListRemoteListsRequest } from '@shared/todos/list-remote-lists-request';
@@ -34,6 +35,7 @@ import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import { selectTodos } from '@shared/todos/select-todos';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoDraft } from '@shared/todos/todo-draft';
+import type { TodoDue } from '@shared/todos/todo-due';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
@@ -188,10 +190,18 @@ export class PreviewTodos implements TodosApi {
     };
     this.replaceTodo(updated);
     let next: Todo | undefined = undefined;
-    if (request.isCompleted && todo.completedAt === undefined && todo.repeat !== undefined) {
+    const nextDue: TodoDue | undefined =
+      todo.repeat === undefined ? undefined : nextOccurrence(todo.due ?? { date: this.today() }, todo.repeat);
+    if (
+      request.isCompleted &&
+      todo.completedAt === undefined &&
+      todo.repeat !== undefined &&
+      nextDue !== undefined &&
+      !isAfterRepeatEnd(todo.repeat, nextDue.date)
+    ) {
       next = {
         ...this.fromDraft(todo.listId, { ...todo, completedAt: undefined, steps: [] }),
-        due: nextOccurrence(todo.due ?? { date: this.today() }, todo.repeat),
+        due: nextDue,
         steps: todo.steps.map((step: TodoStep): TodoStep => ({ ...step, id: createTodoStepId(), isCompleted: false })),
       };
       this.todos.push(next);

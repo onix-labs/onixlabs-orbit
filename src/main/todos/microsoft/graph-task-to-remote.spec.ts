@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { RepeatFrequency } from '@shared/todos/repeat-frequency';
+
 import type { RemoteTodo } from '../sync/remote-todo';
 import { graphTaskToRemote } from './graph-task-to-remote';
 
@@ -11,6 +13,23 @@ describe('graphTaskToRemote', (): void => {
       'Europe/Athens',
     );
     expect(remote.due).toEqual({ date: '2027-04-15' });
+  });
+
+  it('reads "the first Monday" and a last day', (): void => {
+    const remote: RemoteTodo = graphTaskToRemote({
+      id: 't4',
+      recurrence: {
+        pattern: { type: 'relativeMonthly', interval: 1, daysOfWeek: ['monday'], index: 'first' },
+        range: { type: 'endDate', endDate: '2027-03-01' },
+      },
+    });
+    expect(remote.repeat).toEqual({
+      frequency: RepeatFrequency.Monthly,
+      interval: 1,
+      weekdays: [],
+      weekOfMonth: 1,
+      until: '2027-03-01',
+    });
   });
 
   it('keeps a midnight due day, and one set west of UTC, as it is', (): void => {

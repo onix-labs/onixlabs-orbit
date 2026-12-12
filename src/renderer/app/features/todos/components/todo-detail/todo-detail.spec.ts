@@ -1,10 +1,12 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoChanges } from '@shared/todos/todo-changes';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MonthlyRepeat } from '../../../../shared/ui/repeat-builder/monthly-repeat';
 import { PreviewTodos } from '../../../../core/platform/preview-todos';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { TodoDetail } from './todo-detail';
@@ -87,6 +89,41 @@ describe('TodoDetail', (): void => {
     start.dispatchEvent(new Event('input'));
     fixture.componentInstance.flush();
     expect(changes.at(-1)).toEqual({ startDate: null });
+  });
+
+  it('repeats on the first Monday of the month until a day, with the calendar’s builder', async (): Promise<void> => {
+    fixture.componentRef.setInput('todo', {
+      ...todo,
+      due: { date: '2026-12-07' },
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [] },
+    });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'repeat-sentence')?.textContent).toContain('Every month');
+
+    const monthly: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'repeat-monthly')?.querySelector(
+      'select',
+    );
+    if (monthly === null || monthly === undefined) {
+      throw new Error('The month pattern is missing.');
+    }
+    monthly.value = MonthlyRepeat.WeekdayOfMonth;
+    monthly.dispatchEvent(new Event('change'));
+
+    expect(changes.at(-1)).toEqual({
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [], weekOfMonth: 1 },
+    });
+  });
+
+  it('turns a repeat on and off with the quick choice', (): void => {
+    const repeat: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'detail-repeat')?.querySelector(
+      'select',
+    );
+    if (repeat === null || repeat === undefined) {
+      throw new Error('The repeat choice is missing.');
+    }
+    repeat.value = RepeatFrequency.Daily;
+    repeat.dispatchEvent(new Event('change'));
+    expect(changes.at(-1)).toEqual({ repeat: { frequency: RepeatFrequency.Daily, interval: 1, weekdays: [] } });
   });
 
   it('adds a step and a tag, and ticks a step, at once', (): void => {

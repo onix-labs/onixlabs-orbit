@@ -544,7 +544,11 @@ this computer's clock with the service's.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
 Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
-day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day. The sidebar lists the tags on open to-dos; a tag
+day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
+Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
+weeks on chosen weekdays, months or years on the day or on its weekday of the month ("the first
+Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative
+patterns and end-date ranges. The sidebar lists the tags on open to-dos; a tag
 shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
 `todos:delete-tag`).
 

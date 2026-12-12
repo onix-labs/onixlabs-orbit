@@ -13,7 +13,6 @@ export interface TodoDetailControls {
   readonly startDate: FormControl<string>;
   readonly reminder: FormControl<string>;
   readonly repeat: FormControl<string>;
-  readonly interval: FormControl<string>;
   readonly listId: FormControl<string>;
   readonly newStep: FormControl<string>;
   readonly newTag: FormControl<string>;

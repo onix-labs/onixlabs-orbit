@@ -11,6 +11,7 @@ import { dueInstant } from '@shared/todos/due-instant';
 import type { ExportedTodoList } from '@shared/todos/exported-todo-list';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
 import type { ImportedTodoList } from '@shared/todos/imported-todo-list';
+import { isAfterRepeatEnd } from '@shared/todos/is-after-repeat-end';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
 import { localDateOf } from '@shared/todos/local-date-of';
 import { nextOccurrence } from '@shared/todos/next-occurrence';
@@ -307,16 +308,20 @@ export class TodoService {
     }
   }
 
-  private async nextOf(todo: Todo, now: string): Promise<Todo> {
+  /** Makes the next occurrence of a repeating to-do, unless its repeat has ended. */
+  private async nextOf(todo: Todo, now: string): Promise<Todo | undefined> {
     const due: TodoDue = todo.due ?? { date: this.today() };
     const rule: RepeatRule | undefined = todo.repeat;
     if (rule === undefined) {
-      return todo;
+      return undefined;
     }
     let nextDue: TodoDue = nextOccurrence(due, rule);
     // A to-do done late shouldn't come back already overdue: skip occurrences that have passed.
     for (let guard: number = 0; nextDue.date < this.today() && guard < 1000; guard++) {
       nextDue = nextOccurrence(nextDue, rule);
+    }
+    if (isAfterRepeatEnd(rule, nextDue.date)) {
+      return undefined;
     }
     const shift: number = dueInstant(nextDue).getTime() - dueInstant(due).getTime();
     const next: Todo = {
