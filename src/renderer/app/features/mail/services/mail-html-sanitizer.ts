@@ -3,42 +3,10 @@ import { classifyMailLink } from '@shared/mail/classify-mail-link';
 import { MailLinkKind } from '@shared/mail/mail-link-kind';
 import createDOMPurify, { type Config, type DOMPurify } from 'dompurify';
 
+import { untrustedHtmlRules } from '../../../shared/html/untrusted-html-rules';
 import type { SanitizedMail } from './sanitized-mail';
 
-const config: Config = {
-  WHOLE_DOCUMENT: true,
-  ALLOW_DATA_ATTR: false,
-  FORBID_TAGS: [
-    'form',
-    'input',
-    'button',
-    'textarea',
-    'select',
-    'option',
-    'optgroup',
-    'fieldset',
-    'iframe',
-    'frame',
-    'frameset',
-    'object',
-    'embed',
-    'applet',
-    'portal',
-    'link',
-    'meta',
-    'base',
-    'script',
-    'noscript',
-    'audio',
-    'video',
-    'source',
-    'track',
-    'dialog',
-    'template',
-    'title',
-  ],
-  FORBID_ATTR: ['srcset', 'ping', 'action', 'formaction', 'autofocus', 'target'],
-};
+const config: Config = { WHOLE_DOCUMENT: true, ...untrustedHtmlRules };
 
 const xlinkNamespace: string = 'http://www.w3.org/1999/xlink';
 

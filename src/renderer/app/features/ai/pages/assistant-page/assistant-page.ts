@@ -28,6 +28,7 @@ import type { ConversationSummary } from '@shared/ai/conversation-summary';
 import { AppPath } from '../../../../app-path';
 import { AiPath } from '../../ai-path';
 import { AiShell } from '../../components/ai-shell/ai-shell';
+import { AnswerText } from '../../components/answer-text/answer-text';
 import { ApprovalCard } from '../../components/approval-card/approval-card';
 import { ConversationList } from '../../components/conversation-list/conversation-list';
 import { ToolCallCard } from '../../components/tool-call-card/tool-call-card';
@@ -46,6 +47,7 @@ import type { ComposerFormControls } from './composer-form-controls';
   selector: 'app-assistant-page',
   imports: [
     AiShell,
+    AnswerText,
     ApprovalCard,
     Button,
     ConversationList,

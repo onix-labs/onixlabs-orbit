@@ -51,7 +51,7 @@
             <p class="bubble bubble--user" data-testid="message-user">{{ item.text }}</p>
           }
           @case (kinds.Assistant) {
-            <p class="bubble bubble--assistant" data-testid="message-assistant">{{ item.text }}</p>
+            <app-answer-text class="bubble bubble--assistant" data-testid="message-assistant" [text]="item.text" />
           }
           @case (kinds.Tool) {
             @if (item.call; as call) {

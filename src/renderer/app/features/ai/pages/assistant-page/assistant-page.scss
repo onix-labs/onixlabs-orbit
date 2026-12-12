@@ -73,6 +73,8 @@
 .bubble--assistant {
   @include pebble.surface(lg);
   align-self: flex-start;
+  // The answer is laid out by its own formatting, not by its line breaks.
+  white-space: normal;
 }
 
 .assistant__composer {
