@@ -33,6 +33,7 @@ export function toEventRecord(
     start: data.start,
     end: data.end,
     timeZone: data.timeZone,
+    endTimeZone: data.endTimeZone,
     recurrence: data.recurrence,
     exceptionDates: data.exceptionDates,
     recurrenceDates: data.recurrenceDates,

@@ -28,6 +28,7 @@ export const calendarEventSchema: ZodType<CalendarEvent> = z.strictObject({
   start: eventTimeSchema,
   end: eventTimeSchema,
   timeZone: timeZoneSchema,
+  endTimeZone: timeZoneSchema.optional(),
   recurrence: recurrenceRuleSchema.optional(),
   exceptionDates: z.array(eventTimeSchema).max(5000),
   recurrenceDates: z.array(eventTimeSchema).max(5000).optional(),

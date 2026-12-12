@@ -45,6 +45,7 @@ export const graphEventDtoSchema: ZodType<GraphEventDto> = z.object({
   type: z.string().nullish(),
   seriesMasterId: z.string().nullish(),
   originalStartTimeZone: z.string().nullish(),
+  originalEndTimeZone: z.string().max(128).nullish(),
   originalStart: z.string().nullish(),
   showAs: z.string().max(32).nullish(),
   sensitivity: z.string().max(32).nullish(),

@@ -17,6 +17,8 @@ export interface EventDraft {
   readonly start: string;
   readonly end: string;
   readonly timeZone: string;
+  /** The zone the event ends in, when not its start's (a flight); `undefined` for the same. */
+  readonly endTimeZone?: string | undefined;
   readonly recurrence?: RecurrenceRule | undefined;
   readonly attendees: ReadonlyArray<AttendeeDraft>;
   readonly reminderMinutes?: number | undefined;

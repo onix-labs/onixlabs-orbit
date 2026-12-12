@@ -29,6 +29,8 @@ export interface CalendarEvent {
   readonly end: string;
   /** The IANA time zone the event was planned in. */
   readonly timeZone: string;
+  /** The zone the event ends in, when not its start's (a flight); `undefined` for the same. */
+  readonly endTimeZone?: string | undefined;
   readonly recurrence?: RecurrenceRule | undefined;
   /** Original starts of occurrences removed from the series. */
   readonly exceptionDates: ReadonlyArray<string>;

@@ -406,4 +406,28 @@ describe('CalendarSync with Google', (): void => {
     expect(bodyOf(server.sent('PATCH')[0])).toEqual({ colorId: '3' });
     expect(server.item(id)?.fields).toMatchObject({ summary: 'Gym', colorId: '3' });
   });
+  it('reads a flight ending in another zone and sends each end with its own zone', async (): Promise<void> => {
+    server.add({
+      summary: 'Flight to New York',
+      start: { dateTime: '2026-11-26T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-26T18:00:00Z', timeZone: 'America/New_York' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ timeZone: 'Europe/London', endTimeZone: 'America/New_York' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { endTimeZone: 'America/Chicago' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toMatchObject({
+      start: { timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-26T18:00:00.000Z', timeZone: 'America/Chicago' },
+    });
+  });
 });

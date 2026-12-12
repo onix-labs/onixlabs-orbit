@@ -26,6 +26,7 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     start: eventTimeSchema,
     end: eventTimeSchema,
     timeZone: timeZoneSchema,
+    endTimeZone: timeZoneSchema.optional(),
     recurrence: recurrenceRuleSchema.optional(),
     attendees: z.array(attendeeDraftSchema).max(500),
     reminderMinutes: z.int().min(0).max(40_320).optional(),

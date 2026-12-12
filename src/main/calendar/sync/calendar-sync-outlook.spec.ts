@@ -459,4 +459,29 @@ describe('CalendarSync with Outlook', (): void => {
       reminderMinutesBeforeStart: 15,
     });
   });
+  it('reads a flight ending in another zone and writes its end on that zone’s clock', async (): Promise<void> => {
+    server.add({
+      subject: 'Flight to New York',
+      start: { dateTime: '2026-11-26T10:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-26T18:00:00.0000000', timeZone: 'UTC' },
+      originalStartTimeZone: 'GMT Standard Time',
+      originalEndTimeZone: 'Eastern Standard Time',
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ timeZone: 'Europe/London', endTimeZone: 'America/New_York' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { end: '2026-11-26T19:00:00.000Z' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toMatchObject({
+      start: { dateTime: '2026-11-26T10:00:00', timeZone: 'GMT Standard Time' },
+      end: { dateTime: '2026-11-26T14:00:00', timeZone: 'Eastern Standard Time' },
+    });
+  });
 });

@@ -85,6 +85,7 @@ const eventFields: string = [
   'type',
   'seriesMasterId',
   'originalStartTimeZone',
+  'originalEndTimeZone',
   'showAs',
   'sensitivity',
   'categories',

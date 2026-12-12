@@ -159,6 +159,11 @@ export class EventDialog {
   protected readonly responses: typeof InvitationResponse = InvitationResponse;
   protected readonly reminders: ReadonlyArray<SelectOption> = reminderOptions;
   protected readonly zones: ReadonlyArray<SelectOption> = timeZoneOptions();
+  /** For a flight: the end on the destination's clock, or the start's zone. */
+  protected readonly endZones: ReadonlyArray<SelectOption> = [
+    { value: '', label: 'Same as the start' },
+    ...timeZoneOptions(),
+  ];
   protected readonly scopes: ReadonlyArray<SegmentedOption>;
   protected readonly weekStart: Weekday;
   protected readonly event: CalendarEvent | undefined;
@@ -291,14 +296,15 @@ export class EventDialog {
     const end: string = occurrence?.end ?? event?.end ?? data.end;
     const isAllDay: boolean = event?.isAllDay ?? data.isAllDay;
     const zone: string = event?.timeZone ?? timeZone;
+    const endZone: string = event?.endTimeZone ?? zone;
     const startDate: CivilDate = dateOf(start, zone);
-    const lastDate: CivilDate = isAllDay ? addDays(dateOf(end, zone), -1) : dateOf(end, zone);
+    const lastDate: CivilDate = isAllDay ? addDays(dateOf(end, zone), -1) : dateOf(end, endZone);
     const startText: WallText = isAllDay
       ? { date: formatCivilDate(startDate), time: '09:00' }
       : wallTextOf(eventTimeRange(start, zone), zone);
     const endText: WallText = isAllDay
       ? { date: formatCivilDate(lastDate), time: '10:00' }
-      : wallTextOf(eventTimeRange(end, zone), zone);
+      : wallTextOf(eventTimeRange(end, endZone), endZone);
     const seriesStart: CivilDate =
       event === undefined || event.isSeriesInstance ? startDate : dateOf(event.start, zone);
     const repeatEnd: RepeatEnd = repeatEndOfRule(this.customRule, zone, formatCivilDate(addDays(startDate, 90)));
@@ -327,6 +333,7 @@ export class EventDialog {
       endDate: formBuilder.control<string>(endText.date),
       endTime: formBuilder.control<string>(endText.time),
       timeZone: formBuilder.control<string>(zone),
+      endTimeZone: formBuilder.control<string>(event?.endTimeZone ?? ''),
       repeat: formBuilder.control<string>(shownRepeat),
       location: formBuilder.control<string>(event?.location ?? ''),
       onlineMeetingUrl: formBuilder.control<string>(event?.onlineMeetingUrl ?? ''),
@@ -394,7 +401,8 @@ export class EventDialog {
     this.canPropose = this.isInvitation && !this.isReadOnly && calendar?.source === CalendarSourceKind.Microsoft;
     this.viewTimeZone = timeZone;
     this.proposalStart = startText;
-    this.proposalEnd = endText;
+    // A proposal reads both times on the start's clock, even for an event that ends in another zone.
+    this.proposalEnd = isAllDay ? endText : wallTextOf(eventTimeRange(end, zone), zone);
     const formChanges: Signal<unknown> = toSignal<unknown>(this.form.valueChanges, { initialValue: undefined });
     this.typedTimes = computed<MeetingSpan | undefined>((): MeetingSpan | undefined => {
       formChanges();
@@ -479,8 +487,9 @@ export class EventDialog {
     const zone: string = isTimeZone(this.form.controls.timeZone.value)
       ? this.form.controls.timeZone.value
       : this.data.timeZone;
+    const endZone: string = this.endZoneOf(this.form.controls.endTimeZone.value, zone);
     const start: WallText = wallTextOf(Date.parse(times.start), zone);
-    const end: WallText = wallTextOf(Date.parse(times.end), zone);
+    const end: WallText = wallTextOf(Date.parse(times.end), endZone);
     this.form.patchValue({ startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time });
   }
 
@@ -581,8 +590,16 @@ export class EventDialog {
     }
     const zone: string = isTimeZone(value.timeZone) ? value.timeZone : this.data.timeZone;
     const start: number | undefined = instantOfWallText({ date: value.startDate, time: value.startTime }, zone);
-    const end: number | undefined = instantOfWallText({ date: value.endDate, time: value.endTime }, zone);
+    const end: number | undefined = instantOfWallText(
+      { date: value.endDate, time: value.endTime },
+      this.endZoneOf(value.endTimeZone, zone),
+    );
     return start === undefined || end === undefined || end <= start ? undefined : { start, end };
+  }
+
+  /** The zone the end is typed in: its own, or the start's when it has none. */
+  private endZoneOf(endTimeZone: string, startZone: string): string {
+    return isTimeZone(endTimeZone) ? endTimeZone : startZone;
   }
 
   private scope(): EditScope {
@@ -618,7 +635,10 @@ export class EventDialog {
         { date: value.startDate, time: value.startTime },
         zone,
       );
-      const endInstant: number | undefined = instantOfWallText({ date: value.endDate, time: value.endTime }, zone);
+      const endInstant: number | undefined = instantOfWallText(
+        { date: value.endDate, time: value.endTime },
+        this.endZoneOf(value.endTimeZone, zone),
+      );
       if (startInstant === undefined || endInstant === undefined) {
         this.error.set('Enter a start and end time.');
         return undefined;
@@ -650,6 +670,11 @@ export class EventDialog {
       start,
       end,
       timeZone: zone,
+      endTimeZone: value.isAllDay
+        ? undefined
+        : this.endZoneOf(value.endTimeZone, zone) === zone
+          ? undefined
+          : value.endTimeZone,
       recurrence: this.canRepeat
         ? ruleForRepeat(
             repeatChoice,

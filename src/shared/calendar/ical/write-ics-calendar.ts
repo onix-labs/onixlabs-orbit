@@ -22,7 +22,12 @@ import { managedIcsProperties } from './managed-ics-properties';
 import { partStatOfResponseStatus } from './part-stat-of-response-status';
 import { serializeIcs } from './serialize-ics';
 
-function dateProperty(name: string, value: string, event: IcsEventData): IcsProperty | undefined {
+function dateProperty(
+  name: string,
+  value: string,
+  event: IcsEventData,
+  zone: string = event.timeZone,
+): IcsProperty | undefined {
   const date: CivilDate | undefined = /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseCivilDate(value) : undefined;
   if (date !== undefined) {
     return { name, parameters: { VALUE: 'DATE' }, value: formatIcsDate(date) };
@@ -31,13 +36,13 @@ function dateProperty(name: string, value: string, event: IcsEventData): IcsProp
   if (instant === undefined) {
     return undefined;
   }
-  if (event.timeZone === 'UTC') {
+  if (zone === 'UTC') {
     return { name, parameters: {}, value: formatIcsDateTime(zonedParts(instant, 'UTC'), true) };
   }
   return {
     name,
-    parameters: { TZID: event.timeZone },
-    value: formatIcsDateTime(zonedParts(instant, event.timeZone), false),
+    parameters: { TZID: zone },
+    value: formatIcsDateTime(zonedParts(instant, zone), false),
   };
 }
 
@@ -76,7 +81,7 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
     { name: 'DTSTAMP', parameters: {}, value: formatIcsDateTime(zonedParts(now, 'UTC'), true) },
   ];
   const start: IcsProperty | undefined = dateProperty('DTSTART', event.start, event);
-  const end: IcsProperty | undefined = dateProperty('DTEND', event.end, event);
+  const end: IcsProperty | undefined = dateProperty('DTEND', event.end, event, event.endTimeZone ?? event.timeZone);
   if (start !== undefined) {
     properties.push(start);
   }
@@ -177,9 +182,11 @@ export function writeIcsCalendar(events: ReadonlyArray<IcsEventWrite>, options: 
   const zones: Map<string, number> = new Map<string, number>();
   for (const { event } of events) {
     const instant: number | undefined = parseInstant(event.start);
-    if (!event.isAllDay && instant !== undefined && event.timeZone !== 'UTC') {
-      const year: number = zonedParts(instant, event.timeZone).year;
-      zones.set(event.timeZone, Math.min(zones.get(event.timeZone) ?? year, year));
+    for (const zone of new Set<string>([event.timeZone, event.endTimeZone ?? event.timeZone])) {
+      if (!event.isAllDay && instant !== undefined && zone !== 'UTC') {
+        const year: number = zonedParts(instant, zone).year;
+        zones.set(zone, Math.min(zones.get(zone) ?? year, year));
+      }
     }
   }
   const properties: Array<IcsProperty> = [

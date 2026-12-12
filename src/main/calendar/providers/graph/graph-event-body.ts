@@ -29,6 +29,8 @@ function wallTime(text: string, timeZone: string, isAllDay: boolean): string {
  */
 export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | undefined): Record<string, unknown> {
   const zone: string = event.isAllDay ? 'UTC' : windowsTimeZoneFor(event.timeZone);
+  // A flight ends on its destination's clock.
+  const endZone: string = event.endTimeZone ?? event.timeZone;
   const notes: string =
     event.onlineMeetingUrl !== '' && !event.notes.includes(event.onlineMeetingUrl)
       ? `${event.notes}${event.notes === '' ? '' : '\n\n'}Join: ${event.onlineMeetingUrl}`
@@ -37,7 +39,10 @@ export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | unde
     subject: event.title,
     body: { contentType: 'text', content: notes },
     start: { dateTime: wallTime(event.start, event.timeZone, event.isAllDay), timeZone: zone },
-    end: { dateTime: wallTime(event.end, event.timeZone, event.isAllDay), timeZone: zone },
+    end: {
+      dateTime: wallTime(event.end, endZone, event.isAllDay),
+      timeZone: event.isAllDay ? 'UTC' : windowsTimeZoneFor(endZone),
+    },
     isAllDay: event.isAllDay,
     location: { displayName: event.location },
     attendees: event.attendees.map((attendee: CalendarAttendee): Record<string, unknown> => ({

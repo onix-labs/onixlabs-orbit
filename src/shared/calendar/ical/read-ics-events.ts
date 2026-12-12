@@ -106,6 +106,8 @@ function readEvent(
   const durationProperty: IcsProperty | undefined = first(component, 'DURATION');
   const duration: number | undefined =
     durationProperty === undefined ? undefined : parseIcsDuration(durationProperty.value);
+  const endZone: string | undefined =
+    end === undefined || end.isDate || start.isDate || end.isUtc ? undefined : ianaTimeZoneFor(end.timeZoneId);
   const startText: string = eventTime(start, options.fallbackTimeZone);
   let endText: string;
   if (end?.isDate === start.isDate) {
@@ -204,6 +206,7 @@ function readEvent(
     start: startText,
     end: endText,
     timeZone,
+    endTimeZone: endZone === undefined || endZone === timeZone ? undefined : endZone,
     recurrence,
     exceptionDates,
     // As many as Orbit keeps of a series' extra dates; a feed can't make it hold more.

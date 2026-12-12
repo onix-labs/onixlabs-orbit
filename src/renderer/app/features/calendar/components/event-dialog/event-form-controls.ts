@@ -12,6 +12,8 @@ export interface EventFormControls {
   readonly endDate: FormControl<string>;
   readonly endTime: FormControl<string>;
   readonly timeZone: FormControl<string>;
+  /** The zone the event ends in, or empty for the start's. */
+  readonly endTimeZone: FormControl<string>;
   readonly repeat: FormControl<string>;
   readonly location: FormControl<string>;
   readonly onlineMeetingUrl: FormControl<string>;

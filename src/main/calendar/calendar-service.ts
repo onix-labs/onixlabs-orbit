@@ -1264,6 +1264,7 @@ export class CalendarService {
     | 'start'
     | 'end'
     | 'timeZone'
+    | 'endTimeZone'
     | 'attendees'
     | 'reminderMinutes'
     | 'moreReminderMinutes'
@@ -1281,6 +1282,7 @@ export class CalendarService {
       start: draft.start,
       end: draft.end,
       timeZone: draft.timeZone,
+      endTimeZone: draft.endTimeZone === draft.timeZone ? undefined : draft.endTimeZone,
       attendees: draft.attendees.map((attendee: AttendeeDraft): CalendarAttendee => ({
         email: attendee.email.toLowerCase(),
         name: attendee.name,
@@ -1311,6 +1313,7 @@ export class CalendarService {
       start: data.start,
       end: data.end,
       timeZone: data.timeZone,
+      endTimeZone: data.endTimeZone,
       recurrence: data.recurrence,
       exceptionDates: data.exceptionDates,
       recurrenceDates: data.recurrenceDates,

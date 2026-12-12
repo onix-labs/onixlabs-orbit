@@ -32,6 +32,8 @@ export interface GraphEventDto {
   readonly type?: string | null | undefined;
   readonly seriesMasterId?: string | null | undefined;
   readonly originalStartTimeZone?: string | null | undefined;
+  /** The zone the event ends in, as Outlook names it (a Windows name or IANA). */
+  readonly originalEndTimeZone?: string | null | undefined;
   readonly originalStart?: string | null | undefined;
   readonly showAs?: string | null | undefined;
   readonly sensitivity?: string | null | undefined;

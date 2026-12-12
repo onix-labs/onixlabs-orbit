@@ -12,8 +12,8 @@ import type { GoogleReminderDto } from './google-reminder-dto';
 /** Google takes at most five reminders of its own per event. */
 const mostReminders: number = 5;
 
-function timeOf(value: string, event: CalendarEvent): Record<string, string> {
-  return event.isAllDay ? { date: value.slice(0, 10) } : { dateTime: value, timeZone: event.timeZone };
+function timeOf(value: string, event: CalendarEvent, zone: string): Record<string, string> {
+  return event.isAllDay ? { date: value.slice(0, 10) } : { dateTime: value, timeZone: zone };
 }
 
 /**
@@ -57,8 +57,8 @@ export function googleEventBody(
     summary: event.title,
     description: notes,
     location: event.location,
-    start: timeOf(event.start, event),
-    end: timeOf(event.end, event),
+    start: timeOf(event.start, event, event.timeZone),
+    end: timeOf(event.end, event, event.endTimeZone ?? event.timeZone),
     attendees,
     reminders: {
       useDefault: false,

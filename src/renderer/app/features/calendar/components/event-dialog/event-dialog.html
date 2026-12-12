@@ -36,7 +36,15 @@
       }
     </div>
     @if (!isAllDay()) {
-      <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+      <div class="event-form__times">
+        <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+        <pebble-select
+          label="Ends in time zone"
+          [options]="endZones"
+          formControlName="endTimeZone"
+          data-testid="event-end-time-zone"
+        />
+      </div>
     }
     @if (isRepeatApproximate) {
       <pebble-notice [intent]="warning" data-testid="event-repeat-approximate">

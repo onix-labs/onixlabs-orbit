@@ -51,6 +51,8 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
   const joinUrl: string =
     dto.onlineMeeting?.joinUrl ?? dto.onlineMeetingUrl ?? findMeetingLink(`${location}\n${notes}`) ?? '';
   const organizerAddress: string = dto.organizer?.emailAddress?.address ?? '';
+  const startZone: string = ianaTimeZoneFor(dto.originalStartTimeZone ?? undefined) ?? fallbackTimeZone;
+  const endZone: string | undefined = ianaTimeZoneFor(dto.originalEndTimeZone ?? undefined);
   const data: IcsEventData = {
     uid: dto.iCalUId ?? dto.id,
     title: dto.subject ?? '',
@@ -60,7 +62,8 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
     isAllDay,
     start: isAllDay ? dto.start.dateTime.slice(0, 10) : instantOf(dto.start),
     end: isAllDay ? dto.end.dateTime.slice(0, 10) : instantOf(dto.end),
-    timeZone: ianaTimeZoneFor(dto.originalStartTimeZone ?? undefined) ?? fallbackTimeZone,
+    timeZone: startZone,
+    endTimeZone: isAllDay || endZone === undefined || endZone === startZone ? undefined : endZone,
     exceptionDates: [],
     attendees,
     organizer:

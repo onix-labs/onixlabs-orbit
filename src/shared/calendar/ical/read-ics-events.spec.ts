@@ -222,4 +222,37 @@ describe('readIcsEvents', (): void => {
     expect(written).toContain('TRANSP:TRANSPARENT');
     expect(written.match(/^TRANSP:/gm)).toHaveLength(2);
   });
+  it('reads and writes a flight that ends in another time zone', (): void => {
+    const flight: string = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:flight@example.com',
+      'SUMMARY:Flight to New York',
+      'DTSTART;TZID=Europe/London:20261126T100000',
+      'DTEND;TZID=America/New_York:20261126T130000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const [event] = readIcsEvents(flight, { fallbackTimeZone: 'UTC', ownEmails: [] }).events;
+    expect(event).toMatchObject({
+      start: '2026-11-26T10:00:00.000Z',
+      end: '2026-11-26T18:00:00.000Z',
+      timeZone: 'Europe/London',
+      endTimeZone: 'America/New_York',
+    });
+    if (event === undefined) {
+      throw new Error('No event.');
+    }
+    const written: string = writeIcsCalendar([{ event }], { now: 0 });
+    expect(written).toContain('DTSTART;TZID=Europe/London:20261126T100000');
+    expect(written).toContain('DTEND;TZID=America/New_York:20261126T130000');
+    expect(written).toContain('TZID:America/New_York');
+    expect(written).toContain('TZID:Europe/London');
+  });
+
+  it('reads an event that starts and ends in one zone with no end zone of its own', (): void => {
+    const result: IcsReadResult = readIcsEvents(invitation, { fallbackTimeZone: 'UTC', ownEmails: [] });
+    expect(result.events[0]?.endTimeZone).toBeUndefined();
+  });
 });

@@ -165,6 +165,61 @@ describe('EventDialog', (): void => {
     expect(await (await select(dialog, 'Colour')).getOptionLabels()).not.toContain('Teal');
   });
 
+  it('saves a flight whose end is typed on its destination’s clock', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await select(dialog, 'Ends in time zone')).choose('America/New_York');
+    await (await field(dialog, 'Ends')).setValue('2026-11-24');
+    const times: Array<TextFieldHarness> = [];
+    for (const harness of await dialog.getAllHarnesses(TextFieldHarness)) {
+      if ((await harness.getLabel()) === 'At') {
+        times.push(harness);
+      }
+    }
+    await times[1]?.setValue('13:00');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: {
+        draft: {
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T18:00:00.000Z',
+          timeZone: 'Europe/London',
+          endTimeZone: 'America/New_York',
+        },
+      },
+    });
+  });
+
+  it('shows an event’s end on the clock of the zone it ends in', async (): Promise<void> => {
+    const event: CalendarEvent = await preview.getEvent({
+      eventId:
+        (await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-30T00:00:00Z' }))[0]?.eventId ??
+        missing(),
+    });
+    open({
+      event: {
+        ...event,
+        isAllDay: false,
+        start: '2026-11-26T10:00:00.000Z',
+        end: '2026-11-26T18:00:00.000Z',
+        timeZone: 'Europe/London',
+        endTimeZone: 'America/New_York',
+        recurrence: undefined,
+        isReadOnly: false,
+        isInvitation: false,
+      },
+    });
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const ats: Array<string> = [];
+    for (const harness of await dialog.getAllHarnesses(TextFieldHarness)) {
+      if ((await harness.getLabel()) === 'At') {
+        ats.push(await harness.getValue());
+      }
+    }
+    expect(ats).toEqual(['10:00', '13:00']);
+  });
+
   it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
     const notes: string = `From an email from Sam.\nOpen it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`;
     const ref: DialogRef<EventDialogResult, EventDialog> = open({

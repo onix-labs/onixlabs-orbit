@@ -268,6 +268,7 @@ export class CalendarActions {
       start: input.start === undefined ? event.start : this.normalized(input.start),
       end: input.end === undefined ? event.end : this.normalized(input.end),
       timeZone: event.timeZone,
+      endTimeZone: event.endTimeZone,
       recurrence: event.recurrence,
       attendees: [],
       reminderMinutes: input.reminderMinutes ?? event.reminderMinutes,

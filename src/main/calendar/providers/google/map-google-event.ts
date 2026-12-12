@@ -64,6 +64,8 @@ export function mapGoogleEvent(
     [dto.start?.timeZone, calendar.timeZone].find(
       (candidate: string | null | undefined): boolean => typeof candidate === 'string' && isTimeZone(candidate),
     ) ?? undefined;
+  const endZone: string | undefined =
+    typeof dto.end?.timeZone === 'string' && isTimeZone(dto.end.timeZone) ? dto.end.timeZone : undefined;
   const organizerEmail: string = dto.organizer?.email ?? '';
   const data: IcsEventData = {
     uid: dto.iCalUID ?? dto.id,
@@ -75,6 +77,7 @@ export function mapGoogleEvent(
     start: googleTimeOf(dto.start),
     end: googleTimeOf(dto.end),
     timeZone: zone ?? fallbackTimeZone,
+    endTimeZone: endZone === undefined || endZone === (zone ?? fallbackTimeZone) ? undefined : endZone,
     exceptionDates: [],
     attendees: attendees.filter((attendee: GoogleAttendeeDto): boolean => attendee.resource !== true).map(attendeeOf),
     organizer:

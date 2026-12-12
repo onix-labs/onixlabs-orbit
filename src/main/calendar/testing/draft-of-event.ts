@@ -21,6 +21,7 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
     start: event.start,
     end: event.end,
     timeZone: event.timeZone,
+    endTimeZone: event.endTimeZone,
     recurrence: event.isSeriesInstance ? undefined : event.recurrence,
     attendees: event.attendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
       email: attendee.email,

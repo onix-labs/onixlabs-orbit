@@ -23,6 +23,7 @@ export function draftOfEvent(event: CalendarEvent, times: EventTimes): EventDraf
     start: times.start,
     end: times.end,
     timeZone: event.timeZone,
+    endTimeZone: event.endTimeZone,
     recurrence: event.recurrence,
     // The draft carries who is invited, not how they answered.
     attendees: event.attendees.map((attendee: CalendarAttendee): AttendeeDraft => ({

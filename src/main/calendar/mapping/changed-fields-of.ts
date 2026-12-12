@@ -27,7 +27,8 @@ export function changedFieldsOf(before: CalendarEvent, after: CalendarEvent): Re
       before.start !== after.start ||
         before.end !== after.end ||
         before.isAllDay !== after.isAllDay ||
-        before.timeZone !== after.timeZone,
+        before.timeZone !== after.timeZone ||
+        (before.endTimeZone ?? before.timeZone) !== (after.endTimeZone ?? after.timeZone),
     ],
     [EventField.Attendees, attendeesKey(before.attendees) !== attendeesKey(after.attendees)],
     [EventField.Reminder, allReminderMinutes(before).join() !== allReminderMinutes(after).join()],
