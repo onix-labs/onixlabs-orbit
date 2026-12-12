@@ -6,14 +6,27 @@
 }
 
 @include colors.color-classes('month-chip');
+@include colors.color-classes('month-bar');
 
 .month {
   display: grid;
-  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
   // Inside the calendar's panel, so it draws no surface of its own.
   border-radius: var(--pebble-radius-sm);
+}
+
+.month--copying {
+  cursor: copy;
+}
+
+.month__weeks {
+  display: grid;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  min-height: 0;
+  touch-action: none;
+  user-select: none;
 }
 
 .month__weekdays,
@@ -22,12 +35,19 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
+.month__week {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .month--numbered .month__weekdays,
 .month--numbered .month__week {
   grid-template-columns: 2rem repeat(7, minmax(0, 1fr));
 }
 
 .month__week-number {
+  grid-row: 1 / -1;
+  grid-column: 1;
   padding: var(--pebble-space-1);
   border-top: var(--pebble-border-width) solid var(--pebble-border);
   font-size: var(--pebble-text-xs);
@@ -42,9 +62,11 @@
 }
 
 .month__day {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  // The week's rows are shared: the date on the first, the bars across the days on the next, and
+  // the day's own events on the last.
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
   min-height: 0;
   padding: var(--pebble-space-1);
   overflow: hidden;
@@ -52,12 +74,28 @@
   border-left: var(--pebble-border-width) solid var(--pebble-border);
 }
 
+.month__day--target {
+  background: color-mix(in srgb, var(--pebble-primary) 12%, transparent);
+}
+
+.month__items {
+  display: flex;
+  flex-direction: column;
+  grid-row: -2 / -1;
+  gap: 2px;
+  min-height: 0;
+  padding-top: 2px;
+  overflow: hidden;
+}
+
 .month__day--outside {
   background: var(--pebble-surface-alt);
 }
 
 .month__date {
-  align-self: flex-start;
+  grid-row: 1;
+  align-self: start;
+  justify-self: start;
   padding: 0 var(--pebble-space-1);
   border: 0;
   border-radius: var(--pebble-radius-pill);
@@ -82,11 +120,82 @@
 
   flex: none;
   padding: 1px var(--pebble-space-1);
+  cursor: grab;
 }
 
 .month-chip--all-day {
   background: var(--calendar-color);
   color: var(--pebble-primary-contrast);
+}
+
+.month-chip--fixed {
+  cursor: pointer;
+}
+
+.month-bar {
+  @include colors.event-chip;
+
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  width: auto;
+  margin: 1px var(--pebble-space-1) 0;
+  padding: 1px var(--pebble-space-1);
+  background: var(--calendar-color);
+  color: var(--pebble-primary-contrast);
+  cursor: grab;
+}
+
+.month-bar--timed {
+  background: color-mix(in srgb, var(--calendar-color, var(--pebble-primary)) 22%, var(--pebble-surface));
+  color: var(--pebble-text);
+}
+
+.month-bar--fixed {
+  cursor: pointer;
+}
+
+.month-bar--tentative {
+  border-left-style: dashed;
+}
+
+.month-bar--unsaved {
+  border-left-style: dotted;
+}
+
+.month-bar--continues-before {
+  margin-left: 0;
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.month-bar--continues-after {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.month-bar__label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.month-bar__stretch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.month-bar__stretch--start {
+  left: 0;
+}
+
+.month-bar__stretch--end {
+  right: 0;
 }
 
 .month-chip--unsaved {

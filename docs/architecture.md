@@ -569,6 +569,17 @@ as mail's printer does). Add a calendar › Holidays subscribes to a country's p
 a fixed list of published addresses (Google's public holiday calendars, and GOV.UK's bank
 holidays for the UK's nations); Orbit carries no holiday data of its own.
 
+Editing in place lives in the window (`features/calendar/editing/`). Events over several days are one
+bar across them (`layoutBars`) in the month view and the week's all-day row; drags move by whole days
+there and by the wall clock in the day and week views (`shiftInstant`), so a drag across midnight or
+a clock change lands where it was dropped; ⌥ drops a copy. Undo and redo (`CalendarHistory`, ⌘Z and
+⇧⌘Z) keep each change's before and after and send them as ordinary saves and deletes, so an undo
+reaches the account too; a deleted event is made again under a new id, which later steps follow.
+"This and following" changes, whole Outlook or Google series and deleted single occurrences are not
+offered for undo. The right-click menu's Copy writes the event as text through `app:copy-text`,
+since Orbit's pages may not write to the clipboard. Quick add reads a line with the to-dos'
+`parseQuickAdd`.
+
 ## To-dos
 
 `src/main/todos/` (400+): Orbit's own lists in SQLite, working offline, with due days and times in

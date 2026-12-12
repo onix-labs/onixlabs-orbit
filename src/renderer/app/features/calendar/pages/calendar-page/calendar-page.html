@@ -10,6 +10,7 @@
     >
       <pebble-icon name="plus" /> New event
     </button>
+    <app-quick-add (added)="quickAdd($event)" />
     <app-mini-month
       [focus]="focus()"
       [today]="today()"
@@ -102,6 +103,8 @@
             (open)="openOccurrence($event)"
             (pickDay)="openDay($event)"
             (create)="newEventOn($event)"
+            (move)="moved($event)"
+            (menu)="showEventMenu($event)"
           />
         }
         @case (views.Year) {
@@ -122,6 +125,7 @@
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
             (open)="openOccurrence($event)"
+            (menu)="showEventMenu($event)"
           />
         }
         @default {
@@ -139,6 +143,7 @@
             [startMinute]="startMinute()"
             (create)="newEvent($event)"
             (move)="moved($event)"
+            (menu)="showEventMenu($event)"
             (open)="openOccurrence($event)"
           />
         }

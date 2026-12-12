@@ -1,7 +1,9 @@
-@let ghostNow = ghost();
+@let pieces = ghosts();
 @let line = nowLine();
+@let allDayOn = allDayTargets();
 <div
   class="grid"
+  [class.grid--copying]="isCopying()"
   [style.--grid-days]="columnCount()"
   [style.--grid-zones]="zoneCount()"
   [style.--grid-hour-height]="hourHeight()"
@@ -23,19 +25,51 @@
   </div>
   <div class="grid__all-day">
     <div class="grid__gutter grid__gutter--label">All day</div>
-    @for (column of columns(); track column.key) {
-      <div
-        class="grid__all-day-cell"
-        [attr.data-testid]="'all-day-' + column.key"
-        (dblclick)="createAllDay(column.date)"
-      >
-        @for (chip of column.allDay; track chip.key) {
-          <button type="button" class="grid-chip" [class]="chip.colorClass" (click)="open.emit(chip.occurrence)">
-            {{ chip.occurrence.title }}
-          </button>
-        }
-      </div>
-    }
+    <div
+      class="grid__all-day-row"
+      #allDayRow
+      data-testid="all-day-row"
+      [style.grid-template-rows]="allDayRows()"
+      (pointerdown)="allDayPointerDown($event)"
+      (pointermove)="allDayPointerMove($event)"
+      (pointerup)="allDayPointerUp($event)"
+      (pointercancel)="allDayCancel()"
+    >
+      @for (column of columns(); track column.key) {
+        <div
+          class="grid__all-day-cell"
+          [class.grid__all-day-cell--target]="allDayOn.has(column.key)"
+          [style.grid-column]="column.column"
+          [attr.data-testid]="'all-day-' + column.key"
+          (dblclick)="createAllDay(column.date)"
+        ></div>
+      }
+      @for (chip of allDay(); track chip.key) {
+        <button
+          type="button"
+          class="grid-chip"
+          [class]="chip.colorClass"
+          [class.grid-chip--fixed]="!chip.isDraggable"
+          [class.grid-chip--continues-before]="chip.continuesBefore"
+          [class.grid-chip--continues-after]="chip.continuesAfter"
+          [style.grid-column]="chip.gridColumn"
+          [style.grid-row]="chip.gridRow"
+          [attr.data-occurrence]="chip.occurrenceKey"
+          [attr.data-drag]="chip.occurrenceKey"
+          [attr.data-testid]="'all-day-event-' + chip.occurrence.eventId"
+          (click)="openBlock(chip.occurrence, $event)"
+          (contextmenu)="showMenu($event, chip.occurrence)"
+        >
+          @if (chip.canStretchStart) {
+            <span class="grid-chip__stretch grid-chip__stretch--start" data-stretch="start" aria-hidden="true"></span>
+          }
+          {{ chip.occurrence.title }}
+          @if (chip.canStretchEnd) {
+            <span class="grid-chip__stretch grid-chip__stretch--end" data-stretch="end" aria-hidden="true"></span>
+          }
+        </button>
+      }
+    </div>
   </div>
   <div class="grid__scroll" #scroller>
     <div class="grid__body">
@@ -83,29 +117,35 @@
                 [style.left]="block.left"
                 [style.width]="block.width"
                 [attr.data-block]="block.key"
+                [attr.data-occurrence]="block.occurrenceKey"
                 [attr.aria-label]="block.ariaLabel"
                 [attr.data-testid]="'event-' + block.occurrence.eventId"
-                (click)="openBlock(block, $event)"
+                (click)="openBlock(block.occurrence, $event)"
+                (contextmenu)="showMenu($event, block.occurrence)"
               >
+                @if (block.canStretchStart) {
+                  <span
+                    class="grid-event__resize grid-event__resize--start"
+                    data-resize="start"
+                    aria-hidden="true"
+                  ></span>
+                }
                 <span class="grid-event__title">{{ block.occurrence.title }}</span>
                 <span class="grid-event__time">{{ block.time }}</span>
                 @if (block.occurrence.isUnsaved) {
                   <span class="grid-event__unsaved">Not saved to your account</span>
                 }
-                @if (block.isDraggable) {
-                  <span class="grid-event__resize" data-resize aria-hidden="true"></span>
+                @if (block.canStretchEnd) {
+                  <span class="grid-event__resize grid-event__resize--end" data-resize="end" aria-hidden="true"></span>
                 }
               </button>
             }
-            @if (ghostNow?.day === index) {
-              <div
-                class="grid__ghost"
-                [style.top]="ghostNow?.top"
-                [style.height]="ghostNow?.height"
-                data-testid="drag-ghost"
-              >
-                {{ ghostNow?.label }}
-              </div>
+            @for (piece of pieces; track piece.key) {
+              @if (piece.day === index) {
+                <div class="grid__ghost" [style.top]="piece.top" [style.height]="piece.height" data-testid="drag-ghost">
+                  {{ piece.label }}
+                </div>
+              }
             }
             @if (line?.day === index) {
               <div class="grid__now" [style.top]="line?.top" data-testid="now-line"></div>

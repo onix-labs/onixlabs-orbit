@@ -15,6 +15,7 @@ import { ResponseStatus } from '@shared/calendar/models/response-status';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 
 import { calendarColorClass } from '../../calendar-color-class';
+import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
 import type { AgendaDay } from '../../layout/agenda-day';
 import { agendaDays } from '../../layout/agenda-days';
 import { formatOccurrenceTime } from '../../layout/format-occurrence-time';
@@ -44,6 +45,7 @@ export class AgendaList {
     input.required<ReadonlyArray<CalendarOccurrence>>();
   public readonly timeZone: InputSignal<string> = input.required<string>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
+  public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
 
   protected readonly sections: Signal<ReadonlyArray<AgendaSection>> = computed<ReadonlyArray<AgendaSection>>(
     (): ReadonlyArray<AgendaSection> => {
@@ -62,4 +64,9 @@ export class AgendaList {
       }));
     },
   );
+
+  protected showMenu(event: MouseEvent, occurrence: CalendarOccurrence): void {
+    event.preventDefault();
+    this.menu.emit({ occurrence, x: event.clientX, y: event.clientY });
+  }
 }

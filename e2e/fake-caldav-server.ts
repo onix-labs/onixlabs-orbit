@@ -19,11 +19,13 @@ function compact(instant: Date): string {
 /**
  * A stand-in CalDAV server for the end-to-end tests, as iCloud or as any other calendar server:
  * one account with one calendar, "Family", holding one event tomorrow. It answers only the right
- * password, and records whether any request came without it.
+ * password, and records whether any request came without it, and what Orbit wrote back.
  */
 export class FakeCalDavServer {
   /** The requests that came without the right password. */
   public refused: number = 0;
+  /** The calendar objects Orbit wrote (PUT), oldest first. */
+  public readonly written: Array<string> = [];
 
   private constructor(
     private readonly server: Server,
@@ -51,7 +53,10 @@ export class FakeCalDavServer {
     ].join('\r\n');
     let fake: FakeCalDavServer | undefined;
     const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
-      request.resume();
+      const chunks: Array<Buffer> = [];
+      request.on('data', (chunk: Buffer): void => {
+        chunks.push(chunk);
+      });
       request.on('end', (): void => {
         if (request.headers.authorization !== expected) {
           if (fake !== undefined) {
@@ -63,6 +68,12 @@ export class FakeCalDavServer {
         }
         const path: string = new URL(request.url ?? '/', 'http://localhost').pathname;
         let body: string | undefined;
+        if (request.method === 'PUT' && path.startsWith('/1234/calendars/family/')) {
+          fake?.written.push(Buffer.concat(chunks).toString('utf8'));
+          response.writeHead(204, { ETag: `"w${String(fake?.written.length ?? 0)}"` });
+          response.end();
+          return;
+        }
         if (request.method === 'PROPFIND' && path === '/') {
           body = multistatus(
             found('/', '<d:current-user-principal><d:href>/1234/principal/</d:href></d:current-user-principal>'),
