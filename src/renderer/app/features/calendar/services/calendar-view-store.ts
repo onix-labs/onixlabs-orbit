@@ -29,8 +29,14 @@ import { startOfDay } from '@shared/calendar/time/start-of-day';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventDraft } from '@shared/calendar/models/event-draft';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { CalendarHistory } from '../editing/calendar-history';
+import type { CalendarStep } from '../editing/calendar-step';
+import { CalendarStepKind } from '../editing/calendar-step-kind';
+import type { CalendarStepOutcome } from '../editing/calendar-step-outcome';
 import { agendaLength, viewDays } from '../layout/view-days';
 import { formatViewTitle } from '../layout/format-view-title';
 
@@ -100,6 +106,9 @@ export class CalendarViewStore {
           !calendar.isReadOnly && calendar.source !== CalendarSourceKind.Subscribed,
       ),
   );
+
+  /** The changes ⌘Z can take back and ⇧⌘Z do again. */
+  public readonly history: CalendarHistory = new CalendarHistory();
 
   private isStarted: boolean = false;
   private request: number = 0;
@@ -210,6 +219,86 @@ export class CalendarViewStore {
       saved = await this.bridge.calendar.saveEvent(request);
     });
     return saved;
+  }
+
+  /** Makes an event, remembering it so ⌘Z can take it away again. */
+  public async createEvent(request: SaveEventRequest, label: string): Promise<CalendarEvent | undefined> {
+    const saved: CalendarEvent | undefined = await this.saveEvent(request);
+    if (saved !== undefined) {
+      this.history.record({
+        label,
+        undo: { kind: CalendarStepKind.Delete, eventId: saved.id, scope: EditScope.Series },
+        redo: { kind: CalendarStepKind.Create, scope: EditScope.Series, draft: request.draft },
+      });
+    }
+    return saved;
+  }
+
+  /**
+   * Changes an event. With what it was before, the change can be undone: the event (or the one
+   * occurrence) is saved back as it was, and that is sent to the account like the change itself.
+   */
+  public async changeEvent(
+    request: SaveEventRequest,
+    before: EventDraft | undefined,
+    label: string,
+  ): Promise<CalendarEvent | undefined> {
+    const saved: CalendarEvent | undefined = await this.saveEvent(request);
+    if (saved !== undefined && before !== undefined) {
+      // Changing one date of a series Orbit expands makes a changed copy of that date, which is
+      // then an event of its own; an account's own occurrence keeps naming itself by its date.
+      const scope: EditScope = saved.isSeriesInstance ? EditScope.Occurrence : EditScope.Series;
+      const occurrenceStart: string | undefined = saved.isSeriesInstance ? request.occurrenceStart : undefined;
+      // One date of a series never carries the series' repeat.
+      const isOneDate: boolean = request.scope === EditScope.Occurrence;
+      this.history.record({
+        label,
+        undo: {
+          kind: CalendarStepKind.Save,
+          eventId: saved.id,
+          scope,
+          occurrenceStart,
+          draft: isOneDate ? { ...before, recurrence: undefined } : before,
+        },
+        redo: {
+          kind: CalendarStepKind.Save,
+          eventId: saved.id,
+          scope,
+          occurrenceStart,
+          draft: isOneDate ? { ...request.draft, recurrence: undefined } : request.draft,
+        },
+      });
+    }
+    return saved;
+  }
+
+  /** Deletes an event. With what it was, the deletion can be undone by making it again. */
+  public async deleteEvent(
+    request: DeleteEventRequest,
+    before: EventDraft | undefined,
+    label: string,
+  ): Promise<boolean> {
+    const deleted: boolean = await this.remove(request);
+    if (deleted && before !== undefined) {
+      this.history.record({
+        label,
+        undo: { kind: CalendarStepKind.Create, scope: EditScope.Series, draft: before },
+        redo: { kind: CalendarStepKind.Delete, eventId: request.eventId, scope: EditScope.Series },
+      });
+    }
+    return deleted;
+  }
+
+  /** Takes back the last change; answers with what it was, or `undefined` when nothing was undone. */
+  public async undo(): Promise<string | undefined> {
+    return (await this.history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
+      ?.label;
+  }
+
+  /** Makes the last change undone again; answers with what it was. */
+  public async redo(): Promise<string | undefined> {
+    return (await this.history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
+      ?.label;
   }
 
   public async remove(request: DeleteEventRequest): Promise<boolean> {
@@ -373,6 +462,26 @@ export class CalendarViewStore {
         this.isLoadingRange.set(false);
       }
     }
+  }
+
+  private async runStep(step: CalendarStep): Promise<CalendarStepOutcome> {
+    if (step.kind === CalendarStepKind.Delete) {
+      return {
+        isDone:
+          step.eventId !== undefined &&
+          (await this.remove({ eventId: step.eventId, scope: step.scope, occurrenceStart: step.occurrenceStart })),
+      };
+    }
+    if (step.draft === undefined || (step.kind === CalendarStepKind.Save && step.eventId === undefined)) {
+      return { isDone: false };
+    }
+    const saved: CalendarEvent | undefined = await this.saveEvent({
+      eventId: step.kind === CalendarStepKind.Save ? step.eventId : undefined,
+      scope: step.scope,
+      occurrenceStart: step.occurrenceStart,
+      draft: step.draft,
+    });
+    return { isDone: saved !== undefined, eventId: saved?.id };
   }
 
   private async attempt(message: string, work: () => Promise<void>): Promise<boolean> {

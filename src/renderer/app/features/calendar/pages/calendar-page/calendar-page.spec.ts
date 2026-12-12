@@ -199,6 +199,53 @@ describe('CalendarPage', (): void => {
     expect(titles()).not.toContain('Lunch with Priya');
   });
 
+  it('brings a deleted event back with ⌘Z, and deletes it again with ⇧⌘Z', async (): Promise<void> => {
+    const lunch: HTMLElement = eventButton('Lunch with Priya');
+    lunch.focus();
+    lunch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    await settle();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }));
+    await settle();
+
+    const back: CalendarOccurrence | undefined = store
+      .visibleOccurrences()
+      .find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Lunch with Priya');
+    expect(back?.location).toBe('Dishoom, King’s Cross');
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', metaKey: true, shiftKey: true, bubbles: true }),
+    );
+    await settle();
+    expect(titles()).not.toContain('Lunch with Priya');
+  });
+
+  it('puts a dragged meeting back where it was with ⌘Z', async (): Promise<void> => {
+    const surface: HTMLElement | undefined = queryByTestId(fixture, 'time-grid-surface');
+    const block: HTMLElement = eventButton('1:1 with Alex');
+    if (surface === undefined) {
+      throw new Error('No grid.');
+    }
+    surface.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 700, 1440);
+    const at: (type: string, y: number) => PointerEvent = (type: string, y: number): PointerEvent =>
+      new PointerEvent(type, { pointerId: 1, clientX: 150, clientY: y, bubbles: true, button: 0 });
+    block.dispatchEvent(at('pointerdown', 14 * 60 + 5));
+    surface.dispatchEvent(at('pointermove', 16 * 60 + 5));
+    surface.dispatchEvent(at('pointerup', 16 * 60 + 5));
+    await settle();
+    const startOf: () => number | undefined = (): number | undefined => {
+      const meeting: CalendarOccurrence | undefined = store
+        .visibleOccurrences()
+        .find((occurrence: CalendarOccurrence): boolean => occurrence.title === '1:1 with Alex');
+      return meeting === undefined ? undefined : wallMinute(Date.parse(meeting.start), store.timeZone());
+    };
+    expect(startOf()).toBe(16 * 60);
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    await settle();
+
+    expect(startOf()).toBe(14 * 60);
+  });
+
   it('moves the keyboard between events with the arrows, leaving the view where it is', async (): Promise<void> => {
     const before: string = store.title();
     const lunch: HTMLElement = eventButton('Lunch with Priya');
