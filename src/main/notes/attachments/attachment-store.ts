@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
+import { sniffImageType } from '@shared/files/sniff-image-type';
+import { startsWithPdf } from '@shared/files/starts-with-pdf';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentData } from '@shared/notes/attachment-data';
 import type { AttachmentId } from '@shared/notes/attachment-id';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
 import { isAttachmentId } from '@shared/notes/is-attachment-id';
 import { noteLimits } from '@shared/notes/note-limits';
 
@@ -13,16 +16,20 @@ import type { Clock } from '../clock';
 import type { NoteFiles } from '../files/note-files';
 import { isInsideFolder } from '../files/is-inside-folder';
 import { NotesError } from '../notes-error';
+import type { FileStats } from '../files/file-stats';
 import type { NotesRowMapper } from '../storage/notes-row-mapper';
+import { fileExtensionOf } from './file-extension-of';
 import { ImageTypes } from './image-types';
 
 const dataUrlPattern: RegExp = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/;
 
 /**
- * Images kept with the notes, as files named by their content's SHA-256 in one folder under the
- * user's data, with a row each for the name they came with. The same image added twice is stored
- * once. Ids are checked against their pattern and the folder before any file is touched, so an id
- * can never name a path outside the folder.
+ * Files kept with the notes (pictures, PDFs, anything), named by their content's SHA-256 in one
+ * folder under the user's data, with a row each for the name they came with and the kind their
+ * bytes showed. The same file added twice is stored once; none may be larger than
+ * `noteLimits.attachmentBytes`. Ids are checked against their pattern and the folder before any
+ * file is touched, so an id can never name a path outside the folder. Only pictures ever reach a
+ * window as `data:` addresses; other files leave only by being opened, previewed or exported.
  */
 export class AttachmentStore {
   private readonly types: ImageTypes = new ImageTypes();
@@ -60,29 +67,56 @@ export class AttachmentStore {
     return this.add(name, bytes, extension);
   }
 
-  public async add(fileName: string, bytes: Uint8Array, extension: string): Promise<Attachment> {
-    if (bytes.byteLength === 0 || bytes.byteLength > noteLimits.attachmentBytes) {
-      throw new NotesError('The image is empty or too large.');
+  /**
+   * Keeps any file: a picture (by its name, or by its bytes when the name says nothing) is kept as
+   * one, to show in the note; anything else as a file, called a PDF only when its bytes are one.
+   * @param fileName The name it came with.
+   * @param bytes Its bytes.
+   */
+  public async addBytes(fileName: string, bytes: Uint8Array): Promise<Attachment> {
+    const sniffed: string | undefined = sniffImageType(bytes);
+    const picture: string | undefined =
+      this.types.extensionOf(fileName) ?? (sniffed === undefined ? undefined : this.types.extensionFor(sniffed));
+    if (picture !== undefined) {
+      return this.add(fileName, bytes, picture);
     }
+    const mediaType: string = startsWithPdf(bytes) ? 'application/pdf' : 'application/octet-stream';
+    return this.keep(fileName, bytes, fileExtensionOf(fileName), mediaType);
+  }
+
+  /**
+   * Keeps a file the user chose in the file chooser, checking its size before reading it.
+   * @param path The file's path.
+   */
+  public async attachFile(path: string): Promise<Attachment> {
+    const stats: FileStats | undefined = await this.files.stat(path);
+    if (stats === undefined || stats.isDirectory || stats.size === 0 || stats.size > noteLimits.attachmentBytes) {
+      throw new NotesError('The file is empty, a folder or too large.');
+    }
+    return this.addBytes(basename(path), await this.files.read(path));
+  }
+
+  public async add(fileName: string, bytes: Uint8Array, extension: string): Promise<Attachment> {
     const normalized: string = extension === 'jpeg' ? 'jpg' : extension;
     const mediaType: string | undefined = this.types.mediaTypeOf(normalized);
-    const id: string = `${createHash('sha256').update(bytes).digest('hex')}.${normalized}`;
-    if (mediaType === undefined || !isAttachmentId(id)) {
+    if (mediaType === undefined) {
       throw new NotesError('Only images can be attached.');
     }
-    const path: string = this.pathOf(id);
-    if ((await this.files.stat(path)) === undefined) {
-      await this.files.write(path, bytes);
-    }
-    const name: string = fileName.trim().slice(0, 255) || id;
-    await this.database.transaction([
-      {
-        sql: `INSERT OR IGNORE INTO notes_attachments (id, file_name, media_type, size, created_at)
-              VALUES (?, ?, ?, ?, ?)`,
-        parameters: [id, name, mediaType, bytes.byteLength, this.clock.now().toISOString()],
-      },
-    ]);
-    return (await this.get(id)) ?? { id, fileName: name, mediaType, size: bytes.byteLength };
+    return this.keep(fileName, bytes, normalized, mediaType);
+  }
+
+  /** How many files are kept, and the room they take. */
+  public async usage(): Promise<AttachmentUsage> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT COUNT(*) AS files, COALESCE(SUM(size), 0) AS bytes FROM notes_attachments',
+      [],
+    );
+    const files: unknown = rows[0]?.['files'];
+    const bytes: unknown = rows[0]?.['bytes'];
+    return {
+      files: typeof files === 'number' ? files : 0,
+      bytes: typeof bytes === 'number' ? bytes : 0,
+    };
   }
 
   public async get(id: AttachmentId): Promise<Attachment | undefined> {
@@ -134,6 +168,29 @@ export class AttachmentStore {
       );
     }
     return ids.length;
+  }
+
+  private async keep(fileName: string, bytes: Uint8Array, extension: string, mediaType: string): Promise<Attachment> {
+    if (bytes.byteLength === 0 || bytes.byteLength > noteLimits.attachmentBytes) {
+      throw new NotesError('The file is empty or too large.');
+    }
+    const id: string = `${createHash('sha256').update(bytes).digest('hex')}.${extension}`;
+    if (!isAttachmentId(id)) {
+      throw new NotesError('That file cannot be attached.');
+    }
+    const path: string = this.pathOf(id);
+    if ((await this.files.stat(path)) === undefined) {
+      await this.files.write(path, bytes);
+    }
+    const name: string = fileName.trim().slice(0, 255) || id;
+    await this.database.transaction([
+      {
+        sql: `INSERT OR IGNORE INTO notes_attachments (id, file_name, media_type, size, created_at)
+              VALUES (?, ?, ?, ?, ?)`,
+        parameters: [id, name, mediaType, bytes.byteLength, this.clock.now().toISOString()],
+      },
+    ]);
+    return (await this.get(id)) ?? { id, fileName: name, mediaType, size: bytes.byteLength };
   }
 
   private pathOf(id: string): string {

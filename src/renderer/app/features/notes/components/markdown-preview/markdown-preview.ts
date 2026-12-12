@@ -17,16 +17,18 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { Notice } from '@pebble/components/notice/notice';
 import { Intent } from '@pebble/core/intent';
+import { isAttachmentId } from '@shared/notes/is-attachment-id';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AttachmentImages } from '../../services/attachment-images';
+import { NoteAttachments } from '../../services/note-attachments';
 import { NoteHtml } from '../../services/note-html';
 import type { RenderedNote } from '../../services/rendered-note';
 
 /**
  * A note rendered from its Markdown. Ticking a checklist box asks for the source line to change,
- * `[[links]]` ask to open their note, and web links open in the user's browser, never in Orbit's
- * window. Not encapsulated: the rendered HTML carries no Angular attributes, so its styles are
+ * `[[links]]` ask to open their note, attached files open (or, a PDF, preview) from their chips,
+ * and web links open in the user's browser, never in Orbit's window. Not encapsulated: the rendered HTML carries no Angular attributes, so its styles are
  * scoped by the `.markdown-preview` class instead.
  */
 @Component({
@@ -60,11 +62,12 @@ export class MarkdownPreview {
 
   public constructor(
     private readonly bridge: OrbitBridge,
+    private readonly attachments: NoteAttachments,
     images: AttachmentImages,
     renderer: NoteHtml,
   ) {
     const rendered: Signal<RenderedNote> = computed<RenderedNote>((): RenderedNote =>
-      renderer.render(this.body(), images.urls(), this.allowRemoteImages()),
+      renderer.render(this.body(), images.urls(), this.allowRemoteImages(), images.files()),
     );
     this.html = computed<SafeHtml>((): SafeHtml => rendered().html);
     this.blockedImages = computed<number>((): number => rendered().blockedImages);
@@ -89,6 +92,15 @@ export class MarkdownPreview {
     if (task instanceof HTMLInputElement) {
       event.preventDefault();
       this.taskToggled.emit(Number(task.dataset['taskIndex']));
+      return;
+    }
+    const file: string | undefined =
+      target.closest('a[data-attachment-file]')?.getAttribute('data-attachment-file') ?? undefined;
+    if (file !== undefined) {
+      event.preventDefault();
+      if (isAttachmentId(file)) {
+        void this.attachments.open(file);
+      }
       return;
     }
     const wikiLink: Element | null = target.closest('a[data-note-link]');

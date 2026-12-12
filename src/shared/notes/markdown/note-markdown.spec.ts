@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { Attachment } from '../attachment';
 import type { AttachmentId } from '../attachment-id';
 import { NoteMarkdown } from './note-markdown';
 
@@ -29,6 +30,22 @@ describe('NoteMarkdown', (): void => {
   it('resolves attachments and refuses other image addresses', (): void => {
     expect(render(`![Chart](attachment:${imageId})`)).toContain('src="data:image/png;base64,AAAA"');
     expect(render('![Local](file:///etc/passwd)')).toContain('<span class="missing-image">Local</span>');
+  });
+
+  it('shows an attached file as a chip with its name and size', (): void => {
+    const pdfId: string = `${'c'.repeat(64)}.pdf`;
+    const html: string = markdown.toHtml(`[Plan <b>.pdf](attachment:${pdfId}) [x](attachment:../etc)`, {
+      allowHtml: false,
+      resolveAttachment: (): undefined => undefined,
+      describeAttachment: (id: AttachmentId): Attachment | undefined =>
+        id === pdfId ? { id, fileName: 'Plan.pdf', mediaType: 'application/pdf', size: 1_500_000 } : undefined,
+    });
+    expect(html).toContain(
+      `<a class="attachment-chip attachment-chip--pdf" href="#" data-attachment-file="${pdfId}">` +
+        '<span class="attachment-chip__name">Plan &lt;b&gt;.pdf</span><span class="attachment-chip__size">1.5 MB</span></a>',
+    );
+    expect(html).toContain('<span class="unsafe-link">x</span>');
+    expect(render(`[Plan.pdf](attachment:${pdfId})`)).toContain('<span class="attachment-name">Plan.pdf</span>');
   });
 
   it('drops unsafe link addresses', (): void => {

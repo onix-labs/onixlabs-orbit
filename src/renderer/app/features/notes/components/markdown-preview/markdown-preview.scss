@@ -82,6 +82,37 @@
     color: var(--pebble-text-muted);
   }
 
+  .attachment-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--pebble-space-2);
+    max-width: 100%;
+    padding: var(--pebble-space-1) var(--pebble-space-3);
+    border: var(--pebble-border-width) solid var(--pebble-border);
+    border-radius: var(--pebble-radius-md);
+    background: var(--pebble-surface-alt);
+    color: var(--pebble-heading);
+    font-size: var(--pebble-text-sm);
+    text-decoration: none;
+    vertical-align: baseline;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--pebble-border-strong);
+    }
+  }
+
+  .attachment-chip__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .attachment-chip__size {
+    flex: none;
+    color: var(--pebble-text-muted);
+  }
+
   blockquote {
     padding-left: var(--pebble-space-3);
     border-left: 3px solid var(--pebble-border-strong);

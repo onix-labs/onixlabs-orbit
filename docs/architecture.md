@@ -548,7 +548,13 @@ this computer's clock with the service's.
 runs every change one at a time. Search is FTS5 with a `LIKE` fallback; `[[Title]]` links and
 backlinks; revisions before each stretch of typing and each agent edit (newest 50); a 30-day trash;
 images as files named by their SHA-256, reaching the editor as `data:` addresses; rendering with
-`marked` and DOMPurify. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
+`marked` and DOMPurify. Any other file (dropped on the editor as bytes the window read, or chosen in
+a file chooser the main process shows) is kept the same way, up to 25 MiB each, and shows as a chip
+(`[name](attachment:<id>)`) with its name and size; only pictures ever reach the window as bytes. A
+chip opens a copy (in a folder of Orbit's own, marked as from the internet) in its default app, or
+a PDF in the sandboxed PDF window mail uses (`src/main/files/`); a file that could run programs, or
+whose content isn't what its name says, asks first, judged as mail's attachments and downloads are.
+The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
 folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
 `notes.note-saved`.
 

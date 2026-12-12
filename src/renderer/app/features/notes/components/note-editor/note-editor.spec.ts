@@ -77,6 +77,26 @@ describe('NoteEditor', (): void => {
     expect(store.draft()?.body()).toBe('See [[Project plan]]');
   });
 
+  it('attaches files chosen with the toolbar button where the caret is', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    if (!(bridge instanceof PreviewOrbitBridge)) {
+      throw new Error('No preview bridge.');
+    }
+    bridge.notes.toChoose = [{ fileName: 'Agenda.pdf', bytes: new TextEncoder().encode('%PDF-1.4') }];
+    const area: HTMLTextAreaElement = body();
+    area.value = 'See ';
+    area.dispatchEvent(new Event('input'));
+    area.setSelectionRange(4, 4);
+
+    queryByTestId(fixture, 'attach-files')?.click();
+    await fixture.whenStable();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(store.draft()?.body()).toMatch(/^See \[Agenda\.pdf\]\(attachment:[0-9a-f]{64}\.pdf\)$/);
+  });
+
   it('adds and removes tags', async (): Promise<void> => {
     const input: HTMLElement | undefined = queryByTestId(fixture, 'note-tag-input');
     if (!(input instanceof HTMLInputElement)) {

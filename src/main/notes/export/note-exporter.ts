@@ -20,7 +20,7 @@ import { NotesFolderPlanner } from './notes-folder-planner';
 import { noteHtmlDocument } from './note-html-document';
 import { safeFileName } from './safe-file-name';
 
-const attachmentReference: RegExp = /\(attachment:([0-9a-f]{64}\.[a-z]+)\)/g;
+const attachmentReference: RegExp = /\(attachment:([0-9a-f]{64}\.[a-z0-9]{1,10})\)/g;
 
 /**
  * Writes notes out as ordinary files, so nothing the user writes in Orbit is ever locked in:
