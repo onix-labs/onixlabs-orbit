@@ -6,7 +6,7 @@ import type { LiveRun } from './live-run';
 import type { TranscriptItem } from './transcript-item';
 import { TranscriptItemKind } from './transcript-item-kind';
 
-const idle: LiveRun = { items: [], running: false, error: '' };
+const idle: LiveRun = { items: [], running: false, error: '', finish: undefined };
 
 /**
  * Folds one agent event into a run's live lines: text joins the line it continues, a tool call
@@ -19,7 +19,7 @@ export function applyAgentEvent(run: LiveRun | undefined, event: AgentEvent): Li
   const current: LiveRun = run ?? idle;
   switch (event.kind) {
     case AgentEventKind.RunStarted:
-      return { items: [], running: true, error: '' };
+      return { items: [], running: true, error: '', finish: undefined };
     case AgentEventKind.Text: {
       const last: TranscriptItem | undefined = current.items.at(-1);
       if (last?.kind === TranscriptItemKind.Assistant) {
@@ -31,6 +31,8 @@ export function applyAgentEvent(run: LiveRun | undefined, event: AgentEvent): Li
         text: event.text,
         call: undefined,
         result: undefined,
+        messageIndex: undefined,
+        incomplete: false,
       };
       return { ...current, items: [...current.items, line] };
     }
@@ -45,6 +47,8 @@ export function applyAgentEvent(run: LiveRun | undefined, event: AgentEvent): Li
             text: '',
             call: event.toolCall,
             result: undefined,
+            messageIndex: undefined,
+            incomplete: false,
           },
         ],
       };
@@ -60,6 +64,7 @@ export function applyAgentEvent(run: LiveRun | undefined, event: AgentEvent): Li
         ...current,
         running: false,
         error: event.finish === RunFinishReason.Failed ? event.text || 'The agent failed.' : '',
+        finish: event.finish,
       };
   }
 }

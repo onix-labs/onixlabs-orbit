@@ -28,6 +28,8 @@ export function buildTranscript(messages: ReadonlyArray<ChatMessage>): ReadonlyA
             text: message.text,
             call: undefined,
             result: undefined,
+            messageIndex: index,
+            incomplete: false,
             attachment: message.attachment,
           },
         ];
@@ -42,6 +44,8 @@ export function buildTranscript(messages: ReadonlyArray<ChatMessage>): ReadonlyA
                   text: message.text,
                   call: undefined,
                   result: undefined,
+                  messageIndex: undefined,
+                  incomplete: message.incomplete === true,
                 },
               ]),
           ...message.toolCalls.map((call: ChatToolCall): TranscriptItem => ({
@@ -50,6 +54,8 @@ export function buildTranscript(messages: ReadonlyArray<ChatMessage>): ReadonlyA
             text: '',
             call,
             result: results.get(call.id),
+            messageIndex: undefined,
+            incomplete: false,
           })),
         ];
       case ChatRole.Tool:

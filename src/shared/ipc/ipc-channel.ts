@@ -4,6 +4,7 @@
 export enum IpcChannel {
   AppGetInfo = 'app:get-info',
   AppMenuCommand = 'app:menu-command',
+  AppCopyText = 'app:copy-text',
   SettingsGet = 'settings:get',
   SettingsUpdate = 'settings:update',
   SettingsChanged = 'settings:changed',
@@ -127,6 +128,8 @@ export enum IpcChannel {
   AiDeleteConversation = 'ai:delete-conversation',
   AiSendMessage = 'ai:send-message',
   AiStopRun = 'ai:stop-run',
+  AiContinueRun = 'ai:continue-run',
+  AiBranchConversation = 'ai:branch-conversation',
   AiListApprovals = 'ai:list-approvals',
   AiAnswerApproval = 'ai:answer-approval',
   AiListSuggestions = 'ai:list-suggestions',

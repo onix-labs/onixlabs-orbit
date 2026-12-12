@@ -14,6 +14,7 @@ import { ChatRole } from '@shared/ai/chat-role';
 import type { ConversationId } from '@shared/ai/conversation-id';
 import { ConversationOrigin } from '@shared/ai/conversation-origin';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
+import { RunFinishReason } from '@shared/ai/run-finish-reason';
 import type { Suggestion } from '@shared/ai/suggestion';
 import { SuggestionStatus } from '@shared/ai/suggestion-status';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -112,6 +113,60 @@ describe('AssistantEngine', (): void => {
       'Hi',
       'Hello!',
     ]);
+  });
+
+  it('lets an agent stopped at its step limit continue where it left off', async (): Promise<void> => {
+    await agents.update({ part: OrbitPartName.Mail, enabled: true, connectionId: connection.id, model: undefined });
+    factory.provider = new ScriptedModelProvider([
+      ...[1, 2, 3, 4].map((step: number) => scriptedCall(`call-${String(step)}`, 'mail.read-message', { id: 'm1' })),
+      scriptedText('Read them all.'),
+    ]);
+    const id: ConversationId = await engine.send({ conversationId: undefined, agent: OrbitPartName.Mail, text: 'Go' });
+    await waitUntil(finished);
+    expect(bed.notifier.events.at(-1)?.finish).toBe(RunFinishReason.StepLimit);
+    bed.notifier.events.length = 0;
+
+    await engine.resume(id);
+    await waitUntil(finished);
+
+    expect(bed.notifier.events.at(-1)?.finish).toBe(RunFinishReason.Completed);
+    const messages: ReadonlyArray<ChatMessage> = (await engine.get(id)).messages;
+    expect(messages.filter((message: ChatMessage): boolean => message.role === ChatRole.User)).toHaveLength(1);
+    expect(messages.at(-1)?.text).toBe('Read them all.');
+  });
+
+  it('asks again from an earlier question in a new conversation, leaving the first as it was', async (): Promise<void> => {
+    await agents.update({ part: OrbitPartName.Mail, enabled: true, connectionId: connection.id, model: undefined });
+    factory.provider = new ScriptedModelProvider([
+      scriptedText('First answer.'),
+      scriptedText('Second answer.'),
+      scriptedText('Reworded answer.'),
+    ]);
+    const id: ConversationId = await engine.send({ conversationId: undefined, agent: OrbitPartName.Mail, text: 'One' });
+    await waitUntil(finished);
+    bed.notifier.events.length = 0;
+    await engine.send({ conversationId: id, agent: OrbitPartName.Mail, text: 'Two' });
+    await waitUntil(finished);
+    bed.notifier.events.length = 0;
+
+    const branched: ConversationId = await engine.branch({ conversationId: id, messageIndex: 2, text: 'Two, again' });
+    await waitUntil(finished);
+
+    const texts: (messages: ReadonlyArray<ChatMessage>) => ReadonlyArray<string> = (
+      messages: ReadonlyArray<ChatMessage>,
+    ): ReadonlyArray<string> => messages.map((message: ChatMessage): string => message.text);
+    expect(branched).not.toBe(id);
+    expect(texts((await engine.get(branched)).messages)).toEqual([
+      'One',
+      'First answer.',
+      'Two, again',
+      'Reworded answer.',
+    ]);
+    expect(texts((await engine.get(id)).messages)).toEqual(['One', 'First answer.', 'Two', 'Second answer.']);
+    expect((await engine.get(branched)).summary.title).toBe('One');
+    await expect(engine.branch({ conversationId: id, messageIndex: 1, text: 'Not a question' })).rejects.toBeInstanceOf(
+      AiSetupError,
+    );
   });
 
   it('wakes an agent into a suggestion that goes through the gate when accepted', async (): Promise<void> => {
@@ -245,6 +300,33 @@ describe('AssistantEngine', (): void => {
         text: 'Summarise this',
         attachment: { kind: AttachmentKind.Email, title: 'Hi!' },
       });
+    });
+
+    it('keeps an attachment, and the caution it brings, when its question is asked again', async (): Promise<void> => {
+      factory.provider = new EchoModelProvider();
+      const id: ConversationId = await engine.send({
+        conversationId: undefined,
+        agent: OrbitPartName.Mail,
+        text: 'Summarise this',
+        attached: { kind: AttachmentKind.Email, id: 'm1', accountId: 'a1', title: 'Hi!' },
+      });
+      await waitUntil(finished);
+      bed.notifier.events.length = 0;
+
+      const branched: ConversationId = await engine.branch({
+        conversationId: id,
+        messageIndex: 0,
+        text: 'Summarise this briefly',
+      });
+      await waitUntil(finished);
+
+      const [question] = (await engine.get(branched)).messages;
+      expect(question).toMatchObject({
+        text: 'Summarise this briefly',
+        attachment: { kind: AttachmentKind.Email, title: 'Hi!' },
+      });
+      expect(answers()).toContain('stranger@example.com');
+      expect((await bed.conversations.get(branched))?.hasUntrusted).toBe(true);
     });
 
     it('lets a page with hidden instructions be read, but asks before anything else', async (): Promise<void> => {

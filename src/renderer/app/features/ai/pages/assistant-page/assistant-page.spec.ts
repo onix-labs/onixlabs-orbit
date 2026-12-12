@@ -86,6 +86,44 @@ describe('AssistantPage', (): void => {
     expect(queryByTestId(fixture, 'send')).toBeDefined();
   });
 
+  it('copies an answer', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'mail');
+    type(fixture, 'Hello');
+    queryByTestId(fixture, 'send')?.click();
+    await settle(fixture);
+
+    queryByTestId(fixture, 'copy-answer')?.click();
+    await settle(fixture);
+
+    expect(bridge.copiedTexts).toEqual([queryByTestId(fixture, 'message-assistant')?.textContent.trim()]);
+  });
+
+  it('asks a reworded question in a new conversation, keeping the first', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'mail');
+    type(fixture, 'What is new?');
+    queryByTestId(fixture, 'send')?.click();
+    await settle(fixture);
+
+    queryByTestId(fixture, 'edit-question')?.click();
+    await settle(fixture);
+    const editor: HTMLTextAreaElement | null | undefined = queryByTestId(fixture, 'edit-question-text')?.querySelector(
+      'textarea',
+    );
+    if (editor === null || editor === undefined) {
+      throw new Error('No question box.');
+    }
+    editor.value = 'What is urgent?';
+    editor.dispatchEvent(new Event('input'));
+    queryByTestId(fixture, 'save-question')?.click();
+    await settle(fixture);
+
+    expect(queryByTestId(fixture, 'message-user')?.textContent).toBe('What is urgent?');
+    expect(queryByTestId(fixture, 'message-assistant')?.textContent).toContain('What is urgent?');
+    await expect(bridge.ai.listConversations({ agent: OrbitPartName.Mail })).resolves.toHaveLength(2);
+  });
+
   it('says so when the agent is switched off', async (): Promise<void> => {
     const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
     await bridge.ai.updateAgent({

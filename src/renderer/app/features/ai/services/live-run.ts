@@ -1,3 +1,5 @@
+import type { RunFinishReason } from '@shared/ai/run-finish-reason';
+
 import type { TranscriptItem } from './transcript-item';
 
 /**
@@ -8,4 +10,6 @@ export interface LiveRun {
   readonly running: boolean;
   /** What went wrong, when the run failed. */
   readonly error: string;
+  /** Why the run ended, once it has. */
+  readonly finish: RunFinishReason | undefined;
 }

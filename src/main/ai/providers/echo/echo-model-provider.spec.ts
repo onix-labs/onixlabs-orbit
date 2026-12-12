@@ -85,4 +85,32 @@ describe('EchoModelProvider', (): void => {
     );
     expect(textOf(events)).toBe('You said: call notes.delete-note');
   });
+
+  it('repeats a call until it has run the times asked, then says so', async (): Promise<void> => {
+    const result: ChatMessage = {
+      ...message(ChatRole.Tool, ''),
+      toolResults: [
+        {
+          callId: 'echo-1',
+          name: 'mail.send-message',
+          status: ToolCallStatus.Succeeded,
+          content: '',
+          output: '',
+          untrusted: false,
+        },
+      ],
+    };
+    const asked: ChatMessage = message(ChatRole.User, 'repeat 2 call mail.send-message {}');
+    const again: ReadonlyArray<ModelStreamEvent> = await collect(
+      provider.stream(request([asked, message(ChatRole.Assistant, ''), result]), new AbortController().signal),
+    );
+    expect(again[0]?.kind).toBe(ModelStreamEventKind.ToolCall);
+    const done: ReadonlyArray<ModelStreamEvent> = await collect(
+      provider.stream(
+        request([asked, message(ChatRole.Assistant, ''), result, message(ChatRole.Assistant, ''), result]),
+        new AbortController().signal,
+      ),
+    );
+    expect(textOf(done)).toBe('Done after 2 calls.');
+  });
 });

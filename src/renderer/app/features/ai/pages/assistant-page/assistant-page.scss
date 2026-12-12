@@ -64,15 +64,52 @@
   word-break: break-word;
 }
 
-.bubble--user {
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  max-width: 44rem;
+}
+
+.turn--user {
   align-self: flex-end;
+  align-items: flex-end;
+}
+
+.turn--editing {
+  width: 100%;
+}
+
+.turn__editor {
+  width: 100%;
+}
+
+.turn--assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.turn__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+}
+
+.assistant__activity {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.bubble--user {
   background: var(--pebble-primary);
   color: var(--pebble-primary-contrast);
 }
 
 .bubble--assistant {
   @include pebble.surface(lg);
-  align-self: flex-start;
+  // The answer is laid out by its own formatting, not by its line breaks.
+  white-space: normal;
 }
 
 .assistant__attached {
