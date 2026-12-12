@@ -12,6 +12,8 @@ import type { CreateCalendarRequest } from '@shared/calendar/requests/create-cal
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
+import type { SavedPdfResult } from '@shared/calendar/requests/saved-pdf-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
@@ -51,6 +53,8 @@ import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-sea
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
 import { calendarSyncNowContract } from '@shared/ipc/contracts/calendar-sync-now-contract';
+import { calendarPrintContract } from '@shared/ipc/contracts/calendar-print-contract';
+import { calendarSavePdfContract } from '@shared/ipc/contracts/calendar-save-pdf-contract';
 import { calendarUpdateCalendarContract } from '@shared/ipc/contracts/calendar-update-calendar-contract';
 import { calendarUpdateSettingsContract } from '@shared/ipc/contracts/calendar-update-settings-contract';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
@@ -116,6 +120,8 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     calendarListRemindersContract,
   );
   const dismissReminder: Invoker<ReminderRequest, undefined> = createInvoker(port, calendarDismissReminderContract);
+  const print: Invoker<PrintCalendarRequest, undefined> = createInvoker(port, calendarPrintContract);
+  const savePdf: Invoker<PrintCalendarRequest, SavedPdfResult> = createInvoker(port, calendarSavePdfContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -148,6 +154,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
       await resolveUnsent(request);
     },
     searchEvents: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchEvents(request),
+    print: async (request: PrintCalendarRequest): Promise<void> => {
+      await print(request);
+    },
+    savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
     ensureRange: async (request: OccurrenceRangeRequest): Promise<void> => {
       await ensureRange(request);

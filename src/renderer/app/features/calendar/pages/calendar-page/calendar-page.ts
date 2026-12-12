@@ -72,6 +72,7 @@ import { SearchResults } from '../../components/search-results/search-results';
 import { occurrenceDay } from '../../layout/occurrence-day';
 import { CalendarSearch } from '../../services/calendar-search';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
+import { YearGrid } from '../../components/year-grid/year-grid';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
@@ -83,8 +84,8 @@ const tick: number = 30_000;
 
 /**
  * The calendar: a mini month, the calendar list and invitations beside the chosen view (day, work
- * week, week, month or agenda), with keyboard shortcuts (T for today, arrows to move, D, X, W, M
- * and A for the views, N for a new event, / to search).
+ * week, week, month, agenda or year), with keyboard shortcuts (T for today, arrows to move, D, X,
+ * W, M, A and Y for the views, N for a new event, / to search).
  */
 @Component({
   selector: 'app-calendar-page',
@@ -102,6 +103,7 @@ const tick: number = 30_000;
     UnsentChanges,
     ReminderList,
     SearchResults,
+    YearGrid,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -126,6 +128,7 @@ export class CalendarPage implements OnInit {
   protected readonly settings: Signal<CalendarSettings>;
   protected readonly error: Signal<string | undefined>;
   protected readonly weekStart: Signal<Weekday>;
+  protected readonly startMinute: Signal<number | undefined>;
   protected readonly isSyncing: Signal<boolean>;
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
@@ -172,6 +175,10 @@ export class CalendarPage implements OnInit {
     this.isSearchActive = searcher.isActive;
     this.searchError = searcher.error;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
+    this.startMinute = computed<number | undefined>((): number | undefined => {
+      const hour: number | undefined = store.settings().startHour;
+      return hour === undefined ? undefined : hour * 60;
+    });
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
       const status: CalendarSyncStatus | undefined = store.status();
@@ -265,8 +272,24 @@ export class CalendarPage implements OnInit {
     this.store.setView(CalendarViewKind.Day);
   }
 
+  protected openMonth(date: CivilDate): void {
+    this.store.goTo(date);
+    this.store.setView(CalendarViewKind.Month);
+  }
+
   protected async syncNow(): Promise<void> {
     await this.store.syncNow();
+  }
+
+  protected async print(): Promise<void> {
+    await this.store.print();
+  }
+
+  protected async savePdf(): Promise<void> {
+    const fileName: string | undefined = await this.store.savePdf();
+    if (fileName !== undefined) {
+      this.toasts.show(`Saved ${fileName}`, Intent.Success);
+    }
   }
 
   protected async snoozeReminder(reminder: ReminderItem): Promise<void> {
@@ -404,9 +427,11 @@ export class CalendarPage implements OnInit {
           this.toasts.show(`Added ${result.name}`, Intent.Success);
         }
         return;
+      // The dialog turns a country's holidays into a subscription to its published calendar.
+      case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:
         if (await this.store.subscribe({ url: result.url, name: result.name, color: result.color })) {
-          this.toasts.show('Subscribed', Intent.Success);
+          this.toasts.show(`Subscribed to ${result.name === '' ? 'the calendar' : result.name}`, Intent.Success);
         }
         return;
       case AddCalendarMode.Import:

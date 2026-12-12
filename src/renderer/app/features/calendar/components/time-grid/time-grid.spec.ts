@@ -4,6 +4,7 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -71,6 +72,29 @@ describe('TimeGrid', (): void => {
     expect(block?.style.top).toBe('41.6667%');
     expect(block?.getAttribute('aria-label')).toContain('Planning');
     expect(queryByTestId(fixture, 'now-line')?.style.top).toBe('50%');
+  });
+
+  it("shows only the user's hours until a second zone is chosen", async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'second-zone-hours')).toBeUndefined();
+
+    fixture.componentRef.setInput('secondTimeZone', 'Asia/Kolkata');
+    await fixture.whenStable();
+
+    const hours: HTMLElement | undefined = queryByTestId(fixture, 'second-zone-hours');
+    expect(hours?.querySelectorAll('.grid__hour')).toHaveLength(24);
+    expect(hours?.textContent).toContain(':30');
+    expect(queryByTestId(fixture, 'second-zone-name')?.textContent.trim()).not.toBe('');
+    expect(queryByTestId(fixture, 'zone-name')?.textContent.trim()).not.toBe('');
+  });
+
+  it('makes hours shorter or taller as the user chooses', async (): Promise<void> => {
+    const grid: HTMLElement | undefined = queryByTestId(fixture, 'time-grid');
+    expect(grid?.style.getPropertyValue('--grid-hour-height')).toBe('3rem');
+
+    fixture.componentRef.setInput('density', TimeGridDensity.Compact);
+    await fixture.whenStable();
+
+    expect(grid?.style.getPropertyValue('--grid-hour-height')).toBe('2rem');
   });
 
   it('opens an event that is clicked', (): void => {

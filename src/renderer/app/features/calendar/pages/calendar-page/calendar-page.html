@@ -10,7 +10,13 @@
     >
       <pebble-icon name="plus" /> New event
     </button>
-    <app-mini-month [focus]="focus()" [today]="today()" [weekStart]="weekStart()" (pick)="goTo($event)" />
+    <app-mini-month
+      [focus]="focus()"
+      [today]="today()"
+      [weekStart]="weekStart()"
+      [showWeekNumbers]="settings().showWeekNumbers"
+      (pick)="goTo($event)"
+    />
     @if (reminders().length > 0) {
       <app-reminder-list
         [reminders]="reminders()"
@@ -57,6 +63,8 @@
       (viewChange)="setView($event)"
       (openSettings)="openSettings()"
       (sync)="syncNow()"
+      (print)="print()"
+      (savePdf)="savePdf()"
     />
     @if (error(); as message) {
       <pebble-notice [intent]="danger" dismissible data-testid="calendar-error" (dismissed)="dismissError()">
@@ -88,11 +96,23 @@
             [focus]="focus()"
             [today]="today()"
             [weekStart]="weekStart()"
+            [showWeekNumbers]="settings().showWeekNumbers"
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
             (open)="openOccurrence($event)"
             (pickDay)="openDay($event)"
             (create)="newEventOn($event)"
+          />
+        }
+        @case (views.Year) {
+          <app-year-grid
+            [days]="days()"
+            [today]="today()"
+            [weekStart]="weekStart()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            (pickDay)="openDay($event)"
+            (pickMonth)="openMonth($event)"
           />
         }
         @case (views.Agenda) {
@@ -114,6 +134,9 @@
             [workingDays]="settings().workingDays"
             [workingHoursStart]="settings().workingHoursStart"
             [workingHoursEnd]="settings().workingHoursEnd"
+            [secondTimeZone]="settings().secondTimeZone"
+            [density]="settings().density"
+            [startMinute]="startMinute()"
             (create)="newEvent($event)"
             (move)="moved($event)"
             (open)="openOccurrence($event)"

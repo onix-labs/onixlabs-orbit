@@ -33,7 +33,7 @@ function isView(value: string): value is CalendarViewKind {
 }
 
 /**
- * Today, back and forward, the range being shown, search, and the choice of view.
+ * Today, back and forward, the range being shown, search, the choice of view, and printing it.
  */
 @Component({
   selector: 'app-calendar-toolbar',
@@ -58,6 +58,9 @@ export class CalendarToolbar {
   /** What is typed in the search field. */
   public readonly query: InputSignal<string> = input<string>('');
   public readonly queryChange: OutputEmitterRef<string> = output<string>();
+
+  public readonly print: OutputEmitterRef<void> = output();
+  public readonly savePdf: OutputEmitterRef<void> = output();
 
   protected readonly options: ReadonlyArray<SegmentedOption> = viewOptions;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;

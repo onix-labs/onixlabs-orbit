@@ -39,7 +39,9 @@ import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-requ
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import type { SavedPdfResult } from '@shared/calendar/requests/saved-pdf-result';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -92,6 +94,8 @@ export class PreviewCalendar implements CalendarApi {
   /** Changes that did not reach an account; tests put them here. */
   public unsent: Array<UnsentChange> = [];
   public readonly resolved: Array<ResolveUnsentRequest> = [];
+  /** What was printed or saved as a PDF. */
+  public readonly printed: Array<PrintCalendarRequest> = [];
 
   private calendars: Array<CalendarSummary>;
   private events: Array<CalendarEvent> = [];
@@ -410,6 +414,16 @@ export class PreviewCalendar implements CalendarApi {
         .map(([, occurrence]: [string, CalendarOccurrence]): CalendarOccurrence => occurrence)
         .reverse(),
     });
+  }
+
+  public async print(request: PrintCalendarRequest): Promise<void> {
+    this.printed.push(request);
+    await Promise.resolve();
+  }
+
+  public async savePdf(request: PrintCalendarRequest): Promise<SavedPdfResult> {
+    this.printed.push(request);
+    return Promise.resolve({ fileName: `${request.title}.pdf` });
   }
 
   public onChanged(listener: CalendarChangeListener): Unsubscribe {

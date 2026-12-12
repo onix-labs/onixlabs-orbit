@@ -4,7 +4,10 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
+import { printCalendarRequestSchema } from '@shared/calendar/requests/print-calendar-request-schema';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import type { SavedPdfResult } from '@shared/calendar/requests/saved-pdf-result';
 import { resolveUnsentRequestSchema } from '@shared/calendar/requests/resolve-unsent-request-schema';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import { respondRequestSchema } from '@shared/calendar/requests/respond-request-schema';
@@ -47,6 +50,14 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
 
   public override async searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult> {
     return super.searchEvents(searchEventsRequestSchema.parse(request));
+  }
+
+  public override async print(request: PrintCalendarRequest): Promise<void> {
+    await super.print(printCalendarRequestSchema.parse(request));
+  }
+
+  public override async savePdf(request: PrintCalendarRequest): Promise<SavedPdfResult> {
+    return super.savePdf(printCalendarRequestSchema.parse(request));
   }
 
   public override async updateSettings(settings: CalendarSettings): Promise<CalendarSettings> {

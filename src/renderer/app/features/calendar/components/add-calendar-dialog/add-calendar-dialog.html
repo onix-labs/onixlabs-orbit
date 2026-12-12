@@ -15,6 +15,13 @@
         <p class="add__text">A calendar of Orbit's own, kept on this computer.</p>
         <pebble-text-field label="Name" placeholder="Holidays" formControlName="name" />
       }
+      @case (modeKinds.Holidays) {
+        <p class="add__text">
+          A country's public holidays, published online and kept up to date. Orbit subscribes to it as to any other
+          published calendar.
+        </p>
+        <pebble-select label="Country" [options]="holidays" formControlName="holiday" />
+      }
       @case (modeKinds.Subscribe) {
         <p class="add__text">
           A read-only calendar someone publishes: public holidays, fixtures, or a shared iCloud calendar's public link.

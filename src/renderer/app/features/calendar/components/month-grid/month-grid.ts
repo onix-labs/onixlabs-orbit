@@ -19,6 +19,7 @@ import { formatDate } from '../../layout/format-date';
 import { formatTime } from '../../layout/format-time';
 import type { MonthCell } from '../../layout/month-cell';
 import { monthWeeks } from '../../layout/month-weeks';
+import { weekNumberOfRow } from '../../layout/week-number-of-row';
 import { weekdayLabels } from '../../layout/weekday-labels';
 import type { WeekdayLabel } from '../mini-month/weekday-label';
 import type { MonthChip } from './month-chip';
@@ -27,7 +28,8 @@ import type { MonthDay } from './month-day';
 const shown: number = 3;
 
 /**
- * The month view: six weeks of days, each with its first few events.
+ * The month view: six weeks of days, each with its first few events, and the week numbers when the
+ * user asks for them.
  */
 @Component({
   selector: 'app-month-grid',
@@ -43,12 +45,25 @@ export class MonthGrid {
   public readonly occurrences: InputSignal<ReadonlyArray<CalendarOccurrence>> =
     input.required<ReadonlyArray<CalendarOccurrence>>();
   public readonly timeZone: InputSignal<string> = input.required<string>();
+  public readonly showWeekNumbers: InputSignal<boolean> = input<boolean>(false);
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly pickDay: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly create: OutputEmitterRef<CivilDate> = output<CivilDate>();
 
   protected readonly weekdays: Signal<ReadonlyArray<WeekdayLabel>> = computed<ReadonlyArray<WeekdayLabel>>(
     (): ReadonlyArray<WeekdayLabel> => weekdayLabels(this.weekStart(), 'short'),
+  );
+  /** The number of each row's week, by row. */
+  protected readonly weekNumbers: Signal<ReadonlyArray<string>> = computed<ReadonlyArray<string>>(
+    (): ReadonlyArray<string> => {
+      const days: ReadonlyArray<CivilDate> = this.days();
+      const numbers: Array<string> = [];
+      for (let index: number = 0; index < days.length; index += 7) {
+        const first: CivilDate | undefined = days[index];
+        numbers.push(first === undefined ? '' : String(weekNumberOfRow(first)));
+      }
+      return numbers;
+    },
   );
   protected readonly weeks: Signal<ReadonlyArray<ReadonlyArray<MonthDay>>> = computed<
     ReadonlyArray<ReadonlyArray<MonthDay>>

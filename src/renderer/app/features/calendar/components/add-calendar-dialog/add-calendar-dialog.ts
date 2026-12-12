@@ -1,4 +1,5 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,12 +34,15 @@ import type { AddCalendarData } from './add-calendar-data';
 import { AddCalendarMode } from './add-calendar-mode';
 import type { AddCalendarResult } from './add-calendar-result';
 import type { ColorOption } from './color-option';
+import type { HolidayCalendar } from './holiday-calendar';
+import { holidayCalendarForLocale } from './holiday-calendar-for-locale';
+import { holidayCalendars } from './holiday-calendars';
 
 const maximumFile: number = 10_000_000;
 
 /**
- * Adds a calendar: a new one of Orbit's own, a subscription to a published calendar, or the
- * events of an .ics file.
+ * Adds a calendar: a new one of Orbit's own, a country's public holidays picked from a list, a
+ * subscription to a published calendar, or the events of an .ics file.
  */
 @Component({
   selector: 'app-add-calendar-dialog',
@@ -50,6 +54,7 @@ const maximumFile: number = 10_000_000;
 export class AddCalendarDialog {
   protected readonly modes: ReadonlyArray<SegmentedOption> = [
     { value: AddCalendarMode.Create, label: 'New calendar' },
+    { value: AddCalendarMode.Holidays, label: 'Holidays' },
     { value: AddCalendarMode.Subscribe, label: 'Subscribe' },
     { value: AddCalendarMode.Import, label: 'Import .ics' },
   ];
@@ -65,6 +70,9 @@ export class AddCalendarDialog {
     }),
   );
   protected readonly targets: ReadonlyArray<SelectOption>;
+  protected readonly holidays: ReadonlyArray<SelectOption> = holidayCalendars.map(
+    (calendar: HolidayCalendar): SelectOption => ({ value: calendar.key, label: calendar.name }),
+  );
   protected readonly form: FormGroup<AddCalendarControls>;
   protected readonly mode: WritableSignal<AddCalendarMode> = signal<AddCalendarMode>(AddCalendarMode.Create);
   protected readonly fileName: WritableSignal<string> = signal<string>('');
@@ -74,6 +82,7 @@ export class AddCalendarDialog {
     switch (this.mode()) {
       case AddCalendarMode.Create:
         return 'Add';
+      case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:
         return 'Subscribe';
       case AddCalendarMode.Import:
@@ -87,6 +96,7 @@ export class AddCalendarDialog {
     formBuilder: NonNullableFormBuilder,
     private readonly dialogRef: DialogRef<AddCalendarResult>,
     @Inject(DIALOG_DATA) data: AddCalendarData,
+    @Inject(DOCUMENT) document: Document,
   ) {
     const writable: ReadonlyArray<CalendarSummary> = data.calendars.filter(
       (calendar: CalendarSummary): boolean => !calendar.isReadOnly && calendar.source !== CalendarSourceKind.Subscribed,
@@ -100,6 +110,9 @@ export class AddCalendarDialog {
       color: formBuilder.control<string>(CalendarColor.Violet),
       url: formBuilder.control<string>(''),
       calendarId: formBuilder.control<string>(writable[0]?.id ?? ''),
+      holiday: formBuilder.control<string>(
+        holidayCalendarForLocale(holidayCalendars, document.defaultView?.navigator.language ?? '')?.key ?? '',
+      ),
     });
     this.color = toSignal(this.form.controls.color.valueChanges, { initialValue: this.form.controls.color.value });
   }
@@ -140,6 +153,24 @@ export class AddCalendarDialog {
     const mode: AddCalendarMode = this.mode();
     if (mode === AddCalendarMode.Create && value.name.trim() === '') {
       this.error.set('Give the calendar a name.');
+      return;
+    }
+    if (mode === AddCalendarMode.Holidays) {
+      const holiday: HolidayCalendar | undefined = holidayCalendars.find(
+        (calendar: HolidayCalendar): boolean => calendar.key === value.holiday,
+      );
+      if (holiday === undefined) {
+        this.error.set('Choose a country.');
+        return;
+      }
+      this.dialogRef.close({
+        mode: AddCalendarMode.Subscribe,
+        name: `${holiday.name} holidays`,
+        color,
+        url: holiday.url,
+        calendarId: undefined,
+        text: '',
+      });
       return;
     }
     if (mode === AddCalendarMode.Subscribe && !/^(https|webcals?):\/\/\S+$/i.test(value.url.trim())) {

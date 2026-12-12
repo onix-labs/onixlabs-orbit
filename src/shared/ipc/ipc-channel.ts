@@ -323,5 +323,7 @@ export enum IpcChannel {
   CalendarGetSeriesRule = 'calendar:get-series-rule',
   CalendarResolveUnsent = 'calendar:resolve-unsent',
   CalendarSearchEvents = 'calendar:search-events',
+  CalendarPrint = 'calendar:print',
+  CalendarSavePdf = 'calendar:save-pdf',
   CalendarChanged = 'calendar:changed',
 }
