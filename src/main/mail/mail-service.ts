@@ -112,7 +112,7 @@ import { safeContentType } from './compose/safe-content-type';
 import { safeFileName } from './attachments/safe-file-name';
 import type { OutgoingAttachment } from './compose/outgoing-attachment';
 import type { MailMessageDetail } from './cache/mail-message-detail';
-import type { CalendarReply } from './cross-part/calendar-reply';
+import type { CalendarMessage } from './cross-part/calendar-message';
 import { MailAttachmentsTooLargeError } from './errors/mail-attachments-too-large-error';
 import { MailNotFoundError } from './errors/mail-not-found-error';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
@@ -1703,8 +1703,8 @@ export class MailService {
    * @param accountId The account the invitation came to.
    * @param reply The reply.
    */
-  public async sendCalendarReply(accountId: AccountId, reply: CalendarReply): Promise<void> {
-    await this.provider(await this.account(accountId)).sendCalendarReply(reply);
+  public async sendCalendarMessage(accountId: AccountId, message: CalendarMessage): Promise<void> {
+    await this.provider(await this.account(accountId)).sendCalendarMessage(message);
     this.syncSoon();
   }
 

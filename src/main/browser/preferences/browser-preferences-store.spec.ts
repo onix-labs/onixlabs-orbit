@@ -1,3 +1,4 @@
+import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import { PdfHandling } from '@shared/browser/pdf-handling';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -30,6 +31,18 @@ describe('BrowserPreferencesStore', (): void => {
     const reloaded: BrowserPreferencesStore = new BrowserPreferencesStore(database, createSilentLogger());
     await reloaded.load();
     expect(reloaded.preferences.pdfs).toBe(PdfHandling.Download);
+  });
+
+  it('tells its listeners of each change kept', async (): Promise<void> => {
+    const store: BrowserPreferencesStore = new BrowserPreferencesStore(database, createSilentLogger());
+    const heard: Array<ReadonlyArray<string>> = [];
+    store.onChanged((preferences: BrowserPreferences): void => {
+      heard.push(preferences.spellCheckLanguages);
+    });
+
+    await store.update({ ...defaultBrowserPreferences, spellCheckLanguages: ['fr'] });
+
+    expect(heard).toEqual([['fr']]);
   });
 
   it('gives a preference added later its default, keeping the rest', async (): Promise<void> => {

@@ -3,8 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  effect,
+  inject,
   type Signal,
   signal,
+  untracked,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -75,6 +79,9 @@ import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-dat
 import { RevisionSheet } from '../revision-sheet/revision-sheet';
 
 const day: number = 24 * 60 * 60 * 1000;
+/** Characters from which the rendered preview waits for a pause in typing (about 1,500 words). */
+const longNote: number = 10_000;
+const previewPause: number = 300;
 const modeValues: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Split, EditorMode.Preview];
 
 /**
@@ -133,6 +140,9 @@ export class NoteEditor {
   protected readonly mode: Signal<EditorMode>;
   protected readonly isFocused: Signal<boolean>;
   protected readonly isReadOnly: Signal<boolean>;
+  /** Takes no typing: a note in the trash, or one being left while another opens. */
+  protected readonly isLocked: Signal<boolean>;
+  protected readonly isOpening: Signal<boolean>;
   protected readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   protected readonly wordCount: Signal<number>;
   protected readonly saveLabel: Signal<string>;
@@ -167,6 +177,13 @@ export class NoteEditor {
   private readonly source: Signal<MarkdownSource | undefined> = viewChild<MarkdownSource>(MarkdownSource);
   private linkQuery: LinkQuery | undefined = undefined;
   private suggestionTicket: number = 0;
+  /**
+   * The body the rendered preview shows. A long note's preview catches up when typing pauses, so
+   * rendering the whole note again never holds up a keystroke; a short note's follows each key.
+   */
+  protected readonly previewBody: WritableSignal<string> = signal<string>('');
+  private previewNoteId: string | undefined = undefined;
+  private previewTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public constructor(
     private readonly store: NotesStore,
@@ -180,6 +197,18 @@ export class NoteEditor {
     this.mode = store.mode;
     this.isFocused = store.isFocused;
     this.isReadOnly = store.isReadOnly;
+    this.isOpening = store.isOpening;
+    this.isLocked = computed<boolean>((): boolean => this.isReadOnly() || this.isOpening());
+    effect((): void => {
+      const draft: NoteDraft | undefined = this.draft();
+      const body: string = draft?.body() ?? '';
+      untracked((): void => {
+        this.showInPreview(draft?.noteId, body);
+      });
+    });
+    inject(DestroyRef).onDestroy((): void => {
+      clearTimeout(this.previewTimer);
+    });
     this.backlinks = store.backlinks;
     this.wordCount = computed<number>((): number => countWords(this.draft()?.body() ?? ''));
     this.saveLabel = computed<string>((): string => this.describe(this.draft()?.state() ?? SaveState.Saved));
@@ -331,7 +360,7 @@ export class NoteEditor {
 
   protected run(command: MarkdownCommand): void {
     const surface: MarkdownSurface | undefined = this.surface();
-    if (surface === undefined || this.isReadOnly()) {
+    if (surface === undefined || this.isLocked()) {
       return;
     }
     surface.write(applyMarkdownCommand(surface.editOf(), command));
@@ -340,7 +369,7 @@ export class NoteEditor {
   /** The table menu: changes the table around the caret, or says why it cannot. */
   protected runTable(command: TableCommand): void {
     const surface: MarkdownSurface | undefined = this.surface();
-    if (surface === undefined || this.isReadOnly()) {
+    if (surface === undefined || this.isLocked()) {
       return;
     }
     const edit: TextEdit | undefined = editTable(surface.editOf(), command);
@@ -401,7 +430,7 @@ export class NoteEditor {
   /** Keys in the editor: link suggestions, formatting shortcuts, Tab between table cells, lists. */
   private onSourceKeydown(event: KeyboardEvent): boolean {
     const surface: MarkdownSurface | undefined = this.surface();
-    if (surface === undefined || this.isReadOnly()) {
+    if (surface === undefined || this.isLocked()) {
       return false;
     }
     if (this.suggestions().length > 0 && this.handleSuggestionKey(event)) {
@@ -435,7 +464,7 @@ export class NoteEditor {
   private onPaste(event: ClipboardEvent): boolean {
     const surface: MarkdownSurface | undefined = this.surface();
     const data: DataTransfer | null = event.clipboardData;
-    if (surface === undefined || data === null || this.isReadOnly()) {
+    if (surface === undefined || data === null || this.isLocked()) {
       return false;
     }
     const images: ReadonlyArray<File> = [...data.files].filter((file: File): boolean => file.type.startsWith('image/'));
@@ -458,13 +487,22 @@ export class NoteEditor {
   /** Pictures dropped show in place; any other file becomes a chip that opens it. */
   private onDrop(event: DragEvent): boolean {
     const files: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0 || this.isReadOnly()) {
+    if (files.length === 0 || this.isLocked()) {
       return false;
     }
     event.preventDefault();
     const surface: MarkdownSurface | undefined = this.surface();
     // Where the files were let go; a drop from outside the text (or a script) keeps the caret.
-    const at: number | null | undefined = surface?.view.posAtCoords({ x: event.clientX, y: event.clientY });
+    const box: DOMRect | undefined = surface?.view.contentDOM.getBoundingClientRect();
+    const isOverText: boolean =
+      box !== undefined &&
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    const at: number | null | undefined = isOverText
+      ? surface?.view.posAtCoords({ x: event.clientX, y: event.clientY })
+      : undefined;
     if (surface !== undefined && at !== null && at !== undefined) {
       surface.view.dispatch({ selection: { anchor: at } });
     }
@@ -484,7 +522,7 @@ export class NoteEditor {
   }
 
   private async insertImages(images: ReadonlyArray<File>): Promise<void> {
-    if (this.surface() === undefined || this.isReadOnly()) {
+    if (this.surface() === undefined || this.isLocked()) {
       return;
     }
     try {
@@ -499,7 +537,7 @@ export class NoteEditor {
   }
 
   private async insertFiles(keep: () => Promise<ReadonlyArray<string>>): Promise<void> {
-    if (this.surface() === undefined || this.isReadOnly()) {
+    if (this.surface() === undefined || this.isLocked()) {
       return;
     }
     try {
@@ -565,6 +603,18 @@ export class NoteEditor {
     if (links.length > 0) {
       this.suggestionPoint.set(surface.caretPoint(query.start));
     }
+  }
+
+  private showInPreview(noteId: string | undefined, body: string): void {
+    clearTimeout(this.previewTimer);
+    if (noteId !== this.previewNoteId || body.length < longNote) {
+      this.previewNoteId = noteId;
+      this.previewBody.set(body);
+      return;
+    }
+    this.previewTimer = setTimeout((): void => {
+      this.previewBody.set(body);
+    }, previewPause);
   }
 
   private surface(): MarkdownSurface | undefined {

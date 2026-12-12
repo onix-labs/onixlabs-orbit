@@ -1,6 +1,7 @@
 import type { MenuEntry } from '@shared/popups/menu-entry';
 import { describe, expect, it } from 'vitest';
 
+import type { MediaMenuState } from '../media-menu-state';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import { buildPageMenu } from './build-page-menu';
 import type { PageMenuContext } from './page-menu-context';
@@ -25,6 +26,18 @@ const plain: PageContextMenuRequest = {
   canGoBack: true,
   canGoForward: false,
 };
+const pausedVideo: MediaMenuState = {
+  isPaused: true,
+  isMuted: false,
+  hasAudio: true,
+  isLooping: true,
+  canLoop: true,
+  isControlsVisible: false,
+  canToggleControls: true,
+  canShowPictureInPicture: true,
+  isShowingPictureInPicture: false,
+  isInError: false,
+};
 const released: PageMenuContext = { isPackaged: true, isPrivate: false, platform: 'darwin' };
 
 function ids(entries: ReadonlyArray<MenuEntry>): ReadonlyArray<string> {
@@ -42,11 +55,58 @@ describe('buildPageMenu', (): void => {
       'save-page',
       'save-pdf',
       'print',
+      'translate-page',
       'view-source',
     ]);
     expect(menu[1]?.disabled).toBe(true);
     expect(menu[0]?.shortcut).toBe('⌘[');
-    expect(menu[7]?.shortcut).toBe('⌥⌘U');
+    expect(menu[8]?.shortcut).toBe('⌥⌘U');
+  });
+
+  it('plays, mutes, loops and shows a video’s controls and picture-in-picture, as it stands', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildPageMenu(
+      { ...plain, mediaUrl: 'https://page.example/clip.mp4', mediaKind: 'video', media: pausedVideo },
+      released,
+    );
+    expect(ids(menu).slice(0, 6)).toEqual([
+      'play-media',
+      'mute-media',
+      'loop-media',
+      'show-media-controls',
+      'picture-in-picture',
+      'separator-0',
+    ]);
+    expect(menu.find((entry: MenuEntry): boolean => entry.id === 'loop-media')?.checked).toBe(true);
+    const playing: ReadonlyArray<string> = ids(
+      buildPageMenu(
+        {
+          ...plain,
+          mediaUrl: 'https://page.example/song.mp3',
+          mediaKind: 'audio',
+          media: { ...pausedVideo, isPaused: false, isMuted: true, canToggleControls: false },
+        },
+        released,
+      ),
+    );
+    expect(playing.slice(0, 3)).toEqual(['pause-media', 'unmute-media', 'loop-media']);
+    expect(playing).not.toContain('picture-in-picture');
+    expect(playing).not.toContain('show-media-controls');
+  });
+
+  it('leaves out the controls for a video that failed to load', (): void => {
+    const menu: ReadonlyArray<string> = ids(
+      buildPageMenu(
+        {
+          ...plain,
+          mediaUrl: 'https://page.example/clip.mp4',
+          mediaKind: 'video',
+          media: { ...pausedVideo, isInError: true },
+        },
+        released,
+      ),
+    );
+    expect(menu).not.toContain('play-media');
+    expect(menu[0]).toBe('open-media-in-new-tab');
   });
 
   it('offers what can be done with a video, reloading a frame, and looking up a word on a Mac', (): void => {
@@ -75,6 +135,15 @@ describe('buildPageMenu', (): void => {
     expect(ids(buildPageMenu({ ...plain, pageUrl: 'view-source:https://page.example/' }, released))).not.toContain(
       'view-source',
     );
+  });
+
+  it('offers to translate a website, but not a page that is not one', (): void => {
+    expect(
+      buildPageMenu(plain, released).find((entry: MenuEntry): boolean => entry.id === 'translate-page'),
+    ).toMatchObject({
+      label: 'Translate Page…',
+    });
+    expect(ids(buildPageMenu({ ...plain, pageUrl: 'orbit://settings/' }, released))).not.toContain('translate-page');
   });
 
   it('offers what can be done with a link, in a private window too', (): void => {

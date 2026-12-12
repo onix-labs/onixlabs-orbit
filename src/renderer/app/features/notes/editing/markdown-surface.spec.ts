@@ -108,6 +108,21 @@ describe('MarkdownSurface', (): void => {
     expect(changes).toEqual([]);
   });
 
+  it('takes no typing while locked (another note opening), keeping the attributes across notes', (): void => {
+    const surface: MarkdownSurface = open('- [ ] milk');
+    surface.setAttributes({ 'data-testid': 'note-body' });
+    surface.setEditable(false);
+    expect(surface.view.contentDOM.getAttribute('contenteditable')).toBe('false');
+    expect(surface.view.state.readOnly).toBe(true);
+    surface.view.contentDOM.querySelector<HTMLInputElement>('input.cm-lp-task')?.click();
+    expect(surface.text()).toBe('- [ ] milk');
+    surface.show('Next note', true);
+    expect(surface.view.state.readOnly).toBe(true);
+    expect(surface.view.contentDOM.getAttribute('data-testid')).toBe('note-body');
+    surface.setEditable(true);
+    expect(surface.view.contentDOM.getAttribute('contenteditable')).toBe('true');
+  });
+
   it('turns live preview off to show the Markdown, and on to hide it again', (): void => {
     const surface: MarkdownSurface = open('# Heading\n\nSome *em* and [a link](https://example.com)');
     expect(surface.view.contentDOM.textContent).toBe('HeadingSome em and a link');

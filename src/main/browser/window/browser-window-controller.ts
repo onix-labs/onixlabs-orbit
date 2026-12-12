@@ -3,6 +3,7 @@ import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { BrowserState } from '@shared/browser/browser-state';
 import { describeSitePermission } from '@shared/browser/describe-site-permission';
 import { InternalPage } from '@shared/browser/internal-page';
+import type { MediaAction } from '@shared/browser/media-action';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { PermissionDecision } from '@shared/browser/permission-decision';
 import { ShellCommand } from '@shared/browser/shell-command';
@@ -44,6 +45,7 @@ import { buildAllTabsMenu } from '../menus/build-all-tabs-menu';
 import { buildBrowserMenu } from '../menus/build-browser-menu';
 import { buildPageMenu } from '../menus/build-page-menu';
 import { buildTabMenu } from '../menus/build-tab-menu';
+import { mediaActionFor } from '../menus/media-action-for';
 import { PageMenuCommand } from '../menus/page-menu-command';
 import { readAllTabsChoice } from '../menus/read-all-tabs-choice';
 import { spellingSuggestionIndex } from '../menus/spelling-suggestion-index';
@@ -1274,6 +1276,10 @@ export class BrowserWindowController {
           tabs.run(active, TabCommand.Print);
         }
         return;
+      case BrowserMenuCommand.TranslatePage:
+        // The window's page hands the page to the assistant, as only it knows which view is open.
+        this.dependencies.events.command(ShellCommand.TranslatePage);
+        return;
       case BrowserMenuCommand.SavePageToNotes:
       case BrowserMenuCommand.SaveLinkToNotes:
       case BrowserMenuCommand.AddPageAsTodo:
@@ -1382,6 +1388,11 @@ export class BrowserWindowController {
       }
       return;
     }
+    const action: MediaAction | undefined = mediaActionFor(choice, request.media);
+    if (action !== undefined) {
+      view?.runMediaAction(action);
+      return;
+    }
     if (!this.runLinkOrImageCommand(request, choice, view)) {
       this.runEditOrPageCommand(tabId, request, choice, view);
     }
@@ -1473,6 +1484,9 @@ export class BrowserWindowController {
         return;
       case PageMenuCommand.SaveSelectionToNotes:
         void this.keepSelection(tabId, request);
+        return;
+      case PageMenuCommand.TranslatePage:
+        this.dependencies.events.command(ShellCommand.TranslatePage);
         return;
       case PageMenuCommand.SearchSelection:
         tabs.openUrl(

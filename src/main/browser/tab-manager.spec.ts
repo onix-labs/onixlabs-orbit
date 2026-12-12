@@ -370,6 +370,17 @@ describe('TabManager', (): void => {
       expect(tabs.activeTab?.url).toBe('file:///Users/me/page.html');
     });
 
+    it('never keeps a page from the Mac’s disk for the next start', (): void => {
+      tabs.openWhenReady('file:///Users/ada/page.html');
+      tabs.ensureTab();
+      tabs.openUrl('https://after.example/', false);
+
+      expect(tabs.snapshot()).toEqual({
+        tabs: [{ url: 'https://after.example/', title: 'https://after.example/', isPinned: false }],
+        activeIndex: 0,
+      });
+    });
+
     describe('sleeping tabs', (): void => {
       const history: TabHistory = {
         entries: [

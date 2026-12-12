@@ -15,7 +15,6 @@ export interface EventFormControls {
   readonly repeat: FormControl<string>;
   readonly location: FormControl<string>;
   readonly onlineMeetingUrl: FormControl<string>;
-  readonly attendee: FormControl<string>;
   readonly notes: FormControl<string>;
   readonly reminder: FormControl<string>;
   /** A {@link ShowAs}, or empty for the server's default (busy). */

@@ -79,6 +79,7 @@ export class ChatStore implements OnDestroy {
     const agent: AgentSummary | undefined = this.agent();
     return agent !== undefined && agent.enabled && agent.connectionId !== undefined;
   });
+  /** Whether any AI connection is set up; until one is, no agent can answer. */
   /** Whether the open conversation has grown long enough that its start is shortened when sent. */
   public readonly isShortened: Signal<boolean> = computed<boolean>(
     (): boolean =>

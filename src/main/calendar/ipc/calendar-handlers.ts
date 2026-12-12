@@ -21,6 +21,8 @@ import type { SaveEventRequest } from '@shared/calendar/requests/save-event-requ
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
+import type { CalendarMeetings } from '../meetings/calendar-meetings';
+import type { MeetingBefore } from '../meetings/meeting-before';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -67,6 +69,7 @@ export class CalendarHandlers {
     private readonly sync: CalendarSync,
     private readonly reminders: ReminderService,
     private readonly clock: Clock,
+    private readonly meetings?: CalendarMeetings,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -87,16 +90,25 @@ export class CalendarHandlers {
     registry.handle(calendarGetEventContract, async (request: EventRequest): Promise<CalendarEvent> =>
       this.service.getEvent(request.eventId),
     );
-    registry.handle(calendarSaveEventContract, async (request: SaveEventRequest): Promise<CalendarEvent> =>
-      this.service.saveEvent(request),
-    );
+    registry.handle(calendarSaveEventContract, async (request: SaveEventRequest): Promise<CalendarEvent> => {
+      const before: MeetingBefore | undefined =
+        request.eventId === undefined ? undefined : await this.meetings?.before(request.eventId);
+      const saved: CalendarEvent = await this.service.saveEvent(request);
+      await this.meetings?.saved(saved, before, request.notifyAttendees !== false);
+      return saved;
+    });
     registry.handle(calendarDeleteEventContract, async (request: DeleteEventRequest): Promise<undefined> => {
+      const before: MeetingBefore | undefined = await this.meetings?.before(request.eventId);
+      const event: CalendarEvent | undefined =
+        before === undefined ? undefined : await this.service.getEvent(request.eventId);
       await this.service.deleteEvent(request);
+      await this.meetings?.deleted(before, event, request.notifyAttendees !== false);
       return undefined;
     });
-    registry.handle(calendarRespondContract, async (request: RespondRequest): Promise<RespondResult> =>
-      this.service.respond(request),
-    );
+    registry.handle(calendarRespondContract, async (request: RespondRequest): Promise<RespondResult> => {
+      const result: RespondResult = await this.service.respond(request);
+      return this.meetings === undefined ? result : this.meetings.replied(request, result);
+    });
     registry.handle(calendarCreateCalendarContract, async (request: CreateCalendarRequest): Promise<CalendarSummary> =>
       this.service.createCalendar(request.name, request.color),
     );

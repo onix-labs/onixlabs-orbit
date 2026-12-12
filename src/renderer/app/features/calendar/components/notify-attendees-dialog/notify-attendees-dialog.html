@@ -1,0 +1,27 @@
+<pebble-dialog [heading]="data.heading" data-testid="notify-attendees">
+  <p class="notify__message">{{ data.message }}</p>
+  <button type="button" pebble-button pebbleDialogActions data-testid="notify-cancel" (click)="answer(undefined)">
+    Cancel
+  </button>
+  @if (data.canSkip) {
+    <button
+      type="button"
+      pebble-button
+      pebbleDialogActions
+      data-testid="notify-skip"
+      (click)="answer(answers.DoNotSend)"
+    >
+      Don't Send
+    </button>
+  }
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    data-testid="notify-send"
+    [variant]="sendVariant"
+    (click)="answer(answers.Send)"
+  >
+    {{ data.sendLabel }}
+  </button>
+</pebble-dialog>

@@ -65,6 +65,18 @@
       pebble-button
       [variant]="ghost"
       [size]="small"
+      aria-label="Translate this page with the assistant"
+      title="Translate this page with the assistant"
+      data-testid="reader-translate"
+      (click)="translate.emit()"
+    >
+      <pebble-icon name="translate" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
       aria-label="Close reader view"
       data-testid="reader-close"
       (click)="closed.emit()"

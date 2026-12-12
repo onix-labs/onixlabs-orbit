@@ -1,6 +1,7 @@
 import type { MenuEntry } from '@shared/popups/menu-entry';
 
 import { isWebUrl } from '../is-web-url';
+import type { MediaMenuState } from '../media-menu-state';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import { formatShortcut } from './format-shortcut';
 import { MenuEntries } from './menu-entries';
@@ -13,9 +14,10 @@ const spellingSuggestionsShown: number = 5;
 
 /**
  * The menu for a right-click on a page, from Neo's: spelling in a field, what can be done with the
- * link, image or text under the pointer, editing in a field, then going back, forward, reloading
- * and the page's source. Inspect is only offered while Orbit is not packaged, so a released app never
- * hands a page's internals to whoever is at the keyboard.
+ * link, image or text under the pointer, editing in a field, then going back, forward, reloading,
+ * keeping, printing or translating the page (through the assistant) and the page's source. Inspect
+ * is only offered while Orbit is not packaged, so a released app never hands a page's internals to
+ * whoever is at the keyboard.
  * @param request What was under the pointer.
  * @param context The window the page is in.
  * @returns Returns the menu's lines.
@@ -57,6 +59,10 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       .separator();
   }
   const media: string = request.mediaUrl ?? '';
+  // A stream has no address to open or save, but can still be played, muted and so on.
+  if (request.media !== undefined && !request.media.isInError) {
+    addMediaControls(menu, request.media, request.mediaKind === 'video');
+  }
   if (media !== '') {
     const noun: string = request.mediaKind === 'audio' ? 'Audio' : 'Video';
     const isWeb: boolean = isWebUrl(media);
@@ -103,7 +109,8 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       .separator()
       .item(PageMenuCommand.SavePage, 'Save Page As…', { icon: 'download', shortcut: shortcut('CmdOrCtrl+S') })
       .item(PageMenuCommand.SavePdf, 'Save as PDF…', { icon: 'file-pdf' })
-      .item(PageMenuCommand.Print, 'Print…', { icon: 'printer', shortcut: shortcut('CmdOrCtrl+P') });
+      .item(PageMenuCommand.Print, 'Print…', { icon: 'printer', shortcut: shortcut('CmdOrCtrl+P') })
+      .item(PageMenuCommand.TranslatePage, 'Translate Page…', { icon: 'translate' });
     menu.item(PageMenuCommand.ViewSource, 'View Page Source', {
       icon: 'file-code',
       shortcut: shortcut('Alt+CmdOrCtrl+U'),
@@ -113,6 +120,33 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
     menu.separator().item(PageMenuCommand.Inspect, 'Inspect', { icon: 'code' });
   }
   return menu.build();
+}
+
+// Play or pause, mute, loop, the controls and picture-in-picture, as Chrome's menu has them.
+function addMediaControls(menu: MenuEntries, media: MediaMenuState, isVideo: boolean): void {
+  menu
+    .item(media.isPaused ? PageMenuCommand.PlayMedia : PageMenuCommand.PauseMedia, media.isPaused ? 'Play' : 'Pause', {
+      icon: media.isPaused ? 'player-play' : 'player-pause',
+    })
+    .item(media.isMuted ? PageMenuCommand.UnmuteMedia : PageMenuCommand.MuteMedia, media.isMuted ? 'Unmute' : 'Mute', {
+      icon: media.isMuted ? 'volume' : 'volume-off',
+      disabled: isVideo && !media.hasAudio,
+    })
+    .item(PageMenuCommand.LoopMedia, 'Loop', { icon: 'repeat', checked: media.isLooping, disabled: !media.canLoop });
+  if (media.canToggleControls) {
+    menu.item(PageMenuCommand.ShowMediaControls, 'Show Controls', {
+      icon: 'sliders-horizontal',
+      checked: media.isControlsVisible,
+    });
+  }
+  if (isVideo) {
+    menu.item(PageMenuCommand.PictureInPicture, 'Picture in Picture', {
+      icon: 'picture-in-picture',
+      checked: media.isShowingPictureInPicture,
+      disabled: !media.canShowPictureInPicture,
+    });
+  }
+  menu.separator();
 }
 
 function addSpelling(menu: MenuEntries, request: PageContextMenuRequest): void {

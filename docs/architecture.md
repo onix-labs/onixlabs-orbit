@@ -108,7 +108,7 @@ The actions, as registered at start:
 | Part | Actions |
 |---|---|
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
-| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message`, `suggest-addresses`, `send-calendar-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
@@ -124,6 +124,19 @@ The cross-part flows:
   Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
   from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Calendar → mail, for meetings.** The event window's Invite people suggests, as the user types,
+  the people Mail knows they have written to or heard from (`calendar:suggest-people` runs
+  `mail.suggest-addresses`, as compose's address fields do). A meeting on one of Orbit's own
+  calendars has no server to invite anyone, so the window asks which mail account sends its
+  invitations (`calendar:list-invitation-senders`); that account becomes the organiser, and on
+  each save or delete `CalendarMeetings` writes the iTIP REQUEST or CANCEL (the whole series,
+  SEQUENCE counted in seconds since 2024, no alarm) and runs `mail.send-calendar-message`, which
+  sends it as Gmail, IMAP and the pretend inbox send replies (a `text/calendar` alternative with the
+  method) or through Graph as an `invite.ics` attachment. People taken off a meeting get a
+  cancellation. Answering an invitation kept only in Orbit from the calendar sends its reply the
+  same way, from the account it was sent to, with the user's note. Each send follows the user's
+  Save, Delete or answer in the window; agents can't reach it (`book-meeting` refuses Orbit's own
+  calendars).
 - **Mail → calendar, from any message.** "New event from this message" in the reading pane goes to
   the calendar with `newEvent=1` and what the event starts with (`newEventQueryOf`): the subject as
   title, the sender as the person to invite, and notes naming the sender with a link back,
@@ -187,7 +200,8 @@ strip; anything two parts use lives in `app/shared/` (the assistant's Ask button
 `AssistantLauncher`, is there and sits in every part's header). The shell also places the
 assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
 part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
-panel, and the panel takes the request (that agent, the item as the question's chip). View › Show
+panel, and the panel takes the request (that agent, the item as the question's chip, and any
+question the part wrote, such as Translate Page's, in the box). View › Show
 Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
 assistant's own page. Whether it is open and its width are settings, so it comes back as left in
 every window, and the browser's page (a view over the window) follows its tile's size, so nothing
@@ -365,9 +379,17 @@ window reports.
   styles leave the page (saving it to notes alone asks for its pictures' addresses too), and Orbit's window shows the blocks as text in the page's place, in the
   font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
   `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
-  article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
-  it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
-  text untrusted), which needs the assistant page to take a prepared question.
+  article with it. The article is the page's text, so it stays untrusted.
+- **Translate Page** (browser menu, page menu, reader view's translate button): Orbit has no
+  translator of its own, and rewriting the page in place would mean writing a model's output into a
+  live page, so the page goes to the browser agent instead. The menus send `ShellCommand.TranslatePage`
+  to the window's page, which hands the active tab (as an attached page) and a question asking for
+  it in the user's language (`translationQuestion`, from `navigator.language`) to
+  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page.
+  The user reads both and sends, through their own AI connection; with none set up, the assistant
+  says so and links to its Connections settings. The page is read by `browser.read-page` and fenced
+  as untrusted like any attached page, so the conversation asks before anything beyond reading,
+  whatever the page says.
 - **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
   one window's tab manager to another's (`TabManager.detach`/`adopt`, the view re-parented by
   `PageViewFactory.release`/`adopt`), so a form half filled or a video playing goes with it. Move Tab
@@ -378,16 +400,39 @@ window reports.
   makes up moves nothing. Private windows' tabs never move into another window (each private window
   has its own session); Move Tab to New Window there reopens the address in a new private window.
 - **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
-  Copy Address; Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
+  Copy Address, and Play/Pause, Mute, Loop, Show Controls and Picture in Picture, from the state
+  Chromium reports (`mediaFlags`). The page preload in the frame right-clicked remembers the element
+  from the real `contextmenu` event and does the chosen thing to it in its isolated world
+  (`answer-media-actions.ts`, `page:media-action`), with no `executeJavaScript`; picture-in-picture
+  works because the right-click is itself the user's press. Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
   and Print. The mouse's back and forward buttons go back and forward (the page preload reports a
   real press; Windows and Linux send `app-command`), as does the Mac's three-finger swipe (Electron
   hears no two-finger swipe). A web link dropped on the tab strip opens in a new tab (never a file).
   The new tab page lists the eight pages visited most (none in a private window). Settings ›
   Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
   proxy. A site asking for a client certificate gets one only after the user picks it (Electron
-  would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
-  and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
-  a spell-check language picker (macOS uses its own checker and languages).
+  would send the first), remembered per site until Orbit quits. Settings › Browser › Spelling
+  chooses up to four spell-check languages from those Electron has, or the system's (the default,
+  `app.getPreferredSystemLanguages()` matched to them); `SpellCheckLanguages` sets them on every
+  session (Orbit's own, the browser's, private windows', docked apps') and again when they change.
+  On macOS the system's checker is used and Electron ignores the languages set, so the card says
+  where to choose them in System Settings instead.
+- **What a local page may do** (#25, `local-files/`): an `.html` file opened from Finder, the Dock
+  or the command line (#12, `IncomingFiles`, `toLocalPageUrl`) goes through
+  `BrowserWindows.openLocalFile`, which grants it (`LocalFileAccess`, until Orbit quits) before its
+  tab opens; a link, a bookmark, an agent, the address bar or a web page never grants one
+  (`isTabUrl` stays web-only), and a page view loads a local page (`isLocalPageUrl`) only when granted.
+  Every browser session's `file` scheme is Orbit's own handler (`LocalFileServer`), so Chromium's
+  file loading is never used there: it serves only an opened file and the files in its folder and
+  below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
+  never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
+  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
+  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
+  (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
+  pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
+  pages (`app:`) have no handler in a browser session, so a file page can't reach them. File tabs
+  aren't recorded in history and aren't kept for the next start.
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
   the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
   side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a
@@ -586,6 +631,31 @@ occurrences and the rest of a COUNT; for Outlook and Google the account's series
 repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and changed. `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
+
+Meetings (`features/calendar/components/attendee-picker`, `meeting-options`, `invitation-reply`,
+`notify-attendees-dialog`; `main/calendar/meetings/`). Attendees carry a name and are required or
+optional. On an Outlook or Google calendar an "Add a Teams call" or "Add a Google Meet call" switch
+asks the service for a link as the event is saved (Graph's `isOnlineMeeting` with
+`teamsForBusiness`; Google's `conferenceData.createRequest` with `conferenceDataVersion=1`); the
+link the answer carries is kept at once (`RemoteWriteResult.onlineMeetingUrl`) and shows with Join.
+Before a meeting the user organised is changed or deleted the window asks "Send an update to
+attendees?" where the service lets Orbit choose (Google's `sendUpdates=none`, Orbit's own
+calendars), and before deleting one on Outlook or a CalDAV server, which always tell the attendees.
+An invitation is answered with a note, and on Outlook with a proposed new time (Graph's
+`proposedNewTime`, sent only with Maybe or Decline, as Outlook requires); Google and CalDAV have no
+way to propose one.
+
+Seeing when people are free (`scheduling-view`, `calendar:get-schedules`, `MeetingScheduler`): the
+event window's "See when people are free" draws the meeting's day with a row for the user (from
+every calendar kept in Orbit) and one for each person, busy, tentative and away times shaded, their
+working hours said on the user's clock and the hours outside them greyed, and the meeting as a band
+dragged (or moved with ← and →) in quarter hours. People's times come from the service of the
+calendar the meeting is on: Outlook's `getSchedule` (with working hours) and Google's `freeBusy`,
+which answer only for the user's organisation and calendars shared with them. Anyone else, everyone
+on Orbit's own, iCloud and CalDAV calendars, and everyone when the service can't be reached is
+"unknown", drawn hatched and never counted as free. Find a time offers the next few times in the
+following week inside the user's working hours when the user and every needed person who can be
+seen are free and within their own working hours (optional people don't hold one back).
 
 The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
 by how many events it has). The calendar's settings add ISO week numbers to the month view and the

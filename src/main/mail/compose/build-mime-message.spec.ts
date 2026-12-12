@@ -1,3 +1,4 @@
+import { ItipMethod } from '@shared/calendar/ical/itip-method';
 import { describe, expect, it } from 'vitest';
 
 import { buildMimeMessage } from './build-mime-message';
@@ -74,6 +75,28 @@ describe('buildMimeMessage', (): void => {
     expect(reply).toContain('Content-Type: text/calendar; method=REPLY; charset="UTF-8"');
     expect(reply).toContain(Buffer.from('BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR').toString('base64'));
     expect(message).not.toContain('text/calendar');
+  });
+
+  it('sends an invitation as a text/calendar alternative of method REQUEST, as Gmail and Outlook expect', (): void => {
+    const invitation: string = buildMimeMessage({
+      from: { name: 'Zoe', address: 'zoe@example.com' },
+      to: [
+        { name: 'Ada', address: 'ada@example.com' },
+        { name: '', address: 'grace@example.com' },
+      ],
+      cc: [],
+      bcc: [],
+      subject: 'Invitation: Design sync',
+      text: 'You’re invited.',
+      html: '<p>You’re invited.</p>',
+      date: new Date('2026-11-20T09:00:00Z'),
+      calendarReply: 'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR',
+      calendarMethod: ItipMethod.Request,
+      boundary: 'orbit-boundary',
+    });
+    expect(invitation).toContain('Content-Type: multipart/alternative; boundary="orbit-boundary"');
+    expect(invitation).toContain('Content-Type: text/calendar; method=REQUEST; charset="UTF-8"');
+    expect(invitation).toContain('To: "Ada" <ada@example.com>, grace@example.com');
   });
 
   it('sends files after the text and HTML, in a mixed message', (): void => {

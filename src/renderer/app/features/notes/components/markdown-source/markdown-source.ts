@@ -35,6 +35,8 @@ export class MarkdownSource implements OnDestroy {
   /** Which note it is: a different one starts a fresh undo history. */
   public readonly documentId: InputSignal<string> = input.required<string>();
   public readonly livePreview: InputSignal<boolean> = input<boolean>(true);
+  /** Whether the text takes typing; off while another note is on its way in. */
+  public readonly editable: InputSignal<boolean> = input<boolean>(true);
   public readonly label: InputSignal<string> = input<string>('Note');
   public readonly placeholder: InputSignal<string> = input<string>('');
   /** Attributes for the editable element, such as ARIA for suggestions shown beside it. */
@@ -68,6 +70,12 @@ export class MarkdownSource implements OnDestroy {
     });
     effect((): void => {
       this.surface?.setLivePreview(this.livePreview());
+    });
+    effect((): void => {
+      const isEditable: boolean = this.editable();
+      untracked((): void => {
+        this.surface?.setEditable(isEditable);
+      });
     });
     effect((): void => {
       const attributes: Readonly<Record<string, string>> = this.contentAttributes();

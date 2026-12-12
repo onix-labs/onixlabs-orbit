@@ -16,7 +16,7 @@ import type { PretendFile } from '@shared/mail/pretend/pretend-file';
 import type { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
 
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
-import type { CalendarReply } from '../cross-part/calendar-reply';
+import type { CalendarMessage } from '../cross-part/calendar-message';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { FetchedMessage } from '../providers/fetched-message';
@@ -193,17 +193,17 @@ export class PretendMailProvider extends MailProvider {
     await Promise.resolve();
   }
 
-  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
-    // The pretend inbox keeps only text, so the reply lands in Sent as its note.
+  public async sendCalendarMessage(message: CalendarMessage): Promise<void> {
+    // The pretend inbox keeps only text, so the message lands in Sent as its note.
     this.mailbox.send(
       {
         accountId: pretendAccount.id,
         mode: ComposeMode.New,
-        to: [reply.to],
+        to: message.to,
         cc: [],
         bcc: [],
-        subject: reply.subject,
-        body: reply.text,
+        subject: message.subject,
+        body: message.text,
       },
       new Date(this.now()),
     );

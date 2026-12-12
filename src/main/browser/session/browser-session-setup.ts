@@ -16,6 +16,7 @@ import type { PermissionGate } from '../permissions/permission-gate';
 import type { ScreenShareGate } from '../permissions/screen-share-gate';
 import type { ScreenSource } from '../permissions/screen-source';
 import { withIdentity } from '../with-identity';
+import type { LocalFileServer } from '../local-files/local-file-server';
 import type { PagePreloads } from './page-preloads';
 import { requestPage, type RequestPage } from './request-page';
 
@@ -38,6 +39,8 @@ export class BrowserSessionSetup {
     private readonly cookies: CookiePolicy,
     /** Hands a page allowed the location the Mac's own; without it, location is refused. */
     private readonly location?: LocationSupply,
+    /** Serves the local files the user opened; without it, no local file loads in a browser session. */
+    private readonly localFiles?: LocalFileServer,
   ) {}
 
   /**
@@ -70,6 +73,12 @@ export class BrowserSessionSetup {
     this.applyPermissions(session, gate);
     this.watchResponses(session, hsts);
     this.applyBlocking(session, (): boolean => this.preferences().blockAds, upgrades);
+    // Every local file a page asks for goes through Orbit, never Chromium's own file loading, so
+    // only the files the user opened (and those beside them) load. Orbit's own pages (`app:`) have
+    // no handler in a browser session, so no page there can reach them.
+    session.protocol.handle('file', async (request: Request): Promise<Response> =>
+      this.localFiles === undefined ? new Response('Not allowed', { status: 403 }) : this.localFiles.serve(request),
+    );
     session.registerPreloadScript({ type: 'frame', filePath: this.preloads.page });
     if (!this.passkeys.isAvailable) {
       session.registerPreloadScript({ type: 'frame', filePath: this.preloads.passkeyGuard });

@@ -3,6 +3,7 @@ import type { AddressMenuRequest } from '@shared/browser/address-menu-request';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import type { SpellCheckOptions } from '@shared/browser/spell-check-options';
 import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
 import { defaultBrowserPreferences } from '@shared/browser/default-browser-preferences';
 import type { AnchorRequest } from '@shared/browser/anchor-request';
@@ -112,6 +113,11 @@ export class PreviewBrowser implements BrowserApi {
   /** What `suggest` answers, when set; else a search for what was typed. */
   public suggestions: ReadonlyArray<Suggestion> | undefined = undefined;
   public defaultBrowser: DefaultBrowserState = { isDefault: false, canChange: true };
+  public spellCheckOptions: SpellCheckOptions = {
+    available: ['de-DE', 'en-GB', 'en-US', 'fr'],
+    system: ['en-GB'],
+    usesSystemChecker: false,
+  };
   public userAgentRules: ReadonlyArray<UserAgentRule> = [];
   public layout: BrowserLayout = defaultBrowserLayout;
   public readonly neoImports: Array<NeoImportRequest> = [];
@@ -631,6 +637,10 @@ export class PreviewBrowser implements BrowserApi {
   public async makeDefaultBrowser(): Promise<DefaultBrowserState> {
     this.defaultBrowser = { ...this.defaultBrowser, isDefault: this.defaultBrowser.canChange };
     return Promise.resolve(this.defaultBrowser);
+  }
+
+  public async getSpellCheckOptions(): Promise<SpellCheckOptions> {
+    return Promise.resolve(this.spellCheckOptions);
   }
 
   public async getPreferences(): Promise<BrowserPreferences> {

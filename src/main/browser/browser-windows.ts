@@ -121,15 +121,22 @@ export class BrowserWindows extends BrowserCommands {
    * @param url The link, already checked.
    */
   public async openIncomingLink(url: string): Promise<void> {
-    let controller: BrowserWindowController | undefined = this.lastUsedOrdinary();
-    if (controller === undefined) {
-      const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
-        (window: BrowserWindow): boolean =>
-          !window.isDestroyed() && window.getParentWindow() === null && !this.privateWindows.has(window.webContents.id),
-      );
-      controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
+    (await this.ordinaryToOpenIn()).openIncomingLink(url);
+  }
+
+  /**
+   * Opens a page file the user opened (from Finder, the Dock or the command line) in a tab of an
+   * ordinary window, as {@link openIncomingLink} does a link. Only this grants a file: its page, and
+   * the files beside and below it, may load from then until Orbit quits (`LocalFileAccess`).
+   * @param url The page's `file:` address, at its real path (`toLocalPageUrl`).
+   * @returns Returns `false` when it isn't a file on this computer.
+   */
+  public async openLocalFile(url: string): Promise<boolean> {
+    if (!this.dependencies.localFiles.grant(url)) {
+      return false;
     }
-    controller.openIncomingLink(url);
+    (await this.ordinaryToOpenIn()).openIncomingLink(url);
+    return true;
   }
 
   /**
@@ -518,6 +525,8 @@ export class BrowserWindows extends BrowserCommands {
           prompts: this.dependencies.prompts,
           certificates,
           popups: isPrivate ? this.dependencies.privatePopups() : this.dependencies.popupBlocker,
+          // A private window never shows local files.
+          localFiles: isPrivate ? undefined : this.dependencies.localFiles,
         },
         this.dependencies.logger,
       ),
@@ -629,6 +638,20 @@ export class BrowserWindows extends BrowserCommands {
       lock: state.lock,
       closedTabs: entry.controller.tabs.closedTabs,
     });
+  }
+
+  // The ordinary window used last, else an ordinary window that is open (whatever part it shows),
+  // else a new one. Never a private window.
+  private async ordinaryToOpenIn(): Promise<BrowserWindowController> {
+    let controller: BrowserWindowController | undefined = this.lastUsedOrdinary();
+    if (controller === undefined) {
+      const open: BrowserWindow | undefined = BrowserWindow.getAllWindows().find(
+        (window: BrowserWindow): boolean =>
+          !window.isDestroyed() && window.getParentWindow() === null && !this.privateWindows.has(window.webContents.id),
+      );
+      controller = open === undefined ? await this.openOrdinary() : this.forSender(open.webContents.id);
+    }
+    return controller;
   }
 
   // A private window's session lives in memory only (no `persist:` prefix), and is cleared when the

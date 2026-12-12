@@ -733,6 +733,13 @@ describe('BrowserWindowController', (): void => {
     ]);
   });
 
+  it('asks the window’s page to translate the page, from the browser menu and the page menu', async (): Promise<void> => {
+    popups.menuAnswer = 'translate-page';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
+    await controller.showPageMenu(active(), plainRequest);
+    expect(events.commands).toEqual([ShellCommand.TranslatePage, ShellCommand.TranslatePage]);
+  });
+
   it('opens a private window from the browser menu', async (): Promise<void> => {
     popups.menuAnswer = 'new-private-window';
     await controller.showBrowserMenu({ x: 0, y: 0, width: 10, height: 10 });
@@ -774,6 +781,31 @@ describe('BrowserWindowController', (): void => {
     expect(commands.savedPages[1]).toMatch(/^pdf /);
     expect(views.at(0).commands).toContain('print');
     expect(clipboard.text).toBe('https://home.example/clip.mp4');
+  });
+
+  it('pauses and loops a video from the page menu, in the page', async (): Promise<void> => {
+    const request: PageContextMenuRequest = {
+      ...plainRequest,
+      mediaUrl: 'https://home.example/clip.mp4',
+      mediaKind: 'video',
+      media: {
+        isPaused: false,
+        isMuted: false,
+        hasAudio: true,
+        isLooping: true,
+        canLoop: true,
+        isControlsVisible: false,
+        canToggleControls: true,
+        canShowPictureInPicture: true,
+        isShowingPictureInPicture: false,
+        isInError: false,
+      },
+    };
+    popups.menuAnswer = 'pause-media';
+    await controller.showPageMenu(active(), request);
+    popups.menuAnswer = 'loop-media';
+    await controller.showPageMenu(active(), request);
+    expect(views.at(0).commands).toEqual(expect.arrayContaining(['media:pause', 'media:loop-off']));
   });
 
   it('saves the selected text to notes from the page menu, and says so', async (): Promise<void> => {

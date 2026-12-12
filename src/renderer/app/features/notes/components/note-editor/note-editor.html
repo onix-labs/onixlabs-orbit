@@ -40,7 +40,7 @@
           [maxLength]="300"
           [placeholder]="titlePlaceholder()"
           [value]="editing.title()"
-          [readOnly]="isReadOnly()"
+          [readOnly]="isLocked()"
           (input)="setTitle($event)"
         />
         <pebble-segmented-control
@@ -249,6 +249,7 @@
               [text]="editing.body()"
               [documentId]="editing.noteId"
               [livePreview]="!showSource()"
+              [editable]="!isOpening()"
               [contentAttributes]="sourceAttributes()"
               [handlers]="handlers"
               (dragover)="onDragOver($event)"
@@ -267,7 +268,7 @@
         @if (mode() !== editorModes.Write || isReadOnly()) {
           <app-markdown-preview
             class="editor__preview"
-            [body]="editing.body()"
+            [body]="previewBody()"
             [source]="editing.noteId"
             (taskToggled)="toggleTask($event)"
             (linkOpened)="openLink($event)"

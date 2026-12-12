@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   linkedSignal,
   signal,
   model,
   type ModelSignal,
   type Signal,
+  untracked,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -90,6 +92,8 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
 export class ConversationView {
   /** What the next question is about, handed over by a part's Ask button; cleared once it is asked. */
   public readonly attached: ModelSignal<AttachedItem | undefined> = model<AttachedItem | undefined>(undefined);
+  /** A question a part wrote for the user (Translate Page's): put in the box, then let go. */
+  public readonly draft: ModelSignal<string | undefined> = model<string | undefined>(undefined);
 
   protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
   protected readonly reasons: typeof UnfinishedReason = UnfinishedReason;
@@ -100,6 +104,7 @@ export class ConversationView {
   protected readonly danger: Intent = Intent.Danger;
   protected readonly info: Intent = Intent.Info;
   protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
+  protected readonly connectionsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Connections];
   protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
   protected readonly form: FormGroup<ComposerFormControls>;
   /** The question being reworded, by its place among the conversation's messages. */
@@ -146,6 +151,16 @@ export class ConversationView {
     this.activity = computed<string>((): string =>
       store.running() && this.approvals().length > 0 ? 'Waiting for your answer…' : store.activity(),
     );
+    // The form lives outside the signal graph, so the written question is copied into it once.
+    effect((): void => {
+      const text: string | undefined = this.draft();
+      if (text !== undefined) {
+        untracked((): void => {
+          this.form.controls.text.setValue(text);
+          this.draft.set(undefined);
+        });
+      }
+    });
     void state.start();
   }
 

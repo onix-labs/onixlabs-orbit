@@ -71,7 +71,8 @@ test('pastes web content as clean Markdown, never running or fetching anything',
       '## Trip\n\nSee this and [that](https://example.com/a).\n\n\\<img src=x onerror=window.hacked=1\\>',
     );
     await orbit.window.getByTestId('note-title').click();
-    await expect(body.locator('img, script, iframe, style')).toHaveCount(0);
+    // CodeMirror's own spacers around widgets are empty <img class="cm-widgetBuffer">s.
+    await expect(body.locator('script, iframe, style, img:not(.cm-widgetBuffer)')).toHaveCount(0);
     await expect(orbit.window.getByTestId('note-preview').locator('img, script, iframe')).toHaveCount(0);
     await expect(orbit.window.getByTestId('note-preview')).toContainText('<img src=x onerror=window.hacked=1>');
     expect(await orbit.window.evaluate((): unknown => Reflect.get(window, 'hacked'))).toBeUndefined();
@@ -81,7 +82,48 @@ test('pastes web content as clean Markdown, never running or fetching anything',
   }
 });
 
+/** What typing a run of keys cost: wall time per key, and the gaps between frames drawn meanwhile. */
+interface TypingCost {
+  readonly perKey: number;
+  readonly p95Frame: number;
+  readonly longestFrame: number;
+}
+
+async function measureTyping(orbit: OrbitApp, keys: string): Promise<TypingCost> {
+  // Frames drawn while typing: the longest gap between two is the worst stutter seen.
+  await orbit.window.evaluate((): void => {
+    const gaps: Array<number> = [];
+    let last: number = performance.now();
+    const tick: (now: number) => void = (now: number): void => {
+      gaps.push(now - last);
+      last = now;
+      if (Reflect.get(window, 'typingDone') !== true) {
+        requestAnimationFrame(tick);
+      }
+    };
+    Reflect.set(window, 'typingDone', false);
+    Reflect.set(window, 'typingGaps', gaps);
+    requestAnimationFrame(tick);
+  });
+  const started: number = Date.now();
+  await orbit.window.keyboard.type(keys);
+  const elapsed: number = Date.now() - started;
+  await expectNoteBody(orbit.window, new RegExp(keys.slice(-20)));
+  const gaps: ReadonlyArray<number> = await orbit.window.evaluate((): ReadonlyArray<number> => {
+    Reflect.set(window, 'typingDone', true);
+    const value: unknown = Reflect.get(window, 'typingGaps');
+    return Array.isArray(value) ? value.filter((gap: unknown): gap is number => typeof gap === 'number') : [];
+  });
+  const sorted: ReadonlyArray<number> = [...gaps].sort((a: number, b: number): number => a - b);
+  return {
+    perKey: elapsed / keys.length,
+    p95Frame: sorted[Math.floor(sorted.length * 0.95)] ?? 0,
+    longestFrame: sorted.at(-1) ?? 0,
+  };
+}
+
 test('stays quick to type in a 10,000-word note', async (): Promise<void> => {
+  test.setTimeout(180_000);
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await orbit.window.getByTestId('part-notes').click();
@@ -96,53 +138,26 @@ test('stays quick to type in a 10,000-word note', async (): Promise<void> => {
     }
     await fillNoteBody(orbit.window, sections.join('\n\n'));
     await expect(orbit.window.getByTestId('word-count')).toHaveText(/^1\d{4} words$/);
-    // The caret in the middle of the note.
-    const body: Locator = noteBody(orbit.window);
-    await body.evaluate((element: Element): void => {
-      element.scrollTop = 0;
-    });
-    await body.locator('.cm-line').nth(6).click();
+    // The caret near the top of the note, so most of it follows.
+    await noteBody(orbit.window).locator('.cm-line').nth(6).click();
     await orbit.window.keyboard.press('End');
 
-    // Frames drawn while typing: the longest gap between two is the worst stutter seen.
-    await orbit.window.evaluate((): void => {
-      const gaps: Array<number> = [];
-      let last: number = performance.now();
-      const tick = (now: number): void => {
-        gaps.push(now - last);
-        last = now;
-        if (Reflect.get(window, 'typingDone') !== true) {
-          requestAnimationFrame(tick);
-        }
-      };
-      Reflect.set(window, 'typingGaps', gaps);
-      requestAnimationFrame(tick);
-    });
-    const typed: string = ' and then some more words typed one key at a time';
-    const keys: string = typed.repeat(6);
-    const started: number = Date.now();
-    await orbit.window.keyboard.type(keys);
-    const elapsed: number = Date.now() - started;
-    await expectNoteBody(orbit.window, new RegExp(`${typed}${typed}`));
-    const gaps: ReadonlyArray<number> = await orbit.window.evaluate((): ReadonlyArray<number> => {
-      Reflect.set(window, 'typingDone', true);
-      const value: unknown = Reflect.get(window, 'typingGaps');
-      return Array.isArray(value) ? value.filter((gap: unknown): gap is number => typeof gap === 'number') : [];
-    });
-    const sorted: ReadonlyArray<number> = [...gaps].sort((a: number, b: number): number => a - b);
-    const p95: number = sorted[Math.floor(sorted.length * 0.95)] ?? 0;
-    const longest: number = sorted.at(-1) ?? 0;
-    const perKey: number = elapsed / keys.length;
-    test.info().annotations.push({
-      type: 'typing',
-      description: `${String(keys.length)} keys in ${String(elapsed)} ms (${perKey.toFixed(1)} ms a key); frames: p95 ${p95.toFixed(1)} ms, longest ${longest.toFixed(1)} ms`,
-    });
-    console.log(
-      `Typing in a ${String(words)}-word note: ${String(keys.length)} keys in ${String(elapsed)} ms (${perKey.toFixed(1)} ms a key); frame gaps p95 ${p95.toFixed(1)} ms, longest ${longest.toFixed(1)} ms over ${String(gaps.length)} frames`,
-    );
-    // Generous bounds for a slow container; the numbers above are the measurement.
-    expect(perKey).toBeLessThan(50);
-    expect(p95).toBeLessThan(100);
+    const keys: string = ' and then some more words typed one key at a time'.repeat(3);
+    const costs: Array<string> = [];
+    for (const mode of ['split', 'write']) {
+      await orbit.window.getByTestId(`segment-${mode}`).check({ force: true });
+      await noteBody(orbit.window).focus();
+      const cost: TypingCost = await measureTyping(orbit, keys);
+      costs.push(
+        `${mode}: ${cost.perKey.toFixed(1)} ms a key, frames p95 ${cost.p95Frame.toFixed(1)} ms, longest ${cost.longestFrame.toFixed(1)} ms`,
+      );
+      // Generous bounds for a busy container (measured: under 10 ms a key, frames every 17 ms).
+      expect(cost.perKey).toBeLessThan(40);
+      expect(cost.p95Frame).toBeLessThan(50);
+    }
+    const report: string = `Typing ${String(keys.length)} keys in a ${String(words)}-word note. ${costs.join('; ')}`;
+    test.info().annotations.push({ type: 'typing', description: report });
+    console.log(report);
   } finally {
     await orbit.dispose();
   }

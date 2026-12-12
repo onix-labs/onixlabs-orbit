@@ -1,3 +1,4 @@
+import { ItipMethod } from '@shared/calendar/ical/itip-method';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import type { AddedInvitation } from '@shared/mail/added-invitation';
 import type { AnswerInvitationRequest } from '@shared/mail/answer-invitation-request';
@@ -72,8 +73,9 @@ export class MailInvitations {
     if (!isEmailAddress(answer.replyTo)) {
       throw new InvitationNotAnswerableError('The organiser’s address is not an email address.');
     }
-    await this.mail.sendCalendarReply(request.accountId, {
-      to: { name: '', address: answer.replyTo },
+    await this.mail.sendCalendarMessage(request.accountId, {
+      to: [{ name: '', address: answer.replyTo }],
+      method: ItipMethod.Reply,
       subject: `${subjects[request.response]}: ${imported.title}`,
       text: notes[request.response],
       ics: answer.replyIcs,
