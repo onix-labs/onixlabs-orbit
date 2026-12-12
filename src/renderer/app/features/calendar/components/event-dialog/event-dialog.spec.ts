@@ -10,6 +10,7 @@ import { TextFieldHarness } from '@pebble/components/text-field/testing/text-fie
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -186,6 +187,99 @@ describe('EventDialog', (): void => {
     await expect(result).resolves.toEqual({
       action: EventDialogAction.Respond,
       respond: { eventId: event.id, response: InvitationResponse.Accept },
+    });
+  });
+
+  it('asks Outlook for a Teams call when the switch is on', async (): Promise<void> => {
+    const outlook: CalendarSummary | undefined = calendars.find(
+      (calendar: CalendarSummary): boolean => calendar.source === CalendarSourceKind.Microsoft,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({ defaultCalendarId: outlook?.id ?? missing() });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    expect(await dialog.getBodyText()).toContain('Add a Teams call');
+
+    document.querySelector<HTMLInputElement>('[data-testid="event-video-call"] input')?.click();
+    await dialog.clickAction('Save');
+
+    await expect(result).resolves.toMatchObject({ save: { draft: { addVideoCall: true, onlineMeetingUrl: '' } } });
+  });
+
+  it('saves people with their names, and those who are optional', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      prefill: {
+        title: 'Planning',
+        notes: '',
+        attendees: [{ email: 'sam@example.com', name: 'Sam', isOptional: false }],
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+
+    document.querySelector<HTMLButtonElement>('[data-testid="attendee-role"]')?.click();
+    await (await field(dialog, 'Invite people')).setValue('Ada Lovelace <ada@example.com>');
+    await dialog.clickAction('Save');
+
+    await expect(result).resolves.toMatchObject({
+      save: {
+        draft: {
+          attendees: [
+            { email: 'sam@example.com', name: 'Sam', isOptional: true },
+            { email: 'ada@example.com', name: 'Ada Lovelace', isOptional: false },
+          ],
+        },
+      },
+    });
+  });
+
+  it('answers an Outlook invitation with a note and a new time', async (): Promise<void> => {
+    const invitation: CalendarOccurrence | undefined = (await preview.listInvitations())[0];
+    const event: CalendarEvent = await preview.getEvent({ eventId: invitation?.eventId ?? missing() });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({ event, occurrence: invitation });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const comment: HTMLTextAreaElement | null = document.querySelector('[data-testid="invitation-comment"] textarea');
+    if (comment !== null) {
+      comment.value = 'Could we start an hour later?';
+      comment.dispatchEvent(new Event('input'));
+    }
+    document.querySelector<HTMLInputElement>('[data-testid="invitation-propose"] input')?.click();
+    await dialog.getBodyText();
+
+    await dialog.clickAction('Maybe');
+
+    const answer: EventDialogResult | undefined = await result;
+    expect(answer?.respond).toMatchObject({
+      eventId: event.id,
+      response: InvitationResponse.Tentative,
+      comment: 'Could we start an hour later?',
+      proposedStart: event.start,
+      proposedEnd: event.end,
+    });
+  });
+
+  it('moves a meeting to another time from the scheduling view', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      prefill: {
+        title: 'Planning',
+        notes: '',
+        attendees: [{ email: 'sam@example.com', name: 'Sam', isOptional: false }],
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="schedule-toggle"]')?.click();
+    await flushAsync();
+    expect(await dialog.getBodyText()).toContain('Sam');
+
+    document
+      .querySelector<HTMLElement>('[data-testid="schedule-band"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(await (await field(dialog, 'At')).getValue()).toBe('10:15');
+    await dialog.clickAction('Save');
+
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { start: '2026-11-24T10:15:00.000Z', end: '2026-11-24T11:15:00.000Z' } },
     });
   });
 

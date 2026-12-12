@@ -36,7 +36,7 @@ import { createStagedAttachmentId } from './compose/create-staged-attachment-id'
 import { MailContactStore } from './contacts/mail-contact-store';
 import { LocalDraftStore } from './compose/local-draft-store';
 import { MailCacheStore } from './cache/mail-cache-store';
-import type { CalendarReply } from './cross-part/calendar-reply';
+import type { CalendarMessage } from './cross-part/calendar-message';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import { MailService } from './mail-service';
 import { MessageDetailLoader } from './message-detail-loader';
@@ -139,7 +139,7 @@ class LabelledProvider extends MailProvider {
     await Promise.resolve();
   }
 
-  public async sendCalendarReply(_reply: CalendarReply): Promise<void> {
+  public async sendCalendarMessage(_message: CalendarMessage): Promise<void> {
     await Promise.resolve();
   }
 

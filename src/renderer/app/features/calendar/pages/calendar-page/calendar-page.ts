@@ -65,6 +65,11 @@ import { EventDialogAction } from '../../components/event-dialog/event-dialog-ac
 import type { EventDialogData } from '../../components/event-dialog/event-dialog-data';
 import type { EventPrefill } from '../../components/event-dialog/event-prefill';
 import type { EventDialogResult } from '../../components/event-dialog/event-dialog-result';
+import { NotifyAttendeesAnswer } from '../../components/notify-attendees-dialog/notify-attendees-answer';
+import type { NotifyAttendeesData } from '../../components/notify-attendees-dialog/notify-attendees-data';
+import { NotifyAttendeesDialog } from '../../components/notify-attendees-dialog/notify-attendees-dialog';
+import type { NotifyChange } from '../../components/notify-attendees-dialog/notify-change';
+import { notifyQuestionOf } from '../../components/notify-attendees-dialog/notify-question-of';
 import type { InvitationAnswer } from '../../components/invitation-list/invitation-answer';
 import { InvitationList } from '../../components/invitation-list/invitation-list';
 import { MiniMonth } from '../../components/mini-month/mini-month';
@@ -683,12 +688,29 @@ export class CalendarPage implements OnInit {
     switch (result.action) {
       case EventDialogAction.Save:
         if (result.save !== undefined) {
-          await this.saveFromDialog(result.save, details.event, details.occurrence);
+          const answer: NotifyAttendeesAnswer | undefined = await this.askToNotify(
+            details.event,
+            'save',
+            result.save.draft.attendees.length,
+          );
+          if (answer !== undefined) {
+            await this.saveFromDialog(
+              { ...result.save, notifyAttendees: answer === NotifyAttendeesAnswer.Send },
+              details.event,
+              details.occurrence,
+            );
+          }
         }
         return;
       case EventDialogAction.Delete:
         if (result.remove !== undefined) {
-          await this.deleteFromDialog(result.remove, details.event);
+          const answer: NotifyAttendeesAnswer | undefined = await this.askToNotify(details.event, 'delete', 0);
+          if (answer !== undefined) {
+            await this.deleteFromDialog(
+              { ...result.remove, notifyAttendees: answer === NotifyAttendeesAnswer.Send },
+              details.event,
+            );
+          }
         }
         return;
       case EventDialogAction.Respond:
@@ -843,9 +865,13 @@ export class CalendarPage implements OnInit {
     } catch {
       return;
     }
+    const answer: NotifyAttendeesAnswer | undefined = await this.askToNotify(event, 'delete', 0);
+    if (answer === undefined) {
+      return;
+    }
     if (
       await this.store.deleteEvent(
-        { eventId: event.id, scope: EditScope.Series },
+        { eventId: event.id, scope: EditScope.Series, notifyAttendees: answer === NotifyAttendeesAnswer.Send },
         isSingleEvent(event) ? draftOfEvent(event, event) : undefined,
         `Delete ${event.title}`,
       )
@@ -928,13 +954,37 @@ export class CalendarPage implements OnInit {
     );
   }
 
+  /**
+   * Asks, before a meeting the user organised is changed or deleted, whether to tell its people.
+   * @returns Returns the answer (Send when there was nothing to ask), or `undefined` when cancelled.
+   */
+  private async askToNotify(
+    event: CalendarEvent | undefined,
+    change: NotifyChange,
+    attendeeCount: number,
+  ): Promise<NotifyAttendeesAnswer | undefined> {
+    const source: CalendarSourceKind | undefined = this.calendars().find(
+      (calendar: CalendarSummary): boolean => calendar.id === event?.calendarId,
+    )?.source;
+    const question: NotifyAttendeesData | undefined = notifyQuestionOf(event, source, change, attendeeCount);
+    if (question === undefined) {
+      return NotifyAttendeesAnswer.Send;
+    }
+    const ref: DialogRef<NotifyAttendeesAnswer, NotifyAttendeesDialog> = this.dialogs.open<
+      NotifyAttendeesAnswer,
+      NotifyAttendeesData,
+      NotifyAttendeesDialog
+    >(NotifyAttendeesDialog, { data: question, label: question.heading, width: '28rem' });
+    return firstValueFrom(ref.closed);
+  }
+
   private announceAnswer(result: RespondResult | undefined): void {
     if (result === undefined) {
       return;
     }
     // An invitation kept only in Orbit has nobody to tell the organiser; say so rather than imply it was sent.
     this.toasts.show(
-      result.replyIcs === undefined
+      result.replyIcs === undefined || result.isReplySent === true
         ? 'Answer sent to the organiser'
         : 'Answer saved. Reply from Mail to tell the organiser.',
       Intent.Success,

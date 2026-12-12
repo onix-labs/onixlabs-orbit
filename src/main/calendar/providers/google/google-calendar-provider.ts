@@ -39,6 +39,12 @@ import type { GoogleErrorDto } from './google-error-dto';
 import { googleErrorDtoSchema } from './google-error-dto-schema';
 import type { GoogleErrorReasonDto } from './google-error-reason-dto';
 import { googleEventBody } from './google-event-body';
+import { googleJoinUrlOf } from './google-join-url-of';
+import type { GoogleFreeBusyDto } from './google-free-busy-dto';
+import { googleFreeBusyDtoSchema } from './google-free-busy-dto-schema';
+import { personScheduleOfGoogle } from './person-schedule-of-google';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
+import { googleVideoCallRequest } from './google-video-call-request';
 import type { GoogleEventDto } from './google-event-dto';
 import { googleEventDtoSchema } from './google-event-dto-schema';
 import type { GoogleEventsPageDto } from './google-events-page-dto';
@@ -167,10 +173,13 @@ export class GoogleCalendarProvider extends CalendarProvider {
       const response: HttpResponse = await this.send(
         account,
         'POST',
-        `${eventsOf(calendar)}?sendUpdates=all`,
-        googleEventBody(
-          write.event,
-          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        `${eventsOf(calendar)}?${this.changeQuery(write)}`,
+        this.withVideoCall(
+          googleEventBody(
+            write.event,
+            write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+          ),
+          write,
         ),
       );
       return this.writeResult(response);
@@ -193,18 +202,21 @@ export class GoogleCalendarProvider extends CalendarProvider {
       const response: HttpResponse = await this.send(
         account,
         'PATCH',
-        `${url}?sendUpdates=all`,
+        `${url}?${this.changeQuery(write)}`,
         // One occurrence has no repeat of its own; a single event's is sent only when it changed,
         // and only the parts the user changed go, so what Orbit doesn't show (formatted notes,
         // colours, other reminders) is kept.
-        onlyChangedFields(
-          googleEventBody(
-            write.event,
-            write.event.isSeriesInstance ? undefined : write.repeat,
-            current.attendees ?? [],
+        this.withVideoCall(
+          onlyChangedFields(
+            googleEventBody(
+              write.event,
+              write.event.isSeriesInstance ? undefined : write.repeat,
+              current.attendees ?? [],
+            ),
+            googleKeys,
+            write.fields,
           ),
-          googleKeys,
-          write.fields,
+          write,
         ),
         write.etag,
       );
@@ -233,8 +245,8 @@ export class GoogleCalendarProvider extends CalendarProvider {
     await this.send(
       account,
       'PATCH',
-      `${eventsOf(calendar)}/${encodeURIComponent(seriesId)}?sendUpdates=all`,
-      body,
+      `${eventsOf(calendar)}/${encodeURIComponent(seriesId)}?${this.changeQuery(write)}`,
+      this.withVideoCall(body, write),
       master.etag ?? undefined,
     );
     // Every occurrence changes with the series; the next sync brings their new versions.
@@ -247,7 +259,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
     await this.send(
       account,
       'DELETE',
-      `${eventsOf(calendar)}/${encodeURIComponent(id)}?sendUpdates=all`,
+      `${eventsOf(calendar)}/${encodeURIComponent(id)}?sendUpdates=${target.notifyAttendees === false ? 'none' : 'all'}`,
       undefined,
       isSeries ? undefined : target.etag,
     );
@@ -414,9 +426,55 @@ export class GoogleCalendarProvider extends CalendarProvider {
     return googleEventDtoSchema.parse(this.json(response));
   }
 
+  /**
+   * Asks Google's `freeBusy` for people's busy times: those in the user's Workspace, and anyone
+   * whose calendar is shared with them. Google gives no working hours.
+   */
+  public override async fetchSchedules(
+    account: Account,
+    emails: ReadonlyArray<string>,
+    window: SyncWindow,
+  ): Promise<ReadonlyArray<PersonSchedule>> {
+    if (emails.length === 0) {
+      return [];
+    }
+    const response: HttpResponse = await this.send(account, 'POST', `${base}/freeBusy`, {
+      timeMin: formatInstant(window.start),
+      timeMax: formatInstant(window.end),
+      items: emails.map((email: string): Readonly<Record<string, string>> => ({ id: email })),
+    });
+    const calendars: Readonly<Record<string, GoogleFreeBusyDto>> = googleFreeBusyDtoSchema.parse(this.json(response));
+    const byAddress: ReadonlyMap<string, GoogleFreeBusyDto> = new Map<string, GoogleFreeBusyDto>(
+      Object.entries(calendars).map(([id, dto]: [string, GoogleFreeBusyDto]): [string, GoogleFreeBusyDto] => [
+        id.toLowerCase(),
+        dto,
+      ]),
+    );
+    return emails.map((email: string): PersonSchedule =>
+      personScheduleOfGoogle(email, byAddress.get(email.toLowerCase())),
+    );
+  }
+
   private writeResult(response: HttpResponse): RemoteWriteResult {
     const event: GoogleEventDto = googleEventDtoSchema.parse(this.json(response));
-    return { remoteId: event.id, etag: event.etag ?? undefined };
+    return { remoteId: event.id, etag: event.etag ?? undefined, onlineMeetingUrl: googleJoinUrlOf(event) };
+  }
+
+  /** Whether Google tells the guests, and whether it reads a request for a Meet call. */
+  private changeQuery(write: RemoteWrite): string {
+    const query: URLSearchParams = new URLSearchParams({
+      sendUpdates: write.notifyAttendees === false ? 'none' : 'all',
+    });
+    if (write.addVideoCall === true) {
+      query.set('conferenceDataVersion', '1');
+    }
+    return query.toString();
+  }
+
+  private withVideoCall(body: Record<string, unknown>, write: RemoteWrite): Record<string, unknown> {
+    return write.addVideoCall === true
+      ? { ...body, conferenceData: googleVideoCallRequest(`orbit-${write.event.id}-${String(this.now())}`) }
+      : body;
   }
 
   private json(response: HttpResponse): unknown {

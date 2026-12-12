@@ -108,7 +108,7 @@ The actions, as registered at start:
 | Part | Actions |
 |---|---|
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
-| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message`, `suggest-addresses`, `send-calendar-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
@@ -124,6 +124,19 @@ The cross-part flows:
   Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
   from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Calendar → mail, for meetings.** The event window's Invite people suggests, as the user types,
+  the people Mail knows they have written to or heard from (`calendar:suggest-people` runs
+  `mail.suggest-addresses`, as compose's address fields do). A meeting on one of Orbit's own
+  calendars has no server to invite anyone, so the window asks which mail account sends its
+  invitations (`calendar:list-invitation-senders`); that account becomes the organiser, and on
+  each save or delete `CalendarMeetings` writes the iTIP REQUEST or CANCEL (the whole series,
+  SEQUENCE counted in seconds since 2024, no alarm) and runs `mail.send-calendar-message`, which
+  sends it as Gmail, IMAP and the pretend inbox send replies (a `text/calendar` alternative with the
+  method) or through Graph as an `invite.ics` attachment. People taken off a meeting get a
+  cancellation. Answering an invitation kept only in Orbit from the calendar sends its reply the
+  same way, from the account it was sent to, with the user's note. Each send follows the user's
+  Save, Delete or answer in the window; agents can't reach it (`book-meeting` refuses Orbit's own
+  calendars).
 - **Mail → calendar, from any message.** "New event from this message" in the reading pane goes to
   the calendar with `newEvent=1` and what the event starts with (`newEventQueryOf`): the subject as
   title, the sender as the person to invite, and notes naming the sender with a link back,
@@ -595,6 +608,31 @@ occurrences and the rest of a COUNT; for Outlook and Google the account's series
 repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and changed. `import-invitation` writes only to
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
+
+Meetings (`features/calendar/components/attendee-picker`, `meeting-options`, `invitation-reply`,
+`notify-attendees-dialog`; `main/calendar/meetings/`). Attendees carry a name and are required or
+optional. On an Outlook or Google calendar an "Add a Teams call" or "Add a Google Meet call" switch
+asks the service for a link as the event is saved (Graph's `isOnlineMeeting` with
+`teamsForBusiness`; Google's `conferenceData.createRequest` with `conferenceDataVersion=1`); the
+link the answer carries is kept at once (`RemoteWriteResult.onlineMeetingUrl`) and shows with Join.
+Before a meeting the user organised is changed or deleted the window asks "Send an update to
+attendees?" where the service lets Orbit choose (Google's `sendUpdates=none`, Orbit's own
+calendars), and before deleting one on Outlook or a CalDAV server, which always tell the attendees.
+An invitation is answered with a note, and on Outlook with a proposed new time (Graph's
+`proposedNewTime`, sent only with Maybe or Decline, as Outlook requires); Google and CalDAV have no
+way to propose one.
+
+Seeing when people are free (`scheduling-view`, `calendar:get-schedules`, `MeetingScheduler`): the
+event window's "See when people are free" draws the meeting's day with a row for the user (from
+every calendar kept in Orbit) and one for each person, busy, tentative and away times shaded, their
+working hours said on the user's clock and the hours outside them greyed, and the meeting as a band
+dragged (or moved with ← and →) in quarter hours. People's times come from the service of the
+calendar the meeting is on: Outlook's `getSchedule` (with working hours) and Google's `freeBusy`,
+which answer only for the user's organisation and calendars shared with them. Anyone else, everyone
+on Orbit's own, iCloud and CalDAV calendars, and everyone when the service can't be reached is
+"unknown", drawn hatched and never counted as free. Find a time offers the next few times in the
+following week inside the user's working hours when the user and every needed person who can be
+seen are free and within their own working hours (optional people don't hold one back).
 
 The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
 by how many events it has). The calendar's settings add ISO week numbers to the month view and the

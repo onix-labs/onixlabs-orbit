@@ -1,5 +1,6 @@
 import type { Account } from '@shared/accounts/account';
 import type { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 
 import type { CalendarRecord } from '../storage/calendar-record';
@@ -11,6 +12,7 @@ import type { RemoteSeriesEnd } from './remote-series-end';
 import type { RemoteWrite } from './remote-write';
 import type { RemoteWriteResult } from './remote-write-result';
 import type { SyncWindow } from './sync-window';
+import { unknownSchedules } from './unknown-schedules';
 
 /**
  * One kind of calendar server: Microsoft Graph, CalDAV, or a published .ics feed. Orbit's own
@@ -56,6 +58,18 @@ export abstract class CalendarProvider {
 
   /** Ends a series the provider expands just before one of its occurrences. */
   public abstract endSeries(account: Account, calendar: CalendarRecord, end: RemoteSeriesEnd): Promise<void>;
+
+  /**
+   * Other people's free and busy times over a span, where the service lets the user see them
+   * (their organisation, or a calendar shared with them). Anyone it can't say about is unknown.
+   */
+  public async fetchSchedules(
+    _account: Account,
+    emails: ReadonlyArray<string>,
+    _window: SyncWindow,
+  ): Promise<ReadonlyArray<PersonSchedule>> {
+    return Promise.resolve(unknownSchedules(emails));
+  }
 
   /** Answers an invitation; the server tells the organiser. */
   public abstract respond(

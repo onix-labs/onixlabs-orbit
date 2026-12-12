@@ -1,0 +1,26 @@
+@if (showsVideoCall()) {
+  <pebble-switch [(value)]="addVideoCall" data-testid="event-video-call">{{ videoCallLabel() }}</pebble-switch>
+  @if (addVideoCall()) {
+    <p class="options__hint" data-testid="event-video-call-hint">
+      The link is made when you save, and shows here with a Join button.
+    </p>
+  }
+}
+@if (isLocalMeeting() && isLoaded()) {
+  @if (senders().length > 0) {
+    <pebble-select
+      label="Send invitations from"
+      [options]="senderOptions()"
+      [(value)]="organizerAccountId"
+      data-testid="event-invite-from"
+    />
+    <p class="options__hint">
+      Orbit emails each person a standard invitation they can accept in Outlook, Gmail or Apple Calendar.
+    </p>
+  } @else {
+    <pebble-notice [intent]="warning" data-testid="event-cannot-invite">
+      Orbit's own calendars send invitations by email. Add a mail account in Settings › Accounts, or choose a Microsoft,
+      Google or iCloud calendar, to invite people.
+    </pebble-notice>
+  }
+}

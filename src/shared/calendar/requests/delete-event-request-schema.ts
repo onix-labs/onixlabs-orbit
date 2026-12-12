@@ -12,4 +12,5 @@ export const deleteEventRequestSchema: ZodType<DeleteEventRequest> = z.strictObj
   eventId: calendarEventIdSchema,
   scope: z.enum(EditScope),
   occurrenceStart: eventTimeSchema.optional(),
+  notifyAttendees: z.boolean().optional(),
 });
