@@ -8,6 +8,7 @@ import type { CalendarEvent } from './calendar-event';
 import { calendarEventIdSchema } from './calendar-event-id-schema';
 import { calendarIdSchema } from './calendar-id-schema';
 import { calendarPersonSchema } from './calendar-person-schema';
+import { eventAttachmentSchema } from './event-attachment-schema';
 import { eventTimeSchema } from './event-time-schema';
 import { recurrenceRuleSchema } from './recurrence-rule-schema';
 import { ResponseStatus } from './response-status';
@@ -43,6 +44,8 @@ export const calendarEventSchema: ZodType<CalendarEvent> = z.strictObject({
   isPrivate: z.boolean().optional(),
   categories: z.array(z.string().max(255)).max(50).optional(),
   color: z.enum(CalendarColor).optional(),
+  attachments: z.array(eventAttachmentSchema).max(500).optional(),
+  hasAttachments: z.boolean().optional(),
   myResponse: z.enum(ResponseStatus),
   isInvitation: z.boolean(),
   isReadOnly: z.boolean(),

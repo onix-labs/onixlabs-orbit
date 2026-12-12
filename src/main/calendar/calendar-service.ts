@@ -1330,6 +1330,7 @@ export class CalendarService {
       isPrivate: data.isPrivate,
       categories: data.categories,
       color: data.color,
+      attachments: data.attachments,
       myResponse: this.myResponseOf(data),
       isInvitation: data.isInvitation,
       isReadOnly: false,

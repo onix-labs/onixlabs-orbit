@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -515,5 +516,37 @@ describe('CalendarSync with Outlook', (): void => {
     expect(bodyOf(server.sent('PATCH')[0])).toEqual({
       body: { contentType: 'html', content: '<p><b>Agenda</b> and minutes</p>' },
     });
+  });
+  it('lists the files Outlook keeps with an event and fetches one, and an edit leaves them', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Board meeting',
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+    });
+    server.attach(id, {
+      name: 'Agenda.pdf',
+      contentType: 'application/pdf',
+      size: 8,
+      contentBytes: Buffer.from('%PDF-1.7').toString('base64'),
+    });
+    server.attach(id, { name: 'logo.png', contentType: 'image/png', size: 4, isInline: true, contentBytes: 'AAAA' });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event.hasAttachments).toBe(true);
+
+    const listed: ReadonlyArray<EventAttachment> = await sync.listAttachments(event.id);
+    expect(listed).toEqual([{ id: 'ATT-1', name: 'Agenda.pdf', contentType: 'application/pdf', size: 8 }]);
+    const bytes: Uint8Array | undefined = await sync.fetchAttachment(event.id, 'ATT-1');
+    expect(new TextDecoder().decode(bytes)).toBe('%PDF-1.7');
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Board meeting (moved)' }),
+    });
+    await sync.syncNow();
+    expect(Object.keys(bodyOf(server.sent('PATCH')[0]))).toEqual(['subject']);
+    expect(await sync.listAttachments(event.id)).toHaveLength(1);
   });
 });

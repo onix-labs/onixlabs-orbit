@@ -6,6 +6,7 @@ import type { CalendarPerson } from './calendar-person';
 import type { RecurrenceRule } from './recurrence-rule';
 import type { ResponseStatus } from './response-status';
 import type { ShowAs } from './show-as';
+import type { EventAttachment } from './event-attachment';
 
 /**
  * One event, or one repeating series, as Orbit keeps it. Instants are stored in UTC with the
@@ -56,6 +57,10 @@ export interface CalendarEvent {
   readonly categories?: ReadonlyArray<string> | undefined;
   /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
   readonly color?: CalendarColor | undefined;
+  /** The files attached, when the server sends them with the event (Google, iCalendar). */
+  readonly attachments?: ReadonlyArray<EventAttachment> | undefined;
+  /** The server keeps files with the event that are listed only when asked for (Outlook). */
+  readonly hasAttachments?: boolean | undefined;
   /** The user's own answer, when someone else invited them. */
   readonly myResponse: ResponseStatus;
   readonly isInvitation: boolean;

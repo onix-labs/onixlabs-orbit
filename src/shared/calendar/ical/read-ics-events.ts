@@ -13,6 +13,7 @@ import { ianaTimeZoneFor } from '../time/iana-time-zone-for';
 import { alarmMinutes } from './alarm-minutes';
 import { formattedNotesOf } from '../text/formatted-notes-of';
 import { findMeetingLink } from './find-meeting-link';
+import { icsAttachmentsOf } from './ics-attachments';
 import { calendarColorOfIcs } from './ics-event-colors';
 import type { IcsComponent } from './ics-component';
 import type { IcsDateValue } from './ics-date-value';
@@ -230,6 +231,7 @@ function readEvent(
     showAs,
     isPrivate: privacy === 'PRIVATE' || privacy === 'CONFIDENTIAL' ? true : undefined,
     categories: categoriesOf(component),
+    attachments: icsAttachmentsOf(component),
     color: calendarColorOfIcs(text(component, 'COLOR')),
     sequence: Number.isInteger(sequence) ? sequence : 0,
     isCancelled: text(component, 'STATUS').toUpperCase() === 'CANCELLED',

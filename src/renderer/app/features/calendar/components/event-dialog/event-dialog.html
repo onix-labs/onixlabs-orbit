@@ -159,6 +159,9 @@
     <pebble-checkbox formControlName="isPrivate" data-testid="event-private">
       Private: people who share this calendar see only that the time is taken
     </pebble-checkbox>
+    @if (event && (event.attachments || event.hasAttachments)) {
+      <app-event-attachments [eventId]="event.id" />
+    }
     @if (keepsCategories() || eventColors().length > 0) {
       <app-event-labels
         [(categories)]="categories"

@@ -1,3 +1,6 @@
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
+import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
+import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isAccountId } from '@shared/accounts/is-account-id';
@@ -404,6 +407,20 @@ export class PreviewCalendar implements CalendarApi {
   public async ensureRange(request: OccurrenceRangeRequest): Promise<void> {
     this.ensured.push(request);
     await Promise.resolve();
+  }
+
+  /** Attachments opened, for tests. */
+  public readonly openedAttachments: Array<AttachmentRequest> = [];
+
+  public async listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>> {
+    return Promise.resolve(
+      this.events.find((item: CalendarEvent): boolean => item.id === request.eventId)?.attachments ?? [],
+    );
+  }
+
+  public async openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult> {
+    this.openedAttachments.push(request);
+    return Promise.resolve({ isOpened: true });
   }
 
   /** Reminders to list; tests put them here. */

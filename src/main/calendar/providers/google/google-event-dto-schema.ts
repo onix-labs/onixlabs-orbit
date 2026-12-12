@@ -45,6 +45,17 @@ export const googleEventDtoSchema: ZodType<GoogleEventDto> = z.object({
   transparency: z.string().max(16).nullish(),
   visibility: z.string().max(16).nullish(),
   colorId: z.string().max(8).nullish(),
+  attachments: z
+    .array(
+      z.object({
+        fileUrl: z.string().max(4096).nullish(),
+        title: z.string().max(1024).nullish(),
+        mimeType: z.string().max(255).nullish(),
+        fileId: z.string().max(1024).nullish(),
+      }),
+    )
+    .max(25)
+    .nullish(),
   conferenceData: z
     .object({
       entryPoints: z

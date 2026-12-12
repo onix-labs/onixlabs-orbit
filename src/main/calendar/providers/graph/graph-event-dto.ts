@@ -39,4 +39,6 @@ export interface GraphEventDto {
   readonly sensitivity?: string | null | undefined;
   /** The names of the Outlook categories the event is in. */
   readonly categories?: ReadonlyArray<string> | null | undefined;
+  /** Files are attached, listed only when asked for. */
+  readonly hasAttachments?: boolean | null | undefined;
 }

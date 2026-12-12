@@ -48,6 +48,8 @@ export function toEventRecord(
     isPrivate: data.isPrivate,
     categories: data.categories,
     color: data.color,
+    attachments: data.attachments,
+    hasAttachments: data.hasAttachments,
     myResponse: data.myResponse,
     isInvitation: data.isInvitation,
     isReadOnly: calendar.isReadOnly,

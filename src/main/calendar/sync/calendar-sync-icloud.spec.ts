@@ -295,4 +295,42 @@ describe('CalendarSync with iCloud', (): void => {
     expect(written).toContain('X-ALT-DESC;FMTTYPE=text/html:<p><b>Agenda</b>\\, minutes</p>');
     expect(written.match(/X-ALT-DESC/g)).toHaveLength(1);
   });
+  it('lists files kept inside an event and linked from it, opens their bytes, and keeps them on edit', async (): Promise<void> => {
+    server.put(
+      'trip.ics',
+      object('trip@icloud.com', 'Trip', '20261126', [
+        `ATTACH;VALUE=BINARY;ENCODING=BASE64;FMTTYPE=application/pdf;X-FILENAME=Ticket.pdf:${Buffer.from('%PDF-1.7 ticket').toString('base64')}`,
+        'ATTACH;FMTTYPE=image/jpeg;SIZE=2048;MANAGED-ID=1:https://p01-content.icloud.com/x/Map.jpg',
+        'ATTACH:javascript:alert(1)',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(await sync.listAttachments(event.id)).toEqual([
+      { id: 'ics-0', name: 'Ticket.pdf', contentType: 'application/pdf', size: 15 },
+      {
+        id: 'ics-1',
+        name: 'Map.jpg',
+        contentType: 'image/jpeg',
+        size: 2048,
+        url: 'https://p01-content.icloud.com/x/Map.jpg',
+      },
+    ]);
+    expect(new TextDecoder().decode(await sync.fetchAttachment(event.id, 'ics-0'))).toBe('%PDF-1.7 ticket');
+    expect(await sync.fetchAttachment(event.id, 'ics-1')).toBeUndefined();
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Trip to Lisbon' }),
+    });
+    await sync.syncNow();
+    const written: string = (server.object('trip.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written.match(/^ATTACH/gm)).toHaveLength(3);
+    expect(written).toContain('X-FILENAME=Ticket.pdf');
+  });
 });

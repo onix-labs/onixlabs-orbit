@@ -455,4 +455,42 @@ describe('CalendarSync with Google', (): void => {
 
     expect(bodyOf(server.sent('PATCH')[0])).toEqual({ description: '<p><i>Agenda</i></p>' });
   });
+  it('lists Google’s Drive attachments as links to open in the browser, and keeps them on edit', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Review',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      attachments: [
+        {
+          fileUrl: 'https://drive.google.com/file/d/abc',
+          title: 'Plan.docx',
+          mimeType: 'application/msword',
+          fileId: 'abc',
+        },
+        { fileUrl: 'javascript:alert(1)', title: 'Bad' },
+      ],
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(await sync.listAttachments(event.id)).toEqual([
+      {
+        id: 'abc',
+        name: 'Plan.docx',
+        contentType: 'application/msword',
+        size: 0,
+        url: 'https://drive.google.com/file/d/abc',
+      },
+    ]);
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Review (final)' }),
+    });
+    await sync.syncNow();
+    expect(Object.keys(bodyOf(server.sent('PATCH')[0]))).toEqual(['summary']);
+    expect(server.item(id)?.fields['attachments']).toHaveLength(2);
+  });
 });

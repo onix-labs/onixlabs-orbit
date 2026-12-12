@@ -4,6 +4,7 @@ import type { CalendarPerson } from '../models/calendar-person';
 import type { RecurrenceRule } from '../models/recurrence-rule';
 import type { ResponseStatus } from '../models/response-status';
 import type { ShowAs } from '../models/show-as';
+import type { EventAttachment } from '../models/event-attachment';
 
 /**
  * A VEVENT in Orbit's terms: what Orbit reads from, and writes to, iCalendar text.
@@ -40,6 +41,10 @@ export interface IcsEventData {
   readonly categories?: ReadonlyArray<string> | undefined;
   /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
   readonly color?: CalendarColor | undefined;
+  /** The files attached, when the server sends them with the event (Google, iCalendar). */
+  readonly attachments?: ReadonlyArray<EventAttachment> | undefined;
+  /** The server keeps files with the event that are listed only when asked for (Outlook). */
+  readonly hasAttachments?: boolean | undefined;
   readonly sequence: number;
   readonly isCancelled: boolean;
   /** The user's own answer, found by matching their addresses among the attendees. */

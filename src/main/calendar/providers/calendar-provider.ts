@@ -1,9 +1,11 @@
 import type { Account } from '@shared/accounts/account';
 import type { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 
 import type { CalendarRecord } from '../storage/calendar-record';
+import type { EventRecord } from '../storage/event-record';
 import type { RemoteCalendar } from './remote-calendar';
 import type { RemoteDelete } from './remote-delete';
 import type { RemoteFetchResult } from './remote-fetch-result';
@@ -69,6 +71,32 @@ export abstract class CalendarProvider {
     _window: SyncWindow,
   ): Promise<ReadonlyArray<PersonSchedule>> {
     return Promise.resolve(unknownSchedules(emails));
+  }
+
+  /**
+   * The files attached to an event the server keeps apart from it (Outlook); others send theirs
+   * with the event.
+   */
+  public async listAttachments(
+    _account: Account,
+    _calendar: CalendarRecord,
+    record: EventRecord,
+  ): Promise<ReadonlyArray<EventAttachment>> {
+    return Promise.resolve(record.event.attachments ?? []);
+  }
+
+  /**
+   * The content of a file attached to an event and kept by the server (Outlook). An iCalendar
+   * event carries its own, and a Google one only links to Drive, so neither is fetched here.
+   * @returns Returns the bytes, or `undefined` when this server keeps none to fetch.
+   */
+  public async fetchAttachment(
+    _account: Account,
+    _calendar: CalendarRecord,
+    _record: EventRecord,
+    _attachmentId: string,
+  ): Promise<Uint8Array | undefined> {
+    return Promise.resolve(undefined);
   }
 
   /** Answers an invitation; the server tells the organiser. */

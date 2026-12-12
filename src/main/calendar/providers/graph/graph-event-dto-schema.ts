@@ -50,4 +50,5 @@ export const graphEventDtoSchema: ZodType<GraphEventDto> = z.object({
   showAs: z.string().max(32).nullish(),
   sensitivity: z.string().max(32).nullish(),
   categories: z.array(z.string().max(255)).max(50).nullish(),
+  hasAttachments: z.boolean().nullish(),
 });

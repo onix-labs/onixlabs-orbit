@@ -79,6 +79,7 @@ import type { EventDialogResult } from './event-dialog-result';
 import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
 import { EventNotesHtml } from '../../services/event-notes-html';
+import { EventAttachments } from '../event-attachments/event-attachments';
 import { EventLabels } from '../event-labels/event-labels';
 import { NotesEditor } from '../notes-editor/notes-editor';
 import { eventColorsFor, keepsCategories } from '../event-labels/label-support';
@@ -144,6 +145,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     MoreReminders,
     EventLabels,
     NotesEditor,
+    EventAttachments,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',

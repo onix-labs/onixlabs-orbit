@@ -3,6 +3,7 @@ import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
 import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
 import { formattedNotesOf } from '@shared/calendar/text/formatted-notes-of';
@@ -10,6 +11,7 @@ import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 
 import type { RemoteEvent } from '../remote-event';
+import type { GoogleAttachmentDto } from './google-attachment-dto';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
 import type { GoogleCalendarContext } from './google-calendar-context';
 import { calendarColorOfGoogle } from './google-event-colors';
@@ -35,6 +37,27 @@ function remindersOf(reminders: ReadonlyArray<GoogleReminderDto>): ReminderLeads
       .filter((reminder: GoogleReminderDto): boolean => reminder.method !== 'email')
       .map((reminder: GoogleReminderDto): number => reminder.minutes),
   );
+}
+
+function attachmentsOf(attachments: ReadonlyArray<GoogleAttachmentDto>): ReadonlyArray<EventAttachment> | undefined {
+  // Google attaches only links to Drive; each opens in the browser, which asks the user to sign in.
+  const links: ReadonlyArray<EventAttachment> = attachments.flatMap(
+    (attachment: GoogleAttachmentDto): ReadonlyArray<EventAttachment> => {
+      const url: string = attachment.fileUrl ?? '';
+      return /^https:\/\/\S+$/i.test(url)
+        ? [
+            {
+              id: attachment.fileId ?? url,
+              name: attachment.title ?? 'Attachment',
+              contentType: attachment.mimeType ?? '',
+              size: 0,
+              url,
+            },
+          ]
+        : [];
+    },
+  );
+  return links.length === 0 ? undefined : links;
 }
 
 /**
@@ -92,6 +115,7 @@ export function mapGoogleEvent(
     showAs: dto.transparency === 'transparent' ? ShowAs.Free : dto.transparency === 'opaque' ? ShowAs.Busy : undefined,
     isPrivate: dto.visibility === 'private' || dto.visibility === 'confidential' ? true : undefined,
     color: calendarColorOfGoogle(dto.colorId),
+    attachments: attachmentsOf(dto.attachments ?? []),
     sequence: dto.sequence ?? 0,
     isCancelled: dto.status === 'cancelled',
     myResponse: isInvitation ? googleResponse(self?.responseStatus) : ResponseStatus.None,

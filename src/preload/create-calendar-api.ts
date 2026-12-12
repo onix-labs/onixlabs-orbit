@@ -1,3 +1,8 @@
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
+import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
+import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
+import { calendarListAttachmentsContract } from '@shared/ipc/contracts/calendar-list-attachments-contract';
+import { calendarOpenAttachmentContract } from '@shared/ipc/contracts/calendar-open-attachment-contract';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
@@ -125,6 +130,14 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const listAttachments: Invoker<EventRequest, ReadonlyArray<EventAttachment>> = createInvoker(
+    port,
+    calendarListAttachmentsContract,
+  );
+  const openAttachment: Invoker<AttachmentRequest, OpenAttachmentResult> = createInvoker(
+    port,
+    calendarOpenAttachmentContract,
+  );
   const suggestPeople: Invoker<SuggestPeopleRequest, ReadonlyArray<CalendarPerson>> = createInvoker(
     port,
     calendarSuggestPeopleContract,
@@ -189,6 +202,8 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     },
     savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
+    listAttachments: async (request: EventRequest): Promise<ReadonlyArray<EventAttachment>> => listAttachments(request),
+    openAttachment: async (request: AttachmentRequest): Promise<OpenAttachmentResult> => openAttachment(request),
     suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>
       suggestPeople(request),
     listInvitationSenders: async (): Promise<ReadonlyArray<InvitationSender>> => listInvitationSenders(undefined),

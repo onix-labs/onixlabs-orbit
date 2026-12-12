@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
@@ -7,6 +9,11 @@ import { app, BrowserWindow, powerMonitor } from 'electron';
 import type { AccountId } from '@shared/accounts/account-id';
 
 import type { AccountDirectory } from '../accounts/account-directory';
+import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
+import { ShellFileOpener } from '../files/shell-file-opener';
+import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
+import { CalendarAttachmentHandlers } from './attachments/calendar-attachment-handlers';
+import { EventAttachmentOpener } from './attachments/event-attachment-opener';
 import { iCloudEndpointFor } from '../accounts/icloud/icloud-endpoint-for';
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
@@ -182,6 +189,18 @@ export class CalendarModule extends FeatureModule {
     });
     const meetings: CalendarMeetings = new CalendarMeetings(context.actions, events, calendars, accounts, clock);
     new CalendarHandlers(service, sync, reminders, clock, meetings).register(context.ipc);
+    new CalendarAttachmentHandlers(
+      sync,
+      new EventAttachmentOpener(
+        sync,
+        new ElectronAttachmentViewer(),
+        new ShellFileOpener(),
+        new XattrFileQuarantine(process.platform, context.logger),
+        async (path: string, data: Uint8Array): Promise<void> => {
+          await writeFile(path, data, { mode: 0o600 });
+        },
+      ),
+    ).register(context.ipc);
     new CalendarMeetingHandlers(meetings, new MeetingScheduler(service, accounts, providers, clock)).register(
       context.ipc,
     );
