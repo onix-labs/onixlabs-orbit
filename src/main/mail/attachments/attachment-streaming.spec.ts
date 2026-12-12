@@ -20,9 +20,9 @@ import { GraphAttachmentUploader } from '../graph/graph-attachment-uploader';
 import { GraphClient } from '../graph/graph-client';
 import { GraphMailProvider } from '../graph/graph-mail-provider';
 import type { AttachmentWriter } from '../providers/attachment-writer';
-import { AttachmentRisk } from './attachment-risk';
+import { AttachmentRisk } from '../../files/attachment-risk';
 import { FolderAttachmentSaver } from './folder-attachment-saver';
-import { riskOfAttachment } from './risk-of-attachment';
+import { riskOfAttachment } from '../../files/risk-of-attachment';
 
 class Tokens extends AccessTokenSource {
   public async getAccessToken(_accountId: AccountId, _scopes: ReadonlyArray<string>): Promise<string> {

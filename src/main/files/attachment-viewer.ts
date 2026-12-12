@@ -1,6 +1,6 @@
 /**
- * Shows attachments outside the reading pane: a PDF in a window of its own, and files dragged out
- * of Orbit to Finder or another app.
+ * Shows attachments (mail's and notes') outside Orbit's window: a PDF in a window of its own, and
+ * files dragged out of Orbit to Finder or another app.
  */
 export abstract class AttachmentViewer {
   /**
