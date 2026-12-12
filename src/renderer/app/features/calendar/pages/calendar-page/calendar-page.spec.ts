@@ -17,6 +17,7 @@ import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { flushAsync } from '../../../../../../testing/flush-async';
 import { wallMinute } from '../../layout/wall-minute';
+import { CalendarSearch } from '../../services/calendar-search';
 import { CalendarViewStore } from '../../services/calendar-view-store';
 import { CalendarPage } from './calendar-page';
 
@@ -30,6 +31,7 @@ describe('CalendarPage', (): void => {
         provideRouter([]),
         { provide: OrbitBridge, useValue: new CheckedPreviewOrbitBridge() },
         CalendarViewStore,
+        CalendarSearch,
       ],
     });
     store = TestBed.inject(CalendarViewStore);
@@ -286,8 +288,8 @@ describe('CalendarPage', (): void => {
     eventButton('Lunch with Priya').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     await settle();
 
-    expect(bridge.copied.at(-1)).toContain('Lunch with Priya\n');
-    expect(bridge.copied.at(-1)).toContain('Dishoom');
+    expect(bridge.copiedTexts.at(-1)).toContain('Lunch with Priya\n');
+    expect(bridge.copiedTexts.at(-1)).toContain('Dishoom');
   });
 
   it('moves an event to another calendar from its right-click menu', async (): Promise<void> => {
@@ -307,6 +309,67 @@ describe('CalendarPage', (): void => {
         .visibleOccurrences()
         .find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Lunch with Priya')?.calendarId,
     ).toBe(family.id);
+  });
+
+  it('searches from the header, reached with /, and opens a result on its day', async (): Promise<void> => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }));
+    const field: HTMLInputElement | null = document.querySelector('[data-testid="calendar-search"] input');
+    if (field === null) {
+      throw new Error('No search field.');
+    }
+    expect(document.activeElement).toBe(field);
+
+    field.value = 'smile';
+    field.dispatchEvent(new Event('input'));
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 200);
+    });
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')?.textContent).toContain('Dentist');
+    queryByTestId(fixture, 'calendar-search-result')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeUndefined();
+    expect(store.view()).toBe(CalendarViewKind.Day);
+    expect(document.querySelector<HTMLInputElement>('[data-testid="event-title"] input')?.value).toBe('Dentist');
+  });
+
+  it('empties the search with Escape', async (): Promise<void> => {
+    const field: HTMLInputElement | null = document.querySelector('[data-testid="calendar-search"] input');
+    if (field === null) {
+      throw new Error('No search field.');
+    }
+    field.value = 'dentist';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeDefined();
+
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-results')).toBeUndefined();
+    expect(field.value).toBe('');
+  });
+
+  it('leaves the arrows typed into quick add and search to the field', async (): Promise<void> => {
+    const before: string = store.title();
+    for (const testId of ['calendar-quick-add', 'calendar-search']) {
+      const field: HTMLInputElement | null = document.querySelector(`[data-testid="${testId}"] input`);
+      if (field === null) {
+        throw new Error(`No ${testId} field.`);
+      }
+      field.focus();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(field);
+    }
+    expect(store.title()).toBe(before);
+    expect(titles()).toContain('Lunch with Priya');
   });
 
   it('leaves keys typed into fields alone', (): void => {

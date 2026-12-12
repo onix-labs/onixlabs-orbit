@@ -52,6 +52,13 @@ describe('applyAgentEvent', (): void => {
       'tool:',
     ]);
     expect(run.items[1]?.result?.status).toBe(ToolCallStatus.Succeeded);
-    expect(run).toMatchObject({ running: false, error: 'No key.' });
+    expect(run).toMatchObject({ running: false, error: 'No key.', finish: RunFinishReason.Failed });
+  });
+
+  it('remembers that the run stopped at its step limit, without calling it a failure', (): void => {
+    let run: LiveRun = applyAgentEvent(undefined, event(AgentEventKind.RunStarted));
+    run = applyAgentEvent(run, event(AgentEventKind.RunFinished, { finish: RunFinishReason.StepLimit }));
+
+    expect(run).toMatchObject({ running: false, error: '', finish: RunFinishReason.StepLimit });
   });
 });

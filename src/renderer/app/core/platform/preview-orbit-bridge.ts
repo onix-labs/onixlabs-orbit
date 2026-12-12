@@ -31,8 +31,8 @@ import { PreviewBackup } from './preview-backup';
  */
 export class PreviewOrbitBridge extends OrbitBridge {
   public readonly openedLinks: Array<string> = [];
-  /** What the preview was asked to put on the clipboard, oldest first. */
-  public readonly copied: Array<string> = [];
+  /** What was put on the clipboard, in order. */
+  public readonly copiedTexts: Array<string> = [];
 
   private current: OrbitSettings = defaultSettings;
   private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
@@ -50,7 +50,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
       return Promise.resolve(true);
     },
     copyText: async (request: CopyTextRequest): Promise<boolean> => {
-      this.copied.push(request.text);
+      this.copiedTexts.push(request.text);
       return Promise.resolve(true);
     },
     onMenuCommand: (listener: MenuCommandListener): Unsubscribe => {

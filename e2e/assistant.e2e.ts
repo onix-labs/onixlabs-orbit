@@ -71,3 +71,82 @@ test('keeps conversations and connections across a restart', async (): Promise<v
     await second.dispose();
   }
 });
+
+test('shows an answer formatted, with a table, coloured code and a link that opens a tab', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(
+      orbit,
+      'todos',
+      [
+        'Here:',
+        '',
+        '| Name | Count |',
+        '| --- | --- |',
+        '| Mail | 3 |',
+        '',
+        '```js',
+        'const total = 3;',
+        '```',
+        '',
+        'See [Orbit](https://example.com/orbit).',
+      ].join('\n'),
+    );
+    const answer: Locator = orbit.window.getByTestId('message-assistant');
+    await expect(answer.locator('td').first()).toHaveText('Mail');
+    await expect(answer.locator('pre code')).toHaveText('const total = 3;');
+    await expect(answer.locator('pre .tok-keyword')).toHaveText('const');
+    await expect(answer).not.toContainText('| --- |');
+
+    await answer.getByTestId('copy-code').click();
+    await expect
+      .poll(async (): Promise<string> =>
+        orbit.application.evaluate(async ({ clipboard }): Promise<string> => clipboard.readText()),
+      )
+      .toBe('const total = 3;');
+
+    await answer.locator('[data-orbit-href="https://example.com/orbit"]').click();
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('stops at the step limit, says so, and carries on when asked', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    // Each step lists the to-do lists once; the agent may take 8 steps in one go.
+    await chatWith(orbit, 'todos', 'repeat 10 call todos.list-lists {}');
+    const paused: Locator = orbit.window.getByTestId('unfinished');
+    await expect(paused).toContainText('The agent paused');
+    await expect(orbit.window.getByTestId('tool-todos.list-lists')).toHaveCount(8);
+
+    await paused.getByTestId('continue').click();
+
+    await expect(orbit.window.getByTestId('message-assistant').last()).toHaveText('Done after 10 calls.');
+    await expect(orbit.window.getByTestId('tool-todos.list-lists')).toHaveCount(10);
+    await expect(orbit.window.getByTestId('unfinished')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('asks an edited question in a new conversation, keeping the first', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(orbit, 'notes', 'First words');
+    await expect(orbit.window.getByTestId('message-assistant')).toHaveText('You said: First words');
+
+    await orbit.window.getByTestId('edit-question').click();
+    await orbit.window.getByTestId('edit-question-text').locator('textarea').fill('Better words');
+    await orbit.window.getByTestId('save-question').click();
+
+    await expect(orbit.window.getByTestId('message-assistant')).toHaveText('You said: Better words');
+    await expect(orbit.window.getByText('First words').first()).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});

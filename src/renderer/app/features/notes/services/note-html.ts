@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
+import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
 import createDOMPurify, { type DOMPurify, type UponSanitizeAttributeHookEvent } from 'dompurify';
@@ -22,7 +23,16 @@ const forbiddenTags: Array<string> = [
 
 // The classes note rendering adds itself, and code blocks' languages. Any other class could borrow
 // Orbit's global styles to fake its buttons and notices inside the note.
-const ownClasses: ReadonlySet<string> = new Set<string>(['wiki-link', 'unsafe-link', 'missing-image']);
+const ownClasses: ReadonlySet<string> = new Set<string>([
+  'wiki-link',
+  'unsafe-link',
+  'missing-image',
+  'attachment-chip',
+  'attachment-chip--pdf',
+  'attachment-chip--file',
+  'attachment-chip__name',
+  'attachment-chip__size',
+]);
 
 function isOwnClass(name: string): boolean {
   return ownClasses.has(name) || /^language-[\w-]+$/.test(name);
@@ -55,12 +65,19 @@ export class NoteHtml {
    * @param body The note's Markdown.
    * @param images The note's own pictures, as `data:` addresses.
    * @param allowRemoteImages Whether pictures from the internet may load.
+   * @param files The note's other files, for their chips.
    * @returns Returns the HTML and how many pictures were held back.
    */
-  public render(body: string, images: ReadonlyMap<AttachmentId, string>, allowRemoteImages: boolean): RenderedNote {
+  public render(
+    body: string,
+    images: ReadonlyMap<AttachmentId, string>,
+    allowRemoteImages: boolean,
+    files: ReadonlyMap<AttachmentId, Attachment> = new Map<AttachmentId, Attachment>(),
+  ): RenderedNote {
     const html: string = this.markdown.toHtml(body, {
       allowHtml: true,
       resolveAttachment: (id: AttachmentId): string | undefined => images.get(id),
+      describeAttachment: (id: AttachmentId): Attachment | undefined => files.get(id),
     });
     const document: Document = new DOMParser().parseFromString(this.clean(html), 'text/html');
     const blockedImages: number = allowRemoteImages ? 0 : this.holdBackImages(document.body);

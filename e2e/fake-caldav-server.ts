@@ -17,9 +17,9 @@ function compact(instant: Date): string {
 }
 
 /**
- * A stand-in for iCloud's CalDAV service for the end-to-end tests: one account with one calendar,
- * "Family", holding one event tomorrow. It answers only the right app-specific password, as
- * iCloud does, and records whether any request came without it, and what Orbit wrote back.
+ * A stand-in CalDAV server for the end-to-end tests, as iCloud or as any other calendar server:
+ * one account with one calendar, "Family", holding one event tomorrow. It answers only the right
+ * password, and records whether any request came without it, and what Orbit wrote back.
  */
 export class FakeCalDavServer {
   /** The requests that came without the right password. */

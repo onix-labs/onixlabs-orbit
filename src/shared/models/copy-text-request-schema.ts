@@ -6,5 +6,5 @@ import type { CopyTextRequest } from './copy-text-request';
  * Checks a {@link CopyTextRequest}.
  */
 export const copyTextRequestSchema: ZodType<CopyTextRequest> = z.strictObject({
-  text: z.string().max(100_000),
+  text: z.string().max(1_000_000),
 });

@@ -3,7 +3,10 @@ import { AccountProvider } from '@shared/accounts/account-provider';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
+import type { ConnectCalDavRequest } from '@shared/accounts/connect-caldav-request';
+import type { ConnectCalDavResult } from '@shared/accounts/connect-caldav-result';
 import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
+import { normalizeCalDavAddress } from '@shared/calendar/caldav/normalize-caldav-address';
 import type { ConnectMailServerRequest } from '@shared/accounts/connect-mail-server-request';
 import { ConnectionSecurity } from '@shared/mail/connection-security';
 import type { GuessMailServersRequest } from '@shared/mail/guess-mail-servers-request';
@@ -149,6 +152,73 @@ export class PreviewAccounts implements AccountsApi {
             email: request.email,
             displayName: request.email,
             capabilities: [AccountCapability.Mail],
+            needsSignIn: false,
+          }
+        : { ...existing, needsSignIn: false };
+    this.accounts = [...this.accounts.filter((other: ConnectedAccount): boolean => other.id !== account.id), account];
+    this.changed();
+    return Promise.resolve({
+      outcome: existing === undefined ? SignInOutcome.Added : SignInOutcome.Reconnected,
+      account,
+      message: existing === undefined ? `Connected ${account.email}.` : `Signed in to ${account.email} again.`,
+    });
+  }
+
+  /** Makes every calendar server refuse the password. */
+  public calDavRefuses: boolean = false;
+  /** Makes the calendar server send Orbit on to this origin until the user confirms it. */
+  public calDavRedirectsTo: string | undefined = undefined;
+  /** What the last calendar-server connection asked for, for tests. */
+  public lastCalDav: ConnectCalDavRequest | undefined = undefined;
+
+  public async connectCalDav(request: ConnectCalDavRequest): Promise<ConnectCalDavResult> {
+    this.lastCalDav = request;
+    const address: string | undefined =
+      request.serverUrl === undefined || request.serverUrl === ''
+        ? `https://${request.email.slice(request.email.indexOf('@') + 1)}/`
+        : normalizeCalDavAddress(request.serverUrl);
+    if (address === undefined) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'That isn’t a server address.',
+      });
+    }
+    if (address.startsWith('http:') && !request.allowsUnencrypted) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'That server isn’t encrypted.',
+      });
+    }
+    if (this.calDavRedirectsTo !== undefined && request.trustedOrigin !== this.calDavRedirectsTo) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: `The server sent Orbit on to ${new URL(this.calDavRedirectsTo).host}.`,
+        redirectedTo: this.calDavRedirectsTo,
+      });
+    }
+    if (this.calDavRefuses) {
+      return Promise.resolve({
+        outcome: SignInOutcome.Failed,
+        account: undefined,
+        message: 'The calendar server refused that user name and password.',
+      });
+    }
+    const existing: ConnectedAccount | undefined = this.accounts.find(
+      (account: ConnectedAccount): boolean =>
+        account.id === request.accountId ||
+        (account.provider === AccountProvider.CalDav && account.email.toLowerCase() === request.email.toLowerCase()),
+    );
+    const account: ConnectedAccount =
+      existing === undefined
+        ? {
+            id: this.newId(),
+            provider: AccountProvider.CalDav,
+            email: request.email,
+            displayName: request.email,
+            capabilities: [AccountCapability.Calendar],
             needsSignIn: false,
           }
         : { ...existing, needsSignIn: false };

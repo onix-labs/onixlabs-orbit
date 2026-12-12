@@ -40,6 +40,21 @@
   overflow: hidden;
 }
 
+.month--numbered .month__weekdays,
+.month--numbered .month__week {
+  grid-template-columns: 2rem repeat(7, minmax(0, 1fr));
+}
+
+.month__week-number {
+  grid-row: 1 / -1;
+  grid-column: 1;
+  padding: var(--pebble-space-1);
+  border-top: var(--pebble-border-width) solid var(--pebble-border);
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+  text-align: center;
+}
+
 .month__weekday {
   padding: var(--pebble-space-2);
   font-size: var(--pebble-text-xs);

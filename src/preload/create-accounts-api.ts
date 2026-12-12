@@ -1,6 +1,9 @@
 import type { AccountRequest } from '@shared/accounts/account-request';
 import type { AddAccountRequest } from '@shared/accounts/add-account-request';
+import type { ConnectCalDavRequest } from '@shared/accounts/connect-caldav-request';
+import type { ConnectCalDavResult } from '@shared/accounts/connect-caldav-result';
 import type { ConnectICloudRequest } from '@shared/accounts/connect-icloud-request';
+import { connectCalDavContract } from '@shared/ipc/contracts/connect-caldav-contract';
 import type { ConnectMailServerRequest } from '@shared/accounts/connect-mail-server-request';
 import { connectMailServerContract } from '@shared/ipc/contracts/connect-mail-server-contract';
 import { guessMailServersContract } from '@shared/ipc/contracts/guess-mail-servers-contract';
@@ -47,6 +50,7 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
     port,
     guessMailServersContract,
   );
+  const connectCalDav: Invoker<ConnectCalDavRequest, ConnectCalDavResult> = createInvoker(port, connectCalDavContract);
   const cancelSignIn: Invoker<undefined, boolean> = createInvoker(port, cancelSignInContract);
   const remove: Invoker<AccountRequest, boolean> = createInvoker(port, removeAccountContract);
   const getSignInSettings: Invoker<undefined, SignInSettings> = createInvoker(port, getSignInSettingsContract);
@@ -62,6 +66,7 @@ export function createAccountsApi(port: IpcRendererPort): AccountsApi {
     connectICloud: async (request: ConnectICloudRequest): Promise<SignInResult> => connectICloud(request),
     connectMailServer: async (request: ConnectMailServerRequest): Promise<SignInResult> => connectMailServer(request),
     guessMailServers: async (request: GuessMailServersRequest): Promise<MailServerGuess> => guessMailServers(request),
+    connectCalDav: async (request: ConnectCalDavRequest): Promise<ConnectCalDavResult> => connectCalDav(request),
     cancelSignIn: async (): Promise<boolean> => cancelSignIn(undefined),
     remove: async (request: AccountRequest): Promise<boolean> => remove(request),
     getSignInSettings: async (): Promise<SignInSettings> => getSignInSettings(undefined),

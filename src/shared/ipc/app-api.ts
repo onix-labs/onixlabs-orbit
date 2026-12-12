@@ -13,7 +13,6 @@ export interface AppApi {
   showMenu(request: WindowMenuRequest): Promise<string | undefined>;
   getInfo(): Promise<AppInfo>;
   openExternal(request: ExternalUrlRequest): Promise<boolean>;
-  /** Puts text on the system clipboard; answers whether it did. */
   copyText(request: CopyTextRequest): Promise<boolean>;
   /** Hears the application menu's contributed items (Go, Settings, New Message) sent to this window. */
   onMenuCommand(listener: MenuCommandListener): Unsubscribe;

@@ -28,6 +28,21 @@ describe('CalendarToolbar', (): void => {
     expect(steps).toBe(1);
   });
 
+  it('asks to print or save the view', (): void => {
+    const seen: Array<string> = [];
+    fixture.componentInstance.print.subscribe((): void => {
+      seen.push('print');
+    });
+    fixture.componentInstance.savePdf.subscribe((): void => {
+      seen.push('pdf');
+    });
+
+    queryByTestId(fixture, 'print')?.click();
+    queryByTestId(fixture, 'save-pdf')?.click();
+
+    expect(seen).toEqual(['print', 'pdf']);
+  });
+
   it('emits the view the user picks', async (): Promise<void> => {
     const seen: Array<CalendarViewKind> = [];
     fixture.componentInstance.viewChange.subscribe((view: CalendarViewKind): void => {

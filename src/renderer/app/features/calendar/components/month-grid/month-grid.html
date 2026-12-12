@@ -1,6 +1,16 @@
 @let dropOn = targets();
-<div class="month" role="grid" aria-label="Month" data-testid="month-grid" [class.month--copying]="isCopying()">
+<div
+  class="month"
+  role="grid"
+  aria-label="Month"
+  data-testid="month-grid"
+  [class.month--copying]="isCopying()"
+  [class.month--numbered]="showWeekNumbers()"
+>
   <div class="month__weekdays" role="row">
+    @if (showWeekNumbers()) {
+      <span class="month__weekday" role="columnheader" aria-label="Week number"></span>
+    }
     @for (weekday of weekdays(); track weekday.key) {
       <span class="month__weekday" role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</span>
     }
@@ -13,8 +23,19 @@
     (pointerup)="pointerUp($event)"
     (pointercancel)="cancel()"
   >
-    @for (week of weeks(); track week.key) {
+    @for (week of weeks(); track week.key; let row = $index) {
       <div class="month__week" role="row" [style.grid-template-rows]="week.rows">
+        @if (showWeekNumbers()) {
+          @let weekNumber = weekNumbers()[row];
+          <span
+            class="month__week-number"
+            role="rowheader"
+            [attr.aria-label]="'Week ' + weekNumber"
+            [attr.data-testid]="'month-week-' + row"
+          >
+            {{ weekNumber }}
+          </span>
+        }
         @for (day of week.days; track day.key) {
           <div
             class="month__day"

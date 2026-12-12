@@ -29,6 +29,16 @@
   flex: 1;
 }
 
+.sidebar__usage {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0 var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
 .sidebar__group {
   display: flex;
   flex-direction: column;

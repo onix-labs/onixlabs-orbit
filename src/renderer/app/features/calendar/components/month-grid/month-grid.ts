@@ -33,6 +33,7 @@ import { layoutBars } from '../../layout/layout-bars';
 import type { MonthCell } from '../../layout/month-cell';
 import { monthWeeks } from '../../layout/month-weeks';
 import type { PlacedBar } from '../../layout/placed-bar';
+import { weekNumberOfRow } from '../../layout/week-number-of-row';
 import { weekdayLabels } from '../../layout/weekday-labels';
 import type { WeekdayLabel } from '../mini-month/weekday-label';
 import type { MonthBar } from './month-bar';
@@ -50,8 +51,8 @@ function isTentative(occurrence: CalendarOccurrence): boolean {
 }
 
 /**
- * The month view: six weeks of days, each with its first few events. An event over several days
- * is one bar across them. Events are dragged to other days (⌥ to copy), and an all-day event is
+ * The month view: six weeks of days, each with its first few events, and the week numbers when the
+ * user asks for them. An event over several days is one bar across them. Events are dragged to other days (⌥ to copy), and an all-day event is
  * stretched by its ends.
  */
 @Component({
@@ -68,6 +69,7 @@ export class MonthGrid {
   public readonly occurrences: InputSignal<ReadonlyArray<CalendarOccurrence>> =
     input.required<ReadonlyArray<CalendarOccurrence>>();
   public readonly timeZone: InputSignal<string> = input.required<string>();
+  public readonly showWeekNumbers: InputSignal<boolean> = input<boolean>(false);
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly pickDay: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly create: OutputEmitterRef<CivilDate> = output<CivilDate>();
@@ -78,11 +80,25 @@ export class MonthGrid {
   protected readonly weekdays: Signal<ReadonlyArray<WeekdayLabel>> = computed<ReadonlyArray<WeekdayLabel>>(
     (): ReadonlyArray<WeekdayLabel> => weekdayLabels(this.weekStart(), 'short'),
   );
+  /** The number of each row's week, by row. */
+  protected readonly weekNumbers: Signal<ReadonlyArray<string>> = computed<ReadonlyArray<string>>(
+    (): ReadonlyArray<string> => {
+      const days: ReadonlyArray<CivilDate> = this.days();
+      const numbers: Array<string> = [];
+      for (let index: number = 0; index < days.length; index += 7) {
+        const first: CivilDate | undefined = days[index];
+        numbers.push(first === undefined ? '' : String(weekNumberOfRow(first)));
+      }
+      return numbers;
+    },
+  );
   protected readonly weeks: Signal<ReadonlyArray<MonthWeek>> = computed<ReadonlyArray<MonthWeek>>(
     (): ReadonlyArray<MonthWeek> => {
       const zone: string = this.timeZone();
+      // With week numbers, the days start in the second column.
+      const offset: number = this.showWeekNumbers() ? 1 : 0;
       return monthWeeks(this.days(), this.focus(), this.today(), this.occurrences(), zone).map(
-        (week: ReadonlyArray<MonthCell>): MonthWeek => this.week(week, zone),
+        (week: ReadonlyArray<MonthCell>): MonthWeek => this.week(week, zone, offset),
       );
     },
   );
@@ -163,7 +179,12 @@ export class MonthGrid {
 
   /** The index in `days` of the day under the pointer. */
   private indexAt(event: PointerEvent): number | undefined {
-    const rect: DOMRect = this.weeksElement().nativeElement.getBoundingClientRect();
+    const element: HTMLElement = this.weeksElement().nativeElement;
+    const whole: DOMRect = element.getBoundingClientRect();
+    // With week numbers, the days begin where the first day does.
+    const firstDay: Element | null = this.showWeekNumbers() ? element.querySelector('.month__day') : null;
+    const left: number = firstDay === null ? whole.left : firstDay.getBoundingClientRect().left;
+    const rect: DOMRect = new DOMRect(left, whole.top, whole.right - left, whole.height);
     const count: number = this.days().length;
     const rows: number = Math.ceil(count / 7);
     if (rect.width <= 0 || rect.height <= 0 || rows === 0) {
@@ -174,7 +195,7 @@ export class MonthGrid {
     return Math.min(count - 1, row * 7 + column);
   }
 
-  private week(cells: ReadonlyArray<MonthCell>, zone: string): MonthWeek {
+  private week(cells: ReadonlyArray<MonthCell>, zone: string, offset: number): MonthWeek {
     const bars: ReadonlyArray<PlacedBar> = layoutBars(
       cells.map((cell: MonthCell): CivilDate => cell.date),
       this.occurrences(),
@@ -200,7 +221,7 @@ export class MonthGrid {
         return {
           key: cell.key,
           date: cell.date,
-          column: index + 1,
+          column: index + 1 + offset,
           label:
             cell.date.day === 1 ? formatDate(cell.date, { day: 'numeric', month: 'short' }) : String(cell.date.day),
           ariaLabel: formatDate(cell.date, { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -221,11 +242,11 @@ export class MonthGrid {
       }),
       bars: bars
         .filter((bar: PlacedBar): boolean => bar.lane < lanes)
-        .map((bar: PlacedBar): MonthBar => this.bar(bar, zone)),
+        .map((bar: PlacedBar): MonthBar => this.bar(bar, zone, offset)),
     };
   }
 
-  private bar(bar: PlacedBar, zone: string): MonthBar {
+  private bar(bar: PlacedBar, zone: string, offset: number): MonthBar {
     const { occurrence } = bar;
     const isDraggable: boolean = canDrag(occurrence);
     return {
@@ -237,7 +258,7 @@ export class MonthGrid {
           ? occurrence.title
           : `${formatTime(eventTimeRange(occurrence.start, zone), zone)} ${occurrence.title}`,
       colorClass: calendarColorClass('month-bar', occurrence.color),
-      gridColumn: `${String(bar.first + 1)} / span ${String(bar.span)}`,
+      gridColumn: `${String(bar.first + 1 + offset)} / span ${String(bar.span)}`,
       gridRow: bar.lane + 2,
       isTentative: isTentative(occurrence),
       isDraggable,

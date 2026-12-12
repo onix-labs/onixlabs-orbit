@@ -37,17 +37,18 @@ function startsWith(head: Uint8Array, signature: ReadonlyArray<number>): boolean
 }
 
 /**
- * Whether opening an attachment needs the user's word first, as a downloaded file's would: a kind
- * that can run code (by its name or its type, as downloads are judged), content that is a program
- * whatever it is called, or a name that claims a kind the content isn't (`invoice.pdf` that is not a PDF).
+ * Whether opening an attachment (a message's or a note's) needs the user's word first, as a
+ * downloaded file's would: a kind that can run code (by its name or its type, as downloads are
+ * judged), content that is a program whatever it is called, or a name that claims a kind the
+ * content isn't (`invoice.pdf` that is not a PDF).
  * @param fileName The file's name.
- * @param contentType The type the sender gave.
+ * @param contentType The type the sender gave, or the one Orbit found.
  * @param head The file's first bytes.
  * @returns Returns the risk, or `undefined` for none.
  */
 export function riskOfAttachment(fileName: string, contentType: string, head: Uint8Array): AttachmentRisk | undefined {
   if (
-    isDangerousDownload(fileName, contentType, 'mail:') ||
+    isDangerousDownload(fileName, contentType, 'attachment:') ||
     programs.some((signature: ReadonlyArray<number>): boolean => startsWith(head, signature))
   ) {
     return AttachmentRisk.Dangerous;

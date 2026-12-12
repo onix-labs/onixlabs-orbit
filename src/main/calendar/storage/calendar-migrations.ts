@@ -1,6 +1,20 @@
 import type { Migration } from '../../storage/migration';
 
 /**
+ * The indexed columns of an event's JSON, as SQL: its title, location and notes, and the names and
+ * addresses of its organiser and attendees as one text. Migration 305 is built from it, so like a
+ * released migration it is never edited; a change to what is indexed is a new migration.
+ * @param data The column (or trigger row) holding the event's JSON.
+ * @returns Returns the four expressions, comma-separated.
+ */
+function searchText(data: string): string {
+  return `json_extract(${data}, '$.title'), json_extract(${data}, '$.location'), json_extract(${data}, '$.notes'),
+    trim(coalesce(json_extract(${data}, '$.organizer.name'), '') || ' ' || coalesce(json_extract(${data}, '$.organizer.email'), '') || ' ' ||
+      coalesce((SELECT group_concat(coalesce(json_extract(a.value, '$.name'), '') || ' ' || coalesce(json_extract(a.value, '$.email'), ''), ' ')
+        FROM json_each(${data}, '$.attendees') a), ''))`;
+}
+
+/**
  * The calendar's tables, in versions 300–399.
  */
 export const calendarMigrations: ReadonlyArray<Migration> = [
@@ -108,6 +122,39 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
     statements: [
       'ALTER TABLE calendar_reminders ADD COLUMN was_missed INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE calendar_reminders ADD COLUMN dismissed_at INTEGER',
+    ],
+  },
+  {
+    version: 305,
+    description: 'Search: a full-text index of every event’s title, location, notes and people',
+    statements: [
+      // Events are keyed by text, so each gets an integer key of its own for the index's row id
+      // (a table's hidden row id may change when SQLite vacuums; an INTEGER PRIMARY KEY never does).
+      `CREATE TABLE calendar_search_keys (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE
+      )`,
+      "CREATE VIRTUAL TABLE calendar_events_fts USING fts5(title, location, notes, people, tokenize = 'porter unicode61 remove_diacritics 2')",
+      // Triggers keep the index in step with every way a row is written or removed: saves, syncs,
+      // and a calendar's events going with it.
+      `CREATE TRIGGER calendar_events_search_insert AFTER INSERT ON calendar_events BEGIN
+        INSERT OR IGNORE INTO calendar_search_keys (event_id) VALUES (new.id);
+        DELETE FROM calendar_events_fts WHERE rowid = (SELECT seq FROM calendar_search_keys WHERE event_id = new.id);
+        INSERT INTO calendar_events_fts (rowid, title, location, notes, people)
+          SELECT seq, ${searchText('new.data')} FROM calendar_search_keys WHERE event_id = new.id;
+      END`,
+      `CREATE TRIGGER calendar_events_search_update AFTER UPDATE OF data ON calendar_events BEGIN
+        DELETE FROM calendar_events_fts WHERE rowid = (SELECT seq FROM calendar_search_keys WHERE event_id = new.id);
+        INSERT INTO calendar_events_fts (rowid, title, location, notes, people)
+          SELECT seq, ${searchText('new.data')} FROM calendar_search_keys WHERE event_id = new.id;
+      END`,
+      `CREATE TRIGGER calendar_events_search_delete AFTER DELETE ON calendar_events BEGIN
+        DELETE FROM calendar_events_fts WHERE rowid = (SELECT seq FROM calendar_search_keys WHERE event_id = old.id);
+        DELETE FROM calendar_search_keys WHERE event_id = old.id;
+      END`,
+      'INSERT INTO calendar_search_keys (event_id) SELECT id FROM calendar_events',
+      `INSERT INTO calendar_events_fts (rowid, title, location, notes, people)
+        SELECT k.seq, ${searchText('e.data')} FROM calendar_events e JOIN calendar_search_keys k ON k.event_id = e.id`,
     ],
   },
 ];

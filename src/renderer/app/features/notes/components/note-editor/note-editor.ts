@@ -55,6 +55,7 @@ import type { LinkQuery } from '../../editing/link-query';
 import type { MarkdownCommand } from '../../editing/markdown-command';
 import type { TextEdit } from '../../editing/text-edit';
 import { EditorMode } from '../../services/editor-mode';
+import { NoteAttachments } from '../../services/note-attachments';
 import type { NoteDraft } from '../../services/note-draft';
 import { NotesStore } from '../../services/notes-store';
 import { SaveState } from '../../services/save-state';
@@ -68,7 +69,7 @@ const modeValues: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Spli
 /**
  * The third pane: the open note's title, notebook and tags, a Markdown source editor with a
  * formatting toolbar and shortcuts, a live preview beside it (or instead of it), `[[` link
- * suggestions, pasted and dropped images, the word count and where saving has got to.
+ * suggestions, pasted and dropped images, attached files, the word count and where saving has got to.
  */
 @Component({
   selector: 'app-note-editor',
@@ -136,6 +137,7 @@ export class NoteEditor {
 
   public constructor(
     private readonly store: NotesStore,
+    private readonly attachments: NoteAttachments,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
   ) {
@@ -334,14 +336,26 @@ export class NoteEditor {
     }
   }
 
+  /** Pictures dropped show in place; any other file becomes a chip that opens it. */
   protected async onDrop(event: DragEvent): Promise<void> {
-    const images: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])].filter((file: File): boolean =>
-      file.type.startsWith('image/'),
-    );
+    const files: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])];
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const images: ReadonlyArray<File> = files.filter((file: File): boolean => file.type.startsWith('image/'));
+    const others: ReadonlyArray<File> = files.filter((file: File): boolean => !file.type.startsWith('image/'));
     if (images.length > 0) {
-      event.preventDefault();
       await this.insertImages(images);
     }
+    if (others.length > 0) {
+      await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.attach(others));
+    }
+  }
+
+  /** The toolbar's Attach Files button: the main process shows the file chooser. */
+  protected async chooseFiles(): Promise<void> {
+    await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.choose());
   }
 
   private async insertImages(images: ReadonlyArray<File>): Promise<void> {
@@ -354,17 +368,36 @@ export class NoteEditor {
       for (const image of images) {
         pieces.push(await this.store.attachImage(image, image.name === '' ? 'Pasted image' : image.name));
       }
-      const edit: TextEdit = this.editOf(area);
-      const inserted: string = pieces.join('\n');
-      const caret: number = edit.selectionStart + inserted.length;
-      this.write(area, {
-        text: `${edit.text.slice(0, edit.selectionStart)}${inserted}${edit.text.slice(edit.selectionEnd)}`,
-        selectionStart: caret,
-        selectionEnd: caret,
-      });
+      this.insert(area, pieces);
     } catch {
       this.toasts.show('That image could not be added.', Intent.Danger);
     }
+  }
+
+  private async insertFiles(keep: () => Promise<ReadonlyArray<string>>): Promise<void> {
+    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
+    if (area === undefined || this.isReadOnly()) {
+      return;
+    }
+    try {
+      this.insert(area, await keep());
+    } catch {
+      this.toasts.show('That file could not be attached.', Intent.Danger);
+    }
+  }
+
+  private insert(area: HTMLTextAreaElement, pieces: ReadonlyArray<string>): void {
+    if (pieces.length === 0) {
+      return;
+    }
+    const edit: TextEdit = this.editOf(area);
+    const inserted: string = pieces.join('\n');
+    const caret: number = edit.selectionStart + inserted.length;
+    this.write(area, {
+      text: `${edit.text.slice(0, edit.selectionStart)}${inserted}${edit.text.slice(edit.selectionEnd)}`,
+      selectionStart: caret,
+      selectionEnd: caret,
+    });
   }
 
   private handleSuggestionKey(event: KeyboardEvent): boolean {

@@ -1,6 +1,8 @@
 import type { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { ActivityDecision } from '@shared/ai/activity-decision';
 import { ActivityOutcome } from '@shared/ai/activity-outcome';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
+import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { Conversation } from '@shared/ai/conversation';
 import type { ConversationId } from '@shared/ai/conversation-id';
@@ -25,11 +27,14 @@ import { composeWakeMessage } from './agents/compose-wake-message';
 import type { ResolvedAgent } from './agents/resolved-agent';
 import { WakeTarget } from './agents/wake-target';
 import { AiSetupError } from './ai-setup-error';
+import type { AttachmentReader } from './attachments/attachment-reader';
+import type { AttachmentReading } from './attachments/attachment-reading';
 import type { AiNotifier } from './ai-notifier';
 import type { ApprovalGate } from './approvals/approval-gate';
 import type { Authorisation } from './approvals/authorisation';
 import type { ConversationStore } from './conversations/conversation-store';
 import type { StoredConversation } from './conversations/stored-conversation';
+import { toTitle } from './conversations/to-title';
 import type { IdSource } from './ids/id-source';
 import type { SuggestionStore } from './suggestions/suggestion-store';
 import type { Clock } from './time/clock';
@@ -57,21 +62,27 @@ export class AssistantEngine extends WakeTarget {
     private readonly ids: IdSource,
     private readonly clock: Clock,
     private readonly logger: AppLogger,
+    private readonly attachments: AttachmentReader,
   ) {
     super();
   }
 
   public async send(request: SendMessageRequest): Promise<ConversationId> {
     const agent: ResolvedAgent = await this.agents.resolve(request.agent);
+    // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
+    const reading: AttachmentReading | undefined =
+      request.attached === undefined ? undefined : await this.attachments.read(request.attached);
     let id: ConversationId;
     if (request.conversationId === undefined) {
       id = this.ids.conversation();
       await this.conversations.create({
         id,
         agent: request.agent,
-        title: request.text.replace(/\s+/g, ' ').trim().slice(0, 80),
+        title: toTitle(request.text),
         origin: ConversationOrigin.Chat,
-        hasUntrusted: false,
+        // An attached email or page is someone else's text, so the gate treats it as untrusted
+        // from the first word, as it does a wake message.
+        hasUntrusted: reading?.isUntrusted ?? false,
         updatedAt: '',
       });
     } else {
@@ -83,6 +94,9 @@ export class AssistantEngine extends WakeTarget {
       if (this.running.has(id)) {
         throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
       }
+      if (reading?.isUntrusted === true) {
+        await this.conversations.markUntrusted(id);
+      }
     }
     await this.conversations.append(id, {
       role: ChatRole.User,
@@ -91,6 +105,72 @@ export class AssistantEngine extends WakeTarget {
       toolResults: [],
       replay: undefined,
       at: this.clock.now().toISOString(),
+      attachment: reading?.attachment,
+    });
+    void this.start(id, agent, AgentRunMode.Chat, []);
+    return id;
+  }
+
+  /**
+   * Lets the agent go on in a conversation it left unfinished: it reached its step limit, was
+   * stopped, or failed. Nothing is added; the agent picks up from the conversation as it stands.
+   * @param conversationId The conversation.
+   */
+  public async resume(conversationId: ConversationId): Promise<void> {
+    const existing: StoredConversation | undefined = await this.conversations.get(conversationId);
+    if (existing === undefined) {
+      throw new AiSetupError('That conversation no longer exists.');
+    }
+    if (this.running.has(conversationId)) {
+      throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
+    }
+    const agent: ResolvedAgent = await this.agents.resolve(existing.agent);
+    void this.start(conversationId, agent, AgentRunMode.Chat, []);
+  }
+
+  /**
+   * Asks again from one of the user's earlier questions, perhaps reworded, in a new conversation
+   * that starts with everything before it. Messages are never changed once written, so the
+   * original conversation stays as it was.
+   * @param request The conversation, the question and its new words.
+   * @returns Returns the new conversation.
+   */
+  public async branch(request: BranchConversationRequest): Promise<ConversationId> {
+    const source: StoredConversation | undefined = await this.conversations.get(request.conversationId);
+    if (source === undefined) {
+      throw new AiSetupError('That conversation no longer exists.');
+    }
+    const messages: ReadonlyArray<ChatMessage> = await this.conversations.messages(source.id);
+    if (messages[request.messageIndex]?.role !== ChatRole.User) {
+      throw new AiSetupError('That question is no longer in the conversation.');
+    }
+    const agent: ResolvedAgent = await this.agents.resolve(source.agent);
+    const earlier: ReadonlyArray<ChatMessage> = messages.slice(0, request.messageIndex);
+    const id: ConversationId = this.ids.conversation();
+    await this.conversations.create({
+      id,
+      agent: source.agent,
+      title: earlier.some((message: ChatMessage): boolean => message.role === ChatRole.User)
+        ? source.title
+        : toTitle(request.text),
+      origin: ConversationOrigin.Chat,
+      // What came before is carried over, untrusted content and attachments included, so the gate
+      // stays as strict.
+      hasUntrusted: source.hasUntrusted,
+      updatedAt: '',
+    });
+    for (const message of earlier) {
+      await this.conversations.append(id, message);
+    }
+    await this.conversations.append(id, {
+      role: ChatRole.User,
+      text: request.text,
+      toolCalls: [],
+      toolResults: [],
+      replay: undefined,
+      at: this.clock.now().toISOString(),
+      // The question keeps what was attached to it, as it was read then.
+      attachment: messages[request.messageIndex]?.attachment,
     });
     void this.start(id, agent, AgentRunMode.Chat, []);
     return id;

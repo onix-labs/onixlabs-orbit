@@ -11,7 +11,13 @@
       <pebble-icon name="plus" /> New event
     </button>
     <app-quick-add (added)="quickAdd($event)" />
-    <app-mini-month [focus]="focus()" [today]="today()" [weekStart]="weekStart()" (pick)="goTo($event)" />
+    <app-mini-month
+      [focus]="focus()"
+      [today]="today()"
+      [weekStart]="weekStart()"
+      [showWeekNumbers]="settings().showWeekNumbers"
+      (pick)="goTo($event)"
+    />
     @if (reminders().length > 0) {
       <app-reminder-list
         [reminders]="reminders()"
@@ -50,12 +56,16 @@
       [title]="title()"
       [view]="view()"
       [isSyncing]="isSyncing()"
+      [query]="searchQuery()"
+      (queryChange)="search($event)"
       (today)="goToday()"
       (previous)="step(-1)"
       (next)="step(1)"
       (viewChange)="setView($event)"
       (openSettings)="openSettings()"
       (sync)="syncNow()"
+      (print)="print()"
+      (savePdf)="savePdf()"
     />
     @if (error(); as message) {
       <pebble-notice [intent]="danger" dismissible data-testid="calendar-error" (dismissed)="dismissError()">
@@ -68,7 +78,18 @@
     @if (unsent().length > 0) {
       <app-unsent-changes [changes]="unsent()" [timeZone]="timeZone()" (resolve)="resolveUnsent($event)" />
     }
-    <div class="calendar__view">
+    @if (isSearchActive()) {
+      <div class="calendar__view">
+        <app-search-results
+          [result]="searchResult()"
+          [timeZone]="timeZone()"
+          [isSearching]="isSearching()"
+          [error]="searchError()"
+          (open)="openSearchResult($event)"
+        />
+      </div>
+    }
+    <div class="calendar__view" [hidden]="isSearchActive()">
       @switch (view()) {
         @case (views.Month) {
           <app-month-grid
@@ -76,6 +97,7 @@
             [focus]="focus()"
             [today]="today()"
             [weekStart]="weekStart()"
+            [showWeekNumbers]="settings().showWeekNumbers"
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
             (open)="openOccurrence($event)"
@@ -83,6 +105,17 @@
             (create)="newEventOn($event)"
             (move)="moved($event)"
             (menu)="showEventMenu($event)"
+          />
+        }
+        @case (views.Year) {
+          <app-year-grid
+            [days]="days()"
+            [today]="today()"
+            [weekStart]="weekStart()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            (pickDay)="openDay($event)"
+            (pickMonth)="openMonth($event)"
           />
         }
         @case (views.Agenda) {
@@ -105,6 +138,9 @@
             [workingDays]="settings().workingDays"
             [workingHoursStart]="settings().workingHoursStart"
             [workingHoursEnd]="settings().workingHoursEnd"
+            [secondTimeZone]="settings().secondTimeZone"
+            [density]="settings().density"
+            [startMinute]="startMinute()"
             (create)="newEvent($event)"
             (move)="moved($event)"
             (menu)="showEventMenu($event)"

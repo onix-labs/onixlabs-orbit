@@ -26,9 +26,9 @@ import type { Subscriber } from './subscriber';
 export function createAppApi(port: IpcRendererPort): AppApi {
   const getInfo: Invoker<undefined, AppInfo> = createInvoker(port, getAppInfoContract);
   const openExternal: Invoker<ExternalUrlRequest, boolean> = createInvoker(port, openExternalContract);
-  const copyText: Invoker<CopyTextRequest, boolean> = createInvoker(port, copyTextContract);
   const onMenuCommand: Subscriber<MenuCommandRequest> = createSubscriber(port, menuCommandContract);
   const showMenu: Invoker<WindowMenuRequest, string | undefined> = createInvoker(port, showWindowMenuContract);
+  const copyText: Invoker<CopyTextRequest, boolean> = createInvoker(port, copyTextContract);
   return {
     showMenu: async (request: WindowMenuRequest): Promise<string | undefined> => showMenu(request),
     getInfo: async (): Promise<AppInfo> => getInfo(undefined),

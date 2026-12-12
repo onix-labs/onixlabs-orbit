@@ -4,6 +4,16 @@ import type { LinksRenamed } from '@shared/notes/links-renamed';
 import type { LinksRenamedListener } from '@shared/notes/links-renamed-listener';
 import type { UndoLinksRenamedRequest } from '@shared/notes/undo-links-renamed-request';
 import { addAttachmentContract } from '@shared/ipc/contracts/add-attachment-contract';
+import { addFileAttachmentContract } from '@shared/ipc/contracts/add-file-attachment-contract';
+import { attachmentUsageContract } from '@shared/ipc/contracts/attachment-usage-contract';
+import { chooseAttachmentsContract } from '@shared/ipc/contracts/choose-attachments-contract';
+import { getAttachmentContract } from '@shared/ipc/contracts/get-attachment-contract';
+import { openNoteAttachmentContract } from '@shared/ipc/contracts/open-note-attachment-contract';
+import { previewNoteAttachmentContract } from '@shared/ipc/contracts/preview-note-attachment-contract';
+import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
+import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 import { createNoteContract } from '@shared/ipc/contracts/create-note-contract';
 import { createNotebookContract } from '@shared/ipc/contracts/create-notebook-contract';
 import { deleteNoteContract } from '@shared/ipc/contracts/delete-note-contract';
@@ -117,6 +127,21 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const onMirrorChanged: Subscriber<NotesMirrorStatus> = createSubscriber(port, notesMirrorChangedContract);
   const undoLinksRenamed: Invoker<UndoLinksRenamedRequest, number> = createInvoker(port, undoLinksRenamedContract);
   const onLinksRenamed: Subscriber<LinksRenamed> = createSubscriber(port, notesLinksRenamedContract);
+  const addFileAttachment: Invoker<AddFileAttachmentRequest, Attachment> = createInvoker(
+    port,
+    addFileAttachmentContract,
+  );
+  const chooseAttachments: Invoker<undefined, ReadonlyArray<Attachment>> = createInvoker(
+    port,
+    chooseAttachmentsContract,
+  );
+  const getAttachment: Invoker<AttachmentRequest, Attachment | undefined> = createInvoker(port, getAttachmentContract);
+  const openAttachment: Invoker<OpenNoteAttachmentRequest, OpenNoteAttachmentResult> = createInvoker(
+    port,
+    openNoteAttachmentContract,
+  );
+  const previewAttachment: Invoker<AttachmentRequest, boolean> = createInvoker(port, previewNoteAttachmentContract);
+  const getAttachmentUsage: Invoker<undefined, AttachmentUsage> = createInvoker(port, attachmentUsageContract);
   return {
     listNotes: async (request: ListNotesRequest): Promise<ReadonlyArray<NoteSummary>> => listNotes(request),
     getNote: async (request: NoteRequest): Promise<Note | undefined> => getNote(request),
@@ -148,5 +173,12 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     onMirrorChanged: (listener: NotesMirrorStatusListener): Unsubscribe => onMirrorChanged(listener),
     undoLinksRenamed: async (request: UndoLinksRenamedRequest): Promise<number> => undoLinksRenamed(request),
     onLinksRenamed: (listener: LinksRenamedListener): Unsubscribe => onLinksRenamed(listener),
+    addFileAttachment: async (request: AddFileAttachmentRequest): Promise<Attachment> => addFileAttachment(request),
+    chooseAttachments: async (): Promise<ReadonlyArray<Attachment>> => chooseAttachments(undefined),
+    getAttachment: async (request: AttachmentRequest): Promise<Attachment | undefined> => getAttachment(request),
+    openAttachment: async (request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult> =>
+      openAttachment(request),
+    previewAttachment: async (request: AttachmentRequest): Promise<boolean> => previewAttachment(request),
+    getAttachmentUsage: async (): Promise<AttachmentUsage> => getAttachmentUsage(undefined),
   };
 }

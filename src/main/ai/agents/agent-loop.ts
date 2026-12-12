@@ -39,7 +39,9 @@ import { wrapUntrusted } from '../untrusted/wrap-untrusted';
 import type { AgentRun } from './agent-run';
 import { AgentRunMode } from './agent-run-mode';
 import { composeSystemPrompt } from './compose-system-prompt';
+import { describeRunFailure } from './describe-run-failure';
 import { suggestTool } from './suggest-tool';
+import { toModelMessages } from './to-model-messages';
 import type { SuggestionInput } from './suggestion-input';
 import { suggestionInputSchema } from './suggestion-input-schema';
 
@@ -98,7 +100,7 @@ export class AgentLoop {
         reason = RunFinishReason.Stopped;
       } else {
         reason = RunFinishReason.Failed;
-        message = redactSecrets(error instanceof Error ? error.message : 'The agent failed.').slice(0, 500);
+        message = describeRunFailure(error);
         this.logger.warn('ai', `The ${run.agent.part} agent failed.`, error);
       }
     }
@@ -118,7 +120,13 @@ export class AgentLoop {
       if (run.signal.aborted) {
         return RunFinishReason.Stopped;
       }
-      const messages: ReadonlyArray<ChatMessage> = await this.conversations.messages(run.conversationId);
+      // An answer cut short is kept for the user but not sent back: the model starts again.
+      const messages: ReadonlyArray<ChatMessage> = toModelMessages(
+        (await this.conversations.messages(run.conversationId)).filter(
+          (message: ChatMessage): boolean => message.incomplete !== true,
+        ),
+        this.clock.timeZone(),
+      );
       const answer: ModelAnswer = await this.ask(run, { model: run.model, system, messages, tools });
       await this.append(run, ChatRole.Assistant, answer.text, answer.calls, [], answer.replay);
       if (answer.calls.length === 0) {
@@ -140,25 +148,41 @@ export class AgentLoop {
     let replay: ChatReplay | undefined = undefined;
     let finish: ModelFinishReason = ModelFinishReason.Other;
     let usage: ModelUsage | undefined = undefined;
-    for await (const event of run.provider.stream(request, run.signal)) {
-      switch (event.kind) {
-        case ModelStreamEventKind.Text:
-          text += event.text;
-          this.emit(run, AgentEventKind.Text, event.text, undefined, undefined, undefined);
-          break;
-        case ModelStreamEventKind.ToolCall:
-          calls.push(event.call);
-          break;
-        case ModelStreamEventKind.Usage:
-          usage = event.usage;
-          break;
-        case ModelStreamEventKind.Replay:
-          replay = event.replay;
-          break;
-        case ModelStreamEventKind.Finish:
-          finish = event.reason;
-          break;
+    try {
+      for await (const event of run.provider.stream(request, run.signal)) {
+        switch (event.kind) {
+          case ModelStreamEventKind.Text:
+            text += event.text;
+            this.emit(run, AgentEventKind.Text, event.text, undefined, undefined, undefined);
+            break;
+          case ModelStreamEventKind.ToolCall:
+            calls.push(event.call);
+            break;
+          case ModelStreamEventKind.Usage:
+            usage = event.usage;
+            break;
+          case ModelStreamEventKind.Replay:
+            replay = event.replay;
+            break;
+          case ModelStreamEventKind.Finish:
+            finish = event.reason;
+            break;
+        }
       }
+    } catch (error: unknown) {
+      // What had arrived stays in the conversation, marked as cut short, so a failure or a stop
+      // never throws away the start of an answer.
+      if (text !== '') {
+        await this.append(run, ChatRole.Assistant, text, [], [], undefined, true);
+      }
+      throw error;
+    }
+    if (run.signal.aborted && calls.length === 0 && finish === ModelFinishReason.Other) {
+      // A provider that ends its stream quietly when stopped, rather than throwing.
+      if (text !== '') {
+        await this.append(run, ChatRole.Assistant, text, [], [], undefined, true);
+      }
+      throw new DOMException('The run was stopped.', 'AbortError');
     }
     if (usage !== undefined) {
       await this.recordUsage(run, usage);
@@ -351,6 +375,7 @@ export class AgentLoop {
     toolCalls: ReadonlyArray<ChatToolCall>,
     toolResults: ReadonlyArray<ChatToolResult>,
     replay: ChatReplay | undefined,
+    incomplete: boolean = false,
   ): Promise<void> {
     await this.conversations.append(run.conversationId, {
       role,
@@ -359,6 +384,7 @@ export class AgentLoop {
       toolResults,
       replay,
       at: this.clock.now().toISOString(),
+      incomplete: incomplete ? true : undefined,
     });
   }
 

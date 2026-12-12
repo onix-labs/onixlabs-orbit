@@ -43,6 +43,8 @@ import type { MailSignature } from '@shared/mail/mail-signature';
 import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { CalendarServerDialog } from '../calendar-server-dialog/calendar-server-dialog';
+import type { CalendarServerDialogData } from '../calendar-server-dialog/calendar-server-dialog-data';
 import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
 import { MailServerDialog } from '../mail-server-dialog/mail-server-dialog';
 import type { MailServerDialogData } from '../mail-server-dialog/mail-server-dialog-data';
@@ -180,8 +182,17 @@ export class AccountsSettings implements OnInit {
     await this.askForMailServer({});
   }
 
+  protected async addCalendarServer(): Promise<void> {
+    this.failure.set(undefined);
+    await this.askForCalendarServer({});
+  }
+
   protected async reconnect(account: ConnectedAccount): Promise<void> {
     this.failure.set(undefined);
+    if (account.provider === AccountProvider.CalDav) {
+      await this.askForCalendarServer({ accountId: account.id, email: account.email });
+      return;
+    }
     if (account.provider === AccountProvider.ICloud) {
       await this.askForICloudPassword({ accountId: account.id, email: account.email });
       return;
@@ -284,6 +295,19 @@ export class AccountsSettings implements OnInit {
         data,
         label: data.accountId === undefined ? 'Connect a mail account' : 'Sign in to your mail again',
         width: '40rem',
+      }).closed,
+    );
+    if (result !== undefined) {
+      this.report(result);
+    }
+  }
+
+  private async askForCalendarServer(data: CalendarServerDialogData): Promise<void> {
+    const result: SignInResult | undefined = await firstValueFrom(
+      this.dialogs.open<SignInResult, CalendarServerDialogData, CalendarServerDialog>(CalendarServerDialog, {
+        data,
+        label: data.accountId === undefined ? 'Connect a calendar account' : 'Sign in to your calendars again',
+        width: '36rem',
       }).closed,
     );
     if (result !== undefined) {
