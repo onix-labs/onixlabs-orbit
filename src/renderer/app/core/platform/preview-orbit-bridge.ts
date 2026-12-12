@@ -82,6 +82,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
         homePage: update.homePage ?? this.current.homePage,
         newTabShows: update.newTabShows ?? this.current.newTabShows,
         isSideStripShown: update.isSideStripShown ?? this.current.isSideStripShown,
+        isAssistantPanelShown: update.isAssistantPanelShown ?? this.current.isAssistantPanelShown,
+        assistantPanelWidth: update.assistantPanelWidth ?? this.current.assistantPanelWidth,
         hiddenParts: update.hiddenParts ?? this.current.hiddenParts,
         pagesFollowTheme: update.pagesFollowTheme ?? this.current.pagesFollowTheme,
         keepsRunningInMenuBar: update.keepsRunningInMenuBar ?? this.current.keepsRunningInMenuBar,

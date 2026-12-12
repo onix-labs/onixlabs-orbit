@@ -42,6 +42,7 @@ export function buildAppMenu(
   const isMac: boolean = platform === 'darwin';
   const appItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.App);
   const goItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.Go);
+  const viewItems: ReadonlyArray<AppMenuItem> = itemsOf(extensions, AppMenuSection.View);
   const tabs: ReadonlyArray<AppMenuItem> = Array.from(
     { length: 9 },
     (_unused: unknown, index: number): AppMenuItem => ({
@@ -126,6 +127,7 @@ export function buildAppMenu(
           command: AppCommand.ToggleSidePanel,
           accelerator: isMac ? 'Ctrl+Cmd+S' : 'Ctrl+Alt+S',
         },
+        ...viewItems,
         { role: 'togglefullscreen' },
         separator,
         { label: 'View Page Source', command: AppCommand.ViewSource, accelerator: 'Alt+CmdOrCtrl+U' },

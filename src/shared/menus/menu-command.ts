@@ -21,4 +21,9 @@ export enum MenuCommand {
   QuickAddTodo = 'quick-add-todo',
   /** Notes › Today's Note: opens today's daily note, making it first if need be. */
   TodaysNote = 'todays-note',
+  /**
+   * View › Show Assistant Panel: the assistant beside the part showing, or away again. With no window
+   * open, the assistant's own page opens instead.
+   */
+  ToggleAssistantPanel = 'toggle-assistant-panel',
 }

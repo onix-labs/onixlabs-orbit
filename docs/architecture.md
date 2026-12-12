@@ -184,7 +184,15 @@ The cross-part flows:
 In the windows, features don't import each other either. The shell (`app.ts`) places the
 browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
 strip; anything two parts use lives in `app/shared/` (the assistant's Ask button,
-`AssistantLauncher`, is there and sits in every part's header).
+`AssistantLauncher`, is there and sits in every part's header). The shell also places the
+assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
+part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
+panel, and the panel takes the request (that agent, the item as the question's chip). View › Show
+Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
+assistant's own page. Whether it is open and its width are settings, so it comes back as left in
+every window, and the browser's page (a view over the window) follows its tile's size, so nothing
+is under the panel. The page and the panel share the conversation display (`ConversationView`),
+each around its own `ChatStore`.
 
 ## The shell
 
@@ -759,6 +767,7 @@ and Linux).
 | ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
 | ⇧⌘A | Search tabs in every window |
 | ⌘, | Settings |
+| ⌥⌘A | Show or hide the assistant's panel beside the part |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
 | ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |

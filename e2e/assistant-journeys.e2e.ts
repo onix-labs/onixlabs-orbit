@@ -137,8 +137,12 @@ test('“summarise this” from an open email asks about that email', async (): 
     await orbit.window.getByTestId('message-row').filter({ hasText: 'Calm interfaces' }).click();
     await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Issue 142: Calm interfaces');
 
+    // The assistant opens beside the email, rather than in place of it.
     await orbit.window.getByTestId('ask-mail').click();
-    const chip: Locator = orbit.window.getByTestId('attachment-chip');
+    const panel: Locator = orbit.window.getByTestId('assistant-panel');
+    await expect(panel).toBeVisible();
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Issue 142: Calm interfaces');
+    const chip: Locator = panel.getByTestId('attachment-chip');
     await expect(chip).toContainText('Issue 142: Calm interfaces');
     await ask(orbit, 'Summarise this');
 

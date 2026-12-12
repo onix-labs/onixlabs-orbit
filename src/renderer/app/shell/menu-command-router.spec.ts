@@ -65,4 +65,16 @@ describe('MenuCommandRouter', (): void => {
     expect(router.url).toBe('/notes');
     expect(bridge.todos.quickAddShown).toEqual([true]);
   });
+
+  it('shows and hides the assistant panel, staying where it is', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    await router.navigateByUrl('/mail');
+    bridge.chooseMenuCommand(MenuCommand.ToggleAssistantPanel);
+    await settle();
+    expect(router.url).toBe('/mail');
+    await expect(bridge.settings.get()).resolves.toMatchObject({ isAssistantPanelShown: true });
+    bridge.chooseMenuCommand(MenuCommand.ToggleAssistantPanel);
+    await settle();
+    await expect(bridge.settings.get()).resolves.toMatchObject({ isAssistantPanelShown: false });
+  });
 });
