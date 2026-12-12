@@ -2,6 +2,7 @@ import type { Todo } from '@shared/todos/todo';
 import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { TodoField } from '../todo-field';
+import { matchSteps } from './match-steps';
 import type { RemoteTodo } from './remote-todo';
 
 /**
@@ -34,5 +35,7 @@ export function withRemoteField(todo: Todo, field: TodoField, remote: RemoteTodo
       };
     case TodoField.Tags:
       return { ...todo, tags: remote.tags ?? [] };
+    case TodoField.Steps:
+      return { ...todo, steps: matchSteps(todo.steps, remote.steps ?? []) };
   }
 }

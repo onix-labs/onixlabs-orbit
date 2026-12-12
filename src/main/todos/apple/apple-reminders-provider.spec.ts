@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { RemotePull } from '../sync/remote-pull';
 import { RemoteTodoMissingError } from '../sync/remote-todo-missing-error';
 import { TodoSyncError } from '../sync/todo-sync-error';
+import { TodoField } from '../todo-field';
 import { FakeClock } from '../testing/fake-clock';
 import { AppleRemindersProvider } from './apple-reminders-provider';
 import type { AppleReminder } from './apple-reminder';
@@ -167,7 +168,45 @@ describe('AppleRemindersProvider', (): void => {
 
   it('reports a reminder that is gone', async (): Promise<void> => {
     runner.answer = JSON.stringify({ missing: true, id: 'r9' });
-    await expect(provider.update({ remoteListId: 'list-1' }, 'r9', todo)).rejects.toThrow(RemoteTodoMissingError);
+    await expect(
+      provider.update({ remoteListId: 'list-1' }, 'r9', todo, new Set<TodoField>([TodoField.Title])),
+    ).rejects.toThrow(RemoteTodoMissingError);
+  });
+
+  it('writes only the properties of the fields that changed', async (): Promise<void> => {
+    runner.answer = JSON.stringify({ missing: false, id: 'r1' });
+
+    await provider.update(
+      { remoteListId: 'list-1' },
+      'r1',
+      todo,
+      new Set<TodoField>([TodoField.Due, TodoField.Priority]),
+    );
+
+    expect(runner.calls[0]?.[1]).toEqual({
+      listId: 'list-1',
+      reminderId: 'r1',
+      fields: { priority: 5, allDayDueDate: '2026-11-23', dueDate: null },
+    });
+  });
+
+  it('says what stays in Orbit, as the list settings show', (): void => {
+    expect(provider.fields.has(TodoField.Repeat)).toBe(false);
+    expect(provider.fields.has(TodoField.Tags)).toBe(false);
+    expect(provider.fields.has(TodoField.Steps)).toBe(false);
+    expect(provider.limits).toContain('Repeats, steps, tags');
+  });
+
+  it('waits for a second pull to agree before believing a full list has emptied', async (): Promise<void> => {
+    runner.answer = JSON.stringify({ missing: false, reminders: [reminder({ id: 'r1' }), reminder({ id: 'r2' })] });
+    const first: RemotePull = await provider.pull({ remoteListId: 'list-1' }, undefined);
+    runner.answer = JSON.stringify({ missing: false, reminders: [] });
+
+    const blip: RemotePull = await provider.pull({ remoteListId: 'list-1' }, first.nextToken);
+    const confirmed: RemotePull = await provider.pull({ remoteListId: 'list-1' }, blip.nextToken);
+
+    expect(blip.deletedIds).toEqual([]);
+    expect([...confirmed.deletedIds].sort()).toEqual(['r1', 'r2']);
   });
 });
 
