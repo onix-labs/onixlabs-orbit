@@ -39,6 +39,7 @@ import type { Clock } from './time/clock';
 import { SystemClock } from './time/system-clock';
 import { BackgroundAllowance } from './usage/background-allowance';
 import { BackgroundBudgetStore } from './usage/background-budget-store';
+import { ModelPriceBook } from './usage/model-price-book';
 import { UsageStore } from './usage/usage-store';
 
 const ollamaUrl: string = 'http://127.0.0.1:11434';
@@ -86,7 +87,8 @@ export class AiModule extends FeatureModule {
     const conversations: ConversationStore = new ConversationStore(context.database, clock);
     const suggestions: SuggestionStore = new SuggestionStore(context.database, ids, clock);
     const activity: ActivityLog = new ActivityLog(context.database, clock);
-    const usage: UsageStore = new UsageStore(context.database, clock);
+    const prices: ModelPriceBook = new ModelPriceBook(context.database);
+    const usage: UsageStore = new UsageStore(context.database, clock, prices);
     const allowance: BackgroundAllowance = new BackgroundAllowance(
       new BackgroundBudgetStore(context.database),
       usage,
@@ -154,6 +156,7 @@ export class AiModule extends FeatureModule {
       allowance,
       ollama,
       new ElectronFileSaver(),
+      prices,
     ).register(context.ipc);
   }
 

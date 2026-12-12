@@ -1,3 +1,4 @@
+import { AssistantPanelWidths } from './assistant-panel-widths';
 import { ColorScheme } from './color-scheme';
 import { NewTabShows } from './new-tab-shows';
 import type { OrbitSettings } from './orbit-settings';
@@ -10,6 +11,8 @@ export const defaultSettings: OrbitSettings = {
   homePage: 'https://duckduckgo.com/',
   newTabShows: NewTabShows.NewTabPage,
   isSideStripShown: true,
+  isAssistantPanelShown: false,
+  assistantPanelWidth: AssistantPanelWidths.Default,
   hiddenParts: [],
   pagesFollowTheme: true,
   keepsRunningInMenuBar: true,

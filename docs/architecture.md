@@ -184,7 +184,15 @@ The cross-part flows:
 In the windows, features don't import each other either. The shell (`app.ts`) places the
 browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
 strip; anything two parts use lives in `app/shared/` (the assistant's Ask button,
-`AssistantLauncher`, is there and sits in every part's header).
+`AssistantLauncher`, is there and sits in every part's header). The shell also places the
+assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
+part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
+panel, and the panel takes the request (that agent, the item as the question's chip). View › Show
+Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
+assistant's own page. Whether it is open and its width are settings, so it comes back as left in
+every window, and the browser's page (a view over the window) follows its tile's size, so nothing
+is under the panel. The page and the panel share the conversation display (`ConversationView`),
+each around its own `ChatStore`.
 
 ## The shell
 
@@ -615,7 +623,13 @@ the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Remin
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
-this computer's clock with the service's.
+this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
+Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
+`limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
+service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new
+one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
+holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
 Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
@@ -726,6 +740,19 @@ it, so a damaged database never loses the way to its backups).
   free, unpriced models count at the dearest rate). Once reached, agents don't wake and a woken run
   stops before its next call; chat is never blocked, only told. Today's spend shows beneath the
   assistant's navigation.
+- **Models and prices**: `src/main/ai/catalogue/model-catalogue.ts` is the one dated data file of
+  list prices and context-window families; every model a preset suggests has an entry (priced, or
+  deliberately "price unknown"), which a test checks. Orbit never fetches prices. A service's own
+  model list, and the limits it reports (Anthropic reports each model's window and longest answer),
+  are asked for only when the user tests a connection or presses "Check for new models", and win
+  over the catalogue. Prices the user enters (Usage › Model prices) win over listed ones.
+- **A model per conversation**: the Model menu above every conversation (`ModelPicker` in
+  `ConversationView`, so the page and the side panel both have it, fed by `ChatStore` and
+  `ModelMenu`) picks from the agent's connection; the choice is saved with the
+  conversation and used by Continue, Edit and Try again. A model the connection no longer offers
+  falls back to its default.
+- **First-run setup** (`SetupGuide`, in `ConversationView`): offered while no AI is connected —
+  service, key, test, which agents to switch on, and a first question.
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.
@@ -753,6 +780,7 @@ and Linux).
 | ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
 | ⇧⌘A | Search tabs in every window |
 | ⌘, | Settings |
+| ⌥⌘A | Show or hide the assistant's panel beside the part |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
 | ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |

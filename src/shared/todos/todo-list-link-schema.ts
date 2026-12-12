@@ -15,4 +15,5 @@ export const todoListLinkSchema: ZodType<TodoListLink> = z.strictObject({
   linkedAt: z.iso.datetime({ offset: true }),
   lastSyncedAt: z.iso.datetime({ offset: true }).optional(),
   lastError: z.string().max(2000).optional(),
+  waiting: z.int().min(0).optional(),
 });

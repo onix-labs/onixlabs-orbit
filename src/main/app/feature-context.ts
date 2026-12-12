@@ -14,6 +14,7 @@ import type { AccountsSlot } from './accounts-slot';
 import type { AppWindows } from '../windows/app-windows';
 import type { AppBadgeTotals } from '../dock/app-badge-totals';
 import type { DefaultApps } from '../system/default-apps';
+import type { IncomingFiles } from '../system/incoming-files';
 import type { IncomingLinks } from '../system/incoming-links';
 
 /**
@@ -44,6 +45,8 @@ export interface FeatureContext {
   readonly badges: AppBadgeTotals;
   /** Links other apps hand Orbit; each part takes the schemes it handles (`https:`, `mailto:`). */
   readonly incomingLinks: IncomingLinks;
+  /** Files the user opens with Orbit from Finder or the Dock; each part takes the kinds it opens. */
+  readonly incomingFiles: IncomingFiles;
   /** Whether Orbit is the computer's app for a kind of link, and making it so. */
   readonly defaultApps: DefaultApps;
   readonly logger: AppLogger;

@@ -15,4 +15,6 @@ export interface TodoLinkServiceInfo {
   readonly accounts: ReadonlyArray<TodoLinkAccount>;
   /** Why it is unavailable, or what to know before linking. */
   readonly note?: string | undefined;
+  /** What stays in Orbit alone with this service, and why. */
+  readonly limits?: string | undefined;
 }

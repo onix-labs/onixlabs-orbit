@@ -361,6 +361,15 @@ describe('TabManager', (): void => {
       expect(tabs.activeTab?.url).toBe('https://second.example/');
     });
 
+    it('opens a page from the Mac’s disk only as a file the user opened, never as any other link', (): void => {
+      tabs.ensureTab();
+      expect(tabs.openUrl('file:///Users/me/page.html', false)).toBeUndefined();
+      tabs.openWhenReady('file:///Users/me/page.html');
+      tabs.openWhenReady('file:///etc/passwd');
+      expect(urls()).toEqual(['https://home.example/', 'file:///Users/me/page.html']);
+      expect(tabs.activeTab?.url).toBe('file:///Users/me/page.html');
+    });
+
     describe('sleeping tabs', (): void => {
       const history: TabHistory = {
         entries: [

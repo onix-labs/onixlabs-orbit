@@ -15,4 +15,5 @@ export const todoLinkServiceInfoSchema: ZodType<TodoLinkServiceInfo> = z.strictO
   needsAccount: z.boolean(),
   accounts: z.array(z.strictObject({ id: todoAccountIdSchema, email: z.string(), displayName: z.string() })),
   note: z.string().optional(),
+  limits: z.string().optional(),
 });

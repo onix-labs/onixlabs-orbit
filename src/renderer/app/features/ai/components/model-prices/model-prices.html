@@ -1,0 +1,50 @@
+<ul class="prices" data-testid="model-prices">
+  @for (price of prices(); track price.model) {
+    <li class="prices__row" [attr.data-testid]="'model-price-' + price.model">
+      <code class="prices__model">{{ price.model }}</code>
+      @if (editing() === price.model) {
+        <form class="prices__form" [formGroup]="form" (ngSubmit)="save(price.model)">
+          <pebble-text-field label="$ per million in" [type]="number" formControlName="input" data-testid="price-in" />
+          <pebble-text-field
+            label="$ per million out"
+            [type]="number"
+            formControlName="output"
+            data-testid="price-out"
+          />
+          <div class="prices__actions">
+            <button type="submit" pebble-button [variant]="primary" [size]="small" data-testid="save-price">
+              Save
+            </button>
+            <button type="button" pebble-button [variant]="ghost" [size]="small" (click)="cancel()">Cancel</button>
+          </div>
+          @if (error(); as message) {
+            <p class="prices__error" data-testid="price-error">{{ message }}</p>
+          }
+        </form>
+      } @else {
+        <span class="prices__price" data-testid="price-text">{{ describe(price) }}</span>
+        @if (price.source !== local) {
+          <div class="prices__actions">
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              data-testid="edit-price"
+              (click)="edit(price)"
+            >
+              {{ price.inputPerMillion === undefined ? 'Enter price' : 'Change' }}
+            </button>
+            @if (price.source === user) {
+              <button type="button" pebble-button [variant]="ghost" [size]="small" (click)="forget(price.model)">
+                Use the listed price
+              </button>
+            }
+          </div>
+        }
+      }
+    </li>
+  } @empty {
+    <li class="prices__empty">Models appear here once an AI is connected.</li>
+  }
+</ul>

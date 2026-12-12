@@ -12,4 +12,9 @@ export interface SendMessageRequest {
   readonly text: string;
   /** What the user is looking at, when the question is about it; absent when nothing is attached. */
   readonly attached?: AttachedItem | undefined;
+  /**
+   * The model to answer with, from the agent's connection; it stays the conversation's model. Absent
+   * keeps the conversation's, or for a new one the agent's.
+   */
+  readonly model?: string | undefined;
 }

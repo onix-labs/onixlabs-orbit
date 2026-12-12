@@ -11,6 +11,10 @@ export interface OrbitSettings {
   readonly newTabShows: NewTabShows;
   /** Whether the side strip of parts and docked apps shows, from the title strip's toggle. */
   readonly isSideStripShown: boolean;
+  /** Whether the assistant's panel shows beside the part being used, from View › Show Assistant Panel. */
+  readonly isAssistantPanelShown: boolean;
+  /** How wide the assistant's panel is, in CSS pixels (see `AssistantPanelWidths`). */
+  readonly assistantPanelWidth: number;
   /** The parts hidden from the side strip, from Settings › Appearance. */
   readonly hiddenParts: ReadonlyArray<OptionalPart>;
   /**

@@ -122,6 +122,60 @@ describe('AssistantEngine', (): void => {
     ]);
   });
 
+  it('answers with the model chosen for a conversation, and keeps it for the conversation', async (): Promise<void> => {
+    await connections.update({
+      id: connection.id,
+      label: 'Ollama',
+      baseUrl: 'http://127.0.0.1:11434',
+      apiKey: undefined,
+      models: ['llama3.2:3b', 'qwen3:8b'],
+      defaultModel: 'llama3.2:3b',
+    });
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: connection.id,
+      model: undefined,
+      backgroundModel: undefined,
+    });
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('One'), scriptedText('Two')]);
+    factory.provider = provider;
+
+    const id: ConversationId = await engine.send({
+      conversationId: undefined,
+      agent: OrbitPartName.Mail,
+      text: 'Hi',
+      model: 'qwen3:8b',
+    });
+    await waitUntil(finished);
+    bed.notifier.events.length = 0;
+    await engine.send({ conversationId: id, agent: OrbitPartName.Mail, text: 'Again' });
+    await waitUntil(finished);
+
+    expect(provider.requests.map((request: { model: string }): string => request.model)).toEqual([
+      'qwen3:8b',
+      'qwen3:8b',
+    ]);
+    await expect(engine.list(OrbitPartName.Mail)).resolves.toEqual([expect.objectContaining({ model: 'qwen3:8b' })]);
+  });
+
+  it('falls back to the connection’s default when a chosen model is no longer offered', async (): Promise<void> => {
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: connection.id,
+      model: 'llama2:retired',
+      backgroundModel: undefined,
+    });
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hello!')]);
+    factory.provider = provider;
+
+    await engine.send({ conversationId: undefined, agent: OrbitPartName.Mail, text: 'Hi' });
+    await waitUntil(finished);
+
+    expect(provider.requests[0]?.model).toBe('llama3.2:3b');
+  });
+
   it('lets an agent stopped at its step limit continue where it left off', async (): Promise<void> => {
     await agents.update({
       part: OrbitPartName.Mail,
@@ -189,6 +243,14 @@ describe('AssistantEngine', (): void => {
   });
 
   it('wakes an agent into a suggestion that goes through the gate when accepted', async (): Promise<void> => {
+    await connections.update({
+      id: connection.id,
+      label: 'Ollama',
+      baseUrl: 'http://127.0.0.1:11434',
+      apiKey: undefined,
+      models: ['llama3.2:3b', 'llama3.2:1b'],
+      defaultModel: 'llama3.2:3b',
+    });
     await agents.update({
       part: OrbitPartName.Mail,
       enabled: true,

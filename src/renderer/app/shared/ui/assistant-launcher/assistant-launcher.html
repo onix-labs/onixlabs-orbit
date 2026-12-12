@@ -1,15 +1,14 @@
-<a
+<button
+  type="button"
   pebble-button
   class="launcher"
   [size]="small"
   [variant]="ghost"
-  [routerLink]="commands"
-  [queryParams]="{ agent: part() }"
   [title]="hint()"
   [attr.aria-label]="hint()"
   [attr.data-testid]="'ask-' + part()"
-  (click)="handOver()"
+  (click)="ask()"
 >
   <pebble-icon name="sparkles" />
   Ask
-</a>
+</button>

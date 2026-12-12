@@ -14,4 +14,6 @@ export interface ConversationSummary {
   /** Whether the start of it has been shortened to fit the model. */
   readonly isShortened: boolean;
   readonly isRunning: boolean;
+  /** The model chosen for this conversation; absent uses the agent's. */
+  readonly model?: string | undefined;
 }

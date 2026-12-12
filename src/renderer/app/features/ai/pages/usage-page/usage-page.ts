@@ -26,11 +26,14 @@ import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
 import { Stat } from '@pebble/components/stat/stat';
+import type { ModelPriceInfo } from '@shared/ai/model-price-info';
+import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
 import type { UsageRow } from '@shared/ai/usage-row';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiShell } from '../../components/ai-shell/ai-shell';
+import { ModelPrices } from '../../components/model-prices/model-prices';
 import { AssistantState } from '../../services/assistant-state';
 import { describeBackgroundSpend } from '../../services/describe-background-spend';
 import { formatCost } from '../../services/format-cost';
@@ -45,7 +48,8 @@ const units: ReadonlyMap<string, BudgetUnit> = new Map<string, BudgetUnit>(
 /**
  * Tokens in and out per day, provider, model and agent, and what they cost: as the provider
  * reported it, or estimated from list prices and marked as an estimate. Also the background budget:
- * the most agents may spend by themselves each day and month, and what they have spent today.
+ * the most agents may spend by themselves each day and month, and what they have spent today. And
+ * what each connected model costs, where the user can enter a price Orbit's list does not have.
  */
 @Component({
   selector: 'app-usage-page',
@@ -55,6 +59,7 @@ const units: ReadonlyMap<string, BudgetUnit> = new Map<string, BudgetUnit>(
     Card,
     DecimalPipe,
     EmptyState,
+    ModelPrices,
     Notice,
     ReactiveFormsModule,
     SegmentedControl,
@@ -69,6 +74,7 @@ const units: ReadonlyMap<string, BudgetUnit> = new Map<string, BudgetUnit>(
 export class UsagePage implements OnInit {
   protected readonly days: WritableSignal<string> = signal<string>('7');
   protected readonly rows: WritableSignal<ReadonlyArray<UsageRow>> = signal<ReadonlyArray<UsageRow>>([]);
+  protected readonly prices: WritableSignal<ReadonlyArray<ModelPriceInfo>> = signal<ReadonlyArray<ModelPriceInfo>>([]);
   protected readonly dayOptions: ReadonlyArray<SegmentedOption> = [
     { value: '7', label: '7 days' },
     { value: '30', label: '30 days' },
@@ -137,6 +143,7 @@ export class UsagePage implements OnInit {
 
   public ngOnInit(): void {
     void this.reload();
+    void this.reloadPrices();
     void this.state.start();
   }
 
@@ -157,6 +164,10 @@ export class UsagePage implements OnInit {
     this.budgetSaved.set(true);
   }
 
+  protected async setPrice(request: SetModelPriceRequest): Promise<void> {
+    this.prices.set(await this.bridge.ai.setModelPrice(request));
+  }
+
   protected async choose(value: string): Promise<void> {
     this.days.set(value);
     await this.reload();
@@ -172,6 +183,10 @@ export class UsagePage implements OnInit {
 
   protected cost(row: UsageRow): string {
     return formatCost(row.cost, row.costIsEstimate);
+  }
+
+  private async reloadPrices(): Promise<void> {
+    this.prices.set(await this.bridge.ai.listModelPrices());
   }
 
   private async reload(): Promise<void> {

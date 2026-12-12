@@ -59,6 +59,7 @@ describe('ListSettingsDialog', (): void => {
     select.dispatchEvent(new Event('change'));
     await settle();
     expect(inOverlay('service-note').textContent).toContain('Experimental');
+    expect(inOverlay('service-limits').textContent).toContain('Repeats, steps, tags');
     inOverlay('link-list').click();
     await settle();
     expect(store.lists().find((list: TodoListSummary): boolean => list.name === 'Work')?.link?.service).toBe(
@@ -71,6 +72,9 @@ describe('ListSettingsDialog', (): void => {
   it('shows a linked list’s service, and only offers others to move to', async (): Promise<void> => {
     await open('Shopping');
     expect(inOverlay('link-status').textContent).toContain('Microsoft To Do');
+    expect(inOverlay('link-status').textContent).toContain('Last synced');
+    expect(inOverlay('link-waiting').textContent).toContain('Nothing is waiting');
+    expect(inOverlay('link-limits').textContent).toContain('Priority');
     const options: ReadonlyArray<string> = [...inOverlay('link-service').querySelectorAll('option')].map(
       (option: HTMLOptionElement): string => option.textContent.trim(),
     );

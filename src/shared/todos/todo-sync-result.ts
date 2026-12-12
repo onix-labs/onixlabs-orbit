@@ -9,7 +9,7 @@ export interface TodoSyncResult {
   readonly pulled: number;
   /** To-dos created, changed or deleted at the service from Orbit. */
   readonly pushed: number;
-  /** To-dos deleted at the service, kept in Orbit as completed and archived. */
-  readonly archived: number;
+  /** To-dos deleted at the service, and so deleted in Orbit. */
+  readonly deleted: number;
   readonly syncedAt: string;
 }
