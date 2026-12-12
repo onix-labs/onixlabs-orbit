@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, type OnInit, type Signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  type OnInit,
+  type Signal,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -18,6 +26,7 @@ import { NoteScope } from '@shared/notes/note-scope';
 import type { NoteSummary } from '@shared/notes/note-summary';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
+import type { NoteTemplate } from '@shared/notes/note-template';
 import type { TagCount } from '@shared/notes/tag-count';
 import { formatBytes } from '@shared/downloads/format-bytes';
 import type { AttachmentUsage } from '@shared/notes/attachment-usage';
@@ -29,6 +38,7 @@ import { NoteAttachments } from '../../services/note-attachments';
 import { NotesStore } from '../../services/notes-store';
 import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
 import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
+import { TemplateSheet } from '../template-sheet/template-sheet';
 
 /**
  * The first pane: the everyday list, the archive and the trash, pinned notes, the notebook tree
@@ -36,7 +46,7 @@ import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-dat
  */
 @Component({
   selector: 'app-notes-sidebar',
-  imports: [Button, Icon, Menu, MenuDivider, MenuItem, MenuTrigger, NavItem, ScrollArea, Tooltip],
+  imports: [Button, Icon, Menu, MenuDivider, MenuItem, MenuTrigger, NavItem, ScrollArea, TemplateSheet, Tooltip],
   templateUrl: './notes-sidebar.html',
   styleUrl: './notes-sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +62,8 @@ export class NotesSidebar implements OnInit {
   protected readonly openId: Signal<NoteId | undefined>;
   /** "3 attached files, 4.2 MB", or nothing before the figure arrives or while there are none. */
   protected readonly usage: Signal<string>;
+  protected readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
+  protected readonly templatesOpen: WritableSignal<boolean> = signal<boolean>(false);
 
   public constructor(
     private readonly store: NotesStore,
@@ -63,6 +75,7 @@ export class NotesSidebar implements OnInit {
     this.pinned = store.pinned;
     this.tree = store.notebookTree;
     this.tags = store.tags;
+    this.templates = store.templates;
     this.openId = computed<NoteId | undefined>((): NoteId | undefined => store.current()?.id);
     this.usage = computed<string>((): string => {
       const usage: AttachmentUsage | undefined = attachments.usage();
@@ -101,6 +114,10 @@ export class NotesSidebar implements OnInit {
 
   protected async create(): Promise<void> {
     await this.store.create();
+  }
+
+  protected async createFromTemplate(id: number): Promise<void> {
+    await this.store.createFromTemplate(id);
   }
 
   protected async newNotebook(parent?: Notebook): Promise<void> {

@@ -22,6 +22,14 @@ import { emptyTrashContract } from '@shared/ipc/contracts/empty-trash-contract';
 import { exportNoteContract } from '@shared/ipc/contracts/export-note-contract';
 import { exportNotesContract } from '@shared/ipc/contracts/export-notes-contract';
 import { printNoteContract } from '@shared/ipc/contracts/print-note-contract';
+import { createFromTemplateContract } from '@shared/ipc/contracts/create-from-template-contract';
+import { deleteTemplateContract } from '@shared/ipc/contracts/delete-template-contract';
+import { listTemplatesContract } from '@shared/ipc/contracts/list-templates-contract';
+import { saveTemplateContract } from '@shared/ipc/contracts/save-template-contract';
+import type { CreateFromTemplateRequest } from '@shared/notes/create-from-template-request';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import type { SaveTemplateRequest } from '@shared/notes/save-template-request';
+import type { TemplateRequest } from '@shared/notes/template-request';
 import { findNoteContract } from '@shared/ipc/contracts/find-note-contract';
 import { getNoteContract } from '@shared/ipc/contracts/get-note-contract';
 import { getRevisionContract } from '@shared/ipc/contracts/get-revision-contract';
@@ -119,6 +127,10 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const exportNotes: Invoker<ExportNotesRequest, ExportResult | undefined> = createInvoker(port, exportNotesContract);
   const exportNote: Invoker<ExportNoteRequest, ExportResult | undefined> = createInvoker(port, exportNoteContract);
   const printNote: Invoker<NoteRequest, boolean> = createInvoker(port, printNoteContract);
+  const listTemplates: Invoker<undefined, ReadonlyArray<NoteTemplate>> = createInvoker(port, listTemplatesContract);
+  const saveTemplate: Invoker<SaveTemplateRequest, NoteTemplate> = createInvoker(port, saveTemplateContract);
+  const deleteTemplate: Invoker<TemplateRequest, boolean> = createInvoker(port, deleteTemplateContract);
+  const createFromTemplate: Invoker<CreateFromTemplateRequest, Note> = createInvoker(port, createFromTemplateContract);
   const onNotesChanged: Subscriber<NotesChanged> = createSubscriber(port, notesChangedContract);
   const getMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, getNotesMirrorContract);
   const chooseMirrorFolder: Invoker<undefined, NotesMirrorStatus> = createInvoker(
@@ -169,6 +181,10 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     exportNotes: async (request: ExportNotesRequest): Promise<ExportResult | undefined> => exportNotes(request),
     exportNote: async (request: ExportNoteRequest): Promise<ExportResult | undefined> => exportNote(request),
     printNote: async (request: NoteRequest): Promise<boolean> => printNote(request),
+    listTemplates: async (): Promise<ReadonlyArray<NoteTemplate>> => listTemplates(undefined),
+    saveTemplate: async (request: SaveTemplateRequest): Promise<NoteTemplate> => saveTemplate(request),
+    deleteTemplate: async (request: TemplateRequest): Promise<boolean> => deleteTemplate(request),
+    createFromTemplate: async (request: CreateFromTemplateRequest): Promise<Note> => createFromTemplate(request),
     onChanged: (listener: NotesChangedListener): Unsubscribe => onNotesChanged(listener),
     getMirror: async (): Promise<NotesMirrorStatus> => getMirror(undefined),
     chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),

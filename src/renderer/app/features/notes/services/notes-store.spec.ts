@@ -3,6 +3,7 @@ import type { Note } from '@shared/notes/note';
 import { NoteScope } from '@shared/notes/note-scope';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
 import type { Notebook } from '@shared/notes/notebook';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -134,6 +135,20 @@ describe('NotesStore', (): void => {
     store.edit({ body: '# Welcome to Notes\n\nPrinted as typed' });
     await store.printNote();
     expect(bridge.notes.requests.slice(-2)).toEqual(['updateNote', 'printNote']);
+  });
+
+  it('starts a note from a template, and keeps the open note as one', async (): Promise<void> => {
+    expect(store.templates().map((template: NoteTemplate): string => template.name)).toEqual([
+      'Daily log',
+      'Meeting notes',
+    ]);
+    await store.createFromTemplate(store.templates()[1]?.id ?? never());
+    expect(store.current()?.title).toMatch(/^Meeting: /);
+    expect(store.current()?.tags).toEqual(['meeting']);
+
+    await store.saveAsTemplate('Weekly review');
+
+    expect(store.templates().map((template: NoteTemplate): string => template.name)).toContain('Weekly review');
   });
 
   function never(): never {

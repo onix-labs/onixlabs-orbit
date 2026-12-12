@@ -20,6 +20,7 @@ import { NoteScope } from '@shared/notes/note-scope';
 import { NoteSort } from '@shared/notes/note-sort';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotesChanged } from '@shared/notes/notes-changed';
@@ -61,6 +62,7 @@ export class NotesStore {
   public readonly draft: Signal<NoteDraft | undefined>;
   public readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   public readonly isLoaded: Signal<boolean>;
+  public readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
   public readonly mode: WritableSignal<EditorMode> = signal<EditorMode>(EditorMode.Split);
   public readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
 
@@ -83,6 +85,7 @@ export class NotesStore {
   private readonly openDraft: WritableSignal<NoteDraft | undefined> = signal<NoteDraft | undefined>(undefined);
   private readonly linksHere: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly allTemplates: WritableSignal<ReadonlyArray<NoteTemplate>> = signal<ReadonlyArray<NoteTemplate>>([]);
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private listRequest: number = 0;
@@ -109,6 +112,7 @@ export class NotesStore {
     this.draft = this.openDraft.asReadonly();
     this.backlinks = this.linksHere.asReadonly();
     this.isLoaded = this.loaded.asReadonly();
+    this.templates = this.allTemplates.asReadonly();
   }
 
   public async start(): Promise<void> {
@@ -121,7 +125,7 @@ export class NotesStore {
     this.unsubscribeRenames = this.bridge.notes.onLinksRenamed((renamed: LinksRenamed): void => {
       this.offerUndoRename(renamed);
     });
-    await this.refresh();
+    await Promise.all([this.refresh(), this.loadTemplates()]);
     this.loaded.set(true);
     const resume: NoteId | undefined = this.resumeId ?? this.listed()[0]?.id;
     this.resumeId = undefined;
@@ -261,6 +265,44 @@ export class NotesStore {
     });
     this.show(note);
     await this.loadNotes();
+  }
+
+  /** Starts a new note from a template, in the notebook being shown. */
+  public async createFromTemplate(templateId: number): Promise<void> {
+    const filter: NoteFilter = this.currentFilter();
+    if (filter.scope !== NoteScope.All || filter.tag !== undefined) {
+      this.currentFilter.set(everyday);
+    }
+    await this.leave();
+    try {
+      const note: Note = await this.bridge.notes.createFromTemplate({ templateId, notebookId: filter.notebookId });
+      this.show(note);
+    } catch {
+      this.toasts.show('That template no longer exists.', Intent.Warning);
+      await this.loadTemplates();
+    }
+    await this.loadNotes();
+  }
+
+  /** Keeps the open note, as it is now, as a template of this name. */
+  public async saveAsTemplate(name: string): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    const template: NoteTemplate = await this.bridge.notes.saveTemplate({ noteId: note.id, name });
+    this.toasts.show(`Saved “${template.name}” as a template.`, Intent.Success);
+    await this.loadTemplates();
+  }
+
+  public async deleteTemplate(id: number): Promise<void> {
+    await this.bridge.notes.deleteTemplate({ id });
+    await this.loadTemplates();
+  }
+
+  public async loadTemplates(): Promise<void> {
+    this.allTemplates.set(await this.bridge.notes.listTemplates());
   }
 
   public edit(patch: DraftPatch): void {

@@ -1,5 +1,29 @@
 import type { Migration } from '../storage/migration';
 
+const sqlNow: string = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+const meetingNotes: string = [
+  '# Meeting: {{today}}',
+  '',
+  '**Who:**',
+  '',
+  '## Agenda',
+  '',
+  '- ',
+  '',
+  '## Notes',
+  '',
+  '## Actions',
+  '',
+  '- [ ] ',
+  '',
+].join('\n');
+const dailyLog: string = ['# {{today}}', '', '## Plan', '', '- [ ] ', '', '## Notes', '', '## Done', ''].join('\n');
+
+/** A text as an SQL literal, for the few rows a migration starts a table with. */
+function sqlText(text: string): string {
+  return `'${text.replaceAll("'", "''")}'`;
+}
+
 /**
  * The notes part's migrations (versions 500–599). Released migrations are never edited.
  *
@@ -18,6 +42,8 @@ import type { Migration } from '../storage/migration';
  * - `notes_links.target_id` is the note a link points at, found by title when the link is first
  *   written (or chosen among notes with one title) and kept after: renaming the note leaves its
  *   links attached, and the text `[[Title]]` in each linking note is brought up to date.
+ * - `notes_templates` holds the shapes new notes can start from, unique by name regardless of case
+ *   (`name_key`), with `{{date}}`, `{{today}}` and `{{time}}` filled in when a note is made.
  */
 export const notesMigrations: ReadonlyArray<Migration> = [
   {
@@ -105,6 +131,25 @@ export const notesMigrations: ReadonlyArray<Migration> = [
         SELECT n.id FROM notes n WHERE n.title_key = notes_links.target_key AND n.state != 'trashed'
         AND n.id != notes_links.source_id ORDER BY n.state = 'active' DESC, n.updated_at DESC LIMIT 1
       )`,
+    ],
+  },
+  {
+    version: 503,
+    description: 'Notes: templates for new notes, starting with meeting notes and a daily log',
+    statements: [
+      `CREATE TABLE notes_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        tags TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `INSERT INTO notes_templates (name, name_key, title, body, tags, created_at, updated_at) VALUES
+        ('Meeting notes', 'meeting notes', '', ${sqlText(meetingNotes)}, '["meeting"]', ${sqlNow}, ${sqlNow}),
+        ('Daily log', 'daily log', '', ${sqlText(dailyLog)}, '["daily"]', ${sqlNow}, ${sqlNow})`,
     ],
   },
 ];

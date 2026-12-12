@@ -33,6 +33,9 @@ import { NotebookStore } from './storage/notebook-store';
 import { NotesRowMapper } from './storage/notes-row-mapper';
 import { RevisionStore } from './storage/revision-store';
 import { SystemClock } from './system-clock';
+import { NoteTemplateHandlers } from './templates/note-template-handlers';
+import { NoteTemplates } from './templates/note-templates';
+import { TemplateStore } from './storage/template-store';
 import { TrashPurger } from './trash-purger';
 
 /**
@@ -88,6 +91,9 @@ export class NotesModule extends FeatureModule {
       join(folder, 'import'),
     );
     new NotesHandlers(service, transfer).register(context.ipc);
+    new NoteTemplateHandlers(new NoteTemplates(new TemplateStore(context.database, rows), service, clock)).register(
+      context.ipc,
+    );
     new NotesActions(service).register(context.actions);
     new NoteWithPicturesAction(service).register(context.actions);
     new AttachmentHandlers(
