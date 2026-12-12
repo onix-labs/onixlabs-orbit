@@ -235,7 +235,9 @@ export class MailPage implements OnInit {
     private readonly bridge: OrbitBridge,
     formBuilder: NonNullableFormBuilder,
   ) {
-    this.openEmail = computed<AttachedItem | undefined>((): AttachedItem | undefined => attachedEmail(store.message()));
+    this.openEmail = computed<AttachedItem | undefined>((): AttachedItem | undefined =>
+      attachedEmail(store.shownMessage()),
+    );
     this.shown = computed<string>((): string => {
       const view: ListView = store.view();
       if (view.isUnreadOnly) {

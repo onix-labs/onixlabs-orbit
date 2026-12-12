@@ -57,6 +57,20 @@ describe('MailStore', (): void => {
     expect(await bridge.mail.getUnreadCount()).toBe(before - 1);
   });
 
+  it('names the message being opened as the one shown, never the one before it', async (): Promise<void> => {
+    await store.open(row('Dinner').latest);
+    const next: MailMessageSummary = row('Q4 roadmap').latest;
+
+    const opening: Promise<void> = store.open(next);
+
+    // Still loading: the previous message is in the reading pane's data, but not "shown".
+    expect(store.message()?.subject).toBe('Dinner on Saturday?');
+    expect(store.shownMessage()?.id).toBe(next.id);
+    await opening;
+    expect(store.shownMessage()?.id).toBe(next.id);
+    expect(store.shownMessage()).toBe(store.message());
+  });
+
   it('moves through the list with next and previous', async (): Promise<void> => {
     await store.openNext();
     const first: string | undefined = store.message()?.id;
