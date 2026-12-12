@@ -1,0 +1,59 @@
+<pebble-card data-testid="quick-add-shortcut-settings">
+  <h2 class="shortcut__section">Quick add from anywhere</h2>
+  <p class="shortcut__lead">
+    A shortcut that opens a small window over whatever app you are in, to add a to-do the way quick add reads it. Enter
+    adds it and you are back where you were. File › Quick Add To-do does the same inside Orbit.
+  </p>
+  @if (state(); as current) {
+    <div class="shortcut__row">
+      <kbd class="shortcut__keys" data-testid="quick-add-shortcut-keys">{{ keys() }}</kbd>
+      @if (isRecording()) {
+        <span class="shortcut__muted" role="status" data-testid="quick-add-shortcut-recording">
+          Press keys… (Esc to stop)
+        </span>
+      } @else {
+        <span class="shortcut__buttons">
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            data-testid="quick-add-shortcut-change"
+            (click)="record()"
+          >
+            Change
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [disabled]="current.shortcut === ''"
+            data-testid="quick-add-shortcut-off"
+            (click)="turnOff()"
+          >
+            Turn Off
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [disabled]="current.shortcut === defaultShortcut"
+            data-testid="quick-add-shortcut-default"
+            (click)="restore()"
+          >
+            Default
+          </button>
+        </span>
+      }
+    </div>
+    @if (problem(); as text) {
+      <p class="shortcut__problem" role="alert" data-testid="quick-add-shortcut-problem">{{ text }}</p>
+    } @else if (current.shortcut !== '' && !current.isActive) {
+      <p class="shortcut__problem" role="alert" data-testid="quick-add-shortcut-problem">
+        Another app already uses this shortcut, so it doesn’t open quick add. Choose another.
+      </p>
+    }
+  }
+</pebble-card>

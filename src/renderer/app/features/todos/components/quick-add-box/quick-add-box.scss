@@ -1,0 +1,10 @@
+:host {
+  display: block;
+}
+
+.box__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-2);
+}

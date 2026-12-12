@@ -67,6 +67,36 @@ describe('TodoListPane', (): void => {
     expect(input.value).toBe('');
   });
 
+  it('offers the lists while a /list is typed, and shows the one chosen', async (): Promise<void> => {
+    const preview: PreviewTodos = new PreviewTodos();
+    fixture.componentRef.setInput('lists', (await preview.getOverview()).lists);
+    const input: HTMLInputElement = typeInto(queryByTestId(fixture, 'quick-add'), 'Eggs /sho');
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'list-suggestions')?.textContent).toContain('Shopping');
+    expect(queryByTestId(fixture, 'list-suggestions')?.textContent).not.toContain('Work');
+
+    queryByTestId(fixture, 'list-suggestion-Shopping')?.click();
+    await fixture.whenStable();
+
+    expect(input.value).toBe('Eggs /Shopping ');
+    expect(queryByTestId(fixture, 'list-suggestions')).toBeUndefined();
+    expect(queryByTestId(fixture, 'quick-add-preview')?.textContent).toContain('In Shopping');
+  });
+
+  it('finishes a /list with the first list offered on Tab', async (): Promise<void> => {
+    const preview: PreviewTodos = new PreviewTodos();
+    fixture.componentRef.setInput('lists', (await preview.getOverview()).lists);
+    const input: HTMLInputElement = typeInto(queryByTestId(fixture, 'quick-add'), 'Slides /w');
+    await fixture.whenStable();
+
+    const tab: KeyboardEvent = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    input.dispatchEvent(tab);
+    await fixture.whenStable();
+
+    expect(tab.defaultPrevented).toBe(true);
+    expect(input.value).toBe('Slides /Work ');
+  });
+
   it('reports a tick', (): void => {
     const completions: Array<TodoCompletion> = [];
     fixture.componentInstance.completion.subscribe((completion: TodoCompletion): void => {

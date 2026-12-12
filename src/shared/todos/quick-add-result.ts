@@ -5,7 +5,7 @@ import type { TodoPriority } from './todo-priority';
 
 /**
  * What quick add understood from a line: the title that is left, and any due day, repeat,
- * priority, flag and tags it found.
+ * priority, flag, tags, reminder and list it found.
  */
 export interface QuickAddResult {
   readonly title: string;
@@ -16,4 +16,6 @@ export interface QuickAddResult {
   readonly tags: ReadonlyArray<string>;
   /** A "remind me" phrase, if there was one. */
   readonly reminder?: QuickAddReminder | undefined;
+  /** The name of the list a `/list` token named, as the list has it. */
+  readonly list?: string | undefined;
 }

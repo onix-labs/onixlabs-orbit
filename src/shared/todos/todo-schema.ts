@@ -7,6 +7,7 @@ import { todoIdSchema } from './todo-id-schema';
 import { todoListIdSchema } from './todo-list-id-schema';
 import { TodoPriority } from './todo-priority';
 import { todoStepSchema } from './todo-step-schema';
+import { todoSourceSchema } from './todo-source-schema';
 import { todoTagSchema } from './todo-tag-schema';
 
 /**
@@ -27,6 +28,7 @@ export const todoSchema: ZodType<Todo> = z.strictObject({
   order: z.number(),
   steps: z.array(todoStepSchema).max(500),
   tags: z.array(todoTagSchema).max(50),
+  source: todoSourceSchema.optional(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });

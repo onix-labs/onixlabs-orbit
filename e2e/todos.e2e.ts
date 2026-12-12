@@ -1,6 +1,31 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
+
+/** Chooses an item of the application menu, as a click on it in the menu bar would. */
+async function chooseAppMenuItem(orbit: OrbitApp, label: string): Promise<void> {
+  await orbit.application.evaluate(({ Menu }, wanted: string): void => {
+    const search = (items: ReadonlyArray<Electron.MenuItem>): Electron.MenuItem | undefined => {
+      for (const item of items) {
+        if (item.label === wanted) {
+          return item;
+        }
+        const inner: Electron.MenuItem | undefined =
+          item.submenu === undefined || item.submenu === null ? undefined : search(item.submenu.items);
+        if (inner !== undefined) {
+          return inner;
+        }
+      }
+      return undefined;
+    };
+    const found: Electron.MenuItem | undefined = search(Menu.getApplicationMenu()?.items ?? []);
+    if (found === undefined) {
+      throw new Error(`There is no ${wanted} in the menu.`);
+    }
+    found.click();
+  }, label);
+}
 
 test('adds a to-do with quick add, keeps it across a restart, and completes it', async (): Promise<void> => {
   const first: OrbitApp = await OrbitApp.launch();
@@ -101,6 +126,95 @@ test('adds a list and shows the services it can be linked to', async (): Promise
     await orbit.window.getByText('List settings and linking…').click();
     await expect(orbit.window.getByTestId('link-settings')).toContainText('one service');
     await expect(orbit.window.getByTestId('link-service')).toContainText('Apple Reminders');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('chooses the list with /list in quick add, offered as it is typed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('new-list').click();
+    const name: Locator = orbit.window.getByTestId('new-list-name').locator('input');
+    await name.fill('Holiday');
+    await name.press('Enter');
+    await orbit.window.getByTestId('list-To-dos').click();
+
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Book the ferry /hol');
+    await expect(orbit.window.getByTestId('list-suggestion-Holiday')).toBeVisible();
+    await quickAdd.press('Tab');
+    await expect(quickAdd).toHaveValue('Book the ferry /Holiday ');
+    await expect(orbit.window.getByTestId('quick-add-preview')).toContainText('In Holiday');
+    await quickAdd.press('Enter');
+
+    await expect(orbit.window.getByTestId('todo-Book the ferry')).toHaveCount(0);
+    await orbit.window.getByTestId('list-Holiday').click();
+    await expect(orbit.window.getByTestId('todo-Book the ferry')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('opens the email a to-do was made from, after the email has been archived', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-mail').click();
+    const dinner: Locator = orbit.window.getByTestId('message-row').filter({ hasText: 'Dinner on Saturday?' });
+    await dinner.click();
+    await orbit.window.getByTestId('create-todo').click();
+    await expect(orbit.window.getByText('Added the to-do “Dinner on Saturday?”')).toBeVisible();
+    await dinner.click({ modifiers: ['ControlOrMeta'] });
+    await orbit.window.getByTestId('bulk-archive').click();
+    await expect(dinner).toHaveCount(0);
+
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    await orbit.window.getByTestId('open-Dinner on Saturday?').click();
+    const link: Locator = orbit.window.getByTestId('todo-source');
+    await expect(link).toContainText('Dinner on Saturday?');
+    await link.click();
+
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Dinner on Saturday?');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('adds a to-do from the small quick-add window, and the shortcut can be changed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseAppMenuItem(orbit, 'Quick Add To-do…');
+    // Orbit's pop-up windows open too, so the quick-add window is found by its page.
+    const quickAddWindow = (): Page | undefined =>
+      orbit.application.windows().find((page: Page): boolean => page.url().includes('/todos/quick-add'));
+    await expect.poll(quickAddWindow).toBeDefined();
+    const quick: Page | undefined = quickAddWindow();
+    if (quick === undefined) {
+      throw new Error('The quick-add window did not open.');
+    }
+    const line: Locator = quick.getByTestId('quick-add').locator('input');
+    await expect(line).toBeFocused();
+    await line.fill('Pack the charger tomorrow #trip');
+    await expect(quick.getByTestId('quick-add-preview')).toContainText('#trip');
+    const closed: Promise<Page> = quick.waitForEvent('close');
+    await line.press('Enter');
+    await closed;
+
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    await expect(orbit.window.getByTestId('todo-Pack the charger')).toBeVisible();
+
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'To-dos' }).click();
+    const keys: Locator = orbit.window.getByTestId('quick-add-shortcut-keys');
+    await expect(keys).toHaveText('Ctrl+Alt+Space');
+    await orbit.window.getByTestId('quick-add-shortcut-off').click();
+    await expect(keys).toHaveText('Off');
+    await orbit.window.getByTestId('quick-add-shortcut-default').click();
+    await expect(keys).toHaveText('Ctrl+Alt+Space');
+    await expect(orbit.window.getByTestId('quick-add-shortcut-problem')).toHaveCount(0);
   } finally {
     await orbit.dispose();
   }

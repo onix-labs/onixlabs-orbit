@@ -1,6 +1,8 @@
 import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
+import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import { addDays } from '@shared/todos/add-days';
 import { localDateOf } from '@shared/todos/local-date-of';
@@ -80,6 +82,28 @@ describe('TodosStore', (): void => {
     const todo: Todo | undefined = await store.quickAdd('Send slides tomorrow 9am !high #deck');
     expect(todo).toMatchObject({ title: 'Send slides', priority: TodoPriority.High, tags: ['deck'], listId: work?.id });
     expect(store.openTodos().at(-1)?.title).toBe('Send slides');
+  });
+
+  it('opens what a to-do came from, and only when it came from something', async (): Promise<void> => {
+    const listId: TodoListId | undefined = store.lists()[0]?.id;
+    if (listId === undefined) {
+      throw new Error('No list.');
+    }
+    const typed: Todo = await bridge.todos.createTodo({ listId, todo: { title: 'Typed in' } });
+    const fromPage: Todo = await bridge.todos.createTodo({
+      listId,
+      todo: { title: 'Read', source: { kind: TodoSourceKind.Web, url: 'https://example.com/', title: 'Example' } },
+    });
+
+    await expect(store.openSource(typed.id)).resolves.toBe(false);
+    await expect(store.openSource(fromPage.id)).resolves.toBe(true);
+    expect(bridge.todos.openedSources).toEqual([fromPage.id]);
+  });
+
+  it('quick-adds into the list a /list token names, wherever it was typed', async (): Promise<void> => {
+    const shopping: TodoListSummary | undefined = store.lists()[1];
+    const todo: Todo | undefined = await store.quickAdd('Eggs /shopping tomorrow');
+    expect(todo).toMatchObject({ title: 'Eggs', listId: shopping?.id });
   });
 
   it('reminds at a quick-added due time by default, or as the line says', async (): Promise<void> => {

@@ -1,4 +1,5 @@
 import { sniffImageType } from '@shared/files/sniff-image-type';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { ArticleBlockKind, type ArticleBlock, type PageArticle } from '@shared/web/page-article';
 import { z, type ZodType } from 'zod';
 
@@ -105,8 +106,12 @@ export class PageHandoff {
     });
   }
 
+  /** The page's address is the to-do's source (a link back to the page), not text in its notes. */
   public async toTodo(title: string, url: string): Promise<string> {
-    return this.run('todos.create-todo', { todo: { title: this.titleOf(title, url), notes: url, tags: ['web'] } });
+    const name: string = this.titleOf(title, url);
+    return this.run('todos.create-todo', {
+      todo: { title: name, tags: ['web'], source: { kind: TodoSourceKind.Web, url, title: name } },
+    });
   }
 
   // Each picture once, by its address; only what really is a PNG, JPEG, GIF or WebP (never an SVG,

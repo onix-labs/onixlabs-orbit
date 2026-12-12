@@ -1,14 +1,12 @@
-import type { TodoDue } from '@shared/todos/todo-due';
-import { quickAddReminderAt } from '@shared/todos/quick-add-reminder-at';
 import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { buildQuickAddRequest } from '@shared/todos/build-quick-add-request';
+import type { CreateTodoRequest } from '@shared/todos/create-todo-request';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
 import { localDateOf } from '@shared/todos/local-date-of';
-import { parseQuickAdd } from '@shared/todos/parse-quick-add';
-import type { QuickAddResult } from '@shared/todos/quick-add-result';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
@@ -229,33 +227,28 @@ export class TodosStore {
   }
 
   /**
-   * Adds a to-do from a quick-add line. In a smart list it goes to the first list, due today in
-   * Today and flagged in Flagged, so it shows where it was typed.
+   * Adds a to-do from a quick-add line. A `/list` token chooses the list; otherwise it goes to the
+   * list showing, or in a smart list to the first list, due today in Today and flagged in Flagged,
+   * so it shows where it was typed.
    */
   public async quickAdd(text: string): Promise<Todo | undefined> {
-    const parsed: QuickAddResult = parseQuickAdd(text, new Date());
-    const listId: TodoListId | undefined = this.selectionState().listId ?? this.lists()[0]?.id;
-    if (parsed.title.trim() === '' || listId === undefined) {
+    const request: CreateTodoRequest | undefined = buildQuickAddRequest(
+      text,
+      new Date(),
+      this.lists(),
+      this.selectionState(),
+    );
+    if (request === undefined) {
       return undefined;
     }
-    const smartList: SmartListKind | undefined = this.selectionState().smartList;
-    const due: TodoDue | undefined =
-      parsed.due ?? (smartList === SmartListKind.Today ? { date: localDateOf(new Date()) } : undefined);
-    const reminderAt: string | null | undefined = quickAddReminderAt(parsed.reminder, due, new Date());
-    const todo: Todo = await this.bridge.todos.createTodo({
-      listId,
-      todo: {
-        title: parsed.title,
-        due,
-        ...(reminderAt === undefined ? {} : { reminderAt }),
-        repeat: parsed.repeat,
-        priority: parsed.priority,
-        isFlagged: parsed.isFlagged || smartList === SmartListKind.Flagged,
-        tags: parsed.tags,
-      },
-    });
+    const todo: Todo = await this.bridge.todos.createTodo(request);
     await this.refresh();
     return todo;
+  }
+
+  /** Opens the email or web page a to-do was made from; answers whether it could. */
+  public async openSource(todoId: TodoId): Promise<boolean> {
+    return this.bridge.todos.openSource({ todoId });
   }
 
   public async setCompleted(todoId: TodoId, isCompleted: boolean): Promise<CompleteTodoResult> {
