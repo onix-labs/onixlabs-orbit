@@ -1,0 +1,41 @@
+// A to-do is not an event: drawn on the surface with a dashed edge, so the two never look alike.
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+  padding: 1px var(--pebble-space-1);
+  border: var(--pebble-border-width) dashed var(--pebble-border-strong);
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface);
+  color: var(--pebble-text);
+  font-size: var(--pebble-text-xs);
+}
+
+.todo-chip__tick {
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  padding: 0;
+  border: 1.5px solid var(--pebble-text-muted);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--pebble-primary);
+    background: color-mix(in srgb, var(--pebble-primary) 25%, transparent);
+  }
+}
+
+.todo-chip__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-chip__time {
+  color: var(--pebble-text-muted);
+}

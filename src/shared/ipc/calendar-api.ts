@@ -3,12 +3,15 @@ import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence'
 import type { CalendarSettings } from '../calendar/models/calendar-settings';
 import type { CalendarSummary } from '../calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '../calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '../calendar/models/calendar-todo';
 import type { ReminderItem } from '../calendar/models/reminder-item';
 import type { UnsentChange } from '../calendar/models/unsent-change';
 import type { CalendarChangeListener } from '../calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '../calendar/requests/calendar-request';
+import type { CalendarTodoRequest } from '../calendar/requests/calendar-todo-request';
 import type { CreateCalendarRequest } from '../calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '../calendar/requests/delete-event-request';
+import type { DueTodosRequest } from '../calendar/requests/due-todos-request';
 import type { EventRequest } from '../calendar/requests/event-request';
 import type { ExportResult } from '../calendar/requests/export-result';
 import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
@@ -57,5 +60,9 @@ export interface CalendarApi {
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
   resolveUnsent(request: ResolveUnsentRequest): Promise<void>;
+  /** The open to-dos due on the days shown, from the to-dos part; none when it isn't there. */
+  listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>>;
+  /** Completes a to-do ticked on the calendar, in To-dos. */
+  completeTodo(request: CalendarTodoRequest): Promise<void>;
   onChanged(listener: CalendarChangeListener): Unsubscribe;
 }

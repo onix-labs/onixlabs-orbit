@@ -3,13 +3,16 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
 import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
 import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CalendarTodoRequest } from '@shared/calendar/requests/calendar-todo-request';
 import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { DueTodosRequest } from '@shared/calendar/requests/due-todos-request';
 import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
@@ -26,6 +29,7 @@ import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-reque
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
 import type { CalendarApi } from '@shared/ipc/calendar-api';
 import { calendarChangedContract } from '@shared/ipc/contracts/calendar-changed-contract';
+import { calendarCompleteTodoContract } from '@shared/ipc/contracts/calendar-complete-todo-contract';
 import { calendarCreateCalendarContract } from '@shared/ipc/contracts/calendar-create-calendar-contract';
 import { calendarDeleteCalendarContract } from '@shared/ipc/contracts/calendar-delete-calendar-contract';
 import { calendarDeleteEventContract } from '@shared/ipc/contracts/calendar-delete-event-contract';
@@ -39,6 +43,7 @@ import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-
 import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
 import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
 import { calendarListCalendarsContract } from '@shared/ipc/contracts/calendar-list-calendars-contract';
+import { calendarListDueTodosContract } from '@shared/ipc/contracts/calendar-list-due-todos-contract';
 import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
 import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
 import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-unsent-contract';
@@ -109,6 +114,11 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     calendarListRemindersContract,
   );
   const dismissReminder: Invoker<ReminderRequest, undefined> = createInvoker(port, calendarDismissReminderContract);
+  const listDueTodos: Invoker<DueTodosRequest, ReadonlyArray<CalendarTodo>> = createInvoker(
+    port,
+    calendarListDueTodosContract,
+  );
+  const completeTodo: Invoker<CalendarTodoRequest, undefined> = createInvoker(port, calendarCompleteTodoContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -147,6 +157,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     listReminders: async (): Promise<ReadonlyArray<ReminderItem>> => listReminders(undefined),
     dismissReminder: async (request: ReminderRequest): Promise<void> => {
       await dismissReminder(request);
+    },
+    listDueTodos: async (request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>> => listDueTodos(request),
+    completeTodo: async (request: CalendarTodoRequest): Promise<void> => {
+      await completeTodo(request);
     },
     onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
   };

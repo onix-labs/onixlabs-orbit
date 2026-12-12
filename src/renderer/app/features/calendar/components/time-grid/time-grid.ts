@@ -14,6 +14,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -30,6 +31,9 @@ import { formatDate } from '../../layout/format-date';
 import { formatTime } from '../../layout/format-time';
 import { layoutDay } from '../../layout/layout-day';
 import { occurrencesOnDay } from '../../layout/occurrences-on-day';
+import type { PlacedTodo } from '../../layout/placed-todo';
+import { todosOnDay } from '../../layout/todos-on-day';
+import { TodoChip } from '../todo-chip/todo-chip';
 import type { PositionedOccurrence } from '../../layout/positioned-occurrence';
 import { wallMinute } from '../../layout/wall-minute';
 import type { DragGhost } from './drag-ghost';
@@ -42,6 +46,7 @@ import type { TimeGridChip } from './time-grid-chip';
 import type { TimeGridColumn } from './time-grid-column';
 import type { TimeGridMove } from './time-grid-move';
 import type { TimeGridSelection } from './time-grid-selection';
+import type { TimeGridTodo } from './time-grid-todo';
 
 const day: number = 1440;
 const snap: number = 15;
@@ -58,6 +63,7 @@ function percent(minutes: number): string {
  */
 @Component({
   selector: 'app-time-grid',
+  imports: [TodoChip],
   templateUrl: './time-grid.html',
   styleUrl: './time-grid.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,12 +75,15 @@ export class TimeGrid {
   public readonly timeZone: InputSignal<string> = input.required<string>();
   public readonly today: InputSignal<CivilDate> = input.required<CivilDate>();
   public readonly now: InputSignal<number> = input.required<number>();
+  /** The to-dos due on the days shown; none while the calendar hides to-dos. */
+  public readonly todos: InputSignal<ReadonlyArray<CalendarTodo>> = input<ReadonlyArray<CalendarTodo>>([]);
   public readonly workingDays: InputSignal<ReadonlyArray<Weekday>> = input<ReadonlyArray<Weekday>>([]);
   public readonly workingHoursStart: InputSignal<number> = input<number>(9 * 60);
   public readonly workingHoursEnd: InputSignal<number> = input<number>(17 * 60);
   public readonly create: OutputEmitterRef<TimeGridSelection> = output<TimeGridSelection>();
   public readonly move: OutputEmitterRef<TimeGridMove> = output<TimeGridMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
+  public readonly completeTodo: OutputEmitterRef<CalendarTodo> = output<CalendarTodo>();
 
   protected readonly drag: WritableSignal<DragState | undefined> = signal<DragState | undefined>(undefined);
   protected readonly columnCount: Signal<number> = computed<number>((): number => this.days().length);
@@ -94,6 +103,7 @@ export class TimeGrid {
     (): ReadonlyArray<TimeGridColumn> => {
       const zone: string = this.timeZone();
       const occurrences: ReadonlyArray<CalendarOccurrence> = this.occurrences();
+      const todos: ReadonlyArray<CalendarTodo> = this.todos();
       const working: ReadonlyArray<Weekday> = this.workingDays();
       return this.days().map((date: CivilDate): TimeGridColumn => ({
         key: formatCivilDate(date),
@@ -113,6 +123,7 @@ export class TimeGrid {
         blocks: layoutDay(occurrences, date, zone).map((item: PositionedOccurrence): TimeGridBlock =>
           this.block(item, zone),
         ),
+        ...this.todosOf(todosOnDay(todos, date, zone), zone),
       }));
     },
   );
@@ -182,6 +193,10 @@ export class TimeGrid {
     }
     const [dayIndex, minute] = point;
     const target: Element | null = event.target instanceof Element ? event.target : null;
+    if (target !== null && target.closest('[data-todo]') !== null) {
+      // A to-do in the grid takes its own clicks: a press on it never starts a new event.
+      return;
+    }
     const blockKey: string | null | undefined = target?.closest('[data-block]')?.getAttribute('data-block');
     const block: TimeGridBlock | undefined =
       blockKey === null || blockKey === undefined ? undefined : this.findBlock(blockKey);
@@ -320,6 +335,19 @@ export class TimeGrid {
       }
     }
     return undefined;
+  }
+
+  private todosOf(placed: ReadonlyArray<PlacedTodo>, zone: string): Pick<TimeGridColumn, 'dayTodos' | 'timedTodos'> {
+    const items: ReadonlyArray<TimeGridTodo> = placed.map((item: PlacedTodo): TimeGridTodo => ({
+      key: item.todo.id,
+      todo: item.todo,
+      time: item.instant === undefined ? '' : formatTime(item.instant, zone),
+      top: percent(item.minute ?? 0),
+    }));
+    return {
+      dayTodos: items.filter((item: TimeGridTodo): boolean => item.time === ''),
+      timedTodos: items.filter((item: TimeGridTodo): boolean => item.time !== ''),
+    };
   }
 
   private block(item: PositionedOccurrence, zone: string): TimeGridBlock {

@@ -26,6 +26,7 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
@@ -126,6 +127,8 @@ export class CalendarPage implements OnInit {
   protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
   protected readonly isLoadingRange: Signal<boolean>;
   protected readonly reminders: Signal<ReadonlyArray<ReminderItem>>;
+  protected readonly todos: Signal<ReadonlyArray<CalendarTodo>>;
+  protected readonly showsTodos: Signal<boolean>;
 
   public constructor(
     private readonly store: CalendarViewStore,
@@ -152,6 +155,8 @@ export class CalendarPage implements OnInit {
     this.unsent = store.unsent;
     this.isLoadingRange = store.isLoadingRange;
     this.reminders = store.reminders;
+    this.todos = store.todos;
+    this.showsTodos = store.showsTodos;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
@@ -184,6 +189,8 @@ export class CalendarPage implements OnInit {
   // File › New (⌘N) brings the user here with `new=1`.
   public ngOnInit(): void {
     void this.store.start();
+    // Back from To-dos, say: what is due may have changed there.
+    void this.store.refreshTodos();
     listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       void this.newEvent();
     });
@@ -267,6 +274,16 @@ export class CalendarPage implements OnInit {
 
   protected async toggle(calendar: CalendarSummary): Promise<void> {
     await this.store.toggleCalendar(calendar);
+  }
+
+  protected async toggleTodos(): Promise<void> {
+    await this.store.toggleTodos();
+  }
+
+  protected async completeTodo(todo: CalendarTodo): Promise<void> {
+    if (await this.store.completeTodo(todo)) {
+      this.toasts.show(`Completed “${todo.title}”`, Intent.Success);
+    }
   }
 
   /** A new event at the next hour on the focused day, or as the user dragged it out. */

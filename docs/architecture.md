@@ -126,6 +126,12 @@ The cross-part flows:
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
+- **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's
+  settings, off at first), the open to-dos due on the days shown appear among the events: in the
+  all-day row, or at their time (moved to the calendar's zone), in the month and agenda too. The
+  calendar reads them with `todos.list-due-todos` and completes a ticked one with
+  `todos.complete-todo` (`CalendarTodos`), keeping only the id, title and due day it shows. It reads
+  them again whenever the calendar is shown, as To-dos doesn't tell it of changes.
 - **Browser → notes and to-dos.** The browser menu's "Save Page to Notes" and "Add Page as To-do"
   send the page's title and address, never its text (`PageHandoff`).
 - **Downloads ← every session.** Downloads attach to each registered session; when a private

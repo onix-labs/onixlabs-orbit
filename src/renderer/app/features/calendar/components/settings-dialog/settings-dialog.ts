@@ -147,6 +147,8 @@ export class SettingsDialog {
       timeZone: value.timeZone,
       defaultReminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
       defaultView: view,
+      // Switched in the calendar list, not here; kept as it is.
+      showTodos: this.data.settings.showTodos,
     });
   }
 }

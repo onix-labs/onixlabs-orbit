@@ -18,11 +18,11 @@ describe('CalendarList', (): void => {
     await fixture.whenStable();
   });
 
-  it('groups calendars by where they come from', (): void => {
+  it('groups calendars by where they come from, with To-dos after them', (): void => {
     const headings: ReadonlyArray<string> = [...hostElement(fixture).querySelectorAll('.calendars__heading')].map(
       (element: Element): string => element.textContent.trim(),
     );
-    expect(headings).toEqual(['Orbit', 'you@outlook.com', 'you@icloud.com', 'Subscriptions']);
+    expect(headings).toEqual(['Orbit', 'you@outlook.com', 'you@icloud.com', 'Subscriptions', 'Other']);
   });
 
   it('asks to show or hide a calendar', (): void => {
@@ -38,5 +38,22 @@ describe('CalendarList', (): void => {
     expect(toggle?.getAttribute('aria-pressed')).toBe('true');
     toggle?.click();
     expect(seen).toEqual([first]);
+  });
+
+  it('asks to show or hide the to-dos, which start hidden', async (): Promise<void> => {
+    let asked: number = 0;
+    fixture.componentInstance.toggleTodos.subscribe((): void => {
+      asked += 1;
+    });
+    const toggle: HTMLElement | undefined = queryByTestId(fixture, 'toggle-todos');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    toggle?.click();
+    expect(asked).toBe(1);
+
+    fixture.componentRef.setInput('showsTodos', true);
+    await fixture.whenStable();
+
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle?.getAttribute('aria-label')).toBe('Hide to-dos');
   });
 });

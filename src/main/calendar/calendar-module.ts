@@ -40,6 +40,8 @@ import { IdSource } from './support/id-source';
 import { SystemClock } from './support/system-clock';
 import { TimerTaskScheduler } from './support/timer-task-scheduler';
 import { CalendarSync } from './sync/calendar-sync';
+import { CalendarTodoHandlers } from './todos/calendar-todo-handlers';
+import { CalendarTodos } from './todos/calendar-todos';
 
 /**
  * The calendar part: Orbit's own calendars, Microsoft, Google and iCloud calendars through mail's
@@ -159,6 +161,7 @@ export class CalendarModule extends FeatureModule {
     });
     new CalendarHandlers(service, sync, reminders, clock).register(context.ipc);
     new CalendarActions(service).register(context.actions);
+    new CalendarTodoHandlers(new CalendarTodos(context.actions)).register(context.ipc);
     this.sync = sync;
     this.reminders = reminders;
     // Neither waits: the window opens while the first sync and reminder check run in the background.

@@ -17,4 +17,6 @@ export interface CalendarSettings {
   readonly timeZone: string;
   readonly defaultReminderMinutes?: number | undefined;
   readonly defaultView: CalendarViewKind;
+  /** Whether to-dos due on the days shown appear among the events; off until the user turns it on. */
+  readonly showTodos?: boolean | undefined;
 }

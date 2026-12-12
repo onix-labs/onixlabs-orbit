@@ -134,6 +134,13 @@
   cursor: grab;
 }
 
+.grid-todo {
+  position: absolute;
+  inset-inline: 2px;
+  z-index: 1;
+  box-shadow: var(--pebble-shadow-sm);
+}
+
 .grid-event--fixed {
   cursor: pointer;
 }

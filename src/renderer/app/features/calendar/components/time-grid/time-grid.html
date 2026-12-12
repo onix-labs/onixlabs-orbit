@@ -23,6 +23,9 @@
             {{ chip.occurrence.title }}
           </button>
         }
+        @for (item of column.dayTodos; track item.key) {
+          <app-todo-chip [todo]="item.todo" (complete)="completeTodo.emit($event)" />
+        }
       </div>
     }
   </div>
@@ -78,6 +81,16 @@
                   <span class="grid-event__resize" data-resize aria-hidden="true"></span>
                 }
               </button>
+            }
+            @for (item of column.timedTodos; track item.key) {
+              <app-todo-chip
+                class="grid-todo"
+                data-todo
+                [style.top]="item.top"
+                [todo]="item.todo"
+                [time]="item.time"
+                (complete)="completeTodo.emit($event)"
+              />
             }
             @if (ghostNow?.day === index) {
               <div
