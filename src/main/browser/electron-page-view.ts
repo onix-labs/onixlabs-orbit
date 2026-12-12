@@ -17,6 +17,7 @@ import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
 import { keepTabHistory } from './keep-tab-history';
+import { isLocalFileUrl } from './local-files/is-local-file-url';
 import { mediaMenuStateOf } from './media-menu-state-of';
 import type { TabHistory } from './tab-history';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
@@ -113,7 +114,7 @@ export class ElectronPageView extends PageView {
   }
 
   public load(url: string): void {
-    if (!isTabUrl(url)) {
+    if (!isTabUrl(url) && this.delegates.localFiles?.mayLoad(url) !== true) {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }
@@ -461,8 +462,12 @@ export class ElectronPageView extends PageView {
     });
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
       // A source view's links go to other source views. Anything else a tab can't show is stopped
-      // here, and a link meant for another app is passed on to be asked about.
-      if (!isTabUrl(event.url)) {
+      // here, and a link meant for another app is passed on to be asked about. A local page may
+      // follow its links to the files beside it that the user's opening it allowed; a web page
+      // never reaches a file.
+      const isLocalLink: boolean =
+        isLocalFileUrl(this.contents.getURL()) && this.delegates.localFiles?.mayLoad(event.url) === true;
+      if (!isTabUrl(event.url) && !isLocalLink) {
         event.preventDefault();
         this.followAppLink(event.url, event.initiator?.url ?? this.contents.getURL());
       }

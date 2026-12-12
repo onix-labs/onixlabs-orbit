@@ -858,6 +858,16 @@ export class BrowserWindowController {
   }
 
   /**
+   * Opens a local file the user opened, already granted, in a new tab, and brings the window forward.
+   * @param url The file's `file:` address.
+   */
+  public openLocalFile(url: string): void {
+    this.dependencies.tabs.openLocalFileWhenReady(url);
+    this.dependencies.events.showBrowser();
+    this.dependencies.shell.bringToFront();
+  }
+
+  /**
    * Takes the window to a new message in Orbit's mail, filled from a `mailto:` link in a page.
    * @param mailto The link.
    */

@@ -18,6 +18,7 @@ import type { FoundInPage } from './found-in-page';
 import { hostOf } from './host-of';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
+import { isLocalFileUrl } from './local-files/is-local-file-url';
 import type { LoadFailure } from './load-failure';
 import { nextZoomFactor } from './next-zoom-factor';
 import type { OpenRequest } from './open-request';
@@ -146,11 +147,20 @@ export class TabManager extends PageReports {
     if (!isWebUrl(url)) {
       return;
     }
-    if (this.order.length > 0) {
-      this.openUrl(url, false);
-    } else {
-      this.pendingLinks.push(url);
+    this.openShownWhenReady(url);
+  }
+
+  /**
+   * Opens a local file the user opened (from Finder, say) in a new tab that shows, as
+   * {@link openWhenReady} does a link. Its page loads only once the file was granted
+   * (`LocalFileAccess`); nothing else reaches here.
+   * @param url The file's `file:` address.
+   */
+  public openLocalFileWhenReady(url: string): void {
+    if (!isLocalFileUrl(url)) {
+      return;
     }
+    this.openShownWhenReady(url);
   }
 
   /**
@@ -507,9 +517,16 @@ export class TabManager extends PageReports {
     this.closed.splice(0, this.closed.length, ...tabs.slice(-closedTabsKept));
   }
 
-  /** The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. */
+  /**
+   * The window's tabs as a session keeps them. Orbit's own pages are kept as the new tab page. Local
+   * files aren't kept: a file opens only when the user opens it, not on a later start.
+   */
   public snapshot(): SavedTabs {
-    const tabs: Array<SavedTab> = this.order.flatMap((id: TabId): Array<SavedTab> => {
+    const kept: ReadonlyArray<TabId> = this.order.filter((id: TabId): boolean => {
+      const entry: TabEntry | undefined = this.tabs.get(id);
+      return entry !== undefined && !isLocalFileUrl(entry.pendingUrl ?? entry.state.error?.url ?? entry.state.url);
+    });
+    const tabs: Array<SavedTab> = kept.flatMap((id: TabId): Array<SavedTab> => {
       const entry: TabEntry | undefined = this.tabs.get(id);
       if (entry === undefined) {
         return [];
@@ -522,7 +539,7 @@ export class TabManager extends PageReports {
           : { url, title: entry.state.title, isPinned: entry.state.isPinned, history },
       ];
     });
-    return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, this.order.indexOf(this.activeId)) };
+    return { tabs, activeIndex: this.activeId === undefined ? 0 : Math.max(0, kept.indexOf(this.activeId)) };
   }
 
   public dispose(): void {
@@ -535,6 +552,16 @@ export class TabManager extends PageReports {
     this.tabs.clear();
     this.order = [];
     this.activeId = undefined;
+  }
+
+  // At once if the window has its tabs, else as soon as it asks for them.
+  private openShownWhenReady(url: string): void {
+    if (this.order.length > 0) {
+      this.open(url, { activate: true });
+      this.changed();
+    } else {
+      this.pendingLinks.push(url);
+    }
   }
 
   private restore(saved: SavedTabs): void {

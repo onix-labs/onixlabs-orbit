@@ -361,6 +361,20 @@ describe('TabManager', (): void => {
       expect(tabs.activeTab?.url).toBe('https://second.example/');
     });
 
+    it('opens a local file the user opened in a tab, but never keeps it for the next start', (): void => {
+      tabs.openLocalFileWhenReady('https://not-a-file.example/');
+      tabs.openLocalFileWhenReady('file:///Users/ada/page.html');
+      tabs.ensureTab();
+      expect(urls()).toEqual(['file:///Users/ada/page.html']);
+      tabs.openUrl('https://after.example/', false);
+
+      expect(tabs.snapshot()).toEqual({
+        tabs: [{ url: 'https://after.example/', title: 'https://after.example/', isPinned: false }],
+        activeIndex: 0,
+      });
+      expect(tabs.openUrl('file:///Users/ada/other.html', false)).toBeUndefined();
+    });
+
     describe('sleeping tabs', (): void => {
       const history: TabHistory = {
         entries: [

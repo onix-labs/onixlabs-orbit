@@ -386,7 +386,21 @@ window reports.
   `app.getPreferredSystemLanguages()` matched to them); `SpellCheckLanguages` sets them on every
   session (Orbit's own, the browser's, private windows', docked apps') and again when they change.
   On macOS the system's checker is used and Electron ignores the languages set, so the card says
-  where to choose them in System Settings instead. Not built: opening `file://` pages.
+  where to choose them in System Settings instead.
+- **Local files** (#25, `local-files/`): a `file:` page opens in a tab only when the user opens the
+  file, handed to Orbit from outside (`IncomingLinks` takes `file:` addresses for the browser, so
+  Finder's `open-file` and a command-line `file:` address arrive the same way;
+  `BrowserWindows.openLocalFile`). That grants the file (`LocalFileAccess`, until Orbit quits); a
+  link, a bookmark, an agent, the address bar or a web page never does (`isTabUrl` stays web-only).
+  Every browser session's `file` scheme is Orbit's own handler (`LocalFileServer`), so Chromium's
+  file loading is never used there: it serves only an opened file and the files in its folder and
+  below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
+  never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
+  following symbolic links. Chromium gives each file page an origin of its own, so the page can
+  show the files beside it but not read them (`fetch` and frames are cross-origin). Its links to the
+  files beside it may be followed in the tab; private windows never show local files. Orbit's own
+  pages (`app:`) have no handler in a browser session, so a file page can't reach them. File tabs
+  aren't recorded in history and aren't kept for the next start.
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
   the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
   side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a

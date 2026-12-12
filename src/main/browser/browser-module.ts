@@ -105,6 +105,10 @@ import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-bro
 import { getSpellCheckOptionsContract } from '@shared/ipc/contracts/get-spell-check-options-contract';
 import type { SpellCheckOptions } from '@shared/browser/spell-check-options';
 import { SpellCheckLanguages } from './spelling/spell-check-languages';
+import { LocalFileAccess } from './local-files/local-file-access';
+import { LocalFileServer } from './local-files/local-file-server';
+import { DiskLocalFileReader } from './local-files/disk-local-file-reader';
+import { openLocalFile } from './local-files/open-local-file';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
 import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
 import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
@@ -301,6 +305,8 @@ export class BrowserModule extends FeatureModule {
         await preferences.update({ ...preferences.preferences, locationExplained: true });
       },
     );
+    // The local files the user opened (from Finder), which tabs may show; nothing else grants one.
+    const localFiles: LocalFileAccess = new LocalFileAccess();
     const sessionSetup: BrowserSessionSetup = new BrowserSessionSetup(
       userAgents,
       { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
@@ -328,6 +334,7 @@ export class BrowserModule extends FeatureModule {
         (host: string): boolean => cookieExceptions.has(host),
       ),
       location,
+      new LocalFileServer(localFiles, new DiskLocalFileReader()),
     );
     const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
@@ -485,6 +492,7 @@ export class BrowserModule extends FeatureModule {
           cookieExceptions,
           !isPrivate,
         ),
+      localFiles,
       popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
       privatePopups: (): PopupBlocker =>
         new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
@@ -544,6 +552,11 @@ export class BrowserModule extends FeatureModule {
       void windows.openIncomingLink(url).catch((error: unknown): void => {
         context.logger.warn('browser', 'Could not open a link from outside Orbit.', error);
       });
+    });
+    // Local files the user opened (from Finder, or a `file:` address on the command line): each is
+    // granted and opens in a tab; a page or a link never opens one (see `LocalFileAccess`).
+    context.incomingLinks.handle(['file:'], (url: string): void => {
+      void openLocalFile(windows, url, context.logger);
     });
     const defaultBrowserState: () => DefaultBrowserState = (): DefaultBrowserState => ({
       isDefault: context.defaultApps.isDefaultFor('https') && context.defaultApps.isDefaultFor('http'),
