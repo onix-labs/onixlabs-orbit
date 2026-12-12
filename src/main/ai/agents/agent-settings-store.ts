@@ -14,6 +14,7 @@ interface AgentRow {
   readonly enabled: boolean;
   readonly connectionId: AiConnectionId | null;
   readonly model: string | null;
+  readonly backgroundModel: string | null;
 }
 
 const rowSchema: ZodType<AgentRow> = z.object({
@@ -21,6 +22,7 @@ const rowSchema: ZodType<AgentRow> = z.object({
   enabled: flagSchema,
   connectionId: z.union([aiConnectionIdSchema, z.null()]),
   model: z.union([z.string(), z.null()]),
+  backgroundModel: z.union([z.string(), z.null()]),
 });
 
 /**
@@ -31,12 +33,12 @@ export class AgentSettingsStore {
 
   public async get(part: OrbitPartName): Promise<AgentSettings> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT part, enabled, connection_id AS connectionId, model FROM ai_agents WHERE part = ?',
+      'SELECT part, enabled, connection_id AS connectionId, model, background_model AS backgroundModel FROM ai_agents WHERE part = ?',
       [part],
     );
     const row: SqliteRow | undefined = rows[0];
     if (row === undefined) {
-      return { part, enabled: false, connectionId: undefined, model: undefined };
+      return { part, enabled: false, connectionId: undefined, model: undefined, backgroundModel: undefined };
     }
     const parsed: AgentRow = rowSchema.parse(row);
     return {
@@ -44,16 +46,23 @@ export class AgentSettingsStore {
       enabled: parsed.enabled,
       connectionId: parsed.connectionId ?? undefined,
       model: parsed.model ?? undefined,
+      backgroundModel: parsed.backgroundModel ?? undefined,
     };
   }
 
   public async save(settings: AgentSettings): Promise<void> {
     await this.database.transaction([
       {
-        sql: `INSERT INTO ai_agents (part, enabled, connection_id, model) VALUES (?, ?, ?, ?)
+        sql: `INSERT INTO ai_agents (part, enabled, connection_id, model, background_model) VALUES (?, ?, ?, ?, ?)
               ON CONFLICT (part) DO UPDATE SET enabled = excluded.enabled, connection_id = excluded.connection_id,
-                model = excluded.model`,
-        parameters: [settings.part, settings.enabled ? 1 : 0, settings.connectionId ?? null, settings.model ?? null],
+                model = excluded.model, background_model = excluded.background_model`,
+        parameters: [
+          settings.part,
+          settings.enabled ? 1 : 0,
+          settings.connectionId ?? null,
+          settings.model ?? null,
+          settings.backgroundModel ?? null,
+        ],
       },
     ]);
   }

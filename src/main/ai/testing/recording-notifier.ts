@@ -1,5 +1,6 @@
 import type { AgentEvent } from '@shared/ai/agent-event';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
 import type { OllamaProgress } from '@shared/ai/ollama-progress';
 import type { Suggestion } from '@shared/ai/suggestion';
 
@@ -14,6 +15,7 @@ export class RecordingNotifier extends AiNotifier {
   public readonly progress: Array<OllamaProgress> = [];
   public approvals: ReadonlyArray<ApprovalRequest> = [];
   public suggestions: ReadonlyArray<Suggestion> = [];
+  public budget: BackgroundBudgetStatus | undefined = undefined;
   public onApprovals: (approvals: ReadonlyArray<ApprovalRequest>) => void = (): void => undefined;
 
   public agentEvent(event: AgentEvent): void {
@@ -31,5 +33,9 @@ export class RecordingNotifier extends AiNotifier {
 
   public ollamaProgress(progress: OllamaProgress): void {
     this.progress.push(progress);
+  }
+
+  public backgroundBudgetChanged(status: BackgroundBudgetStatus): void {
+    this.budget = status;
   }
 }

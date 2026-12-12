@@ -17,6 +17,7 @@ import { AssistantEngine } from './assistant-engine';
 import { AttachmentReader } from './attachments/attachment-reader';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
+import { ContextLimits } from './context/context-limits';
 import { ConversationStore } from './conversations/conversation-store';
 import { IdSource } from './ids/id-source';
 import { OllamaClient } from './ollama/ollama-client';
@@ -30,11 +31,14 @@ import { resilientFetch } from './providers/resilient-fetch';
 import { sleep } from '../net/sleep';
 import { HttpModelProviderFactory } from './providers/http-model-provider-factory';
 import type { ModelProviderFactory } from './providers/model-provider-factory';
+import { positiveNumber } from './positive-number';
 import { PublisherAiNotifier } from './publisher-ai-notifier';
 import { aiMigrations } from './storage/ai-migrations';
 import { SuggestionStore } from './suggestions/suggestion-store';
 import type { Clock } from './time/clock';
 import { SystemClock } from './time/system-clock';
+import { BackgroundAllowance } from './usage/background-allowance';
+import { BackgroundBudgetStore } from './usage/background-budget-store';
 import { UsageStore } from './usage/usage-store';
 
 const ollamaUrl: string = 'http://127.0.0.1:11434';
@@ -63,10 +67,10 @@ export class AiModule extends FeatureModule {
     );
     const notifier: AiNotifier = new PublisherAiNotifier(context.events);
     // Only an unpackaged app run by the end-to-end tests may swap the real services for the echo.
-    const factory: ModelProviderFactory =
-      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_AI'] === '1'
-        ? new EchoModelProviderFactory()
-        : new HttpModelProviderFactory(fetcher);
+    const isFake: boolean = !context.appInfo.isPackaged && process.env['ORBIT_FAKE_AI'] === '1';
+    const factory: ModelProviderFactory = isFake
+      ? new EchoModelProviderFactory()
+      : new HttpModelProviderFactory(fetcher);
 
     const connections: ConnectionService = new ConnectionService(
       new ConnectionStore(context.database),
@@ -83,6 +87,13 @@ export class AiModule extends FeatureModule {
     const suggestions: SuggestionStore = new SuggestionStore(context.database, ids, clock);
     const activity: ActivityLog = new ActivityLog(context.database, clock);
     const usage: UsageStore = new UsageStore(context.database, clock);
+    const allowance: BackgroundAllowance = new BackgroundAllowance(
+      new BackgroundBudgetStore(context.database),
+      usage,
+      clock,
+      notifier,
+      context.logger,
+    );
     const loop: AgentLoop = new AgentLoop(
       context.actions,
       conversations,
@@ -94,6 +105,8 @@ export class AiModule extends FeatureModule {
       clock,
       ids,
       context.logger,
+      new ContextLimits(isFake ? positiveNumber(process.env['ORBIT_FAKE_AI_MESSAGE_TOKENS']) : undefined),
+      allowance,
     );
     const engine: AssistantEngine = new AssistantEngine(
       agents,
@@ -108,12 +121,16 @@ export class AiModule extends FeatureModule {
       clock,
       context.logger,
       new AttachmentReader(context.actions, ids),
+      allowance,
     );
     this.engine = engine;
     const waker: AgentWaker = new AgentWaker(
       engine,
       clock,
-      { batchDelayMs: 30_000, minIntervalMs: 2 * 60_000, maxBatch: 10 },
+      // The end-to-end tests may wake agents at once, to see the background budget at work.
+      isFake && process.env['ORBIT_FAKE_AI_FAST_WAKE'] === '1'
+        ? { batchDelayMs: 500, minIntervalMs: 500, maxBatch: 10 }
+        : { batchDelayMs: 30_000, minIntervalMs: 2 * 60_000, maxBatch: 10 },
       context.logger,
     );
     waker.listen(context.orbitEvents, agentDefinitions);
@@ -134,6 +151,7 @@ export class AiModule extends FeatureModule {
       gate,
       activity,
       usage,
+      allowance,
       ollama,
       new ElectronFileSaver(),
     ).register(context.ipc);

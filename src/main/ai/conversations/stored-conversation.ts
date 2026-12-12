@@ -12,5 +12,7 @@ export interface StoredConversation {
   readonly title: string;
   readonly origin: ConversationOrigin;
   readonly hasUntrusted: boolean;
+  /** Whether the start of it has been shortened to fit the model, at least once. */
+  readonly isShortened: boolean;
   readonly updatedAt: string;
 }

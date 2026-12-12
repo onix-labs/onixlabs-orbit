@@ -131,6 +131,7 @@ describe('AssistantPage', (): void => {
       enabled: false,
       connectionId: undefined,
       model: undefined,
+      backgroundModel: undefined,
     });
     const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'notes');
     expect(queryByTestId(fixture, 'agent-off')?.textContent).toContain('Switch the Notes agent on');

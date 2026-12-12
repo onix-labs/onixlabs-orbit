@@ -10,6 +10,50 @@
       <pebble-stat label="Cost" [value]="totalCost()" data-testid="total-cost" />
     </div>
     <pebble-card>
+      <form class="budget" [formGroup]="budgetForm" (ngSubmit)="saveBudget()" data-testid="budget-form">
+        <h2 class="budget__heading">Background budget</h2>
+        <p class="page__note">
+          The most agents may spend on work they do by themselves: waking on new mail, due to-dos, saved notes and
+          invitations. When it is used up they pause until the next day (or month, in UTC). What you ask for yourself is
+          never held back. A model with no known price counts at a high rate; Ollama counts as free.
+        </p>
+        @if (backgroundSpend(); as text) {
+          <p class="budget__spend" data-testid="budget-spend">{{ text }}</p>
+        }
+        @if (isBackgroundPaused()) {
+          <pebble-notice [intent]="warning" data-testid="budget-paused">
+            Background agents are paused: the budget is used up.
+          </pebble-notice>
+        }
+        <div class="budget__fields">
+          <pebble-select label="Count in" [options]="unitOptions" formControlName="unit" data-testid="budget-unit" />
+          <pebble-text-field
+            label="Daily limit"
+            [type]="number"
+            formControlName="daily"
+            hint="Empty for no daily limit."
+            data-testid="budget-daily"
+          />
+          <pebble-text-field
+            label="Monthly limit"
+            [type]="number"
+            formControlName="monthly"
+            hint="Empty for no monthly limit."
+            data-testid="budget-monthly"
+          />
+        </div>
+        @if (budgetError(); as error) {
+          <p class="budget__error" data-testid="budget-error">{{ error }}</p>
+        }
+        <div class="budget__actions">
+          <button type="submit" pebble-button [variant]="primary" data-testid="save-budget">Save budget</button>
+          @if (budgetSaved()) {
+            <span class="page__note" data-testid="budget-saved">Saved.</span>
+          }
+        </div>
+      </form>
+    </pebble-card>
+    <pebble-card>
       @if (rows().length === 0) {
         <pebble-empty-state icon="chart-bar" heading="No usage yet" text="Tokens appear here once agents run." />
       } @else {

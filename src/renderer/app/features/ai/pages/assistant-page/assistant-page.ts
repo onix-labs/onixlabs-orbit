@@ -58,6 +58,13 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     },
   ],
   [UnfinishedReason.Stopped, { heading: 'You stopped the agent', body: 'It can carry on from where it stopped.' }],
+  [
+    UnfinishedReason.BudgetReached,
+    {
+      heading: 'Stopped at the background budget',
+      body: 'The budget for work agents do by themselves ran out. You can have it carry on now.',
+    },
+  ],
   [UnfinishedReason.Unknown, { heading: 'This answer is not finished', body: 'The agent can carry on from here.' }],
 ]);
 
@@ -99,6 +106,7 @@ export class AssistantPage {
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly danger: Intent = Intent.Danger;
+  protected readonly info: Intent = Intent.Info;
   protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
   protected readonly form: FormGroup<ComposerFormControls>;
   /** The question being reworded, by its place among the conversation's messages. */
@@ -108,6 +116,8 @@ export class AssistantPage {
   protected readonly activity: Signal<string>;
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
   protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
+  protected readonly isBackgroundPaused: Signal<boolean>;
+  protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
   /** What the next question is about, handed over by a part's Ask button. */
   protected readonly attached: WritableSignal<AttachedItem | undefined>;
   private isStarted: boolean = false;
@@ -137,6 +147,7 @@ export class AssistantPage {
         .approvals()
         .filter((approval: ApprovalRequest): boolean => id !== undefined && approval.conversationId === id);
     });
+    this.isBackgroundPaused = computed<boolean>((): boolean => state.budget()?.isPaused ?? false);
     this.unfinishedNotice = computed<UnfinishedNotice | undefined>((): UnfinishedNotice | undefined => {
       const reason: UnfinishedReason | undefined = store.unfinished();
       return reason === undefined ? undefined : unfinishedNotices.get(reason);

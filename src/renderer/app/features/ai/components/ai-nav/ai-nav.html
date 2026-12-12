@@ -14,3 +14,16 @@
     >
   }
 </nav>
+@if (spend(); as text) {
+  <a
+    class="ai-nav__budget"
+    [class.ai-nav__budget--paused]="isPaused()"
+    [routerLink]="usageCommands"
+    data-testid="background-spend"
+  >
+    @if (isPaused()) {
+      <strong class="ai-nav__paused">Background agents paused</strong>
+    }
+    <span>{{ text }}</span>
+  </a>
+}

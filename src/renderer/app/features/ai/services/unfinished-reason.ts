@@ -6,6 +6,8 @@ export enum UnfinishedReason {
   StepLimit = 'step-limit',
   Failed = 'failed',
   Stopped = 'stopped',
+  /** A woken agent stopped because the background budget was used up. */
+  BudgetReached = 'budget-reached',
   /** It ended before this window was watching (another window, or before a restart). */
   Unknown = 'unknown',
 }

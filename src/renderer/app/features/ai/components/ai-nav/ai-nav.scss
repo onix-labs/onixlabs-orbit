@@ -7,3 +7,24 @@
   flex-direction: column;
   gap: var(--pebble-space-1);
 }
+
+.ai-nav__budget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-3);
+  padding: var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+  text-decoration: none;
+}
+
+.ai-nav__budget--paused {
+  background: var(--pebble-warning-subtle);
+  color: var(--pebble-warning-text);
+}
+
+.ai-nav__paused {
+  font-weight: var(--pebble-weight-semibold);
+}

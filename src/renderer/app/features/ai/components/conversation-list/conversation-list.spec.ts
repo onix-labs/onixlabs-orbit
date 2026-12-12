@@ -23,6 +23,7 @@ describe('ConversationList', (): void => {
         title: 'New mail (2)',
         origin: ConversationOrigin.Wake,
         updatedAt: '',
+        isShortened: false,
         isRunning: false,
       },
     ]);

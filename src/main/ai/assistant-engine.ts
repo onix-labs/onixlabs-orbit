@@ -38,6 +38,7 @@ import { toTitle } from './conversations/to-title';
 import type { IdSource } from './ids/id-source';
 import type { SuggestionStore } from './suggestions/suggestion-store';
 import type { Clock } from './time/clock';
+import type { BackgroundAllowance } from './usage/background-allowance';
 
 const inputSchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
 
@@ -63,12 +64,13 @@ export class AssistantEngine extends WakeTarget {
     private readonly clock: Clock,
     private readonly logger: AppLogger,
     private readonly attachments: AttachmentReader,
+    private readonly allowance: BackgroundAllowance,
   ) {
     super();
   }
 
   public async send(request: SendMessageRequest): Promise<ConversationId> {
-    const agent: ResolvedAgent = await this.agents.resolve(request.agent);
+    const agent: ResolvedAgent = await this.agents.resolve(request.agent, AgentRunMode.Chat);
     // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
     const reading: AttachmentReading | undefined =
       request.attached === undefined ? undefined : await this.attachments.read(request.attached);
@@ -83,6 +85,7 @@ export class AssistantEngine extends WakeTarget {
         // An attached email or page is someone else's text, so the gate treats it as untrusted
         // from the first word, as it does a wake message.
         hasUntrusted: reading?.isUntrusted ?? false,
+        isShortened: false,
         updatedAt: '',
       });
     } else {
@@ -124,7 +127,7 @@ export class AssistantEngine extends WakeTarget {
     if (this.running.has(conversationId)) {
       throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
     }
-    const agent: ResolvedAgent = await this.agents.resolve(existing.agent);
+    const agent: ResolvedAgent = await this.agents.resolve(existing.agent, AgentRunMode.Chat);
     void this.start(conversationId, agent, AgentRunMode.Chat, []);
   }
 
@@ -144,7 +147,7 @@ export class AssistantEngine extends WakeTarget {
     if (messages[request.messageIndex]?.role !== ChatRole.User) {
       throw new AiSetupError('That question is no longer in the conversation.');
     }
-    const agent: ResolvedAgent = await this.agents.resolve(source.agent);
+    const agent: ResolvedAgent = await this.agents.resolve(source.agent, AgentRunMode.Chat);
     const earlier: ReadonlyArray<ChatMessage> = messages.slice(0, request.messageIndex);
     const id: ConversationId = this.ids.conversation();
     await this.conversations.create({
@@ -157,6 +160,7 @@ export class AssistantEngine extends WakeTarget {
       // What came before is carried over, untrusted content and attachments included, so the gate
       // stays as strict.
       hasUntrusted: source.hasUntrusted,
+      isShortened: false,
       updatedAt: '',
     });
     for (const message of earlier) {
@@ -211,8 +215,15 @@ export class AssistantEngine extends WakeTarget {
     return true;
   }
 
+  /**
+   * Whether an agent may wake: it is switched on, and the background budget is not used up. While
+   * the budget is used up, events are passed over rather than saved for later, so a new day does not
+   * start with a flood of catch-up work.
+   * @param part The agent's part.
+   * @returns Returns whether it may wake.
+   */
   public async canWake(part: OrbitPartName): Promise<boolean> {
-    return this.agents.isEnabled(part);
+    return (await this.agents.isEnabled(part)) && !(await this.allowance.isPaused());
   }
 
   public async isKnown(subjectKey: string): Promise<boolean> {
@@ -220,7 +231,7 @@ export class AssistantEngine extends WakeTarget {
   }
 
   public async wake(part: OrbitPartName, events: ReadonlyArray<OrbitEvent>): Promise<void> {
-    const agent: ResolvedAgent = await this.agents.resolve(part);
+    const agent: ResolvedAgent = await this.agents.resolve(part, AgentRunMode.Wake);
     const id: ConversationId = this.ids.conversation();
     await this.conversations.create({
       id,
@@ -230,6 +241,7 @@ export class AssistantEngine extends WakeTarget {
       // The events carry text from emails and invitations, so the gate treats it as untrusted from
       // the first word.
       hasUntrusted: true,
+      isShortened: false,
       updatedAt: '',
     });
     await this.conversations.append(id, {
@@ -397,6 +409,7 @@ export class AssistantEngine extends WakeTarget {
       title: conversation.title,
       origin: conversation.origin,
       updatedAt: conversation.updatedAt,
+      isShortened: conversation.isShortened,
       isRunning: this.running.has(conversation.id),
     };
   }

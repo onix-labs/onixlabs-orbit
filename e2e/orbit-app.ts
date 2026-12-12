@@ -12,6 +12,8 @@ import { OrbitProblems } from './orbit-problems';
 const droppedVariables: ReadonlyArray<string> = [
   'ELECTRON_RUN_AS_NODE',
   'ORBIT_FAKE_AI',
+  'ORBIT_FAKE_AI_FAST_WAKE',
+  'ORBIT_FAKE_AI_MESSAGE_TOKENS',
   'ORBIT_FAKE_SCREENS',
   'ORBIT_NEO_DATA_DIR',
   'ORBIT_ICLOUD_CALDAV_URL',

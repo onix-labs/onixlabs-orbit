@@ -1,15 +1,18 @@
 import type { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { AiPreset } from '@shared/ai/ai-preset';
 import { orbitPartNameSchema } from '@shared/ai/orbit-part-name-schema';
+import type { BackgroundSpend } from '@shared/ai/background-spend';
 import type { UsageRow } from '@shared/ai/usage-row';
 import { z, type ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
+import type { SqliteStatement } from '../../storage/sqlite-statement';
 import { countSchema } from '../storage/count-schema';
 import { flagSchema } from '../storage/flag-schema';
 import type { Clock } from '../time/clock';
 import { estimateCost } from './estimate-cost';
+import { unpricedModelPrice } from './unpriced-model-price';
 import type { UsageRecord } from './usage-record';
 
 interface UsageTableRow {
@@ -22,6 +25,12 @@ interface UsageTableRow {
   readonly cost: number | null;
   readonly costIsEstimate: boolean;
 }
+
+const spendSchema: ZodType<BackgroundSpend> = z.object({
+  tokens: countSchema,
+  cost: z.number(),
+  costIsEstimate: flagSchema,
+});
 
 const rowSchema: ZodType<UsageTableRow> = z.object({
   day: z.string(),
@@ -37,7 +46,8 @@ const rowSchema: ZodType<UsageTableRow> = z.object({
 /**
  * Tokens in and out, per day, provider, model and agent, with the cost where it is known: reported
  * by the provider when it says, estimated from the price table otherwise, and nothing at all for
- * Ollama, which runs on the user's own computer.
+ * Ollama, which runs on the user's own computer. Work agents do by themselves is also added up per
+ * day for the background budget, with a model missing from the price table counted at a high rate.
  */
 export class UsageStore {
   public constructor(
@@ -52,7 +62,8 @@ export class UsageStore {
         ? undefined
         : estimateCost(record.model, record.usage.inputTokens, record.usage.outputTokens);
     const cost: number | undefined = record.provider === AiPreset.Ollama ? 0 : (reported ?? estimated);
-    await this.database.transaction([
+    const day: string = this.clock.now().toISOString().slice(0, 10);
+    const statements: Array<SqliteStatement> = [
       {
         sql: `INSERT INTO ai_usage (day, provider, model, agent, input_tokens, output_tokens, cost, cost_is_estimate)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -62,7 +73,7 @@ export class UsageStore {
                 cost = CASE WHEN excluded.cost IS NULL THEN cost ELSE COALESCE(cost, 0) + excluded.cost END,
                 cost_is_estimate = MAX(cost_is_estimate, excluded.cost_is_estimate)`,
         parameters: [
-          this.clock.now().toISOString().slice(0, 10),
+          day,
           record.provider,
           record.model,
           record.agent,
@@ -72,7 +83,39 @@ export class UsageStore {
           estimated === undefined ? 0 : 1,
         ],
       },
-    ]);
+    ];
+    if (record.isBackground && record.provider !== AiPreset.Ollama) {
+      const tokens: number = record.usage.inputTokens + record.usage.outputTokens;
+      const counted: number =
+        cost ??
+        (record.usage.inputTokens * unpricedModelPrice.inputPerMillion +
+          record.usage.outputTokens * unpricedModelPrice.outputPerMillion) /
+          1_000_000;
+      statements.push({
+        sql: `INSERT INTO ai_background_usage (day, tokens, cost, cost_is_estimate) VALUES (?, ?, ?, ?)
+              ON CONFLICT (day) DO UPDATE SET
+                tokens = tokens + excluded.tokens,
+                cost = cost + excluded.cost,
+                cost_is_estimate = MAX(cost_is_estimate, excluded.cost_is_estimate)`,
+        parameters: [day, tokens, counted, reported === undefined ? 1 : 0],
+      });
+    }
+    await this.database.transaction(statements);
+  }
+
+  /**
+   * What agents spent on work they did by themselves, from a day on.
+   * @param since The first day, as `YYYY-MM-DD` in UTC.
+   * @returns Returns the total.
+   */
+  public async backgroundSpend(since: string): Promise<BackgroundSpend> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT COALESCE(SUM(tokens), 0) AS tokens, COALESCE(SUM(cost), 0.0) AS cost,
+        COALESCE(MAX(cost_is_estimate), 0) AS costIsEstimate
+       FROM ai_background_usage WHERE day >= ?`,
+      [since],
+    );
+    return spendSchema.parse(rows[0] ?? { tokens: 0, cost: 0, costIsEstimate: 0 });
   }
 
   public async list(days: number): Promise<ReadonlyArray<UsageRow>> {

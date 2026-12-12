@@ -3,7 +3,9 @@ import type { AgentEvent } from '@shared/ai/agent-event';
 import type { ActivityEntry } from '@shared/ai/activity-entry';
 import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import { ActionPolicy } from '@shared/ai/action-policy';
+import { AiPreset } from '@shared/ai/ai-preset';
 import { ApprovalDecision } from '@shared/ai/approval-decision';
+import { BudgetUnit } from '@shared/ai/budget-unit';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
@@ -14,6 +16,7 @@ import type { Suggestion } from '@shared/ai/suggestion';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { ContextLimits } from '../context/context-limits';
 import { ModelProvider } from '../providers/model-provider';
 import type { ModelRequest } from '../providers/model-request';
 import type { ModelStreamEvent } from '../providers/model-stream-event';
@@ -24,7 +27,9 @@ import { AiTestBed } from '../testing/ai-test-bed';
 import { ScriptedModelProvider } from '../testing/scripted-model-provider';
 import { scriptedCall } from '../testing/scripted-call';
 import { scriptedText } from '../testing/scripted-text';
+import { AgentLoop } from './agent-loop';
 import { AgentRunMode } from './agent-run-mode';
+import { mailAgent } from './mail-agent';
 
 // Says something, then fails (or is stopped) before the answer is finished.
 class FailingProvider extends ModelProvider {
@@ -304,6 +309,86 @@ describe('AgentLoop', (): void => {
     );
     await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.StepLimit);
     expect(provider.requests).toHaveLength(4);
+  });
+
+  it('keeps working past the model’s limit, shortening what it sends and saying so', async (): Promise<void> => {
+    const loop: AgentLoop = new AgentLoop(
+      bed.registry,
+      bed.conversations,
+      bed.gate,
+      bed.activity,
+      bed.usage,
+      bed.suggestions,
+      bed.notifier,
+      bed.clock,
+      bed.ids,
+      bed.logger,
+      new ContextLimits(100),
+      bed.allowance,
+      4,
+    );
+    const id: ConversationId = await bed.conversation('Read m1 for me');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+      scriptedText('It is a phishing attempt.'),
+      scriptedText('Still here.'),
+    ]);
+    async function run(): Promise<RunFinishReason> {
+      return loop.run({
+        conversationId: id,
+        agent: mailAgent,
+        mode: AgentRunMode.Chat,
+        provider,
+        preset: AiPreset.Anthropic,
+        model: 'claude-opus-5-5',
+        subjectKeys: [],
+        signal: new AbortController().signal,
+      });
+    }
+    await expect(run()).resolves.toBe(RunFinishReason.Completed);
+    for (const text of ['And again', 'Once more']) {
+      await bed.conversations.append(id, {
+        role: ChatRole.User,
+        text,
+        toolCalls: [],
+        toolResults: [],
+        replay: undefined,
+        at: '',
+      });
+    }
+
+    await expect(run()).resolves.toBe(RunFinishReason.Completed);
+
+    const sent: ReadonlyArray<ChatMessage> = provider.requests.at(-1)?.messages ?? [];
+    expect(
+      sent.flatMap((message: ChatMessage): ReadonlyArray<ChatToolResult> => message.toolResults)[0]?.content,
+    ).toContain('was removed');
+    await expect(bed.conversations.messages(id)).resolves.toHaveLength(7);
+    await expect(bed.conversations.get(id)).resolves.toMatchObject({ isShortened: true });
+  });
+
+  it('stops a woken agent before its next call once the background budget is used up', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 100, monthly: undefined });
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      scriptedCall('call-1', 'mail.read-message', { id: 'm1' }),
+      scriptedText('Nothing to suggest.'),
+    ]);
+
+    await expect(bed.run(await bed.conversation('New mail', true), provider, AgentRunMode.Wake)).resolves.toBe(
+      RunFinishReason.BudgetReached,
+    );
+
+    expect(provider.requests).toHaveLength(1);
+    expect(bed.notifier.budget).toMatchObject({ today: { tokens: 120 }, isPaused: true });
+  });
+
+  it('never holds back what the user asks for, even past the background budget', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 1, monthly: undefined });
+    await bed.run(await bed.conversation('New mail', true), new ScriptedModelProvider([]), AgentRunMode.Wake);
+
+    await expect(
+      bed.run(await bed.conversation('Hi'), new ScriptedModelProvider([scriptedText('Hello')]), AgentRunMode.Chat),
+    ).resolves.toBe(RunFinishReason.Completed);
   });
 
   it('picks up after the step cap when run again, and finishes', async (): Promise<void> => {

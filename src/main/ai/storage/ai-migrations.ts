@@ -80,4 +80,27 @@ export const aiMigrations: ReadonlyArray<Migration> = [
       )`,
     ],
   },
+  {
+    version: 601,
+    description: 'Mark conversations shortened to fit a model',
+    statements: ['ALTER TABLE ai_conversations ADD COLUMN is_shortened INTEGER NOT NULL DEFAULT 0'],
+  },
+  {
+    version: 602,
+    description: 'A model per agent for background work',
+    statements: ['ALTER TABLE ai_agents ADD COLUMN background_model TEXT'],
+  },
+  {
+    version: 603,
+    description: 'The background budget, and what agents spend by themselves each day',
+    statements: [
+      'CREATE TABLE ai_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      `CREATE TABLE ai_background_usage (
+        day TEXT PRIMARY KEY,
+        tokens INTEGER NOT NULL,
+        cost REAL NOT NULL,
+        cost_is_estimate INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];

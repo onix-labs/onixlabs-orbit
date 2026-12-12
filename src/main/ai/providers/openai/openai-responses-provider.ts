@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { FetchFunction } from '../fetch-function';
 import type { ModelRequest } from '../model-request';
 import type { ModelStreamEvent } from '../model-stream-event';
@@ -14,7 +16,10 @@ import { toResponsesInput } from './to-responses-input';
  * OpenAI itself, through the Responses API (`/v1/responses`). OpenAI's current models call tools
  * only there ("Tool calling requires the Responses API" on their model pages), so Chat Completions
  * is kept for the services that copy it. Nothing is stored at OpenAI (`store: false`); reasoning
- * comes back encrypted and is sent back with the conversation.
+ * comes back encrypted and is sent back with the conversation. OpenAI caches the start of a request
+ * by itself; the cache key, taken from the agent's instructions, sends one agent's calls to the same
+ * cache, so the unchanged instructions, tools and start of the conversation are billed at the
+ * cached rate.
  */
 export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
   public constructor(baseUrl: string, apiKey: string, fetch: FetchFunction) {
@@ -28,6 +33,7 @@ export class OpenAiResponsesProvider extends OpenAiCompatibleProvider {
       input: toResponsesInput(request.messages),
       stream: true,
       store: false,
+      prompt_cache_key: createHash('sha256').update(request.system).digest('hex').slice(0, 32),
       include: ['reasoning.encrypted_content'],
       ...(request.tools.length === 0
         ? {}
