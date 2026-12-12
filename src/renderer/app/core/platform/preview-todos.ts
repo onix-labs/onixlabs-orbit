@@ -331,6 +331,9 @@ export class PreviewTodos implements TodosApi {
         accounts:
           previewAccount === undefined ? [] : [{ id: previewAccount, email: 'you@outlook.com', displayName: 'You' }],
         note: 'Microsoft is retiring To Do in 2027. Orbit keeps its own copy, and Move takes a list to another service.',
+        limits:
+          'Priority, start dates, due times and sections stay in Orbit: To Do has nowhere to keep them. ' +
+          'To Do’s only importance is its Important star, which is Orbit’s flag.',
       },
       {
         service: TodoSyncService.AppleReminders,
@@ -339,7 +342,10 @@ export class PreviewTodos implements TodosApi {
         isExperimental: true,
         needsAccount: false,
         accounts: [],
-        note: 'Experimental. macOS asks once for permission to control Reminders. Repeats, steps and tags stay in Orbit.',
+        note: 'Experimental. macOS asks once for permission to control Reminders.',
+        limits:
+          'Repeats, steps, tags, start dates and sections stay in Orbit: Reminders can’t be given them from ' +
+          'another app this way. A repeating to-do goes to Reminders once, and Orbit makes the next one.',
       },
     ]);
   }
@@ -384,7 +390,7 @@ export class PreviewTodos implements TodosApi {
     if (list.link !== undefined) {
       this.replaceList({ ...list, link: { ...list.link, lastSyncedAt: syncedAt, lastError: undefined } });
     }
-    return Promise.resolve({ listId: list.id, pulled: 0, pushed: 0, archived: 0, syncedAt });
+    return Promise.resolve({ listId: list.id, pulled: 0, pushed: 0, deleted: 0, syncedAt });
   }
 
   public async moveList(request: MoveTodoListRequest): Promise<TodoList> {

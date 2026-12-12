@@ -14,4 +14,6 @@ export interface TodoListLink {
   readonly lastSyncedAt?: string | undefined;
   /** Why the last sync failed, in words a person can read; none when it worked. */
   readonly lastError?: string | undefined;
+  /** To-dos changed in Orbit that the next sync will send. */
+  readonly waiting?: number | undefined;
 }

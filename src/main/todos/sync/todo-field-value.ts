@@ -1,4 +1,5 @@
 import type { Todo } from '@shared/todos/todo';
+import type { TodoStep } from '@shared/todos/todo-step';
 
 import { TodoField } from '../todo-field';
 
@@ -29,5 +30,8 @@ export function todoFieldValue(todo: Todo, field: TodoField): unknown {
       return todo.completedAt !== undefined;
     case TodoField.Tags:
       return todo.tags;
+    case TodoField.Steps:
+      // A step's own id is Orbit's alone; what it says and whether it is done are what both keep.
+      return todo.steps.map((step: TodoStep): [string, boolean] => [step.title, step.isCompleted]);
   }
 }

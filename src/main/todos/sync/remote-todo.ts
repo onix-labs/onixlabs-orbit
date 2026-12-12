@@ -2,6 +2,8 @@ import type { RepeatRule } from '@shared/todos/repeat-rule';
 import type { TodoDue } from '@shared/todos/todo-due';
 import type { TodoPriority } from '@shared/todos/todo-priority';
 
+import type { RemoteTodoStep } from './remote-todo-step';
+
 /**
  * A to-do as an outside service holds it, in Orbit's terms. Only the fields in the provider's
  * `fields` are meaningful; there, a missing value means the service has none.
@@ -19,4 +21,5 @@ export interface RemoteTodo {
   readonly isFlagged?: boolean | undefined;
   readonly completedAt?: string | undefined;
   readonly tags?: ReadonlyArray<string> | undefined;
+  readonly steps?: ReadonlyArray<RemoteTodoStep> | undefined;
 }
