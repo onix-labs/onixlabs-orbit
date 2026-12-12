@@ -20,7 +20,11 @@ export class ModelMenu {
   );
   private readonly priceList: WritableSignal<ReadonlyArray<ModelPriceInfo>> = signal<ReadonlyArray<ModelPriceInfo>>([]);
 
+  private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+
   public readonly connections: Signal<ReadonlyArray<AiConnection>> = this.connectionList.asReadonly();
+  /** Whether the connections have been read at least once. */
+  public readonly isLoaded: Signal<boolean> = this.loaded.asReadonly();
   public readonly prices: Signal<ReadonlyArray<ModelPriceInfo>> = this.priceList.asReadonly();
 
   public constructor(private readonly bridge: OrbitBridge) {}
@@ -32,6 +36,7 @@ export class ModelMenu {
     ]);
     this.connectionList.set(connections);
     this.priceList.set(prices);
+    this.loaded.set(true);
   }
 
   /**

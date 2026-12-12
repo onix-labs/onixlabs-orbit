@@ -41,10 +41,14 @@ import { AnswerText } from '../../components/answer-text/answer-text';
 import { ApprovalCard } from '../../components/approval-card/approval-card';
 import { ConversationList } from '../../components/conversation-list/conversation-list';
 import { ModelPicker } from '../../components/model-picker/model-picker';
+import type { FirstQuestion } from '../../components/setup-guide/first-question';
+import { SetupGuide } from '../../components/setup-guide/setup-guide';
 import { ToolCallCard } from '../../components/tool-call-card/tool-call-card';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
 import { LastConversation } from '../../services/last-conversation';
+import { ModelMenu } from '../../services/model-menu';
+import { SetupOffer } from '../../services/setup-offer';
 import { toPartName } from '../../services/to-part-name';
 import { TranscriptItemKind } from '../../services/transcript-item-kind';
 import { UnfinishedReason } from '../../services/unfinished-reason';
@@ -90,6 +94,7 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     ReactiveFormsModule,
     RouterLink,
     Select,
+    SetupGuide,
     TextArea,
     ToolCallCard,
   ],
@@ -124,6 +129,10 @@ export class AssistantPage {
   /** What the next question is about, handed over by a part's Ask button. */
   protected readonly attached: WritableSignal<AttachedItem | undefined>;
   protected readonly isRefreshingModels: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether no AI is connected yet, so the agents cannot run. */
+  protected readonly hasNoConnection: Signal<boolean>;
+  /** Whether to show the first-run setup: offered until the user leaves it, while nothing is connected. */
+  protected readonly isSetupShown: Signal<boolean>;
   private isStarted: boolean = false;
 
   public constructor(
@@ -131,6 +140,8 @@ export class AssistantPage {
     private readonly state: AssistantState,
     private readonly last: LastConversation,
     private readonly toasts: PebbleToasts,
+    private readonly setup: SetupOffer,
+    models: ModelMenu,
     handoff: AssistantHandoff,
     formBuilder: NonNullableFormBuilder,
   ) {
@@ -151,6 +162,8 @@ export class AssistantPage {
         .approvals()
         .filter((approval: ApprovalRequest): boolean => id !== undefined && approval.conversationId === id);
     });
+    this.hasNoConnection = computed<boolean>((): boolean => models.isLoaded() && models.connections().length === 0);
+    this.isSetupShown = computed<boolean>((): boolean => this.hasNoConnection() && !setup.isClosed());
     this.isBackgroundPaused = computed<boolean>((): boolean => state.budget()?.isPaused ?? false);
     this.unfinishedNotice = computed<UnfinishedNotice | undefined>((): UnfinishedNotice | undefined => {
       const reason: UnfinishedReason | undefined = store.unfinished();
@@ -178,6 +191,27 @@ export class AssistantPage {
 
   protected async chooseAgent(value: string): Promise<void> {
     await this.store.selectAgent(toPartName(value, this.store.agentPart()));
+  }
+
+  protected openSetup(): void {
+    this.setup.reopen();
+  }
+
+  protected async closeSetup(): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+  }
+
+  /**
+   * Asks the setup's first question: the agents it switched on are read again, and the question
+   * goes to the chosen one in a new conversation.
+   * @param question The agent and the question.
+   */
+  protected async askFirst(question: FirstQuestion): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+    await this.store.selectAgent(question.agent);
+    await this.store.send(question.text);
   }
 
   protected async refreshModels(): Promise<void> {

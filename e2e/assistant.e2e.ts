@@ -32,7 +32,11 @@ test('opens the assistant, with the agents switched off until set up', async ():
   try {
     await orbit.window.getByTestId('part-assistant').click();
     await expect(orbit.window).toHaveURL(/\/assistant$/);
+    // With nothing connected, the setup is offered; left for now, the agents say they are off.
+    await expect(orbit.window.getByTestId('setup-guide')).toBeVisible();
+    await orbit.window.getByTestId('setup-dismiss').click();
     await expect(orbit.window.getByTestId('agent-off')).toBeVisible();
+    await expect(orbit.window.getByTestId('open-setup')).toBeVisible();
     await expect(orbit.window.getByTestId('send')).toBeDisabled();
     await orbit.window.getByTestId('ai-nav-rules').click();
     await expect(orbit.window.getByRole('heading', { name: 'Rules' })).toBeVisible();
