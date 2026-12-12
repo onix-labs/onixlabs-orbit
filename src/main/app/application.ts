@@ -10,6 +10,7 @@ import { app, BrowserWindow, nativeTheme, session } from 'electron';
 import { ActionRegistry } from '../actions/action-registry';
 import type { BackupService } from '../backup/backup-service';
 import type { DataPaths } from '../backup/data-paths';
+import { ElectronClipboardWriter } from '../browser/window/electron-clipboard-writer';
 import { dataPathsIn } from '../backup/data-paths-in';
 import { DataSafety } from '../backup/data-safety';
 import { groupActionsByPart } from '../actions/group-actions-by-part';
@@ -126,7 +127,12 @@ export class Application {
     );
     const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
     const appInfo: AppInfo = this.appInfo();
-    new AppHandlers(appInfo, new ExternalUrlPolicy(), new ShellExternalOpener()).register(ipc);
+    new AppHandlers(
+      appInfo,
+      new ExternalUrlPolicy(),
+      new ShellExternalOpener(),
+      new ElectronClipboardWriter(),
+    ).register(ipc);
     new SettingsHandlers(settings, events).register(ipc);
     dataSafety.register(backups, ipc, events);
 

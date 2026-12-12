@@ -21,6 +21,7 @@ import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalId } from '@shared/ai/approval-id';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ApprovalsChangedListener } from '@shared/ai/approvals-changed-listener';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -394,6 +395,32 @@ export class PreviewAi implements AiApi {
       conversation = this.require(request.conversationId);
     }
     conversation.messages.push(this.message(ChatRole.User, request.text, [], []));
+    void this.run(conversation, request.text);
+    return Promise.resolve({ conversationId: conversation.summary.id });
+  }
+
+  public async continueRun(request: ConversationRequest): Promise<boolean> {
+    const conversation: PreviewConversation = this.require(request.conversationId);
+    const question: ChatMessage | undefined = conversation.messages
+      .filter((message: ChatMessage): boolean => message.role === ChatRole.User)
+      .at(-1);
+    void this.run(conversation, question?.text ?? '');
+    return Promise.resolve(true);
+  }
+
+  public async branchConversation(request: BranchConversationRequest): Promise<SendMessageResult> {
+    const source: PreviewConversation = this.require(request.conversationId);
+    const conversation: PreviewConversation = {
+      summary: {
+        ...source.summary,
+        id: brand(`conv-preview-${String(this.nextId++)}`, isConversationId),
+        updatedAt: new Date().toISOString(),
+        isRunning: false,
+      },
+      messages: [...source.messages.slice(0, request.messageIndex), this.message(ChatRole.User, request.text, [], [])],
+      stopped: false,
+    };
+    this.conversations.set(conversation.summary.id, conversation);
     void this.run(conversation, request.text);
     return Promise.resolve({ conversationId: conversation.summary.id });
   }

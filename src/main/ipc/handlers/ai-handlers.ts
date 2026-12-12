@@ -49,6 +49,9 @@ import { removeAiConnectionContract } from '@shared/ipc/contracts/remove-ai-conn
 import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract';
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
+import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
+import { branchConversationContract } from '@shared/ipc/contracts/branch-conversation-contract';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import { testAiConnectionContract } from '@shared/ipc/contracts/test-ai-connection-contract';
 import { updateAgentContract } from '@shared/ipc/contracts/update-agent-contract';
 import { updateAiConnectionContract } from '@shared/ipc/contracts/update-ai-connection-contract';
@@ -168,6 +171,16 @@ export class AiHandlers {
     }));
     registry.handle(stopRunContract, async (request: ConversationRequest): Promise<boolean> =>
       Promise.resolve(this.engine.stop(request.conversationId)),
+    );
+    registry.handle(continueRunContract, async (request: ConversationRequest): Promise<boolean> => {
+      await this.engine.resume(request.conversationId);
+      return true;
+    });
+    registry.handle(
+      branchConversationContract,
+      async (request: BranchConversationRequest): Promise<SendMessageResult> => ({
+        conversationId: await this.engine.branch(request),
+      }),
     );
   }
 
