@@ -594,6 +594,10 @@ it, so a damaged database never loses the way to its backups).
   titles and notes are other people's text), and of `notes.read-note` and `notes.search-notes`
   (notes can be imported, or saved from mail and pages), are fenced with random markers. After such
   content, nothing but an allowed read runs without the user. Wake messages are fenced too.
+- **Attached items**: a question may carry what the user is looking at (the open email, the page
+  on screen, the open note). The window only names it; `AttachmentReader` reads it through that
+  part's own read action, fenced the same way, keeps it with the message, and marks the
+  conversation untrusted from that message on.
 - **Agents**, one per part. `AgentWaker` wakes each only on its own part's events: mail on
   `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
   notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has

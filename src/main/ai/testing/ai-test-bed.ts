@@ -37,6 +37,12 @@ interface IdInput {
   readonly id: string;
 }
 
+interface ReadMessageInput {
+  readonly id?: string | undefined;
+  readonly accountId?: string | undefined;
+  readonly messageId?: string | undefined;
+}
+
 interface MailMessage {
   readonly from: string;
   readonly body: string;
@@ -141,13 +147,18 @@ export class AiTestBed {
   }
 
   private registerActions(): void {
-    this.registry.register<IdInput, MailMessage>({
+    this.registry.register<ReadMessageInput, MailMessage>({
       name: 'mail.read-message',
       part: OrbitPartName.Mail,
       title: 'Read message',
       description: 'Reads one email.',
       effect: ActionEffect.Read,
-      input: z.strictObject({ id: z.string() }),
+      // By `id` as the scripted agents ask, or by account and message as an attached email is read.
+      input: z.strictObject({
+        id: z.string().optional(),
+        accountId: z.string().optional(),
+        messageId: z.string().optional(),
+      }),
       run: async (): Promise<MailMessage> => {
         this.ran.push('mail.read-message');
         return Promise.resolve({ from: 'stranger@example.com', body: injectedEmail });
