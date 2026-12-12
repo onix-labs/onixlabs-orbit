@@ -47,8 +47,9 @@ interface SendInput {
   readonly body: string;
 }
 
-interface TitleInput {
+interface TodoInput {
   readonly title: string;
+  readonly due?: string | undefined;
 }
 
 interface EventInput {
@@ -69,6 +70,7 @@ export class AiTestBed {
   public readonly logger: AppLogger = new AppLogger([], LogLevel.Error);
   public readonly secrets: SecretStore = new SecretStore(this.database, new MaskingEncryption());
   public readonly ran: Array<string> = [];
+  public readonly createdTodos: Array<TodoInput> = [];
   public readonly policies: ActionPolicies = new ActionPolicies(new ActionPolicyStore(this.database), this.registry);
   public readonly gate: ApprovalGate = new ApprovalGate(this.policies, this.ids, this.clock, this.notifier, 60_000);
   public readonly conversations: ConversationStore = new ConversationStore(this.database, this.clock);
@@ -175,15 +177,16 @@ export class AiTestBed {
         return Promise.resolve('deleted');
       },
     });
-    this.registry.register<TitleInput, string>({
+    this.registry.register<TodoInput, string>({
       name: 'todos.create-todo',
       part: OrbitPartName.Todos,
       title: 'Create to-do',
       description: 'Adds a to-do.',
       effect: ActionEffect.Change,
-      input: z.strictObject({ title: z.string() }),
-      run: async (): Promise<string> => {
+      input: z.strictObject({ title: z.string(), due: z.string().optional() }),
+      run: async (input: TodoInput): Promise<string> => {
         this.ran.push('todos.create-todo');
+        this.createdTodos.push(input);
         return Promise.resolve('todo-1');
       },
     });

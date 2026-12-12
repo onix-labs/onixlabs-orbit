@@ -585,6 +585,9 @@ it, so a damaged database never loses the way to its backups).
   a pinned, SHA-256-checked Ollama.
 - **The agent loop** offers every registered action as a tool at each run, so agents see every
   part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+  Each user message reaches the model starting with a `[Sent …]` line (weekday, date, time, time
+  zone) written from its own stored time, so the system prompt stays fixed and cacheable while the
+  newest line tells the model what day it is.
 - **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
   that sends, deletes, books, pays or shares always asks and can't be allowed for good.
 - **Untrusted content**: results of reads from mail, the browser and the calendar (invitation

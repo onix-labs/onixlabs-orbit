@@ -40,6 +40,7 @@ import type { AgentRun } from './agent-run';
 import { AgentRunMode } from './agent-run-mode';
 import { composeSystemPrompt } from './compose-system-prompt';
 import { suggestTool } from './suggest-tool';
+import { toModelMessages } from './to-model-messages';
 import type { SuggestionInput } from './suggestion-input';
 import { suggestionInputSchema } from './suggestion-input-schema';
 
@@ -118,7 +119,10 @@ export class AgentLoop {
       if (run.signal.aborted) {
         return RunFinishReason.Stopped;
       }
-      const messages: ReadonlyArray<ChatMessage> = await this.conversations.messages(run.conversationId);
+      const messages: ReadonlyArray<ChatMessage> = toModelMessages(
+        await this.conversations.messages(run.conversationId),
+        this.clock.timeZone(),
+      );
       const answer: ModelAnswer = await this.ask(run, { model: run.model, system, messages, tools });
       await this.append(run, ChatRole.Assistant, answer.text, answer.calls, [], answer.replay);
       if (answer.calls.length === 0) {
