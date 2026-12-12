@@ -69,7 +69,8 @@ import type { SettingsDialogData } from '../../components/settings-dialog/settin
 import { TimeGrid } from '../../components/time-grid/time-grid';
 import { ReminderList } from '../../components/reminder-list/reminder-list';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
-import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
+import type { EventTimes } from '../../editing/event-times';
+import type { OccurrenceMove } from '../../editing/occurrence-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
@@ -332,12 +333,17 @@ export class CalendarPage implements OnInit {
     });
   }
 
-  protected async moved(change: TimeGridMove): Promise<void> {
+  protected async moved(change: OccurrenceMove): Promise<void> {
     const { occurrence } = change;
     let event: CalendarEvent;
     try {
       event = await this.store.getEvent(occurrence.eventId);
     } catch {
+      return;
+    }
+    const times: EventTimes = { start: change.start, end: change.end, isAllDay: occurrence.isAllDay };
+    if (change.isCopy) {
+      await this.copyTo(event, times);
       return;
     }
     const isOccurrence: boolean = occurrence.isRecurring;
@@ -347,7 +353,7 @@ export class CalendarPage implements OnInit {
         // Dragging moves the one occurrence the user grabbed, never the whole series.
         scope: isOccurrence ? EditScope.Occurrence : EditScope.Series,
         occurrenceStart: isOccurrence ? occurrence.occurrenceStart : undefined,
-        draft: draftOfEvent(event, { start: change.start, end: change.end, isAllDay: false }),
+        draft: draftOfEvent(event, times),
       },
       draftOfEvent(event, occurrence),
       `Move ${event.title}`,
@@ -722,6 +728,11 @@ export class CalendarPage implements OnInit {
       this.toasts.show('That event is no longer in your calendar.', Intent.Warning);
       return;
     }
+    await this.copyTo(event, occurrence);
+  }
+
+  /** A one-off copy of an occurrence at other times (or the same), inviting nobody; ⌘Z removes it. */
+  private async copyTo(event: CalendarEvent, times: EventTimes): Promise<void> {
     const isOwn: boolean =
       !event.isInvitation &&
       this.store.writableCalendars().some((calendar: CalendarSummary): boolean => calendar.id === event.calendarId);
@@ -733,7 +744,7 @@ export class CalendarPage implements OnInit {
     const saved: CalendarEvent | undefined = await this.store.createEvent(
       {
         scope: EditScope.Series,
-        draft: { ...draftOfEvent(event, occurrence), calendarId, recurrence: undefined, attendees: [] },
+        draft: { ...draftOfEvent(event, times), calendarId, recurrence: undefined, attendees: [] },
       },
       `Duplicate ${event.title}`,
     );

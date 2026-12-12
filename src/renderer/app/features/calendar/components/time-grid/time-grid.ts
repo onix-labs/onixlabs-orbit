@@ -26,12 +26,22 @@ import type { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
 
 import { calendarColorClass } from '../../calendar-color-class';
+import { canDrag } from '../../editing/can-drag';
+import { coveredDayKeys } from '../../editing/covered-day-keys';
+import { DayDragKind } from '../../editing/day-drag-kind';
+import { dayDragMove } from '../../editing/day-drag-move';
+import type { DayDragState } from '../../editing/day-drag-state';
+import { dayDragTimes } from '../../editing/day-drag-times';
+import { DayDragTracker } from '../../editing/day-drag-tracker';
 import { occurrenceKey } from '../../editing/occurrence-key';
 import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
+import type { OccurrenceMove } from '../../editing/occurrence-move';
+import { shiftInstant } from '../../editing/shift-instant';
 import { formatDate } from '../../layout/format-date';
 import { formatTime } from '../../layout/format-time';
+import { layoutBars } from '../../layout/layout-bars';
 import { layoutDay } from '../../layout/layout-day';
-import { occurrencesOnDay } from '../../layout/occurrences-on-day';
+import type { PlacedBar } from '../../layout/placed-bar';
 import type { PositionedOccurrence } from '../../layout/positioned-occurrence';
 import { wallMinute } from '../../layout/wall-minute';
 import type { DragGhost } from './drag-ghost';
@@ -42,11 +52,11 @@ import type { NowLine } from './now-line';
 import type { TimeGridBlock } from './time-grid-block';
 import type { TimeGridChip } from './time-grid-chip';
 import type { TimeGridColumn } from './time-grid-column';
-import type { TimeGridMove } from './time-grid-move';
 import type { TimeGridSelection } from './time-grid-selection';
 
 const day: number = 1440;
 const snap: number = 15;
+const minute: number = 60_000;
 const hourFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone: 'UTC' });
 
 function percent(minutes: number): string {
@@ -55,8 +65,9 @@ function percent(minutes: number): string {
 
 /**
  * The day, work week and week views: a column per day with its events placed by time, an all-day
- * row, and a line at the current time. Drag on empty time to make an event, drag an event to move
- * it, or drag its bottom edge to change when it ends.
+ * row with a bar for each all-day event, and a line at the current time. Drag on empty time to make
+ * an event; drag an event to another time or day (past midnight too), or its top or bottom edge to
+ * change when it starts or ends; hold ⌥ to drag a copy. All-day events drag along their row.
  */
 @Component({
   selector: 'app-time-grid',
@@ -75,11 +86,12 @@ export class TimeGrid {
   public readonly workingHoursStart: InputSignal<number> = input<number>(9 * 60);
   public readonly workingHoursEnd: InputSignal<number> = input<number>(17 * 60);
   public readonly create: OutputEmitterRef<TimeGridSelection> = output<TimeGridSelection>();
-  public readonly move: OutputEmitterRef<TimeGridMove> = output<TimeGridMove>();
+  public readonly move: OutputEmitterRef<OccurrenceMove> = output<OccurrenceMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
 
   protected readonly drag: WritableSignal<DragState | undefined> = signal<DragState | undefined>(undefined);
+  protected readonly allDayDrag: DayDragTracker = new DayDragTracker();
   protected readonly columnCount: Signal<number> = computed<number>((): number => this.days().length);
   protected readonly workingTop: Signal<string> = computed<string>((): string => percent(this.workingHoursStart()));
   protected readonly workingHeight: Signal<string> = computed<string>((): string =>
@@ -98,50 +110,56 @@ export class TimeGrid {
       const zone: string = this.timeZone();
       const occurrences: ReadonlyArray<CalendarOccurrence> = this.occurrences();
       const working: ReadonlyArray<Weekday> = this.workingDays();
-      return this.days().map((date: CivilDate): TimeGridColumn => ({
+      return this.days().map((date: CivilDate, index: number): TimeGridColumn => ({
         key: formatCivilDate(date),
         date,
+        column: index + 1,
         weekday: formatDate(date, { weekday: 'short' }),
         dayNumber: String(date.day),
         ariaLabel: formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' }),
         isToday: compareCivilDates(date, this.today()) === 0,
         isWorkingDay: working.length === 0 || working.includes(weekdayOf(date)),
-        allDay: occurrencesOnDay(occurrences, date, zone)
-          .filter((occurrence: CalendarOccurrence): boolean => occurrence.isAllDay)
-          .map((occurrence: CalendarOccurrence): TimeGridChip => ({
-            key: `${occurrence.eventId}|${occurrence.start}`,
-            occurrence,
-            colorClass: calendarColorClass('grid-event', occurrence.color),
-          })),
         blocks: layoutDay(occurrences, date, zone).map((item: PositionedOccurrence): TimeGridBlock =>
           this.block(item, zone),
         ),
       }));
     },
   );
-  protected readonly ghost: Signal<DragGhost | undefined> = computed<DragGhost | undefined>(
-    (): DragGhost | undefined => {
-      const drag: DragState | undefined = this.drag();
+  /** The all-day events, each one bar across the days it covers. */
+  protected readonly allDay: Signal<ReadonlyArray<TimeGridChip>> = computed<ReadonlyArray<TimeGridChip>>(
+    (): ReadonlyArray<TimeGridChip> =>
+      layoutBars(this.days(), this.occurrences(), this.timeZone(), false).map((bar: PlacedBar): TimeGridChip =>
+        this.chip(bar),
+      ),
+  );
+  /** The all-day row's grid rows: one per lane of bars, and at least one. */
+  protected readonly allDayRows: Signal<string> = computed<string>((): string => {
+    const lanes: number = Math.max(1, ...this.allDay().map((chip: TimeGridChip): number => chip.gridRow));
+    return Array.from({ length: lanes }, (): string => 'minmax(1.5rem, auto)').join(' ');
+  });
+  /** The days an all-day drag would put its event on, by `YYYY-MM-DD`. */
+  protected readonly allDayTargets: Signal<ReadonlySet<string>> = computed<ReadonlySet<string>>(
+    (): ReadonlySet<string> => {
+      const drag: DayDragState | undefined = this.allDayDrag.drag();
       if (drag?.hasMoved !== true) {
-        return undefined;
+        return new Set<string>();
       }
-      const [start, end] = this.span(drag);
-      const date: CivilDate | undefined = this.days()[drag.day];
       const zone: string = this.timeZone();
-      const label: string =
-        date === undefined
-          ? ''
-          : `${formatTime(this.instantAt(date, start), zone)} – ${formatTime(this.instantAt(date, end), zone)}`;
-      return {
-        day: drag.day,
-        startMinute: start,
-        endMinute: end,
-        top: percent(start),
-        height: percent(end - start),
-        label,
-      };
+      return coveredDayKeys(drag.occurrence, dayDragTimes(drag, zone), this.days(), zone);
     },
   );
+  protected readonly ghosts: Signal<ReadonlyArray<DragGhost>> = computed<ReadonlyArray<DragGhost>>(
+    (): ReadonlyArray<DragGhost> => {
+      const drag: DragState | undefined = this.drag();
+      const times: readonly [number, number] | undefined = drag?.hasMoved === true ? this.dragTimes(drag) : undefined;
+      return times === undefined ? [] : this.ghostPieces(times[0], times[1], drag?.isCopy === true);
+    },
+  );
+  protected readonly isCopying: Signal<boolean> = computed<boolean>((): boolean => {
+    const drag: DragState | undefined = this.drag();
+    const allDay: DayDragState | undefined = this.allDayDrag.drag();
+    return (drag?.isCopy === true && drag.hasMoved) || (allDay?.isCopy === true && allDay.hasMoved);
+  });
   protected readonly nowLine: Signal<NowLine | undefined> = computed<NowLine | undefined>((): NowLine | undefined => {
     const index: number = this.days().findIndex(
       (date: CivilDate): boolean => compareCivilDates(date, this.today()) === 0,
@@ -151,6 +169,9 @@ export class TimeGrid {
 
   private readonly scroller: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly surface: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('surface');
+  private readonly allDayRow: Signal<ElementRef<HTMLElement>> =
+    viewChild.required<ElementRef<HTMLElement>>('allDayRow');
+
   public constructor() {
     // Open on the working day rather than at midnight.
     afterNextRender((): void => {
@@ -165,9 +186,9 @@ export class TimeGrid {
    * Clicks from the keyboard (Return or Space, `detail` 0) and on events that can't be dragged
    * arrive here.
    */
-  protected openBlock(block: TimeGridBlock, event: MouseEvent): void {
-    if (event.detail === 0 || !block.isDraggable) {
-      this.open.emit(block.occurrence);
+  protected openBlock(occurrence: CalendarOccurrence, event: MouseEvent): void {
+    if (event.detail === 0 || !canDrag(occurrence)) {
+      this.open.emit(occurrence);
     }
   }
 
@@ -188,7 +209,7 @@ export class TimeGrid {
     if (point === undefined) {
       return;
     }
-    const [dayIndex, minute] = point;
+    const [dayIndex, at] = point;
     const target: Element | null = event.target instanceof Element ? event.target : null;
     const blockKey: string | null | undefined = target?.closest('[data-block]')?.getAttribute('data-block');
     const block: TimeGridBlock | undefined =
@@ -196,21 +217,25 @@ export class TimeGrid {
     if (block !== undefined && !block.isDraggable) {
       return;
     }
+    const edge: string | null | undefined = target?.closest('[data-resize]')?.getAttribute('data-resize');
     const kind: DragKind =
       block === undefined
         ? DragKind.Create
-        : target?.closest('[data-resize]') === null
-          ? DragKind.Move
-          : DragKind.Resize;
+        : edge === 'start'
+          ? DragKind.StretchStart
+          : edge === 'end'
+            ? DragKind.StretchEnd
+            : DragKind.Move;
     this.drag.set({
       kind,
       pointerId: event.pointerId,
       originDay: dayIndex,
-      originMinute: minute,
+      originMinute: at,
       day: dayIndex,
-      minute,
+      minute: at,
       block,
       hasMoved: false,
+      isCopy: event.altKey,
     });
     try {
       this.surface().nativeElement.setPointerCapture(event.pointerId);
@@ -225,10 +250,9 @@ export class TimeGrid {
     if (drag?.pointerId !== event.pointerId || point === undefined) {
       return;
     }
-    const [dayIndex, minute] = point;
-    const hasMoved: boolean =
-      drag.hasMoved || dayIndex !== drag.originDay || Math.abs(minute - drag.originMinute) >= snap;
-    this.drag.set({ ...drag, day: drag.kind === DragKind.Resize ? drag.originDay : dayIndex, minute, hasMoved });
+    const [dayIndex, at] = point;
+    const hasMoved: boolean = drag.hasMoved || dayIndex !== drag.originDay || Math.abs(at - drag.originMinute) >= snap;
+    this.drag.set({ ...drag, day: dayIndex, minute: at, hasMoved, isCopy: event.altKey });
   }
 
   protected pointerUp(event: PointerEvent): void {
@@ -237,17 +261,8 @@ export class TimeGrid {
       return;
     }
     this.drag.set(undefined);
-    const date: CivilDate | undefined = this.days()[drag.day];
-    if (date === undefined) {
-      return;
-    }
     if (drag.kind === DragKind.Create) {
-      const [start, end] = drag.hasMoved ? this.span(drag) : [drag.originMinute, Math.min(day, drag.originMinute + 60)];
-      this.create.emit({
-        start: new Date(this.instantAt(date, start)).toISOString(),
-        end: new Date(this.instantAt(date, end)).toISOString(),
-        isAllDay: false,
-      });
+      this.finishCreate(drag);
       return;
     }
     const block: TimeGridBlock | undefined = drag.block;
@@ -259,17 +274,15 @@ export class TimeGrid {
       this.open.emit(block.occurrence);
       return;
     }
-    const zone: string = this.timeZone();
-    const originalStart: number = eventTimeRange(block.occurrence.start, zone);
-    const originalEnd: number = eventTimeRange(block.occurrence.end, zone);
-    const [start, end] = this.span(drag);
-    const startInstant: number = drag.kind === DragKind.Resize ? originalStart : this.instantAt(date, start);
-    const endInstant: number =
-      drag.kind === DragKind.Resize ? this.instantAt(date, end) : startInstant + (originalEnd - originalStart);
+    const times: readonly [number, number] | undefined = this.dragTimes(drag);
+    if (times === undefined) {
+      return;
+    }
     this.move.emit({
       occurrence: block.occurrence,
-      start: new Date(startInstant).toISOString(),
-      end: new Date(endInstant).toISOString(),
+      start: new Date(times[0]).toISOString(),
+      end: new Date(times[1]).toISOString(),
+      isCopy: drag.kind === DragKind.Move && event.altKey,
     });
   }
 
@@ -277,23 +290,120 @@ export class TimeGrid {
     this.drag.set(undefined);
   }
 
-  /** The start and end minute a drag would give, on its current day. */
-  private span(drag: DragState): readonly [number, number] {
-    const block: TimeGridBlock | undefined = drag.block;
-    if (drag.kind === DragKind.Create) {
+  protected allDayPointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || !(event.target instanceof Element)) {
+      return;
+    }
+    const key: string | null | undefined = event.target.closest('[data-drag]')?.getAttribute('data-drag');
+    const occurrence: CalendarOccurrence | undefined = this.occurrences().find(
+      (item: CalendarOccurrence): boolean => occurrenceKey(item) === key,
+    );
+    const index: number | undefined = this.allDayIndexAt(event);
+    if (occurrence === undefined || !canDrag(occurrence) || index === undefined) {
+      return;
+    }
+    const edge: string | null | undefined = event.target.closest('[data-stretch]')?.getAttribute('data-stretch');
+    const kind: DayDragKind =
+      edge === 'start' ? DayDragKind.StretchStart : edge === 'end' ? DayDragKind.StretchEnd : DayDragKind.Move;
+    this.allDayDrag.begin(event, occurrence, kind, index, this.allDayRow().nativeElement);
+  }
+
+  protected allDayPointerMove(event: PointerEvent): void {
+    this.allDayDrag.update(event, this.allDayIndexAt(event));
+  }
+
+  protected allDayPointerUp(event: PointerEvent): void {
+    const drag: DayDragState | undefined = this.allDayDrag.end(event);
+    if (drag === undefined) {
+      return;
+    }
+    if (!drag.hasMoved) {
+      this.open.emit(drag.occurrence);
+      return;
+    }
+    const move: OccurrenceMove | undefined = dayDragMove(drag, this.timeZone());
+    if (move !== undefined) {
+      this.move.emit(move);
+    }
+  }
+
+  protected allDayCancel(): void {
+    this.allDayDrag.cancel();
+  }
+
+  private finishCreate(drag: DragState): void {
+    const date: CivilDate | undefined = this.days()[drag.day];
+    if (date === undefined) {
+      return;
+    }
+    const times: readonly [number, number] | undefined = drag.hasMoved
+      ? this.dragTimes(drag)
+      : [this.instantAt(date, drag.originMinute), this.instantAt(date, Math.min(day, drag.originMinute + 60))];
+    if (times === undefined) {
+      return;
+    }
+    this.create.emit({
+      start: new Date(times[0]).toISOString(),
+      end: new Date(times[1]).toISOString(),
+      isAllDay: false,
+    });
+  }
+
+  /**
+   * The start and end a drag would give, as instants. Moving keeps the event's length and shifts
+   * its start by the drag on the wall clock, so it can cross midnight or a change of the clocks;
+   * stretching moves one end to the pointer, never past the other.
+   */
+  private dragTimes(drag: DragState): readonly [number, number] | undefined {
+    const date: CivilDate | undefined = this.days()[drag.day];
+    if (date === undefined) {
+      return undefined;
+    }
+    const zone: string = this.timeZone();
+    const occurrence: CalendarOccurrence | undefined = drag.block?.occurrence;
+    if (drag.kind === DragKind.Create || occurrence === undefined) {
       const low: number = Math.min(drag.originMinute, drag.minute);
-      const high: number = Math.max(drag.originMinute, drag.minute);
-      return [low, Math.max(high, low + snap)];
+      const high: number = Math.max(drag.originMinute, drag.minute, low + snap);
+      return [this.instantAt(date, low), this.instantAt(date, high)];
     }
-    if (block === undefined) {
-      return [drag.minute, drag.minute + snap];
+    const start: number = eventTimeRange(occurrence.start, zone);
+    const end: number = eventTimeRange(occurrence.end, zone);
+    const pointer: number = this.instantAt(date, drag.minute);
+    switch (drag.kind) {
+      case DragKind.StretchStart:
+        return [Math.min(pointer, end - snap * minute), end];
+      case DragKind.StretchEnd:
+        return [start, Math.max(pointer, start + snap * minute)];
+      case DragKind.Move: {
+        const shift: number = (drag.day - drag.originDay) * day + (drag.minute - drag.originMinute);
+        const moved: number = shiftInstant(start, shift, zone);
+        return [moved, moved + (end - start)];
+      }
     }
-    if (drag.kind === DragKind.Resize) {
-      return [block.startMinute, Math.min(day, Math.max(block.startMinute + snap, drag.minute))];
-    }
-    const length: number = block.endMinute - block.startMinute;
-    const start: number = Math.min(day - length, Math.max(0, block.startMinute + drag.minute - drag.originMinute));
-    return [start, start + length];
+  }
+
+  /** The outline of a drag: a piece in each column the times cover, the times on the first. */
+  private ghostPieces(start: number, end: number, isCopy: boolean): ReadonlyArray<DragGhost> {
+    const zone: string = this.timeZone();
+    const label: string = `${isCopy ? 'Copy · ' : ''}${formatTime(start, zone)} – ${formatTime(end, zone)}`;
+    const pieces: Array<DragGhost> = [];
+    this.days().forEach((date: CivilDate, index: number): void => {
+      const dayStart: number = startOfDay(date, zone);
+      const dayEnd: number = startOfDay(addDays(date, 1), zone);
+      if (start >= dayEnd || end <= dayStart) {
+        return;
+      }
+      const top: number = start <= dayStart ? 0 : wallMinute(start, zone);
+      const bottom: number = end >= dayEnd ? day : wallMinute(end, zone);
+      pieces.push({
+        key: String(index),
+        day: index,
+        top: percent(top),
+        height: percent(Math.max(snap, bottom - top)),
+        label: pieces.length === 0 ? label : '',
+      });
+    });
+    return pieces;
   }
 
   private pointAt(event: PointerEvent): readonly [number, number] | undefined {
@@ -310,14 +420,20 @@ export class TimeGrid {
     return [dayIndex, Math.min(day, Math.max(0, Math.round(raw / snap) * snap))];
   }
 
-  private instantAt(date: CivilDate, minute: number): number {
-    if (minute >= day) {
+  private allDayIndexAt(event: PointerEvent): number | undefined {
+    const rect: DOMRect = this.allDayRow().nativeElement.getBoundingClientRect();
+    const count: number = this.days().length;
+    if (rect.width <= 0 || count === 0) {
+      return undefined;
+    }
+    return Math.min(count - 1, Math.max(0, Math.floor(((event.clientX - rect.left) / rect.width) * count)));
+  }
+
+  private instantAt(date: CivilDate, at: number): number {
+    if (at >= day) {
       return startOfDay(addDays(date, 1), this.timeZone());
     }
-    return instantFromZoned(
-      { ...date, hour: Math.floor(minute / 60), minute: minute % 60, second: 0 },
-      this.timeZone(),
-    );
+    return instantFromZoned({ ...date, hour: Math.floor(at / 60), minute: at % 60, second: 0 }, this.timeZone());
   }
 
   private findBlock(key: string): TimeGridBlock | undefined {
@@ -330,11 +446,30 @@ export class TimeGrid {
     return undefined;
   }
 
+  private chip(bar: PlacedBar): TimeGridChip {
+    const { occurrence } = bar;
+    const isDraggable: boolean = canDrag(occurrence);
+    return {
+      key: `${occurrenceKey(occurrence)}|${String(bar.first)}`,
+      occurrenceKey: occurrenceKey(occurrence),
+      occurrence,
+      colorClass: calendarColorClass('grid-chip', occurrence.color),
+      gridColumn: `${String(bar.first + 1)} / span ${String(bar.span)}`,
+      gridRow: bar.lane + 1,
+      isDraggable,
+      canStretchStart: isDraggable && !bar.continuesBefore,
+      canStretchEnd: isDraggable && !bar.continuesAfter,
+      continuesBefore: bar.continuesBefore,
+      continuesAfter: bar.continuesAfter,
+    };
+  }
+
   private block(item: PositionedOccurrence, zone: string): TimeGridBlock {
     const { occurrence } = item;
     const start: number = eventTimeRange(occurrence.start, zone);
     const end: number = eventTimeRange(occurrence.end, zone);
     const time: string = `${formatTime(start, zone)} – ${formatTime(end, zone)}`;
+    const isDraggable: boolean = canDrag(occurrence);
     return {
       key: `${occurrence.eventId}|${occurrence.start}|${String(item.startMinute)}`,
       occurrenceKey: occurrenceKey(occurrence),
@@ -348,7 +483,9 @@ export class TimeGrid {
       time,
       colorClass: calendarColorClass('grid-event', occurrence.color),
       ariaLabel: `${occurrence.title}, ${time}${occurrence.location === '' ? '' : `, ${occurrence.location}`}${occurrence.isUnsaved === true ? ', not saved to your account' : ''}${occurrence.isRepeatApproximate === true ? ', repeat may be shown wrongly' : ''}`,
-      isDraggable: !occurrence.isReadOnly && !occurrence.isInvitation && !item.continuesBefore && !item.continuesAfter,
+      isDraggable,
+      canStretchStart: isDraggable && !item.continuesBefore,
+      canStretchEnd: isDraggable && !item.continuesAfter,
       isTentative:
         occurrence.myResponse === ResponseStatus.Tentative || occurrence.myResponse === ResponseStatus.NeedsAction,
       isShort: item.endMinute - item.startMinute < 45,

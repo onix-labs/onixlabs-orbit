@@ -13,4 +13,6 @@ export interface DragState {
   readonly minute: number;
   readonly block?: TimeGridBlock | undefined;
   readonly hasMoved: boolean;
+  /** ⌥ is held: moving makes a copy at the new time instead. */
+  readonly isCopy: boolean;
 }

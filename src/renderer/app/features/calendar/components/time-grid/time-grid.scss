@@ -20,11 +20,30 @@
   border-radius: var(--pebble-radius-sm);
 }
 
-.grid__head,
-.grid__all-day {
+.grid--copying {
+  cursor: copy;
+}
+
+.grid__head {
   display: grid;
   grid-template-columns: var(--grid-gutter) repeat(var(--grid-days), minmax(0, 1fr));
   border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid__all-day {
+  display: grid;
+  grid-template-columns: var(--grid-gutter) minmax(0, 1fr);
+  border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+// The days of the all-day row share its rows: a bar sits in a row (lane) across the days it covers.
+.grid__all-day-row {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-days), minmax(0, 1fr));
+  align-content: start;
+  padding-block: 2px;
+  touch-action: none;
+  user-select: none;
 }
 
 .grid__gutter--label {
@@ -57,20 +76,60 @@
 }
 
 .grid__all-day-cell {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-height: 1.75rem;
-  padding: 2px;
+  grid-row: 1 / -1;
+  min-height: 1.5rem;
+  margin-block: -2px;
   border-left: var(--pebble-border-width) solid var(--pebble-border);
+}
+
+.grid__all-day-cell--target {
+  background: color-mix(in srgb, var(--pebble-primary) 12%, transparent);
 }
 
 .grid-chip {
   @include colors.event-chip;
 
+  position: relative;
+  align-self: center;
+  width: auto;
+  margin: 1px 2px;
   padding: 2px var(--pebble-space-1);
   background: var(--calendar-color);
   color: var(--pebble-primary-contrast);
+  cursor: grab;
+}
+
+.grid-chip--fixed {
+  cursor: pointer;
+}
+
+.grid-chip--continues-before {
+  margin-left: 0;
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.grid-chip--continues-after {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.grid-chip__stretch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.grid-chip__stretch--start {
+  left: 0;
+}
+
+.grid-chip__stretch--end {
+  right: 0;
 }
 
 .grid__scroll {
@@ -173,10 +232,17 @@
 .grid-event__resize {
   position: absolute;
   right: 0;
-  bottom: 0;
   left: 0;
   height: 6px;
   cursor: ns-resize;
+}
+
+.grid-event__resize--start {
+  top: 0;
+}
+
+.grid-event__resize--end {
+  bottom: 0;
 }
 
 .grid__ghost {
