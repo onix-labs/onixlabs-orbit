@@ -6,7 +6,7 @@ import {
   shell,
   webContents,
 } from 'electron';
-import type { SaveDialogReturnValue, WebContents } from 'electron';
+import type { FileFilter, SaveDialogReturnValue, WebContents } from 'electron';
 
 import { NoteExportFormat } from '@shared/notes/note-export-format';
 
@@ -36,6 +36,20 @@ export class ElectronNotesDialogs extends NotesDialogs {
     });
   }
 
+  public async chooseEvernoteExports(senderId: number): Promise<ReadonlyArray<string> | undefined> {
+    const options: OpenDialogOptions = {
+      title: 'Import from Evernote',
+      buttonLabel: 'Import',
+      message: 'Choose one or more .enex files exported from Evernote. Each becomes a notebook.',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Evernote export', extensions: ['enex'] }],
+    };
+    const window: BrowserWindow | undefined = this.windowOf(senderId);
+    const result: OpenDialogReturnValue =
+      window === undefined ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(window, options);
+    return result.canceled || result.filePaths.length === 0 ? undefined : result.filePaths;
+  }
+
   public async chooseExportFolder(senderId: number): Promise<string | undefined> {
     return this.open(senderId, {
       title: 'Export notes',
@@ -60,15 +74,11 @@ export class ElectronNotesDialogs extends NotesDialogs {
     suggestedName: string,
     format: NoteExportFormat,
   ): Promise<string | undefined> {
-    const extension: string = format === NoteExportFormat.Html ? 'html' : 'md';
+    const filter: FileFilter = this.filterFor(format);
     const options: Electron.SaveDialogOptions = {
-      title: 'Export note',
-      defaultPath: `${suggestedName}.${extension}`,
-      filters: [
-        format === NoteExportFormat.Html
-          ? { name: 'Web page', extensions: ['html'] }
-          : { name: 'Markdown', extensions: ['md'] },
-      ],
+      title: format === NoteExportFormat.Pdf ? 'Save note as PDF' : 'Export note',
+      defaultPath: `${suggestedName}.${filter.extensions[0] ?? 'md'}`,
+      filters: [filter],
     };
     const window: BrowserWindow | undefined = this.windowOf(senderId);
     const result: SaveDialogReturnValue =
@@ -78,6 +88,17 @@ export class ElectronNotesDialogs extends NotesDialogs {
 
   public reveal(path: string): void {
     shell.showItemInFolder(path);
+  }
+
+  private filterFor(format: NoteExportFormat): FileFilter {
+    switch (format) {
+      case NoteExportFormat.Html:
+        return { name: 'Web page', extensions: ['html'] };
+      case NoteExportFormat.Pdf:
+        return { name: 'PDF', extensions: ['pdf'] };
+      case NoteExportFormat.Markdown:
+        return { name: 'Markdown', extensions: ['md'] };
+    }
   }
 
   private async open(senderId: number, options: OpenDialogOptions): Promise<string | undefined> {

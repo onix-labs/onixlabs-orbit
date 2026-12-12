@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { MenuCommand } from '@shared/menus/menu-command';
 import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
 
 import type { FeatureContext } from '../app/feature-context';
@@ -7,6 +8,7 @@ import { FeatureModule } from '../app/feature-module';
 import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
 import { ShellFileOpener } from '../files/shell-file-opener';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
+import { AppMenuSection } from '../menus/app-menu-section';
 import type { Migration } from '../storage/migration';
 import { NoteWithPicturesAction } from './actions/note-with-pictures-action';
 import { NotesActions } from './actions/notes-actions';
@@ -17,9 +19,13 @@ import { ElectronAttachmentChooser } from './attachments/electron-attachment-cho
 import { ElectronNotesDialogs } from './dialogs/electron-notes-dialogs';
 import { NoteExporter } from './export/note-exporter';
 import { NodeNoteFiles } from './files/node-note-files';
+import { AppleNotesImporter } from './import/apple/apple-notes-importer';
+import { OsascriptNotesScriptRunner } from './import/apple/osascript-notes-script-runner';
+import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { notesMigrations } from './notes-migrations';
+import { ElectronNotePrinter } from './printing/electron-note-printer';
 import { NotesHandlers } from './notes-handlers';
 import { MirrorStore } from './mirror/mirror-store';
 import { NotesMirror } from './mirror/notes-mirror';
@@ -32,6 +38,11 @@ import { NotebookStore } from './storage/notebook-store';
 import { NotesRowMapper } from './storage/notes-row-mapper';
 import { RevisionStore } from './storage/revision-store';
 import { SystemClock } from './system-clock';
+import { NoteTemplateHandlers } from './templates/note-template-handlers';
+import { DailyNotes } from './templates/daily-notes';
+import { NoteTemplates } from './templates/note-templates';
+import { DailyNoteStore } from './storage/daily-note-store';
+import { TemplateStore } from './storage/template-store';
 import { TrashPurger } from './trash-purger';
 
 /**
@@ -73,13 +84,34 @@ export class NotesModule extends FeatureModule {
       dialogs,
       files,
       new NoteImporter(files, notes, notebooks, attachments, clock),
-      new NoteExporter(files, notes, notebooks, attachments, new NoteMarkdown()),
+      new EvernoteImporter(files, notes, notebooks, attachments, clock),
+      new AppleNotesImporter(process.platform, new OsascriptNotesScriptRunner(), notes, notebooks, attachments, clock),
+      new NoteExporter(
+        files,
+        notes,
+        notebooks,
+        attachments,
+        new NoteMarkdown(),
+        new ElectronNotePrinter(files, join(folder, 'print')),
+      ),
       new ZipArchive(files),
       service,
       notifier,
       join(folder, 'import'),
     );
     new NotesHandlers(service, transfer).register(context.ipc);
+    const templateStore: TemplateStore = new TemplateStore(context.database, rows);
+    const templates: NoteTemplates = new NoteTemplates(templateStore, service, clock);
+    new NoteTemplateHandlers(
+      templates,
+      new DailyNotes(new DailyNoteStore(context.database, rows), templateStore, templates, service, clock),
+    ).register(context.ipc);
+    context.menu.add({
+      section: AppMenuSection.File,
+      label: 'Today’s Note',
+      accelerator: 'CmdOrCtrl+Shift+D',
+      command: MenuCommand.TodaysNote,
+    });
     new NotesActions(service).register(context.actions);
     new NoteWithPicturesAction(service).register(context.actions);
     new AttachmentHandlers(

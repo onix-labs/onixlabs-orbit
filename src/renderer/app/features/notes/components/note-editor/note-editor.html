@@ -92,6 +92,28 @@
             <button type="button" pebble-menu-item icon="file-export" (triggered)="exportAs(formats.Html)">
               Export as a web page…
             </button>
+            <button
+              type="button"
+              pebble-menu-item
+              icon="file-pdf"
+              data-testid="note-save-pdf"
+              (triggered)="exportAs(formats.Pdf)"
+            >
+              Save as PDF…
+            </button>
+            <button type="button" pebble-menu-item icon="printer" data-testid="note-print" (triggered)="print()">
+              Print…
+            </button>
+            <pebble-menu-divider />
+            <button
+              type="button"
+              pebble-menu-item
+              icon="stack"
+              data-testid="save-as-template"
+              (triggered)="saveAsTemplate()"
+            >
+              Save as template…
+            </button>
             <pebble-menu-divider />
             @if (current.state === states.Archived) {
               <button type="button" pebble-menu-item icon="archive-off" (triggered)="setState(states.Active)">

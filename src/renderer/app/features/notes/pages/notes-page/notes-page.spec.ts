@@ -64,6 +64,16 @@ describe('NotesPage', (): void => {
     expect(router.url).toBe('/');
   });
 
+  it('opens today’s note on File › Today’s Note (sent as today=1), made from the daily log', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    await router.navigateByUrl('/?today=1');
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(bridge.notes.requests).toContain('openDailyNote');
+    expect(TestBed.inject(NotesStore).current()?.tags).toEqual(['daily']);
+    expect(router.url).toBe('/');
+  });
+
   it('saves the open note as a checkpoint when the page goes', async (): Promise<void> => {
     fixture.destroy();
     await Promise.resolve();

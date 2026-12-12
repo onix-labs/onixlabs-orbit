@@ -28,6 +28,7 @@ import { Toolbar } from '@pebble/components/toolbar/toolbar';
 import { Tooltip } from '@pebble/components/tooltip/tooltip';
 import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
+import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import { countWords } from '@shared/notes/count-words';
 import { deriveTitle } from '@shared/notes/derive-title';
@@ -38,6 +39,9 @@ import { noteLimits } from '@shared/notes/note-limits';
 import type { NoteLink } from '@shared/notes/note-link';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import { titleKey } from '@shared/notes/title-key';
+import { firstValueFrom } from 'rxjs';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotebookNode } from '../../services/notebook-node';
 import { normalizeTags } from '@shared/notes/normalize-tags';
@@ -61,6 +65,8 @@ import { NotesStore } from '../../services/notes-store';
 import { SaveState } from '../../services/save-state';
 import { LinkSuggestions } from '../link-suggestions/link-suggestions';
 import { MarkdownPreview } from '../markdown-preview/markdown-preview';
+import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
+import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
 import { RevisionSheet } from '../revision-sheet/revision-sheet';
 
 const day: number = 24 * 60 * 60 * 1000;
@@ -140,6 +146,7 @@ export class NoteEditor {
     private readonly attachments: NoteAttachments,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
+    private readonly dialogs: PebbleDialog,
   ) {
     this.note = store.current;
     this.draft = store.draft;
@@ -201,6 +208,42 @@ export class NoteEditor {
 
   protected async exportAs(format: NoteExportFormat): Promise<void> {
     await this.store.exportNote(format);
+  }
+
+  protected async print(): Promise<void> {
+    await this.store.printNote();
+  }
+
+  protected async saveAsTemplate(): Promise<void> {
+    const data: NotebookNameData = {
+      heading: 'Save as template',
+      name: this.note()?.title ?? '',
+      confirmLabel: 'Save',
+      placeholder: 'Weekly review',
+    };
+    const name: string | undefined = await firstValueFrom(
+      this.dialogs.open<string, NotebookNameData, NotebookNameDialog>(NotebookNameDialog, {
+        data,
+        label: data.heading,
+        width: '26rem',
+      }).closed,
+    );
+    if (name === undefined) {
+      return;
+    }
+    const isTaken: boolean = this.store
+      .templates()
+      .some((template: NoteTemplate): boolean => titleKey(template.name) === titleKey(name));
+    const confirmed: boolean =
+      !isTaken ||
+      (await this.confirm.ask({
+        heading: `Replace the template “${name}”?`,
+        message: 'Notes already made from it stay as they are.',
+        confirmLabel: 'Replace',
+      }));
+    if (confirmed) {
+      await this.store.saveAsTemplate(name);
+    }
   }
 
   protected async move(value: string): Promise<void> {

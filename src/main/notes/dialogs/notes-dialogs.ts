@@ -10,6 +10,9 @@ export abstract class NotesDialogs {
   /** A Notion "Markdown & CSV" export: the .zip, or the folder it unzipped to. */
   public abstract chooseNotionExport(senderId: number): Promise<string | undefined>;
 
+  /** One or more Evernote exports (`.enex`). */
+  public abstract chooseEvernoteExports(senderId: number): Promise<ReadonlyArray<string> | undefined>;
+
   public abstract chooseExportFolder(senderId: number): Promise<string | undefined>;
 
   /** Where to keep the plain-file copy of the notes. */

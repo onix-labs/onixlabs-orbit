@@ -6,16 +6,21 @@ import { ImportSource } from '@shared/notes/import-source';
 import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
 import type { Note } from '@shared/notes/note';
 import { NoteExportFormat } from '@shared/notes/note-export-format';
+import { NoteState } from '@shared/notes/note-state';
 import type { Notebook } from '@shared/notes/notebook';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { EventPublisher } from '../ipc/event-publisher';
 import { OrbitEvents } from '../events/orbit-events';
 import { NoteExporter } from './export/note-exporter';
+import { AppleNotesImporter } from './import/apple/apple-notes-importer';
+import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { NotesNotifier } from './notes-notifier';
 import { NotesTransfer } from './notes-transfer';
+import { FakeNotePrinter } from './testing/fake-note-printer';
+import { FakeNotesScriptRunner } from './testing/fake-notes-script-runner';
 import { FakeNotesDialogs } from './testing/fake-notes-dialogs';
 import { NotesTestBed } from './testing/notes-test-bed';
 
@@ -59,15 +64,26 @@ describe('NotesTransfer', (): void => {
   let bed: NotesTestBed;
   let dialogs: FakeNotesDialogs;
   let transfer: NotesTransfer;
+  let printer: FakeNotePrinter;
 
   beforeEach(async (): Promise<void> => {
     bed = await NotesTestBed.create();
+    printer = new FakeNotePrinter();
     dialogs = new FakeNotesDialogs();
     transfer = new NotesTransfer(
       dialogs,
       bed.files,
       new NoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
-      new NoteExporter(bed.files, bed.notes, bed.notebooks, bed.attachments, new NoteMarkdown()),
+      new EvernoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
+      new AppleNotesImporter(
+        'linux',
+        new FakeNotesScriptRunner(),
+        bed.notes,
+        bed.notebooks,
+        bed.attachments,
+        bed.clock,
+      ),
+      new NoteExporter(bed.files, bed.notes, bed.notebooks, bed.attachments, new NoteMarkdown(), printer),
       new ZipArchive(bed.files),
       bed.service,
       new NotesNotifier(new EventPublisher(bed.broadcaster), new OrbitEvents((): void => undefined)),
@@ -107,5 +123,22 @@ describe('NotesTransfer', (): void => {
     dialogs.answer = bed.folder;
     await expect(transfer.exportNote(note.id, NoteExportFormat.Markdown, 1)).resolves.toMatchObject({ notes: 1 });
     expect(dialogs.revealed).toEqual([`${bed.folder}/Plan- v2`]);
+  });
+
+  it('saves a note as a PDF in the file chosen and reveals it', async (): Promise<void> => {
+    const note: Note = await bed.service.createNote({ title: 'Plan', body: 'Text' });
+    dialogs.answer = bed.folder;
+    await expect(transfer.exportNote(note.id, NoteExportFormat.Pdf, 1)).resolves.toMatchObject({ notes: 1 });
+    expect(dialogs.revealed).toEqual([`${bed.folder}/Plan`]);
+    expect(printer.laidOut).toHaveLength(1);
+  });
+
+  it('prints a note, and refuses one that does not exist', async (): Promise<void> => {
+    const note: Note = await bed.service.createNote({ title: 'Plan', body: 'Text' });
+    await transfer.printNote(note.id);
+    expect(printer.printed).toHaveLength(1);
+    await bed.service.setNoteState(note.id, NoteState.Trashed);
+    await bed.service.deleteNote(note.id);
+    await expect(transfer.printNote(note.id)).rejects.toThrow('There is no such note.');
   });
 });

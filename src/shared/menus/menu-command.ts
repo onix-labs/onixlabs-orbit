@@ -19,4 +19,6 @@ export enum MenuCommand {
   NewItem = 'new-item',
   /** File › Quick Add To-do: the small quick-add window, over whatever part is showing. */
   QuickAddTodo = 'quick-add-todo',
+  /** Notes › Today's Note: opens today's daily note, making it first if need be. */
+  TodaysNote = 'todays-note',
 }

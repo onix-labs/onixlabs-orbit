@@ -8,7 +8,9 @@ import type { OpenNoteAttachmentResult } from '../notes/open-note-attachment-res
 import type { Attachment } from '../notes/attachment';
 import type { AttachmentData } from '../notes/attachment-data';
 import type { AttachmentRequest } from '../notes/attachment-request';
+import type { CreateFromTemplateRequest } from '../notes/create-from-template-request';
 import type { CreateNoteRequest } from '../notes/create-note-request';
+import type { DailyTemplateRequest } from '../notes/daily-template-request';
 import type { CreateNotebookRequest } from '../notes/create-notebook-request';
 import type { ExportNoteRequest } from '../notes/export-note-request';
 import type { ExportNotesRequest } from '../notes/export-notes-request';
@@ -23,6 +25,7 @@ import type { NoteRequest } from '../notes/note-request';
 import type { NoteRevision } from '../notes/note-revision';
 import type { NoteRevisionDetail } from '../notes/note-revision-detail';
 import type { NoteSummary } from '../notes/note-summary';
+import type { NoteTemplate } from '../notes/note-template';
 import type { Notebook } from '../notes/notebook';
 import type { NotebookRequest } from '../notes/notebook-request';
 import type { NotesChangedListener } from '../notes/notes-changed-listener';
@@ -31,9 +34,11 @@ import type { NotesMirrorStatusListener } from '../notes/notes-mirror-status-lis
 import type { RenameNotebookRequest } from '../notes/rename-notebook-request';
 import type { RestoreRevisionRequest } from '../notes/restore-revision-request';
 import type { RevisionRequest } from '../notes/revision-request';
+import type { SaveTemplateRequest } from '../notes/save-template-request';
 import type { SetNoteStateRequest } from '../notes/set-note-state-request';
 import type { SuggestLinksRequest } from '../notes/suggest-links-request';
 import type { TagCount } from '../notes/tag-count';
+import type { TemplateRequest } from '../notes/template-request';
 import type { UpdateNoteRequest } from '../notes/update-note-request';
 import type { Unsubscribe } from './unsubscribe';
 
@@ -64,6 +69,16 @@ export interface NotesApi {
   importNotes(request: ImportNotesRequest): Promise<ImportResult | undefined>;
   exportNotes(request: ExportNotesRequest): Promise<ExportResult | undefined>;
   exportNote(request: ExportNoteRequest): Promise<ExportResult | undefined>;
+  /** Opens the system's print dialog for a note. */
+  printNote(request: NoteRequest): Promise<boolean>;
+  /** Templates for new notes. */
+  listTemplates(): Promise<ReadonlyArray<NoteTemplate>>;
+  saveTemplate(request: SaveTemplateRequest): Promise<NoteTemplate>;
+  deleteTemplate(request: TemplateRequest): Promise<boolean>;
+  createFromTemplate(request: CreateFromTemplateRequest): Promise<Note>;
+  /** Today's daily note, made from its template if there is none yet. */
+  openDailyNote(): Promise<Note>;
+  setDailyTemplate(request: DailyTemplateRequest): Promise<boolean>;
   onChanged(listener: NotesChangedListener): Unsubscribe;
   /** The plain-file copy of the notes kept in a folder the user chooses. */
   getMirror(): Promise<NotesMirrorStatus>;

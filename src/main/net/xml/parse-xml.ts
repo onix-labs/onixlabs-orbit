@@ -23,11 +23,12 @@ function split(qualified: string): readonly [string, string] {
  * Reads an XML document (a WebDAV multistatus) into elements with resolved namespaces. Comments,
  * processing instructions and doctypes are skipped; CDATA is kept as text.
  * @param text The document.
+ * @param largest The longest document read; 20 million characters unless given.
  * @returns Returns the root element.
  * @throws XmlParseError when the document is not well formed.
  */
-export function parseXml(text: string): XmlElement {
-  if (text.length > maximumLength) {
+export function parseXml(text: string, largest: number = maximumLength): XmlElement {
+  if (text.length > largest) {
     throw new XmlParseError('The document is too large.');
   }
   const stack: Array<OpenElement> = [];

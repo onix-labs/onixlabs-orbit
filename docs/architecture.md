@@ -618,9 +618,18 @@ a file chooser the main process shows) is kept the same way, up to 25 MiB each, 
 chip opens a copy (in a folder of Orbit's own, marked as from the internet) in its default app, or
 a PDF in the sandboxed PDF window mail uses (`src/main/files/`); a file that could run programs, or
 whose content isn't what its name says, asks first, judged as mail's attachments and downloads are.
-The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
-folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
-`notes.note-saved`.
+The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, a Notion export (.zip or
+folder), or Evernote exports (`.enex`, read a note at a time and parsed without expanding any entity
+the file declares; every attached file kept, encrypted text left out and listed); or the Notes app on a Mac (`AppleNotesImporter`, JXA through
+`osascript` after macOS asks; titles, text, lists, tables, links, dates, folders and pictures Notes puts
+in a note's HTML come across; locked notes, drawings, scans and other attachments, checklist ticks and
+tags do not); export notebooks, everything, or one note as Markdown, HTML or PDF, and print a note (both
+laid out from the exported HTML page in a hidden window that runs no script, `ElectronNotePrinter`).
+Templates (migration 503, `NoteTemplates`) start a note from a saved shape (meeting notes and a
+daily log come with Orbit), with `{{date}}`, `{{today}}` and `{{time}}` filled in on this computer's
+clock; any note can be saved as one, replacing a template of the same name. The daily note (File › Today’s Note, ⇧⌘D, or Today in the
+sidebar; migration 504, `DailyNotes`) is one note a day by this computer's clock, made the first
+time from the template chosen for it (the Daily log at first) and the same note after. Explicit saves post `notes.note-saved`.
 
 ## Backups
 
@@ -713,6 +722,7 @@ and Linux).
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
 | ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |
+| ⇧⌘D | Today’s note (made from its template the first time each day) |
 | ⇧⌘M | Switch between the browser and the docked apps |
 | ⌥⌘I, ⌥⇧⌘I | Developer tools for the page, for Orbit (unpackaged only) |
 

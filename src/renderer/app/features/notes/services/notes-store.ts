@@ -8,10 +8,10 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { Attachment } from '@shared/notes/attachment';
 import type { ExportResult } from '@shared/notes/export-result';
 import type { ImportResult } from '@shared/notes/import-result';
-import type { ImportSource } from '@shared/notes/import-source';
+import { ImportSource } from '@shared/notes/import-source';
 import type { ListNotesRequest } from '@shared/notes/list-notes-request';
 import type { Note } from '@shared/notes/note';
-import type { NoteExportFormat } from '@shared/notes/note-export-format';
+import { NoteExportFormat } from '@shared/notes/note-export-format';
 import type { NoteId } from '@shared/notes/note-id';
 import type { NoteLink } from '@shared/notes/note-link';
 import type { NoteRevision } from '@shared/notes/note-revision';
@@ -20,12 +20,14 @@ import { NoteScope } from '@shared/notes/note-scope';
 import { NoteSort } from '@shared/notes/note-sort';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotesChanged } from '@shared/notes/notes-changed';
 import type { TagCount } from '@shared/notes/tag-count';
 import { toggleTask } from '@shared/notes/toggle-task';
 import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
+import { PlatformName } from '@shared/models/platform-name';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { AttachmentImages } from './attachment-images';
@@ -61,6 +63,9 @@ export class NotesStore {
   public readonly draft: Signal<NoteDraft | undefined>;
   public readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   public readonly isLoaded: Signal<boolean>;
+  public readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
+  /** Whether Orbit runs on a Mac, where Apple Notes can be imported. */
+  public readonly isMac: Signal<boolean>;
   public readonly mode: WritableSignal<EditorMode> = signal<EditorMode>(EditorMode.Split);
   public readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
 
@@ -83,6 +88,8 @@ export class NotesStore {
   private readonly openDraft: WritableSignal<NoteDraft | undefined> = signal<NoteDraft | undefined>(undefined);
   private readonly linksHere: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly onMac: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly allTemplates: WritableSignal<ReadonlyArray<NoteTemplate>> = signal<ReadonlyArray<NoteTemplate>>([]);
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private listRequest: number = 0;
@@ -109,6 +116,8 @@ export class NotesStore {
     this.draft = this.openDraft.asReadonly();
     this.backlinks = this.linksHere.asReadonly();
     this.isLoaded = this.loaded.asReadonly();
+    this.templates = this.allTemplates.asReadonly();
+    this.isMac = this.onMac.asReadonly();
   }
 
   public async start(): Promise<void> {
@@ -121,7 +130,7 @@ export class NotesStore {
     this.unsubscribeRenames = this.bridge.notes.onLinksRenamed((renamed: LinksRenamed): void => {
       this.offerUndoRename(renamed);
     });
-    await this.refresh();
+    await Promise.all([this.refresh(), this.loadTemplates(), this.loadPlatform()]);
     this.loaded.set(true);
     const resume: NoteId | undefined = this.resumeId ?? this.listed()[0]?.id;
     this.resumeId = undefined;
@@ -263,6 +272,60 @@ export class NotesStore {
     await this.loadNotes();
   }
 
+  /** Starts a new note from a template, in the notebook being shown. */
+  public async createFromTemplate(templateId: number): Promise<void> {
+    const filter: NoteFilter = this.currentFilter();
+    if (filter.scope !== NoteScope.All || filter.tag !== undefined) {
+      this.currentFilter.set(everyday);
+    }
+    await this.leave();
+    try {
+      const note: Note = await this.bridge.notes.createFromTemplate({ templateId, notebookId: filter.notebookId });
+      this.show(note);
+    } catch {
+      this.toasts.show('That template no longer exists.', Intent.Warning);
+      await this.loadTemplates();
+    }
+    await this.loadNotes();
+  }
+
+  /** Keeps the open note, as it is now, as a template of this name. */
+  public async saveAsTemplate(name: string): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    const template: NoteTemplate = await this.bridge.notes.saveTemplate({ noteId: note.id, name });
+    this.toasts.show(`Saved “${template.name}” as a template.`, Intent.Success);
+    await this.loadTemplates();
+  }
+
+  /** Opens today's daily note, made from its template if there is none yet. */
+  public async openToday(): Promise<void> {
+    await this.leave();
+    const note: Note = await this.bridge.notes.openDailyNote();
+    if (this.openNote()?.id !== note.id) {
+      this.show(note);
+    }
+    await this.refresh();
+  }
+
+  /** Makes daily notes from this template from now on, or from none. */
+  public async setDailyTemplate(id: number | undefined): Promise<void> {
+    await this.bridge.notes.setDailyTemplate({ id });
+    await this.loadTemplates();
+  }
+
+  public async deleteTemplate(id: number): Promise<void> {
+    await this.bridge.notes.deleteTemplate({ id });
+    await this.loadTemplates();
+  }
+
+  public async loadTemplates(): Promise<void> {
+    this.allTemplates.set(await this.bridge.notes.listTemplates());
+  }
+
   public edit(patch: DraftPatch): void {
     if (!this.isReadOnly()) {
       this.openDraft()?.edit(patch);
@@ -399,14 +462,23 @@ export class NotesStore {
         return;
       }
       const skipped: string =
-        result.skipped.length === 0 ? '' : ` ${String(result.skipped.length)} files were left out.`;
+        result.skipped.length === 0
+          ? ''
+          : result.skipped.length === 1
+            ? ' 1 thing was left out.'
+            : ` ${String(result.skipped.length)} things were left out.`;
       this.toasts.show(
         `Imported ${String(result.notes)} notes into ${String(result.notebooks)} notebooks.${skipped}`,
         Intent.Success,
       );
       await this.refresh();
     } catch {
-      this.toasts.show('Those notes could not be imported.', Intent.Danger);
+      this.toasts.show(
+        source === ImportSource.AppleNotes
+          ? 'Apple Notes could not be read. If macOS asked, allow Orbit to control Notes in System Settings › Privacy & Security › Automation, then try again.'
+          : 'Those notes could not be imported.',
+        Intent.Danger,
+      );
     }
   }
 
@@ -431,10 +503,27 @@ export class NotesStore {
     try {
       const result: ExportResult | undefined = await this.bridge.notes.exportNote({ id: note.id, format });
       if (result !== undefined) {
-        this.toasts.show('Exported the note.', Intent.Success);
+        this.toasts.show(
+          format === NoteExportFormat.Pdf ? 'Saved the note as a PDF.' : 'Exported the note.',
+          Intent.Success,
+        );
       }
     } catch {
       this.toasts.show('The note could not be exported.', Intent.Danger);
+    }
+  }
+
+  /** Opens the system's print dialog for the open note, as it is now. */
+  public async printNote(): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    try {
+      await this.bridge.notes.printNote({ id: note.id });
+    } catch {
+      this.toasts.show('The note could not be printed.', Intent.Danger);
     }
   }
 
@@ -461,6 +550,10 @@ export class NotesStore {
     this.show(restored);
     this.toasts.show('Restored the earlier version.', Intent.Success);
     await this.refresh();
+  }
+
+  private async loadPlatform(): Promise<void> {
+    this.onMac.set((await this.bridge.app.getInfo()).platform === PlatformName.Mac);
   }
 
   private async restore(id: NoteId, state: NoteState): Promise<void> {

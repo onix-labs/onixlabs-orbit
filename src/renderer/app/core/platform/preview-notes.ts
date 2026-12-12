@@ -16,7 +16,10 @@ import type { AttachmentData } from '@shared/notes/attachment-data';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import type { AttachmentRequest } from '@shared/notes/attachment-request';
 import { countWords } from '@shared/notes/count-words';
+import type { CreateFromTemplateRequest } from '@shared/notes/create-from-template-request';
 import type { CreateNoteRequest } from '@shared/notes/create-note-request';
+import type { DailyTemplateRequest } from '@shared/notes/daily-template-request';
+import { fillTemplate } from '@shared/notes/fill-template';
 import type { CreateNotebookRequest } from '@shared/notes/create-notebook-request';
 import { deriveTitle } from '@shared/notes/derive-title';
 import type { ExportNoteRequest } from '@shared/notes/export-note-request';
@@ -40,6 +43,9 @@ import { NoteScope } from '@shared/notes/note-scope';
 import { NoteSort } from '@shared/notes/note-sort';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
+import type { NoteTemplate } from '@shared/notes/note-template';
+import type { SaveTemplateRequest } from '@shared/notes/save-template-request';
+import type { TemplateRequest } from '@shared/notes/template-request';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { NotebookRequest } from '@shared/notes/notebook-request';
@@ -73,6 +79,32 @@ export class PreviewNotes implements NotesApi {
   private readonly notes: Map<NoteId, Note> = new Map<NoteId, Note>();
   private readonly notebooks: Map<NotebookId, Notebook> = new Map<NotebookId, Notebook>();
   private readonly revisions: Array<NoteRevisionDetail> = [];
+  private readonly templates: Map<number, NoteTemplate> = new Map<number, NoteTemplate>([
+    [
+      1,
+      {
+        id: 1,
+        name: 'Daily log',
+        title: '',
+        body: '# {{today}}\n\n## Plan\n\n- [ ] \n\n## Notes\n\n## Done\n',
+        tags: ['daily'],
+        isDaily: true,
+        updatedAt: '2026-11-20T09:00:00.000Z',
+      },
+    ],
+    [
+      2,
+      {
+        id: 2,
+        name: 'Meeting notes',
+        title: '',
+        body: '# Meeting: {{today}}\n\n## Agenda\n\n- \n\n## Actions\n\n- [ ] \n',
+        tags: ['meeting'],
+        isDaily: false,
+        updatedAt: '2026-11-20T09:00:00.000Z',
+      },
+    ],
+  ]);
   private readonly images: Map<AttachmentId, AttachmentData> = new Map<AttachmentId, AttachmentData>();
   private readonly files: Map<AttachmentId, Attachment> = new Map<AttachmentId, Attachment>();
   private readonly listeners: Set<NotesChangedListener> = new Set<NotesChangedListener>();
@@ -81,6 +113,7 @@ export class PreviewNotes implements NotesApi {
   private mirror: NotesMirrorStatus = { folder: undefined, lastSyncedAt: undefined, lastError: undefined, notes: 0 };
   private clock: number = Date.parse('2026-11-20T09:00:00.000Z');
   private nextRevision: number = 1;
+  private daily: NoteId | undefined = undefined;
 
   public constructor(withSamples: boolean = true) {
     if (withSamples) {
@@ -378,6 +411,83 @@ export class PreviewNotes implements NotesApi {
 
   public async exportNote(_request: ExportNoteRequest): Promise<ExportResult | undefined> {
     return Promise.resolve(undefined);
+  }
+
+  public async printNote(request: NoteRequest): Promise<boolean> {
+    this.requests.push('printNote');
+    return Promise.resolve(this.notes.has(request.id));
+  }
+
+  public async listTemplates(): Promise<ReadonlyArray<NoteTemplate>> {
+    return Promise.resolve(
+      [...this.templates.values()].sort((left: NoteTemplate, right: NoteTemplate): number =>
+        left.name.localeCompare(right.name),
+      ),
+    );
+  }
+
+  public async saveTemplate(request: SaveTemplateRequest): Promise<NoteTemplate> {
+    const note: Note | undefined = this.notes.get(request.noteId);
+    if (note === undefined) {
+      throw new Error('There is no such note.');
+    }
+    const name: string = request.name.trim();
+    const existing: NoteTemplate | undefined = [...this.templates.values()].find(
+      (each: NoteTemplate): boolean => titleKey(each.name) === titleKey(name),
+    );
+    const template: NoteTemplate = {
+      id: existing?.id ?? this.templates.size + 1,
+      name,
+      title: note.customTitle,
+      body: note.body,
+      tags: note.tags,
+      isDaily: existing?.isDaily ?? false,
+      updatedAt: this.tick(),
+    };
+    this.templates.set(template.id, template);
+    return Promise.resolve(template);
+  }
+
+  public async deleteTemplate(request: TemplateRequest): Promise<boolean> {
+    return Promise.resolve(this.templates.delete(request.id));
+  }
+
+  public async openDailyNote(): Promise<Note> {
+    this.requests.push('openDailyNote');
+    const existing: Note | undefined = this.daily === undefined ? undefined : this.notes.get(this.daily);
+    if (existing !== undefined && existing.state !== NoteState.Trashed) {
+      return existing;
+    }
+    const template: NoteTemplate | undefined = [...this.templates.values()].find(
+      (each: NoteTemplate): boolean => each.isDaily,
+    );
+    const note: Note =
+      template === undefined
+        ? await this.createNote({ body: fillTemplate('# {{today}}\n\n', new Date(this.clock)) })
+        : await this.createFromTemplate({ templateId: template.id });
+    this.daily = note.id;
+    return note;
+  }
+
+  public async setDailyTemplate(request: DailyTemplateRequest): Promise<boolean> {
+    for (const [id, template] of this.templates) {
+      this.templates.set(id, { ...template, isDaily: id === request.id });
+    }
+    return Promise.resolve(true);
+  }
+
+  public async createFromTemplate(request: CreateFromTemplateRequest): Promise<Note> {
+    const template: NoteTemplate | undefined = this.templates.get(request.templateId);
+    if (template === undefined) {
+      throw new Error('There is no such template.');
+    }
+    const now: Date = new Date(this.clock);
+    return this.createNote({
+      notebookId: request.notebookId,
+      title: fillTemplate(template.title, now),
+      body: fillTemplate(template.body, now),
+      tags: template.tags,
+    });
   }
 
   public async getMirror(): Promise<NotesMirrorStatus> {

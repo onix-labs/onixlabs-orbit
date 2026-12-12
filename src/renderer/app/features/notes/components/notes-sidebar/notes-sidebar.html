@@ -14,6 +14,43 @@
     <button
       type="button"
       class="sidebar__icon-button"
+      aria-label="New note from a template"
+      pebbleTooltip="New note from a template"
+      data-testid="new-from-template"
+      [pebbleMenuTrigger]="templateMenu"
+    >
+      <pebble-icon name="stack" />
+    </button>
+    <ng-template #templateMenu>
+      <pebble-menu>
+        @for (template of templates(); track template.id) {
+          <button
+            type="button"
+            pebble-menu-item
+            icon="note-blank"
+            [attr.data-testid]="'template-' + template.name"
+            (triggered)="createFromTemplate(template.id)"
+          >
+            {{ template.name }}
+          </button>
+        } @empty {
+          <button type="button" pebble-menu-item [disabled]="true">No templates yet</button>
+        }
+        <pebble-menu-divider />
+        <button
+          type="button"
+          pebble-menu-item
+          icon="adjustments-horizontal"
+          data-testid="manage-templates"
+          (triggered)="templatesOpen.set(true)"
+        >
+          Manage templates…
+        </button>
+      </pebble-menu>
+    </ng-template>
+    <button
+      type="button"
+      class="sidebar__icon-button"
       aria-label="Import and export"
       pebbleTooltip="Import and export"
       data-testid="notes-transfer"
@@ -29,6 +66,20 @@
         <button type="button" pebble-menu-item icon="file-import" (triggered)="importNotion()">
           Import from Notion…
         </button>
+        <button type="button" pebble-menu-item icon="file-import" (triggered)="importEvernote()">
+          Import from Evernote…
+        </button>
+        @if (isMac()) {
+          <button
+            type="button"
+            pebble-menu-item
+            icon="file-import"
+            data-testid="import-apple-notes"
+            (triggered)="importAppleNotes()"
+          >
+            Import from Apple Notes…
+          </button>
+        }
         <pebble-menu-divider />
         <button type="button" pebble-menu-item icon="file-export" (triggered)="exportAll()">Export all notes…</button>
       </pebble-menu>
@@ -37,6 +88,16 @@
 
   <pebble-scroll-area class="sidebar__scroll" label="Notebooks and tags">
     <div class="sidebar__group">
+      <button
+        type="button"
+        pebble-nav-item
+        icon="sun-horizon"
+        data-testid="todays-note"
+        pebbleTooltip="Today’s note (⇧⌘D)"
+        (click)="openToday()"
+      >
+        Today
+      </button>
       <button
         type="button"
         pebble-nav-item
@@ -162,3 +223,4 @@
     </p>
   }
 </nav>
+<app-template-sheet [(open)]="templatesOpen" />

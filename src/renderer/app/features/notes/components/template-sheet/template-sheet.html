@@ -1,0 +1,57 @@
+<pebble-offcanvas heading="Templates" width="44rem" [(open)]="open">
+  <div class="sheet" data-testid="template-sheet">
+    @if (templates().length === 0) {
+      <pebble-empty-state
+        icon="stack"
+        heading="No templates yet"
+        text="Make any note a template from its menu: Save as template…"
+      />
+    } @else {
+      <pebble-list class="sheet__list" label="Templates">
+        @for (template of templates(); track template.id) {
+          <pebble-list-item
+            interactive
+            [selected]="selected()?.id === template.id"
+            [attr.data-testid]="'template-row-' + template.name"
+            (activated)="choose(template.id)"
+          >
+            {{ template.name }}
+            @if (template.isDaily) {
+              <span pebbleListTrailing>Daily note</span>
+            }
+          </pebble-list-item>
+        }
+      </pebble-list>
+      @if (selected(); as template) {
+        <div class="sheet__template">
+          <app-markdown-preview class="sheet__preview" [body]="template.body" [source]="'template-' + template.id" />
+          <p class="sheet__hint">
+            {{ placeholders }} are filled in when a note is made from it. To change it, make a note from it, edit that,
+            and save it as a template with the same name.
+          </p>
+          <div class="sheet__actions">
+            <button type="button" pebble-button [variant]="primary" (click)="use(template)">New note from it</button>
+            @if (template.isDaily) {
+              <button type="button" pebble-button data-testid="daily-template" (click)="setDaily(undefined)">
+                Stop using for the daily note
+              </button>
+            } @else {
+              <button type="button" pebble-button data-testid="daily-template" (click)="setDaily(template.id)">
+                Use for the daily note
+              </button>
+            }
+            <button
+              type="button"
+              pebble-button
+              data-testid="delete-template"
+              [variant]="danger"
+              (click)="remove(template)"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</pebble-offcanvas>

@@ -17,6 +17,10 @@ export class FakeNotesDialogs extends NotesDialogs {
     return Promise.resolve(this.answer);
   }
 
+  public async chooseEvernoteExports(_senderId: number): Promise<ReadonlyArray<string> | undefined> {
+    return Promise.resolve(this.answer === undefined ? undefined : [this.answer]);
+  }
+
   public async chooseExportFolder(_senderId: number): Promise<string | undefined> {
     return Promise.resolve(this.answer);
   }
