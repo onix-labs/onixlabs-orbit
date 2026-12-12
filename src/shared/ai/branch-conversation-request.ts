@@ -9,4 +9,6 @@ export interface BranchConversationRequest {
   /** The question's place among the conversation's messages. */
   readonly messageIndex: number;
   readonly text: string;
+  /** The model for the new conversation; absent keeps the one the conversation used. */
+  readonly model?: string | undefined;
 }

@@ -70,7 +70,13 @@ export class AssistantEngine extends WakeTarget {
   }
 
   public async send(request: SendMessageRequest): Promise<ConversationId> {
-    const agent: ResolvedAgent = await this.agents.resolve(request.agent, AgentRunMode.Chat);
+    const existing: StoredConversation | undefined =
+      request.conversationId === undefined ? undefined : await this.conversations.get(request.conversationId);
+    const agent: ResolvedAgent = await this.agents.resolve(
+      request.agent,
+      AgentRunMode.Chat,
+      request.model ?? existing?.model,
+    );
     // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
     const reading: AttachmentReading | undefined =
       request.attached === undefined ? undefined : await this.attachments.read(request.attached);
@@ -87,10 +93,10 @@ export class AssistantEngine extends WakeTarget {
         hasUntrusted: reading?.isUntrusted ?? false,
         isShortened: false,
         updatedAt: '',
+        model: request.model,
       });
     } else {
       id = request.conversationId;
-      const existing: StoredConversation | undefined = await this.conversations.get(id);
       if (existing?.agent !== request.agent) {
         throw new AiSetupError('That conversation no longer exists.');
       }
@@ -99,6 +105,9 @@ export class AssistantEngine extends WakeTarget {
       }
       if (reading?.isUntrusted === true) {
         await this.conversations.markUntrusted(id);
+      }
+      if (request.model !== undefined && request.model !== existing.model) {
+        await this.conversations.setModel(id, request.model);
       }
     }
     await this.conversations.append(id, {
@@ -127,7 +136,7 @@ export class AssistantEngine extends WakeTarget {
     if (this.running.has(conversationId)) {
       throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
     }
-    const agent: ResolvedAgent = await this.agents.resolve(existing.agent, AgentRunMode.Chat);
+    const agent: ResolvedAgent = await this.agents.resolve(existing.agent, AgentRunMode.Chat, existing.model);
     void this.start(conversationId, agent, AgentRunMode.Chat, []);
   }
 
@@ -147,7 +156,8 @@ export class AssistantEngine extends WakeTarget {
     if (messages[request.messageIndex]?.role !== ChatRole.User) {
       throw new AiSetupError('That question is no longer in the conversation.');
     }
-    const agent: ResolvedAgent = await this.agents.resolve(source.agent, AgentRunMode.Chat);
+    const model: string | undefined = request.model ?? source.model;
+    const agent: ResolvedAgent = await this.agents.resolve(source.agent, AgentRunMode.Chat, model);
     const earlier: ReadonlyArray<ChatMessage> = messages.slice(0, request.messageIndex);
     const id: ConversationId = this.ids.conversation();
     await this.conversations.create({
@@ -162,6 +172,7 @@ export class AssistantEngine extends WakeTarget {
       hasUntrusted: source.hasUntrusted,
       isShortened: false,
       updatedAt: '',
+      model,
     });
     for (const message of earlier) {
       await this.conversations.append(id, message);
@@ -412,6 +423,7 @@ export class AssistantEngine extends WakeTarget {
       updatedAt: conversation.updatedAt,
       isShortened: conversation.isShortened,
       isRunning: this.running.has(conversation.id),
+      model: conversation.model,
     };
   }
 }

@@ -24,9 +24,14 @@
 
 .assistant__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--pebble-space-3);
+}
+
+.assistant__model {
+  margin-left: auto;
 }
 
 .assistant__name {

@@ -24,6 +24,17 @@
           <h1 class="assistant__name">{{ agent.name }}</h1>
           <p class="assistant__job">{{ agent.job }}</p>
         </div>
+        @if (store.canChat()) {
+          <app-model-picker
+            class="assistant__model"
+            [options]="store.modelOptions()"
+            [value]="store.model()"
+            [agentModel]="store.agentModel()"
+            [isRefreshing]="isRefreshingModels()"
+            (chosen)="store.chooseModel($event)"
+            (refreshed)="refreshModels()"
+          />
+        }
         @if (store.conversationId()) {
           <button
             type="button"

@@ -180,7 +180,7 @@ export class PreviewAi implements AiApi {
       kind: AiProviderKind.Ollama,
       label: 'Preview AI',
       baseUrl: 'http://127.0.0.1:11434',
-      models: ['preview'],
+      models: ['preview', 'preview-large'],
       defaultModel: 'preview',
       needsKey: false,
       hasKey: false,
@@ -403,6 +403,7 @@ export class PreviewAi implements AiApi {
           updatedAt: new Date().toISOString(),
           isShortened: false,
           isRunning: false,
+          model: request.model,
         },
         messages: [],
         stopped: false,
@@ -410,6 +411,9 @@ export class PreviewAi implements AiApi {
       this.conversations.set(conversation.summary.id, conversation);
     } else {
       conversation = this.require(request.conversationId);
+      if (request.model !== undefined) {
+        conversation.summary = { ...conversation.summary, model: request.model };
+      }
     }
     const attached: AttachedItem | undefined = request.attached;
     conversation.messages.push({

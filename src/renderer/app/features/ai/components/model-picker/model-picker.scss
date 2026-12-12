@@ -1,0 +1,15 @@
+:host {
+  display: block;
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.picker__select {
+  min-width: 16rem;
+  max-width: 28rem;
+}

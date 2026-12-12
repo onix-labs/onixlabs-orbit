@@ -29,6 +29,7 @@ import type { AgentSummary } from '@shared/ai/agent-summary';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { ConversationId } from '@shared/ai/conversation-id';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
 
@@ -39,6 +40,7 @@ import { AiShell } from '../../components/ai-shell/ai-shell';
 import { AnswerText } from '../../components/answer-text/answer-text';
 import { ApprovalCard } from '../../components/approval-card/approval-card';
 import { ConversationList } from '../../components/conversation-list/conversation-list';
+import { ModelPicker } from '../../components/model-picker/model-picker';
 import { ToolCallCard } from '../../components/tool-call-card/tool-call-card';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
@@ -83,6 +85,7 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     Button,
     Chip,
     ConversationList,
+    ModelPicker,
     Notice,
     ReactiveFormsModule,
     RouterLink,
@@ -120,6 +123,7 @@ export class AssistantPage {
   protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
   /** What the next question is about, handed over by a part's Ask button. */
   protected readonly attached: WritableSignal<AttachedItem | undefined>;
+  protected readonly isRefreshingModels: WritableSignal<boolean> = signal<boolean>(false);
   private isStarted: boolean = false;
 
   public constructor(
@@ -174,6 +178,18 @@ export class AssistantPage {
 
   protected async chooseAgent(value: string): Promise<void> {
     await this.store.selectAgent(toPartName(value, this.store.agentPart()));
+  }
+
+  protected async refreshModels(): Promise<void> {
+    this.isRefreshingModels.set(true);
+    try {
+      const result: ConnectionTestResult | undefined = await this.store.refreshModels();
+      if (result !== undefined) {
+        this.toasts.show(result.message, result.ok ? Intent.Success : Intent.Danger);
+      }
+    } finally {
+      this.isRefreshingModels.set(false);
+    }
   }
 
   protected async open(id: ConversationId): Promise<void> {
