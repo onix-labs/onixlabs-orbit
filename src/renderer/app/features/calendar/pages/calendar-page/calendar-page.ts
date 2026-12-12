@@ -243,6 +243,17 @@ export class CalendarPage implements OnInit {
     await this.store.syncNow();
   }
 
+  protected async print(): Promise<void> {
+    await this.store.print();
+  }
+
+  protected async savePdf(): Promise<void> {
+    const fileName: string | undefined = await this.store.savePdf();
+    if (fileName !== undefined) {
+      this.toasts.show(`Saved ${fileName}`, Intent.Success);
+    }
+  }
+
   protected async snoozeReminder(reminder: ReminderItem): Promise<void> {
     await this.store.snoozeReminder(reminder, 15);
   }

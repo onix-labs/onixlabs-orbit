@@ -47,6 +47,30 @@
   >
     <pebble-icon name="refresh" />
   </button>
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Print"
+    pebbleTooltip="Print this view"
+    data-testid="print"
+    (click)="print.emit()"
+  >
+    <pebble-icon name="printer" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Save as PDF"
+    pebbleTooltip="Save this view as a PDF"
+    data-testid="save-pdf"
+    (click)="savePdf.emit()"
+  >
+    <pebble-icon name="file-pdf" />
+  </button>
   <app-assistant-launcher [part]="assistantPart" />
   <button
     type="button"

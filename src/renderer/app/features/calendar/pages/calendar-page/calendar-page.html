@@ -61,6 +61,8 @@
       (viewChange)="setView($event)"
       (openSettings)="openSettings()"
       (sync)="syncNow()"
+      (print)="print()"
+      (savePdf)="savePdf()"
     />
     @if (error(); as message) {
       <pebble-notice [intent]="danger" dismissible data-testid="calendar-error" (dismissed)="dismissError()">

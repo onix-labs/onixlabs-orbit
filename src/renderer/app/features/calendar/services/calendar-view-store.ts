@@ -16,6 +16,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
@@ -32,6 +33,7 @@ import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id'
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { agendaLength, viewDays } from '../layout/view-days';
 import { formatViewTitle } from '../layout/format-view-title';
+import { printDocument } from '../layout/print-document';
 
 /** The window kept on this computer around today (as the main process's sync keeps it). */
 const keptBefore: number = 60 * 86_400_000;
@@ -312,6 +314,30 @@ export class CalendarViewStore {
     });
   }
 
+  /** Prints the view the user is on through the system's print dialog. */
+  public async print(): Promise<boolean> {
+    try {
+      await this.bridge.calendar.print(this.printRequest());
+      return true;
+    } catch {
+      this.error.set('Orbit could not print the calendar.');
+      return false;
+    }
+  }
+
+  /**
+   * Keeps the view the user is on as a PDF where they choose.
+   * @returns Returns the file's name, or `undefined` when the user cancelled or it failed.
+   */
+  public async savePdf(): Promise<string | undefined> {
+    try {
+      return (await this.bridge.calendar.savePdf(this.printRequest())).fileName;
+    } catch {
+      this.error.set('Orbit could not save the calendar as a PDF.');
+      return undefined;
+    }
+  }
+
   public dismissError(): void {
     this.error.set(undefined);
   }
@@ -352,6 +378,22 @@ export class CalendarViewStore {
         this.isLoadingRange.set(false);
       }
     }
+  }
+
+  private printRequest(): PrintCalendarRequest {
+    const title: string = this.title();
+    return {
+      title,
+      html: printDocument({
+        view: this.view(),
+        title,
+        days: this.days(),
+        focus: this.focus(),
+        weekStart: this.settings().weekStart,
+        occurrences: this.visibleOccurrences(),
+        timeZone: this.timeZone(),
+      }),
+    };
   }
 
   private async attempt(message: string, work: () => Promise<void>): Promise<boolean> {

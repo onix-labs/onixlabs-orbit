@@ -21,6 +21,9 @@ import { RetryingHttpClient } from './http/retrying-http-client';
 import { sleep } from '../net/sleep';
 import type { HttpClient } from './http/http-client';
 import { CalendarHandlers } from './ipc/calendar-handlers';
+import { CalendarPrintHandlers } from './printing/calendar-print-handlers';
+import { ElectronCalendarPdfFiles } from './printing/electron-calendar-pdf-files';
+import { ElectronCalendarPrinter } from './printing/electron-calendar-printer';
 import { CalDavCalendarProvider } from './providers/caldav/caldav-calendar-provider';
 import type { CalendarProvider } from './providers/calendar-provider';
 import { GoogleCalendarProvider } from './providers/google/google-calendar-provider';
@@ -158,6 +161,7 @@ export class CalendarModule extends FeatureModule {
       await sync.forgetAccount(accountId);
     });
     new CalendarHandlers(service, sync, reminders, clock).register(context.ipc);
+    new CalendarPrintHandlers(new ElectronCalendarPrinter(), new ElectronCalendarPdfFiles()).register(context.ipc);
     new CalendarActions(service).register(context.actions);
     this.sync = sync;
     this.reminders = reminders;

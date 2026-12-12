@@ -28,7 +28,7 @@ function isView(value: string): value is CalendarViewKind {
 }
 
 /**
- * Today, back and forward, the range being shown, and the choice of view.
+ * Today, back and forward, the range being shown, the choice of view, and printing it.
  */
 @Component({
   selector: 'app-calendar-toolbar',
@@ -50,6 +50,8 @@ export class CalendarToolbar {
   public readonly viewChange: OutputEmitterRef<CalendarViewKind> = output<CalendarViewKind>();
   public readonly openSettings: OutputEmitterRef<void> = output();
   public readonly sync: OutputEmitterRef<void> = output();
+  public readonly print: OutputEmitterRef<void> = output();
+  public readonly savePdf: OutputEmitterRef<void> = output();
 
   protected readonly options: ReadonlyArray<SegmentedOption> = viewOptions;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
