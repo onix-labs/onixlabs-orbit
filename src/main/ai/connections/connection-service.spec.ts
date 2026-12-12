@@ -1,8 +1,10 @@
 import { AiPreset } from '@shared/ai/ai-preset';
 import type { AiConnection } from '@shared/ai/ai-connection';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { SqliteRow } from '../../storage/sqlite-row';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import type { ModelInfo } from '../providers/model-info';
 import { ModelProvider } from '../providers/model-provider';
 import { ModelProviderFactory } from '../providers/model-provider-factory';
 import type { ModelStreamEvent } from '../providers/model-stream-event';
@@ -13,7 +15,10 @@ import { ConnectionStore } from './connection-store';
 import type { StoredConnection } from './stored-connection';
 
 class ListingProvider extends ModelProvider {
-  public constructor(private readonly models: ReadonlyArray<string> | Error) {
+  public constructor(
+    private readonly models: ReadonlyArray<string> | Error,
+    private readonly limits: ReadonlyArray<ModelInfo>,
+  ) {
     super();
   }
 
@@ -25,15 +30,23 @@ class ListingProvider extends ModelProvider {
   public async listModels(): Promise<ReadonlyArray<string>> {
     return this.models instanceof Error ? Promise.reject(this.models) : Promise.resolve(this.models);
   }
+
+  public override async listModelInfo(signal: AbortSignal): Promise<ReadonlyArray<ModelInfo>> {
+    const models: ReadonlyArray<ModelInfo> = await super.listModelInfo(signal);
+    return models.map(
+      (model: ModelInfo): ModelInfo => this.limits.find((limit: ModelInfo): boolean => limit.id === model.id) ?? model,
+    );
+  }
 }
 
 class KeyRecordingFactory extends ModelProviderFactory {
   public readonly keys: Array<string | undefined> = [];
   public models: ReadonlyArray<string> | Error = ['claude-haiku-5-5', 'claude-opus-5-5'];
+  public limits: ReadonlyArray<ModelInfo> = [];
 
   public create(_connection: StoredConnection, apiKey: string | undefined): ModelProvider {
     this.keys.push(apiKey);
-    return new ListingProvider(this.models);
+    return new ListingProvider(this.models, this.limits);
   }
 }
 
@@ -160,6 +173,37 @@ describe('ConnectionService', (): void => {
     expect(factory.keys).toEqual(['sk-ant-api03-secret-key-value']);
     const [listed] = await service.list();
     expect(listed?.models).toEqual(['claude-haiku-5-5', 'claude-opus-5-5']);
+  });
+
+  it('falls back to a model the service offers when the default has gone', async (): Promise<void> => {
+    factory.models = ['claude-haiku-5-5', 'claude-opus-5-5'];
+    const added: AiConnection = await service.add({
+      preset: AiPreset.Anthropic,
+      label: 'Claude',
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'sk-ant-api03-secret-key-value',
+      models: ['claude-retired-4'],
+      defaultModel: 'claude-retired-4',
+    });
+
+    const result: ConnectionTestResult = await service.test(added.id);
+
+    expect(result.message).toBe(
+      'Claude works and offers 2 models. It no longer offers claude-retired-4, so claude-opus-5-5 is the default now.',
+    );
+    const [listed] = await service.list();
+    expect(listed?.defaultModel).toBe('claude-opus-5-5');
+  });
+
+  it('keeps the limits the service reports for its models', async (): Promise<void> => {
+    factory.limits = [{ id: 'claude-opus-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000 }];
+    const added: AiConnection = await addClaude();
+
+    await service.test(added.id);
+
+    await expect(service.stored(added.id)).resolves.toMatchObject({
+      modelLimits: [{ id: 'claude-opus-5-5', contextWindow: 1_000_000, maxOutputTokens: 128_000 }],
+    });
   });
 
   it('reports a failed test in words', async (): Promise<void> => {

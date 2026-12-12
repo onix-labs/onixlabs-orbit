@@ -1,12 +1,14 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AiConnection } from '@shared/ai/ai-connection';
 import { describe, expect, it } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { SetupOffer } from '../../services/setup-offer';
 import { AssistantPage } from './assistant-page';
 
 async function settle(fixture: ComponentFixture<AssistantPage>): Promise<void> {
@@ -123,6 +125,32 @@ describe('AssistantPage', (): void => {
     });
     const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'notes');
     expect(queryByTestId(fixture, 'agent-off')?.textContent).toContain('Switch the Notes agent on');
+    expect(queryByTestId(fixture, 'send')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('says plainly when no AI connection is set up, and where to set one up', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    const [connection]: ReadonlyArray<AiConnection> = await bridge.ai.listConnections();
+    if (connection === undefined) {
+      throw new Error('No preview connection.');
+    }
+    await bridge.ai.removeConnection({ id: connection.id });
+    await bridge.ai.updateAgent({
+      part: OrbitPartName.Browser,
+      enabled: true,
+      connectionId: undefined,
+      model: undefined,
+      backgroundModel: undefined,
+    });
+
+    const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'browser');
+    expect(queryByTestId(fixture, 'setup-guide')).not.toBeNull();
+    TestBed.inject(SetupOffer).close();
+    await settle(fixture);
+
+    expect(queryByTestId(fixture, 'agent-off')?.textContent).toContain('No AI connection is set up');
+    expect(queryByTestId(fixture, 'open-setup')).not.toBeNull();
+    expect(queryByTestId(fixture, 'set-up-connection')?.getAttribute('href')).toBe('/assistant/connections');
     expect(queryByTestId(fixture, 'send')?.hasAttribute('disabled')).toBe(true);
   });
 });

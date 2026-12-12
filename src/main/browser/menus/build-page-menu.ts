@@ -13,9 +13,10 @@ const spellingSuggestionsShown: number = 5;
 
 /**
  * The menu for a right-click on a page, from Neo's: spelling in a field, what can be done with the
- * link, image or text under the pointer, editing in a field, then going back, forward, reloading
- * and the page's source. Inspect is only offered while Orbit is not packaged, so a released app never
- * hands a page's internals to whoever is at the keyboard.
+ * link, image or text under the pointer, editing in a field, then going back, forward, reloading,
+ * keeping, printing or translating the page (through the assistant) and the page's source. Inspect
+ * is only offered while Orbit is not packaged, so a released app never hands a page's internals to
+ * whoever is at the keyboard.
  * @param request What was under the pointer.
  * @param context The window the page is in.
  * @returns Returns the menu's lines.
@@ -103,7 +104,8 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       .separator()
       .item(PageMenuCommand.SavePage, 'Save Page As…', { icon: 'download', shortcut: shortcut('CmdOrCtrl+S') })
       .item(PageMenuCommand.SavePdf, 'Save as PDF…', { icon: 'file-pdf' })
-      .item(PageMenuCommand.Print, 'Print…', { icon: 'printer', shortcut: shortcut('CmdOrCtrl+P') });
+      .item(PageMenuCommand.Print, 'Print…', { icon: 'printer', shortcut: shortcut('CmdOrCtrl+P') })
+      .item(PageMenuCommand.TranslatePage, 'Translate Page…', { icon: 'translate' });
     menu.item(PageMenuCommand.ViewSource, 'View Page Source', {
       icon: 'file-code',
       shortcut: shortcut('Alt+CmdOrCtrl+U'),

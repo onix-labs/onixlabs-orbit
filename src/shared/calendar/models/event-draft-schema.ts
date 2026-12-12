@@ -31,6 +31,11 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
     showAs: z.enum(ShowAs).optional(),
     isPrivate: z.boolean().optional(),
+    addVideoCall: z.boolean().optional(),
+    organizerAccountId: z
+      .string()
+      .regex(/^account-[a-z0-9-]{1,64}$/)
+      .optional(),
   })
   .refine(
     (draft: EventDraft): boolean =>

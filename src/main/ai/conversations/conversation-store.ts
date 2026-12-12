@@ -10,6 +10,7 @@ import { z, type ZodType } from 'zod';
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
 import { flagSchema } from '../storage/flag-schema';
+import { nullableTextSchema } from '../storage/nullable-text-schema';
 import type { Clock } from '../time/clock';
 import type { StoredConversation } from './stored-conversation';
 
@@ -21,6 +22,7 @@ interface ConversationRow {
   readonly hasUntrusted: boolean;
   readonly isShortened: boolean;
   readonly updatedAt: string;
+  readonly model: string | undefined;
 }
 
 const rowSchema: ZodType<ConversationRow> = z.object({
@@ -31,9 +33,10 @@ const rowSchema: ZodType<ConversationRow> = z.object({
   hasUntrusted: flagSchema,
   isShortened: flagSchema,
   updatedAt: z.string(),
+  model: nullableTextSchema,
 });
 const columns: string =
-  'id, agent, title, origin, has_untrusted AS hasUntrusted, is_shortened AS isShortened, updated_at AS updatedAt';
+  'id, agent, title, origin, has_untrusted AS hasUntrusted, is_shortened AS isShortened, updated_at AS updatedAt, model';
 const bodySchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
 
 function toConversation(row: SqliteRow): StoredConversation {
@@ -46,6 +49,7 @@ function toConversation(row: SqliteRow): StoredConversation {
     hasUntrusted: parsed.hasUntrusted,
     isShortened: parsed.isShortened,
     updatedAt: parsed.updatedAt,
+    model: parsed.model,
   };
 }
 
@@ -64,8 +68,8 @@ export class ConversationStore {
     const now: string = this.clock.now().toISOString();
     await this.database.transaction([
       {
-        sql: `INSERT INTO ai_conversations (id, agent, title, origin, has_untrusted, created_at, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        sql: `INSERT INTO ai_conversations (id, agent, title, origin, has_untrusted, created_at, updated_at, model)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         parameters: [
           conversation.id,
           conversation.agent,
@@ -74,6 +78,7 @@ export class ConversationStore {
           conversation.hasUntrusted ? 1 : 0,
           now,
           now,
+          conversation.model ?? null,
         ],
       },
     ]);
@@ -128,6 +133,12 @@ export class ConversationStore {
   public async markUntrusted(id: ConversationId): Promise<void> {
     await this.database.transaction([
       { sql: 'UPDATE ai_conversations SET has_untrusted = 1 WHERE id = ?', parameters: [id] },
+    ]);
+  }
+
+  public async setModel(id: ConversationId, model: string): Promise<void> {
+    await this.database.transaction([
+      { sql: 'UPDATE ai_conversations SET model = ? WHERE id = ?', parameters: [model, id] },
     ]);
   }
 

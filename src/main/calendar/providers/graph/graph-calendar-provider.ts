@@ -3,7 +3,9 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { ScheduleStatus } from '@shared/calendar/models/schedule-status';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { civilDateOf } from '@shared/calendar/time/civil-date-of';
@@ -33,6 +35,9 @@ import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
+import type { GraphScheduleDto } from './graph-schedule-dto';
+import { graphSchedulesDtoSchema } from './graph-schedules-dto-schema';
+import { personScheduleOfGraph } from './person-schedule-of-graph';
 import { colorOfGraphCalendar } from './color-of-graph-calendar';
 import type { GraphCalendarDto } from './graph-calendar-dto';
 import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
@@ -262,9 +267,12 @@ export class GraphCalendarProvider extends CalendarProvider {
         account,
         'POST',
         `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events`,
-        graphEventBody(
-          write.event,
-          write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+        this.withVideoCall(
+          graphEventBody(
+            write.event,
+            write.event.recurrence === undefined ? undefined : { rule: write.event.recurrence },
+          ),
+          write,
         ),
       );
       return this.writeResult(response);
@@ -290,10 +298,13 @@ export class GraphCalendarProvider extends CalendarProvider {
         `${base}/me/events/${encodeURIComponent(write.remoteId)}`,
         // One occurrence has no repeat of its own; a single event's is sent only when it changed,
         // and only the parts the user changed go, so what Orbit doesn't show is kept.
-        onlyChangedFields(
-          graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
-          graphKeys,
-          write.fields,
+        this.withVideoCall(
+          onlyChangedFields(
+            graphEventBody(write.event, write.event.isSeriesInstance ? undefined : write.repeat),
+            graphKeys,
+            write.fields,
+          ),
+          write,
         ),
         write.etag,
       );
@@ -325,7 +336,12 @@ export class GraphCalendarProvider extends CalendarProvider {
       delete body['start'];
       delete body['end'];
     }
-    await this.send(account, 'PATCH', `${base}/me/events/${encodeURIComponent(seriesId)}`, body);
+    await this.send(
+      account,
+      'PATCH',
+      `${base}/me/events/${encodeURIComponent(seriesId)}`,
+      this.withVideoCall(body, write),
+    );
     // Every occurrence changes with the series; the next sync brings their new versions. The
     // occurrence keeps its own id: the series' is not its.
     return { remoteId: write.remoteId, etag: undefined };
@@ -380,13 +396,52 @@ export class GraphCalendarProvider extends CalendarProvider {
     });
   }
 
+  /**
+   * Asks Graph's `getSchedule` for people's free and busy times: those in the user's organisation,
+   * and anyone who shares their calendar. Graph answers an error for everyone else.
+   */
+  public override async fetchSchedules(
+    account: Account,
+    emails: ReadonlyArray<string>,
+    window: SyncWindow,
+  ): Promise<ReadonlyArray<PersonSchedule>> {
+    if (emails.length === 0) {
+      return [];
+    }
+    const response: HttpResponse = await this.send(account, 'POST', `${base}/me/calendar/getSchedule`, {
+      schedules: emails,
+      startTime: { dateTime: formatInstant(window.start).replace(/Z$/, ''), timeZone: 'UTC' },
+      endTime: { dateTime: formatInstant(window.end).replace(/Z$/, ''), timeZone: 'UTC' },
+      availabilityViewInterval: 30,
+    });
+    const found: ReadonlyMap<string, PersonSchedule> = new Map<string, PersonSchedule>(
+      graphSchedulesDtoSchema.parse(this.json(response)).map((dto: GraphScheduleDto): [string, PersonSchedule] => {
+        const schedule: PersonSchedule = personScheduleOfGraph(dto);
+        return [schedule.email, schedule];
+      }),
+    );
+    return emails.map(
+      (email: string): PersonSchedule =>
+        found.get(email.toLowerCase()) ?? { email, status: ScheduleStatus.Unknown, busy: [] },
+    );
+  }
+
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
     const action: string = responseActions.get(response.response) ?? 'accept';
     const remoteId: string = response.record.remoteId ?? '';
-    await this.send(account, 'POST', `${base}/me/events/${encodeURIComponent(remoteId)}/${action}`, {
-      comment: response.comment ?? '',
-      sendResponse: true,
-    });
+    const body: Record<string, unknown> = { comment: response.comment ?? '', sendResponse: true };
+    // Outlook takes a proposed time only with a tentative answer or a decline.
+    if (
+      response.proposedStart !== undefined &&
+      response.proposedEnd !== undefined &&
+      response.response !== InvitationResponse.Accept
+    ) {
+      body['proposedNewTime'] = {
+        start: { dateTime: response.proposedStart.replace(/Z$/, ''), timeZone: 'UTC' },
+        end: { dateTime: response.proposedEnd.replace(/Z$/, ''), timeZone: 'UTC' },
+      };
+    }
+    await this.send(account, 'POST', `${base}/me/events/${encodeURIComponent(remoteId)}/${action}`, body);
     return undefined;
   }
 
@@ -419,7 +474,21 @@ export class GraphCalendarProvider extends CalendarProvider {
 
   private writeResult(response: HttpResponse): RemoteWriteResult {
     const event: GraphEventDto = graphEventDtoSchema.parse(this.json(response));
-    return { remoteId: event.id, etag: event['@odata.etag'] ?? undefined };
+    return {
+      remoteId: event.id,
+      etag: event['@odata.etag'] ?? undefined,
+      onlineMeetingUrl: event.onlineMeeting?.joinUrl ?? undefined,
+    };
+  }
+
+  /**
+   * Asks Outlook to make a Teams meeting for the event. Personal Outlook.com accounts may make a
+   * Skype one instead, or none; the link, whatever it is, arrives in the answer or the next sync.
+   */
+  private withVideoCall(body: Record<string, unknown>, write: RemoteWrite): Record<string, unknown> {
+    return write.addVideoCall === true
+      ? { ...body, isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness' }
+      : body;
   }
 
   private async collect(account: Account, firstUrl: string): Promise<ReadonlyArray<unknown>> {

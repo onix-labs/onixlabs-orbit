@@ -286,6 +286,105 @@ describe('GraphCalendarProvider', (): void => {
     expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({ comment: '', sendResponse: true });
   });
 
+  it('asks Outlook for a Teams call, and shows the link it made', async (): Promise<void> => {
+    const joinUrl: string = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_1';
+    const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse =>
+      json(201, graphEvent('new', { isOnlineMeeting: true, onlineMeeting: { joinUrl } })),
+    );
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+    );
+
+    const result: RemoteWriteResult = await provider.save(account, calendar, {
+      event: eventOf({}),
+      series: [],
+      scope: EditScope.Series,
+      addVideoCall: true,
+    });
+
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toMatchObject({
+      isOnlineMeeting: true,
+      onlineMeetingProvider: 'teamsForBusiness',
+    });
+    expect(result.onlineMeetingUrl).toBe(joinUrl);
+  });
+
+  it('asks for no call unless the user switched it on', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse => json(200, graphEvent('AAMk-4')));
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+    );
+
+    await provider.save(account, calendar, {
+      event: eventOf({}),
+      series: [],
+      remoteId: 'AAMk-4',
+      scope: EditScope.Series,
+    });
+
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).not.toHaveProperty('isOnlineMeeting');
+  });
+
+  it('proposes a new time with a tentative answer and a note', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse => ({
+      status: 202,
+      headers: {},
+      body: '',
+    }));
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+    );
+
+    await provider.respond(account, calendar, {
+      record: { event: eventOf({ isInvitation: true }), remoteId: 'AAMk-2', syncState: SyncState.Pending },
+      series: [],
+      response: InvitationResponse.Tentative,
+      comment: 'Could we meet an hour later?',
+      proposedStart: '2026-07-01T12:00:00.000Z',
+      proposedEnd: '2026-07-01T13:00:00.000Z',
+      ownEmails: [],
+    });
+
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({
+      comment: 'Could we meet an hour later?',
+      sendResponse: true,
+      proposedNewTime: {
+        start: { dateTime: '2026-07-01T12:00:00.000', timeZone: 'UTC' },
+        end: { dateTime: '2026-07-01T13:00:00.000', timeZone: 'UTC' },
+      },
+    });
+  });
+
+  it('sends no proposed time with an acceptance, which Outlook refuses', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient((): HttpResponse => ({
+      status: 202,
+      headers: {},
+      body: '',
+    }));
+    const provider: GraphCalendarProvider = new GraphCalendarProvider(
+      http,
+      new FakeAccountDirectory(testAccounts),
+      (): string => 'UTC',
+    );
+
+    await provider.respond(account, calendar, {
+      record: { event: eventOf({ isInvitation: true }), remoteId: 'AAMk-2', syncState: SyncState.Pending },
+      series: [],
+      response: InvitationResponse.Accept,
+      proposedStart: '2026-07-01T12:00:00.000Z',
+      proposedEnd: '2026-07-01T13:00:00.000Z',
+      ownEmails: [],
+    });
+
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({ comment: '', sendResponse: true });
+  });
+
   it('asks for only what changed since its delta link, and never keeps a link to anywhere else', async (): Promise<void> => {
     const link: string = 'https://graph.microsoft.com/v1.0/me/calendars/AAMkCal%3D/calendarView/delta?$deltatoken=7';
     const http: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {

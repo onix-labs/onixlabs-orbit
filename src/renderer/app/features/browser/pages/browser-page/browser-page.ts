@@ -36,8 +36,11 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowLock } from '@shared/browser/window-lock';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import type { BookmarkAction } from '../../components/bookmark-tree/bookmark-action';
 import { BookmarkActionKind } from '../../components/bookmark-tree/bookmark-action-kind';
@@ -63,7 +66,9 @@ import { TabStrip } from '../../components/tab-strip/tab-strip';
 import { BookmarksState } from '../../services/bookmarks-state';
 import { BrowserLayoutState } from '../../services/browser-layout-state';
 import { BrowserStore } from '../../services/browser-store';
+import { attachedPage } from '../../services/attached-page';
 import { containsBookmark } from '../../services/contains-bookmark';
+import { translationQuestion } from '../../services/translation-question';
 
 const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
 
@@ -137,6 +142,7 @@ export class BrowserPage implements OnInit {
     private readonly layoutState: BrowserLayoutState,
     private readonly overlays: OpenOverlays,
     private readonly dialogs: PebbleDialog,
+    private readonly assistant: AssistantPanelRequests,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -193,9 +199,12 @@ export class BrowserPage implements OnInit {
         this.showPage(isCovered);
       });
     });
+    // The last command is kept, so one sent before this page was made (while another part showed)
+    // was for the page before; acting on it again would, say, translate the page a second time.
+    const handled: ShellCommandEvent | undefined = store.command();
     effect((): void => {
       const event: ShellCommandEvent | undefined = store.command();
-      if (event !== undefined) {
+      if (event !== undefined && event !== handled) {
         // Untracked, or the state a command reads (whether the find bar is open) would re-run the
         // last command whenever it changes: closing the find bar would open it again.
         untracked((): void => {
@@ -381,6 +390,20 @@ export class BrowserPage implements OnInit {
     }
   }
 
+  /**
+   * Translate Page (from the browser's menu, the page's menu or reader view): Orbit has no translator
+   * of its own, so the page goes to the browser agent, through the AI service the user connected,
+   * with a question asking for it in their language. The user sees both and sends; the page is read
+   * and fenced as untrusted like any attached page, so it can only be read, never acted on unasked.
+   * It opens in the assistant's panel beside the page, so the page and its translation sit together.
+   */
+  protected translatePage(): void {
+    const page: AttachedItem | undefined = attachedPage(this.activeTab());
+    if (page !== undefined) {
+      this.assistant.ask(OrbitPartName.Browser, page, translationQuestion(navigator.language));
+    }
+  }
+
   protected closeReader(): void {
     this.reader.set(undefined);
     this.showPage(this.overlays.isOpen());
@@ -418,6 +441,9 @@ export class BrowserPage implements OnInit {
         return;
       case ShellCommand.SearchTabs:
         void this.searchTabs();
+        return;
+      case ShellCommand.TranslatePage:
+        this.translatePage();
         return;
       case ShellCommand.FocusAddress:
         return;

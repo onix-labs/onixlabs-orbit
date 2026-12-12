@@ -1,0 +1,12 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.options__hint {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}

@@ -122,6 +122,22 @@ describe('CalendarSync with Google', (): void => {
     ).toBe(1);
   });
 
+  it('makes a Meet call for a new event with the switch on, and shows its link', async (): Promise<void> => {
+    await sync.syncNow();
+    const calendar: CalendarSummary = await googleCalendar();
+    const event: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(calendar.id, { title: 'Design review', addVideoCall: true }),
+    });
+    expect(event.onlineMeetingUrl).toBe('');
+
+    await sync.syncNow();
+
+    const link: string = (await bed.service.getEvent(event.id)).onlineMeetingUrl;
+    expect(link).toMatch(/^https:\/\/meet\.google\.com\//);
+    expect((await occurrences())[0]?.onlineMeetingUrl).toBe(link);
+  });
+
   it('leaves a series repeating when the title of "all events" changes', async (): Promise<void> => {
     const seriesId: string = server.add({
       summary: 'Team sync',

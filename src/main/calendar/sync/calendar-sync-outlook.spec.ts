@@ -84,6 +84,22 @@ describe('CalendarSync with Outlook', (): void => {
     return found;
   }
 
+  it('makes a Teams call for a new event with the switch on, and shows its link', async (): Promise<void> => {
+    await sync.syncNow();
+    const calendar: CalendarSummary = await accountCalendar();
+    const event: CalendarEvent = await bed.service.saveEvent({
+      scope: EditScope.Series,
+      draft: draftOf(calendar.id, { title: 'Design review', addVideoCall: true }),
+    });
+
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('POST')[0])).toMatchObject({ isOnlineMeeting: true });
+    const link: string = (await bed.service.getEvent(event.id)).onlineMeetingUrl;
+    expect(link).toMatch(/^https:\/\/teams\.microsoft\.com\/l\/meetup-join\//);
+    expect((await occurrences())[0]?.onlineMeetingUrl).toBe(link);
+  });
+
   it('leaves a series repeating when the title of "all events" changes', async (): Promise<void> => {
     const seriesId: string = addWeeklySeries();
     await sync.syncNow();

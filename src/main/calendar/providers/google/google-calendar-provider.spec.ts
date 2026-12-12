@@ -9,6 +9,8 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
+import { ScheduleStatus } from '@shared/calendar/models/schedule-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { CalendarAuthError } from '../../http/calendar-auth-error';
@@ -417,6 +419,94 @@ describe('GoogleCalendarProvider', (): void => {
     ]);
     expect(http.requests[0]?.headers['If-Match']).toBe('"2"');
     expect(http.requests[1]?.headers['If-Match']).toBeUndefined();
+  });
+
+  it('asks Google for a Meet call, and shows the link it made', async (): Promise<void> => {
+    answer = (): HttpResponse =>
+      json({ ...dinner, id: 'new-2', etag: '"9"', hangoutLink: 'https://meet.google.com/abc-defg-hij' });
+    const fetched: EventRecord = toEventRecord(
+      {
+        remoteId: 'dinner',
+        etag: '"1"',
+        isSeriesInstance: false,
+        data: { ...(await mapped(dinner)).data, attendees: [] },
+      },
+      calendar,
+      ids.eventId(),
+      now,
+    );
+
+    const created: Awaited<ReturnType<GoogleCalendarProvider['save']>> = await provider.save(account, calendar, {
+      event: fetched.event,
+      series: [],
+      scope: EditScope.Series,
+      addVideoCall: true,
+    });
+
+    expect(query(http.requests[0]).get('conferenceDataVersion')).toBe('1');
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toMatchObject({
+      conferenceData: { createRequest: { conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+    });
+    expect(created.onlineMeetingUrl).toBe('https://meet.google.com/abc-defg-hij');
+  });
+
+  it('changes and deletes a meeting without telling the guests when the user says not to', async (): Promise<void> => {
+    answer = (request: HttpRequest): HttpResponse =>
+      request.method === 'DELETE' ? { status: 204, headers: {}, body: '' } : json({ ...dinner, etag: '"8"' });
+    const fetched: EventRecord = toEventRecord(
+      { remoteId: 'dinner', etag: '"1"', isSeriesInstance: false, data: (await mapped(dinner)).data },
+      calendar,
+      ids.eventId(),
+      now,
+    );
+
+    await provider.save(account, calendar, {
+      event: fetched.event,
+      series: [],
+      remoteId: 'dinner',
+      etag: '"1"',
+      scope: EditScope.Series,
+      notifyAttendees: false,
+    });
+    await provider.delete(account, calendar, { remoteId: 'dinner', scope: EditScope.Series, notifyAttendees: false });
+
+    const writes: ReadonlyArray<HttpRequest> = http.requests.filter(
+      (request: HttpRequest): boolean => request.method !== 'GET',
+    );
+    expect(writes.map((request: HttpRequest): string | null => query(request).get('sendUpdates'))).toEqual([
+      'none',
+      'none',
+    ]);
+    expect(query(writes[0]).get('conferenceDataVersion')).toBeNull();
+  });
+
+  it('asks Google when people are busy, and keeps those it can’t show unknown', async (): Promise<void> => {
+    answer = (): HttpResponse =>
+      json({
+        calendars: {
+          'grace@workspace.example': { busy: [{ start: '2026-11-24T10:00:00Z', end: '2026-11-24T11:00:00Z' }] },
+          'eve@elsewhere.example': { errors: [{ domain: 'global', reason: 'notFound' }] },
+        },
+      });
+
+    const people: ReadonlyArray<PersonSchedule> = await provider.fetchSchedules(
+      account,
+      ['Grace@Workspace.example', 'eve@elsewhere.example', 'nobody@example.com'],
+      { start: Date.parse('2026-11-24T00:00:00Z'), end: Date.parse('2026-11-25T00:00:00Z') },
+    );
+
+    expect(http.requests[0]?.url).toBe('https://www.googleapis.com/calendar/v3/freeBusy');
+    expect(JSON.parse(http.requests[0]?.body ?? '{}')).toEqual({
+      timeMin: '2026-11-24T00:00:00.000Z',
+      timeMax: '2026-11-25T00:00:00.000Z',
+      items: [{ id: 'Grace@Workspace.example' }, { id: 'eve@elsewhere.example' }, { id: 'nobody@example.com' }],
+    });
+    expect(people.map((person: PersonSchedule): string => person.status)).toEqual([
+      ScheduleStatus.Known,
+      ScheduleStatus.Unknown,
+      ScheduleStatus.Unknown,
+    ]);
+    expect(people[0]?.busy).toHaveLength(1);
   });
 
   it('waits out Google’s rate limit, and explains a Calendar API that is switched off', async (): Promise<void> => {

@@ -2,10 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   linkedSignal,
+  signal,
   model,
   type ModelSignal,
   type Signal,
+  untracked,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -22,16 +25,22 @@ import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { ConversationId } from '@shared/ai/conversation-id';
 
 import { AppPath } from '../../../../app-path';
 import { AiPath } from '../../ai-path';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
+import { ModelMenu } from '../../services/model-menu';
+import { SetupOffer } from '../../services/setup-offer';
 import { TranscriptItemKind } from '../../services/transcript-item-kind';
 import { UnfinishedReason } from '../../services/unfinished-reason';
 import { AnswerText } from '../answer-text/answer-text';
 import { ApprovalCard } from '../approval-card/approval-card';
+import { ModelPicker } from '../model-picker/model-picker';
+import type { FirstQuestion } from '../setup-guide/first-question';
+import { SetupGuide } from '../setup-guide/setup-guide';
 import { ToolCallCard } from '../tool-call-card/tool-call-card';
 import type { ComposerFormControls } from './composer-form-controls';
 import type { UnfinishedNotice } from './unfinished-notice';
@@ -68,9 +77,11 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     Badge,
     Button,
     Chip,
+    ModelPicker,
     Notice,
     ReactiveFormsModule,
     RouterLink,
+    SetupGuide,
     TextArea,
     ToolCallCard,
   ],
@@ -81,6 +92,8 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
 export class ConversationView {
   /** What the next question is about, handed over by a part's Ask button; cleared once it is asked. */
   public readonly attached: ModelSignal<AttachedItem | undefined> = model<AttachedItem | undefined>(undefined);
+  /** A question a part wrote for the user (Translate Page's): put in the box, then let go. */
+  public readonly draft: ModelSignal<string | undefined> = model<string | undefined>(undefined);
 
   protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
   protected readonly reasons: typeof UnfinishedReason = UnfinishedReason;
@@ -91,6 +104,7 @@ export class ConversationView {
   protected readonly danger: Intent = Intent.Danger;
   protected readonly info: Intent = Intent.Info;
   protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
+  protected readonly connectionsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Connections];
   protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
   protected readonly form: FormGroup<ComposerFormControls>;
   /** The question being reworded, by its place among the conversation's messages. */
@@ -100,13 +114,22 @@ export class ConversationView {
   protected readonly activity: Signal<string>;
   protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
   protected readonly isBackgroundPaused: Signal<boolean>;
+  protected readonly isRefreshingModels: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether no AI is connected yet, so the agents cannot run. */
+  protected readonly hasNoConnection: Signal<boolean>;
+  /** Whether to show the first-run setup: offered until the user leaves it, while nothing is connected. */
+  protected readonly isSetupShown: Signal<boolean>;
 
   public constructor(
     protected readonly store: ChatStore,
     private readonly state: AssistantState,
     private readonly toasts: PebbleToasts,
+    private readonly setup: SetupOffer,
+    models: ModelMenu,
     formBuilder: NonNullableFormBuilder,
   ) {
+    this.hasNoConnection = computed<boolean>((): boolean => models.isLoaded() && models.connections().length === 0);
+    this.isSetupShown = computed<boolean>((): boolean => this.hasNoConnection() && !setup.isClosed());
     this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     this.editForm = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     // Opening another conversation leaves any rewording behind.
@@ -128,7 +151,50 @@ export class ConversationView {
     this.activity = computed<string>((): string =>
       store.running() && this.approvals().length > 0 ? 'Waiting for your answer…' : store.activity(),
     );
+    // The form lives outside the signal graph, so the written question is copied into it once.
+    effect((): void => {
+      const text: string | undefined = this.draft();
+      if (text !== undefined) {
+        untracked((): void => {
+          this.form.controls.text.setValue(text);
+          this.draft.set(undefined);
+        });
+      }
+    });
     void state.start();
+  }
+
+  protected openSetup(): void {
+    this.setup.reopen();
+  }
+
+  protected async closeSetup(): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+  }
+
+  /**
+   * Asks the setup's first question: the agents it switched on are read again, and the question
+   * goes to the chosen one in a new conversation.
+   * @param question The agent and the question.
+   */
+  protected async askFirst(question: FirstQuestion): Promise<void> {
+    this.setup.close();
+    await this.store.reloadAgents();
+    await this.store.selectAgent(question.agent);
+    await this.store.send(question.text);
+  }
+
+  protected async refreshModels(): Promise<void> {
+    this.isRefreshingModels.set(true);
+    try {
+      const result: ConnectionTestResult | undefined = await this.store.refreshModels();
+      if (result !== undefined) {
+        this.toasts.show(result.message, result.ok ? Intent.Success : Intent.Danger);
+      }
+    } finally {
+      this.isRefreshingModels.set(false);
+    }
   }
 
   protected async send(): Promise<void> {

@@ -162,7 +162,7 @@ export function buildMimeMessage(input: MimeMessageInput): string {
       ? []
       : [
           `--${input.boundary}`,
-          'Content-Type: text/calendar; method=REPLY; charset="UTF-8"',
+          `Content-Type: text/calendar; method=${input.calendarMethod ?? 'REPLY'}; charset="UTF-8"`,
           'Content-Transfer-Encoding: base64',
           '',
           base64Lines(input.calendarReply),

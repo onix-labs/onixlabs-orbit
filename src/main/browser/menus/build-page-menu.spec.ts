@@ -42,11 +42,12 @@ describe('buildPageMenu', (): void => {
       'save-page',
       'save-pdf',
       'print',
+      'translate-page',
       'view-source',
     ]);
     expect(menu[1]?.disabled).toBe(true);
     expect(menu[0]?.shortcut).toBe('⌘[');
-    expect(menu[7]?.shortcut).toBe('⌥⌘U');
+    expect(menu[8]?.shortcut).toBe('⌥⌘U');
   });
 
   it('offers what can be done with a video, reloading a frame, and looking up a word on a Mac', (): void => {
@@ -75,6 +76,15 @@ describe('buildPageMenu', (): void => {
     expect(ids(buildPageMenu({ ...plain, pageUrl: 'view-source:https://page.example/' }, released))).not.toContain(
       'view-source',
     );
+  });
+
+  it('offers to translate a website, but not a page that is not one', (): void => {
+    expect(
+      buildPageMenu(plain, released).find((entry: MenuEntry): boolean => entry.id === 'translate-page'),
+    ).toMatchObject({
+      label: 'Translate Page…',
+    });
+    expect(ids(buildPageMenu({ ...plain, pageUrl: 'orbit://settings/' }, released))).not.toContain('translate-page');
   });
 
   it('offers what can be done with a link, in a private window too', (): void => {

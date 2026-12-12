@@ -13,6 +13,7 @@ import { redactSecrets } from '@shared/redaction/redact-secrets';
 import type { SecretStore } from '../../secrets/secret-store';
 import { AiSetupError } from '../ai-setup-error';
 import type { IdSource } from '../ids/id-source';
+import type { ModelInfo } from '../providers/model-info';
 import type { ModelProvider } from '../providers/model-provider';
 import type { ModelProviderFactory } from '../providers/model-provider-factory';
 import type { Clock } from '../time/clock';
@@ -57,6 +58,7 @@ export class ConnectionService {
       baseUrl: request.baseUrl,
       models: this.withDefault(request.models, request.defaultModel),
       defaultModel: request.defaultModel,
+      modelLimits: [],
     };
     if (request.apiKey !== undefined) {
       await this.secrets.save(connectionKeyName(connection.id), request.apiKey);
@@ -93,32 +95,49 @@ export class ConnectionService {
   }
 
   /**
-   * Asks the service for its models, which proves the address and key work, and keeps the list.
+   * Asks the service for its models, which proves the address and key work, and keeps the list
+   * with the limits the service reports for them. The live list replaces the suggested one: a
+   * default model the service no longer offers falls back to the preset's suggestion when it is
+   * offered, or else to the first model it offers. Only ever called when the user asks.
    * @param id The connection.
    * @returns Returns what happened, in words the settings page can show.
    */
   public async test(id: AiConnectionId): Promise<ConnectionTestResult> {
     const connection: StoredConnection = await this.require(id);
+    let offered: ReadonlyArray<ModelInfo>;
     try {
       const provider: ModelProvider = await this.provider(connection);
-      const models: ReadonlyArray<string> = [...(await provider.listModels(AbortSignal.timeout(testTimeoutMs)))].sort();
-      if (models.length > 0) {
-        const defaultModel: string = models.includes(connection.defaultModel)
-          ? connection.defaultModel
-          : (models[0] ?? '');
-        await this.store.save({ ...connection, models, defaultModel }, this.clock.now().toISOString());
-      }
-      return {
-        ok: true,
-        message:
-          models.length === 0
-            ? `${connection.label} answered, but offers no models yet.`
-            : `${connection.label} works and offers ${String(models.length)} models.`,
-        models,
-      };
+      offered = await provider.listModelInfo(AbortSignal.timeout(testTimeoutMs));
     } catch (error: unknown) {
       return { ok: false, message: this.describe(error), models: [] };
     }
+    const models: ReadonlyArray<string> = offered.map((model: ModelInfo): string => model.id).sort();
+    if (models.length === 0) {
+      return { ok: true, message: `${connection.label} answered, but offers no models yet.`, models };
+    }
+    const suggested: string = findAiPreset(connection.preset).defaultModel;
+    const defaultModel: string =
+      [connection.defaultModel, suggested].find((model: string): boolean => models.includes(model)) ?? models[0] ?? '';
+    await this.store.save(
+      {
+        ...connection,
+        models,
+        defaultModel,
+        modelLimits: offered.filter(
+          (model: ModelInfo): boolean => model.contextWindow !== undefined || model.maxOutputTokens !== undefined,
+        ),
+      },
+      this.clock.now().toISOString(),
+    );
+    const replaced: string =
+      defaultModel === connection.defaultModel || connection.defaultModel === ''
+        ? ''
+        : ` It no longer offers ${connection.defaultModel}, so ${defaultModel} is the default now.`;
+    return {
+      ok: true,
+      message: `${connection.label} works and offers ${String(models.length)} models.${replaced}`,
+      models,
+    };
   }
 
   /**

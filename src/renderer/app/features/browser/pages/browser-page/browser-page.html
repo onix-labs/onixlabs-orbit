@@ -85,6 +85,7 @@
         [style]="readerStyle()"
         [host]="reading.host"
         (styleChange)="setReaderStyle($event)"
+        (translate)="translatePage()"
         (closed)="closeReader()"
       />
     } @else if (shown?.error; as error) {

@@ -16,4 +16,5 @@ export const conversationSummarySchema: ZodType<ConversationSummary> = z.object(
   updatedAt: z.string(),
   isShortened: z.boolean(),
   isRunning: z.boolean(),
+  model: z.string().optional(),
 });

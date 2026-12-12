@@ -1,0 +1,124 @@
+<pebble-card>
+  <form class="setup" [formGroup]="form" data-testid="setup-guide" aria-labelledby="setup-heading">
+    <header class="setup__header">
+      <h2 class="setup__heading" id="setup-heading">Set up the assistant</h2>
+      <span class="setup__progress">Step {{ stepNumber() }} of {{ stepCount }}</span>
+    </header>
+
+    @switch (step()) {
+      @case (steps.Service) {
+        <p class="setup__text">
+          Orbit's agents use an AI service you choose, with your own account, or Ollama running on this computer.
+        </p>
+        <pebble-select label="Service" [options]="presetOptions" formControlName="preset" data-testid="setup-service" />
+        <div class="setup__actions">
+          <button type="button" pebble-button [variant]="primary" data-testid="setup-next" (click)="chooseService()">
+            Next
+          </button>
+          <button type="button" pebble-button [variant]="ghost" data-testid="setup-dismiss" (click)="closed.emit()">
+            Not now
+          </button>
+        </div>
+        <p class="setup__note">
+          Another service that speaks the OpenAI format can be added in
+          <a [routerLink]="connectionsLink">AI connections</a>.
+        </p>
+      }
+      @case (steps.Connect) {
+        @if (isOllama()) {
+          <p class="setup__text">
+            Ollama runs on this computer, so nothing leaves it and there is no key. It needs to be running; if it is not
+            installed yet, <a [routerLink]="connectionsLink">AI connections</a> can install it.
+          </p>
+        } @else {
+          <pebble-text-field
+            label="API key for {{ preset().label }}"
+            [type]="password"
+            autocomplete="off"
+            formControlName="apiKey"
+            [hint]="preset().keyHint + ' It is kept in this computer’s secure storage.'"
+            data-testid="setup-key"
+          />
+        }
+        @if (result(); as tested) {
+          <pebble-notice [intent]="tested.ok ? success : danger" data-testid="setup-result">{{
+            tested.message
+          }}</pebble-notice>
+        }
+        <div class="setup__actions">
+          @if (result()?.ok) {
+            <button type="button" pebble-button [variant]="primary" data-testid="setup-next" (click)="toAgents()">
+              Next
+            </button>
+          } @else {
+            <button
+              type="button"
+              pebble-button
+              [variant]="primary"
+              [disabled]="isBusy()"
+              data-testid="setup-test"
+              (click)="connect()"
+            >
+              {{ isBusy() ? 'Testing…' : 'Connect and test' }}
+            </button>
+          }
+          <button type="button" pebble-button [variant]="ghost" (click)="back()">Back</button>
+        </div>
+      }
+      @case (steps.Agents) {
+        <p class="setup__text">
+          Choose the agents to switch on. Each works in one part of Orbit and asks before changing anything. Agents that
+          wake by themselves count against the background budget, which you can change under Usage.
+        </p>
+        <ul class="setup__agents">
+          @for (agent of agents(); track agent.part) {
+            <li>
+              <pebble-checkbox
+                [value]="isChosen(agent.part)"
+                (valueChange)="toggle(agent.part, $event)"
+                [attr.data-testid]="'setup-agent-' + agent.part"
+              >
+                <strong>{{ agent.name }}</strong> — {{ agent.job }}
+              </pebble-checkbox>
+            </li>
+          }
+        </ul>
+        <div class="setup__actions">
+          <button
+            type="button"
+            pebble-button
+            [variant]="primary"
+            [disabled]="isBusy()"
+            data-testid="setup-enable"
+            (click)="switchOn()"
+          >
+            Switch on
+          </button>
+          <button type="button" pebble-button [variant]="ghost" (click)="back()">Back</button>
+        </div>
+      }
+      @case (steps.Ask) {
+        <p class="setup__text">All set. Try a first question.</p>
+        <pebble-select label="Agent" [options]="agentOptions()" formControlName="agent" data-testid="setup-agent" />
+        <pebble-text-area
+          label="Question"
+          autoGrow
+          [rows]="2"
+          placeholder="What can you do?"
+          formControlName="question"
+          data-testid="setup-question"
+        />
+        <div class="setup__actions">
+          <button type="button" pebble-button [variant]="primary" data-testid="setup-ask" (click)="ask()">Ask</button>
+          <button type="button" pebble-button [variant]="ghost" data-testid="setup-done" (click)="closed.emit()">
+            Skip
+          </button>
+        </div>
+      }
+    }
+
+    @if (error(); as message) {
+      <p class="setup__error" data-testid="setup-error">{{ message }}</p>
+    }
+  </form>
+</pebble-card>

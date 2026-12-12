@@ -36,4 +36,5 @@ export enum PageMenuCommand {
   Print = 'print',
   ReloadFrame = 'reload-frame',
   SaveSelectionToNotes = 'save-selection-to-notes',
+  TranslatePage = 'translate-page',
 }

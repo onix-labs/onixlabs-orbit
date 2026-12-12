@@ -1,3 +1,4 @@
+import type { ModelInfo } from './model-info';
 import type { ModelRequest } from './model-request';
 import type { ModelStreamEvent } from './model-stream-event';
 
@@ -15,4 +16,18 @@ export abstract class ModelProvider {
 
   /** The models the service offers to this key. */
   public abstract listModels(signal: AbortSignal): Promise<ReadonlyArray<string>>;
+
+  /**
+   * The models the service offers to this key, with the limits it reports for each. Most services
+   * report none, so by default every limit is left to Orbit's estimate.
+   * @param signal Stops the call.
+   * @returns Returns the models.
+   */
+  public async listModelInfo(signal: AbortSignal): Promise<ReadonlyArray<ModelInfo>> {
+    return (await this.listModels(signal)).map((id: string): ModelInfo => ({
+      id,
+      contextWindow: undefined,
+      maxOutputTokens: undefined,
+    }));
+  }
 }

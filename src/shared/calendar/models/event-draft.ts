@@ -25,4 +25,11 @@ export interface EventDraft {
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */
   readonly isPrivate?: boolean | undefined;
+  /** Asks Outlook for a Teams link, or Google for a Meet link, when the event is saved. */
+  readonly addVideoCall?: boolean | undefined;
+  /**
+   * For a meeting on one of Orbit's own calendars: the mail account the invitations are sent
+   * from, which becomes the organiser.
+   */
+  readonly organizerAccountId?: string | undefined;
 }

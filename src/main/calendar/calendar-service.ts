@@ -6,6 +6,7 @@ import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarPerson } from '@shared/calendar/models/calendar-person';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -296,7 +297,7 @@ export class CalendarService {
     const calendar: CalendarRecord = await this.calendar(request.draft.calendarId);
     this.writable(calendar);
     if (request.eventId === undefined) {
-      return this.create(calendar, request.draft);
+      return this.create(calendar, request.draft, this.deps.ids.uid(), [], request.notifyAttendees);
     }
     const existing: EventRecord = await this.record(request.eventId);
     if (request.scope === EditScope.Following && !existing.event.isInvitation) {
@@ -328,6 +329,7 @@ export class CalendarService {
     const event: CalendarEvent = {
       ...existing.event,
       ...this.fieldsOf(request.draft, existing.event.attendees),
+      organizer: await this.organizerOf(calendar, request.draft, existing.event.organizer),
       // An occurrence a provider expanded never carries a rule: Orbit would expand it again.
       recurrence: repeat === undefined || existing.event.isSeriesInstance ? existing.event.recurrence : repeat.rule,
       updatedAt: this.now(),
@@ -338,6 +340,8 @@ export class CalendarService {
       originalStart: existing.event.start,
       repeat,
       fields: changedFieldsOf(existing.event, moved),
+      addVideoCall: request.draft.addVideoCall === true && moved.onlineMeetingUrl === '' ? true : undefined,
+      notifyAttendees: request.notifyAttendees,
     });
     return moved;
   }
@@ -401,6 +405,7 @@ export class CalendarService {
         seriesRemoteId: existing.seriesRemoteId,
         uid: event.uid,
         scope: event.isSeriesInstance ? request.scope : EditScope.Series,
+        notifyAttendees: request.notifyAttendees,
       });
       this.deps.requestSync();
     }
@@ -438,6 +443,8 @@ export class CalendarService {
       await this.deps.outbox.add(calendar.id, existing.event.id, OutboxOperation.Respond, {
         response: request.response,
         comment: request.comment,
+        proposedStart: request.proposedStart,
+        proposedEnd: request.proposedEnd,
       });
       this.deps.requestSync();
       return { event };
@@ -776,9 +783,8 @@ export class CalendarService {
     draft: EventDraft,
     uid: string = this.deps.ids.uid(),
     exceptionDates: ReadonlyArray<string> = [],
+    notifyAttendees?: boolean,
   ): Promise<CalendarEvent> {
-    const organizer: Account | undefined =
-      calendar.accountId === undefined ? undefined : await this.deps.accounts.get(calendar.accountId);
     const event: CalendarEvent = {
       id: this.deps.ids.eventId(),
       calendarId: calendar.id,
@@ -787,10 +793,7 @@ export class CalendarService {
       recurrence: draft.recurrence,
       exceptionDates,
       isSeriesInstance: false,
-      organizer:
-        draft.attendees.length > 0 && organizer !== undefined
-          ? { email: organizer.email, name: organizer.displayName }
-          : undefined,
+      organizer: await this.organizerOf(calendar, draft, undefined),
       myResponse: ResponseStatus.None,
       isInvitation: false,
       isReadOnly: false,
@@ -798,8 +801,36 @@ export class CalendarService {
     };
     await this.store(calendar, { event, syncState: SyncState.Synced }, OutboxOperation.Create, {
       scope: EditScope.Series,
+      addVideoCall: draft.addVideoCall === true && draft.onlineMeetingUrl === '' ? true : undefined,
+      notifyAttendees,
     });
     return event;
+  }
+
+  /**
+   * Who organises a meeting: the account an account calendar belongs to, or for one of Orbit's own
+   * calendars the mail account the user chose to send its invitations from. An event nobody is
+   * invited to has none.
+   */
+  private async organizerOf(
+    calendar: CalendarRecord,
+    draft: EventDraft,
+    existing: CalendarPerson | undefined,
+  ): Promise<CalendarPerson | undefined> {
+    if (draft.attendees.length === 0) {
+      return existing;
+    }
+    if (calendar.accountId !== undefined) {
+      const owner: Account | undefined = await this.deps.accounts.get(calendar.accountId);
+      return existing ?? (owner === undefined ? undefined : { email: owner.email, name: owner.displayName });
+    }
+    if (calendar.source !== CalendarSourceKind.Local || draft.organizerAccountId === undefined) {
+      return existing;
+    }
+    const sender: Account | undefined = (await this.deps.accounts.mailAccounts()).find(
+      (account: Account): boolean => account.id === draft.organizerAccountId,
+    );
+    return sender === undefined ? existing : { email: sender.email, name: sender.displayName };
   }
 
   /**

@@ -12,6 +12,7 @@ import { countSchema } from '../storage/count-schema';
 import { flagSchema } from '../storage/flag-schema';
 import type { Clock } from '../time/clock';
 import { estimateCost } from './estimate-cost';
+import type { ModelPriceBook } from './model-price-book';
 import { unpricedModelPrice } from './unpriced-model-price';
 import type { UsageRecord } from './usage-record';
 
@@ -45,7 +46,7 @@ const rowSchema: ZodType<UsageTableRow> = z.object({
 
 /**
  * Tokens in and out, per day, provider, model and agent, with the cost where it is known: reported
- * by the provider when it says, estimated from the price table otherwise, and nothing at all for
+ * by the provider when it says, estimated from the price the user entered or Orbit's price list otherwise, and nothing at all for
  * Ollama, which runs on the user's own computer. Work agents do by themselves is also added up per
  * day for the background budget, with a model missing from the price table counted at a high rate.
  */
@@ -53,6 +54,7 @@ export class UsageStore {
   public constructor(
     private readonly database: Database,
     private readonly clock: Clock,
+    private readonly prices: ModelPriceBook,
   ) {}
 
   public async record(record: UsageRecord): Promise<void> {
@@ -60,7 +62,7 @@ export class UsageStore {
     const estimated: number | undefined =
       reported !== undefined || record.provider === AiPreset.Ollama
         ? undefined
-        : estimateCost(record.model, record.usage.inputTokens, record.usage.outputTokens);
+        : estimateCost(await this.prices.priceOf(record.model), record.usage.inputTokens, record.usage.outputTokens);
     const cost: number | undefined = record.provider === AiPreset.Ollama ? 0 : (reported ?? estimated);
     const day: string = this.clock.now().toISOString().slice(0, 10);
     const statements: Array<SqliteStatement> = [
