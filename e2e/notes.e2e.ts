@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 
+import { expectNoteBody, fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 
 test('writes a note that is still there after a restart, and finds it by search', async (): Promise<void> => {
@@ -20,7 +21,7 @@ test('writes a note that is still there after a restart, and finds it by search'
   const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
   try {
     await second.window.getByTestId('part-notes').click();
-    await expect(second.window.getByTestId('note-body')).toHaveValue('# Groceries\n- [ ] Milk\n- [ ] Eggs');
+    await expectNoteBody(second.window, '# Groceries\n- [ ] Milk\n- [ ] Eggs');
     await second.window.getByTestId('note-search').locator('input').fill('eggs');
     await expect(second.window.getByTestId('note-Groceries')).toBeVisible();
     await second.window.getByTestId('note-search').locator('input').fill('nothing like this');
@@ -35,7 +36,7 @@ test('links notes with [[ and moves a note to the trash and back', async (): Pro
   try {
     await orbit.window.getByTestId('part-notes').click();
     await orbit.window.getByTestId('new-note').click();
-    await orbit.window.getByTestId('note-body').fill('# Project plan\n\nShip it.');
+    await fillNoteBody(orbit.window, '# Project plan\n\nShip it.');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
 
     await orbit.window.getByTestId('new-note').click();
@@ -44,7 +45,7 @@ test('links notes with [[ and moves a note to the trash and back', async (): Pro
     await body.pressSequentially('# Monday\n\nRead [[proj');
     await expect(orbit.window.getByTestId('link-suggestions')).toContainText('Project plan');
     await body.press('Enter');
-    await expect(body).toHaveValue('# Monday\n\nRead [[Project plan]]');
+    await expectNoteBody(orbit.window, '# Monday\n\nRead [[Project plan]]');
 
     await orbit.window.getByTestId('note-preview').getByText('Project plan').click();
     await expect(orbit.window.getByTestId('note-title')).toHaveAttribute('placeholder', 'Project plan');

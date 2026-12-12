@@ -3,9 +3,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  type ElementRef,
+  DestroyRef,
+  effect,
+  inject,
   type Signal,
   signal,
+  untracked,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -47,16 +50,21 @@ import type { NotebookNode } from '../../services/notebook-node';
 import { normalizeTags } from '@shared/notes/normalize-tags';
 
 import { applyMarkdownCommand } from '../../editing/apply-markdown-command';
+import type { CaretLine } from '../../editing/caret-line';
 import type { CaretPoint } from '../../editing/caret-point';
-import { caretPointOf } from '../../editing/caret-point-of';
 import { commandForShortcut } from '../../editing/command-for-shortcut';
 import { completeLink } from '../../editing/complete-link';
 import { continueList } from '../../editing/continue-list';
 import type { EditorTool } from '../../editing/editor-tool';
 import { editorTools } from '../../editing/editor-tools';
 import { findLinkQuery } from '../../editing/find-link-query';
+import { hasFormatting, htmlToMarkdown } from '../../editing/html-to-markdown';
 import type { LinkQuery } from '../../editing/link-query';
 import type { MarkdownCommand } from '../../editing/markdown-command';
+import type { MarkdownSurface } from '../../editing/markdown-surface';
+import { editTable, moveToCell } from '../../editing/markdown-table';
+import type { SurfaceHandlers } from '../../editing/surface-handlers';
+import { TableCommand } from '../../editing/table-command';
 import type { TextEdit } from '../../editing/text-edit';
 import { EditorMode } from '../../services/editor-mode';
 import { NoteAttachments } from '../../services/note-attachments';
@@ -65,17 +73,22 @@ import { NotesStore } from '../../services/notes-store';
 import { SaveState } from '../../services/save-state';
 import { LinkSuggestions } from '../link-suggestions/link-suggestions';
 import { MarkdownPreview } from '../markdown-preview/markdown-preview';
+import { MarkdownSource } from '../markdown-source/markdown-source';
 import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
 import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
 import { RevisionSheet } from '../revision-sheet/revision-sheet';
 
 const day: number = 24 * 60 * 60 * 1000;
+/** Characters from which the rendered preview waits for a pause in typing (about 1,500 words). */
+const longNote: number = 10_000;
+const previewPause: number = 300;
 const modeValues: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Split, EditorMode.Preview];
 
 /**
- * The third pane: the open note's title, notebook and tags, a Markdown source editor with a
- * formatting toolbar and shortcuts, a live preview beside it (or instead of it), `[[` link
- * suggestions, pasted and dropped images, attached files, the word count and where saving has got to.
+ * The third pane: the open note's title, notebook and tags, the note's editor (live preview in
+ * place, or the plain Markdown source) with a formatting toolbar and shortcuts, a rendered preview
+ * beside it (or instead of it), `[[` link suggestions, pasted and dropped images, attached files,
+ * the word count and where saving has got to.
  */
 @Component({
   selector: 'app-note-editor',
@@ -87,6 +100,7 @@ const modeValues: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Spli
     Icon,
     LinkSuggestions,
     MarkdownPreview,
+    MarkdownSource,
     Menu,
     MenuDivider,
     MenuItem,
@@ -113,6 +127,7 @@ export class NoteEditor {
   protected readonly sizes: typeof ButtonSize = ButtonSize;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly tools: ReadonlyArray<EditorTool> = editorTools;
+  protected readonly tableCommands: typeof TableCommand = TableCommand;
   protected readonly modeOptions: ReadonlyArray<SegmentedOption> = [
     { value: EditorMode.Write, label: 'Write', icon: 'pencil' },
     { value: EditorMode.Split, label: 'Split', icon: 'layout-columns' },
@@ -138,11 +153,37 @@ export class NoteEditor {
   protected readonly activeSuggestion: WritableSignal<number> = signal<number>(0);
   protected readonly suggestionPoint: WritableSignal<CaretPoint> = signal<CaretPoint>({ top: 0, left: 0 });
   protected readonly revisionsOpen: WritableSignal<boolean> = signal<boolean>(false);
+  /** Whether the editor shows the plain Markdown rather than the live preview. */
+  protected readonly showSource: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly sourceAttributes: Signal<Readonly<Record<string, string>>>;
+  protected readonly handlers: SurfaceHandlers = {
+    changed: (text: string): void => {
+      this.store.edit({ body: text });
+    },
+    caretMoved: (): void => {
+      void this.updateSuggestions();
+    },
+    keydown: (event: KeyboardEvent): boolean => this.onSourceKeydown(event),
+    paste: (event: ClipboardEvent): boolean => this.onPaste(event),
+    drop: (event: DragEvent): boolean => this.onDrop(event),
+    blurred: (): void => {
+      this.closeSuggestions();
+    },
+    linkOpened: (title: string): void => {
+      void this.openLink(title);
+    },
+  };
 
-  private readonly source: Signal<ElementRef<HTMLTextAreaElement> | undefined> =
-    viewChild<ElementRef<HTMLTextAreaElement>>('source');
+  private readonly source: Signal<MarkdownSource | undefined> = viewChild<MarkdownSource>(MarkdownSource);
   private linkQuery: LinkQuery | undefined = undefined;
   private suggestionTicket: number = 0;
+  /**
+   * The body the rendered preview shows. A long note's preview catches up when typing pauses, so
+   * rendering the whole note again never holds up a keystroke; a short note's follows each key.
+   */
+  protected readonly previewBody: WritableSignal<string> = signal<string>('');
+  private previewNoteId: string | undefined = undefined;
+  private previewTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   public constructor(
     private readonly store: NotesStore,
@@ -158,6 +199,16 @@ export class NoteEditor {
     this.isReadOnly = store.isReadOnly;
     this.isOpening = store.isOpening;
     this.isLocked = computed<boolean>((): boolean => this.isReadOnly() || this.isOpening());
+    effect((): void => {
+      const draft: NoteDraft | undefined = this.draft();
+      const body: string = draft?.body() ?? '';
+      untracked((): void => {
+        this.showInPreview(draft?.noteId, body);
+      });
+    });
+    inject(DestroyRef).onDestroy((): void => {
+      clearTimeout(this.previewTimer);
+    });
     this.backlinks = store.backlinks;
     this.wordCount = computed<number>((): number => countWords(this.draft()?.body() ?? ''));
     this.saveLabel = computed<string>((): string => this.describe(this.draft()?.state() ?? SaveState.Saved));
@@ -166,10 +217,25 @@ export class NoteEditor {
       const trashedAt: string | undefined = this.note()?.trashedAt;
       return trashedAt === undefined ? undefined : new Date(Date.parse(trashedAt) + noteLimits.trashDays * day);
     });
+    this.sourceAttributes = computed<Readonly<Record<string, string>>>((): Readonly<Record<string, string>> => {
+      const isOpen: boolean = this.suggestions().length > 0;
+      return {
+        'data-testid': 'note-body',
+        role: 'combobox',
+        'aria-autocomplete': 'list',
+        'aria-expanded': String(isOpen),
+        ...(isOpen
+          ? {
+              'aria-controls': this.suggestionListId,
+              'aria-activedescendant': `${this.suggestionListId}-${String(this.activeSuggestion())}`,
+            }
+          : {}),
+      };
+    });
     this.notebookOptions = computed<ReadonlyArray<SelectOption>>((): ReadonlyArray<SelectOption> =>
       store.notebookTree().map((node: NotebookNode): SelectOption => ({
         value: node.notebook.id,
-        label: `${' '.repeat(node.depth)}${node.notebook.name}`,
+        label: `${' '.repeat(node.depth)}${node.notebook.name}`,
       })),
     );
   }
@@ -293,11 +359,31 @@ export class NoteEditor {
   }
 
   protected run(command: MarkdownCommand): void {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isLocked()) {
+    const surface: MarkdownSurface | undefined = this.surface();
+    if (surface === undefined || this.isLocked()) {
       return;
     }
-    this.write(area, applyMarkdownCommand(this.editOf(area), command));
+    surface.write(applyMarkdownCommand(surface.editOf(), command));
+  }
+
+  /** The table menu: changes the table around the caret, or says why it cannot. */
+  protected runTable(command: TableCommand): void {
+    const surface: MarkdownSurface | undefined = this.surface();
+    if (surface === undefined || this.isLocked()) {
+      return;
+    }
+    const edit: TextEdit | undefined = editTable(surface.editOf(), command);
+    if (edit === undefined) {
+      this.toasts.show(this.tableProblem(command), Intent.Info);
+      surface.focus();
+      return;
+    }
+    surface.write(edit);
+  }
+
+  protected toggleSource(): void {
+    this.showSource.update((isShown: boolean): boolean => !isShown);
+    this.surface()?.focus();
   }
 
   /** Shortcuts that work anywhere in the editor: save, focus mode. */
@@ -314,44 +400,6 @@ export class NoteEditor {
     }
   }
 
-  protected onSourceKeydown(event: KeyboardEvent): void {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isLocked()) {
-      return;
-    }
-    if (this.suggestions().length > 0 && this.handleSuggestionKey(event)) {
-      return;
-    }
-    const command: MarkdownCommand | undefined = commandForShortcut(event);
-    if (command !== undefined) {
-      event.preventDefault();
-      this.write(area, applyMarkdownCommand(this.editOf(area), command));
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      const next: TextEdit | undefined = continueList(this.editOf(area));
-      if (next !== undefined) {
-        event.preventDefault();
-        this.write(area, next);
-      }
-    }
-  }
-
-  protected onInput(): void {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area !== undefined) {
-      this.store.edit({ body: area.value });
-      void this.updateSuggestions(area);
-    }
-  }
-
-  protected onCaretMoved(): void {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area !== undefined) {
-      void this.updateSuggestions(area);
-    }
-  }
-
   protected closeSuggestions(): void {
     this.suggestionTicket++;
     this.suggestions.set([]);
@@ -359,23 +407,13 @@ export class NoteEditor {
   }
 
   protected complete(link: NoteLink): void {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
+    const surface: MarkdownSurface | undefined = this.surface();
     const query: LinkQuery | undefined = this.linkQuery;
-    if (area !== undefined && query !== undefined) {
-      this.write(area, completeLink(this.editOf(area), query, link.title));
+    if (surface !== undefined && query !== undefined) {
+      surface.write(completeLink(surface.editOf(), query, link.title));
       this.store.chooseLink(link);
     }
     this.closeSuggestions();
-  }
-
-  protected async onPaste(event: ClipboardEvent): Promise<void> {
-    const images: ReadonlyArray<File> = [...(event.clipboardData?.files ?? [])].filter((file: File): boolean =>
-      file.type.startsWith('image/'),
-    );
-    if (images.length > 0) {
-      event.preventDefault();
-      await this.insertImages(images);
-    }
   }
 
   protected onDragOver(event: DragEvent): void {
@@ -384,13 +422,95 @@ export class NoteEditor {
     }
   }
 
-  /** Pictures dropped show in place; any other file becomes a chip that opens it. */
-  protected async onDrop(event: DragEvent): Promise<void> {
-    const files: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])];
-    if (files.length === 0) {
-      return;
+  /** The toolbar's Attach Files button: the main process shows the file chooser. */
+  protected async chooseFiles(): Promise<void> {
+    await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.choose());
+  }
+
+  /** Keys in the editor: link suggestions, formatting shortcuts, Tab between table cells, lists. */
+  private onSourceKeydown(event: KeyboardEvent): boolean {
+    const surface: MarkdownSurface | undefined = this.surface();
+    if (surface === undefined || this.isLocked()) {
+      return false;
+    }
+    if (this.suggestions().length > 0 && this.handleSuggestionKey(event)) {
+      return true;
+    }
+    const command: MarkdownCommand | undefined = commandForShortcut(event);
+    if (command !== undefined) {
+      event.preventDefault();
+      surface.write(applyMarkdownCommand(surface.editOf(), command));
+      return true;
+    }
+    const isPlain: boolean = !event.metaKey && !event.ctrlKey && !event.altKey;
+    let next: TextEdit | undefined = undefined;
+    if (event.key === 'Tab' && isPlain) {
+      next = moveToCell(surface.editOf(), event.shiftKey);
+    } else if (event.key === 'Enter' && isPlain && !event.shiftKey) {
+      next = continueList(surface.editOf());
+    }
+    if (next === undefined) {
+      return false;
     }
     event.preventDefault();
+    surface.write(next);
+    return true;
+  }
+
+  /**
+   * Pasted pictures are kept with the note; pasted web content becomes clean Markdown (see
+   * {@link htmlToMarkdown}); anything else is pasted as plain text.
+   */
+  private onPaste(event: ClipboardEvent): boolean {
+    const surface: MarkdownSurface | undefined = this.surface();
+    const data: DataTransfer | null = event.clipboardData;
+    if (surface === undefined || data === null || this.isLocked()) {
+      return false;
+    }
+    const images: ReadonlyArray<File> = [...data.files].filter((file: File): boolean => file.type.startsWith('image/'));
+    if (images.length > 0) {
+      event.preventDefault();
+      void this.insertImages(images);
+      return true;
+    }
+    const html: string = data.getData('text/html');
+    const plain: string = data.getData('text/plain');
+    const text: string = html !== '' && hasFormatting(html) ? htmlToMarkdown(html) : plain;
+    if (text === '') {
+      return false;
+    }
+    event.preventDefault();
+    surface.insert(text);
+    return true;
+  }
+
+  /** Pictures dropped show in place; any other file becomes a chip that opens it. */
+  private onDrop(event: DragEvent): boolean {
+    const files: ReadonlyArray<File> = [...(event.dataTransfer?.files ?? [])];
+    if (files.length === 0 || this.isLocked()) {
+      return false;
+    }
+    event.preventDefault();
+    const surface: MarkdownSurface | undefined = this.surface();
+    // Where the files were let go; a drop from outside the text (or a script) keeps the caret.
+    const box: DOMRect | undefined = surface?.view.contentDOM.getBoundingClientRect();
+    const isOverText: boolean =
+      box !== undefined &&
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    const at: number | null | undefined = isOverText
+      ? surface?.view.posAtCoords({ x: event.clientX, y: event.clientY })
+      : undefined;
+    if (surface !== undefined && at !== null && at !== undefined) {
+      surface.view.dispatch({ selection: { anchor: at } });
+    }
+    void this.dropFiles(files);
+    return true;
+  }
+
+  private async dropFiles(files: ReadonlyArray<File>): Promise<void> {
     const images: ReadonlyArray<File> = files.filter((file: File): boolean => file.type.startsWith('image/'));
     const others: ReadonlyArray<File> = files.filter((file: File): boolean => !file.type.startsWith('image/'));
     if (images.length > 0) {
@@ -401,14 +521,8 @@ export class NoteEditor {
     }
   }
 
-  /** The toolbar's Attach Files button: the main process shows the file chooser. */
-  protected async chooseFiles(): Promise<void> {
-    await this.insertFiles(async (): Promise<ReadonlyArray<string>> => this.attachments.choose());
-  }
-
   private async insertImages(images: ReadonlyArray<File>): Promise<void> {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isLocked()) {
+    if (this.surface() === undefined || this.isLocked()) {
       return;
     }
     try {
@@ -416,36 +530,27 @@ export class NoteEditor {
       for (const image of images) {
         pieces.push(await this.store.attachImage(image, image.name === '' ? 'Pasted image' : image.name));
       }
-      this.insert(area, pieces);
+      this.insert(pieces);
     } catch {
       this.toasts.show('That image could not be added.', Intent.Danger);
     }
   }
 
   private async insertFiles(keep: () => Promise<ReadonlyArray<string>>): Promise<void> {
-    const area: HTMLTextAreaElement | undefined = this.source()?.nativeElement;
-    if (area === undefined || this.isLocked()) {
+    if (this.surface() === undefined || this.isLocked()) {
       return;
     }
     try {
-      this.insert(area, await keep());
+      this.insert(await keep());
     } catch {
       this.toasts.show('That file could not be attached.', Intent.Danger);
     }
   }
 
-  private insert(area: HTMLTextAreaElement, pieces: ReadonlyArray<string>): void {
-    if (pieces.length === 0) {
-      return;
+  private insert(pieces: ReadonlyArray<string>): void {
+    if (pieces.length > 0) {
+      this.surface()?.insert(pieces.join('\n'));
     }
-    const edit: TextEdit = this.editOf(area);
-    const inserted: string = pieces.join('\n');
-    const caret: number = edit.selectionStart + inserted.length;
-    this.write(area, {
-      text: `${edit.text.slice(0, edit.selectionStart)}${inserted}${edit.text.slice(edit.selectionEnd)}`,
-      selectionStart: caret,
-      selectionEnd: caret,
-    });
   }
 
   private handleSuggestionKey(event: KeyboardEvent): boolean {
@@ -476,15 +581,17 @@ export class NoteEditor {
     return true;
   }
 
-  private async updateSuggestions(area: HTMLTextAreaElement): Promise<void> {
-    const query: LinkQuery | undefined =
-      area.selectionStart === area.selectionEnd ? findLinkQuery(area.value, area.selectionStart) : undefined;
-    if (query === undefined) {
+  private async updateSuggestions(): Promise<void> {
+    const surface: MarkdownSurface | undefined = this.surface();
+    const line: CaretLine | undefined = surface?.caretLine();
+    const found: LinkQuery | undefined = line === undefined ? undefined : findLinkQuery(line.text, line.caret);
+    if (surface === undefined || line === undefined || found === undefined) {
       if (this.linkQuery !== undefined) {
         this.closeSuggestions();
       }
       return;
     }
+    const query: LinkQuery = { start: line.from + found.start, query: found.query };
     this.linkQuery = query;
     const ticket: number = ++this.suggestionTicket;
     const links: ReadonlyArray<NoteLink> = await this.store.suggestLinks(query.query);
@@ -494,47 +601,36 @@ export class NoteEditor {
     this.suggestions.set(links);
     this.activeSuggestion.set(0);
     if (links.length > 0) {
-      this.suggestionPoint.set(caretPointOf(area, query.start));
+      this.suggestionPoint.set(surface.caretPoint(query.start));
     }
   }
 
-  private editOf(area: HTMLTextAreaElement): TextEdit {
-    return { text: area.value, selectionStart: area.selectionStart, selectionEnd: area.selectionEnd };
+  private showInPreview(noteId: string | undefined, body: string): void {
+    clearTimeout(this.previewTimer);
+    if (noteId !== this.previewNoteId || body.length < longNote) {
+      this.previewNoteId = noteId;
+      this.previewBody.set(body);
+      return;
+    }
+    this.previewTimer = setTimeout((): void => {
+      this.previewBody.set(body);
+    }, previewPause);
   }
 
-  /**
-   * Puts an edit into the text box as if typed, so ⌘Z undoes it: only the part that changed is
-   * replaced, through the browser's own editing command where it has one.
-   */
-  private write(area: HTMLTextAreaElement, edit: TextEdit): void {
-    const before: string = area.value;
-    const after: string = edit.text;
-    let start: number = 0;
-    while (start < before.length && start < after.length && before[start] === after[start]) {
-      start++;
+  private surface(): MarkdownSurface | undefined {
+    return this.source()?.editor;
+  }
+
+  private tableProblem(command: TableCommand): string {
+    switch (command) {
+      case TableCommand.RemoveRow:
+        return 'Put the caret in a row below the header to remove it.';
+      case TableCommand.RemoveColumn:
+        return 'A table needs at least one column.';
+      case TableCommand.AddRow:
+      case TableCommand.AddColumn:
+        return 'Put the caret in a table first.';
     }
-    let endBefore: number = before.length;
-    let endAfter: number = after.length;
-    while (endBefore > start && endAfter > start && before[endBefore - 1] === after[endAfter - 1]) {
-      endBefore--;
-      endAfter--;
-    }
-    area.focus();
-    area.setSelectionRange(start, endBefore);
-    // `execCommand` is the only way to change a text box that keeps the browser's undo history.
-    // Where it is missing (jsdom), the value is set directly instead.
-    let isTyped: boolean = false;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      isTyped = document.execCommand('insertText', false, after.slice(start, endAfter));
-    } catch {
-      isTyped = false;
-    }
-    if (!isTyped || area.value !== after) {
-      area.value = after;
-    }
-    area.setSelectionRange(edit.selectionStart, edit.selectionEnd);
-    this.store.edit({ body: area.value });
   }
 
   private describe(state: SaveState): string {

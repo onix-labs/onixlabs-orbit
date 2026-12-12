@@ -192,6 +192,46 @@
           >
             <pebble-icon name="paperclip" />
           </button>
+          <button
+            type="button"
+            class="editor__tool"
+            aria-label="Table rows and columns"
+            data-testid="table-menu"
+            pebbleTooltip="Table rows and columns (Tab moves between cells)"
+            [pebbleMenuTrigger]="tableMenu"
+            (mousedown)="$event.preventDefault()"
+          >
+            <pebble-icon name="layout-list" />
+          </button>
+          <ng-template #tableMenu>
+            <pebble-menu>
+              <button type="button" pebble-menu-item (triggered)="runTable(tableCommands.AddRow)">
+                Add a row below
+              </button>
+              <button type="button" pebble-menu-item (triggered)="runTable(tableCommands.AddColumn)">
+                Add a column to the right
+              </button>
+              <pebble-menu-divider />
+              <button type="button" pebble-menu-item destructive (triggered)="runTable(tableCommands.RemoveRow)">
+                Remove this row
+              </button>
+              <button type="button" pebble-menu-item destructive (triggered)="runTable(tableCommands.RemoveColumn)">
+                Remove this column
+              </button>
+            </pebble-menu>
+          </ng-template>
+          <button
+            type="button"
+            class="editor__tool"
+            data-testid="show-source"
+            [attr.aria-pressed]="showSource()"
+            [attr.aria-label]="showSource() ? 'Show formatting' : 'Show Markdown'"
+            [pebbleTooltip]="showSource() ? 'Show formatting as you type' : 'Show the Markdown source'"
+            (mousedown)="$event.preventDefault()"
+            (click)="toggleSource()"
+          >
+            <pebble-icon name="markdown" />
+          </button>
         </pebble-toolbar>
       }
 
@@ -202,30 +242,18 @@
       >
         @if (mode() !== editorModes.Preview && !isReadOnly()) {
           <div class="editor__source">
-            <textarea
-              #source
+            <app-markdown-source
               class="editor__textarea"
-              aria-label="Note, in Markdown"
+              label="Note, in Markdown"
               placeholder="Start writing. Markdown works: # headings, **bold**, - [ ] checklists, [[links]] to other notes."
-              spellcheck="true"
-              data-testid="note-body"
-              role="combobox"
-              aria-autocomplete="list"
-              [attr.aria-expanded]="suggestions().length > 0"
-              [attr.aria-controls]="suggestions().length > 0 ? suggestionListId : null"
-              [attr.aria-activedescendant]="
-                suggestions().length > 0 ? suggestionListId + '-' + activeSuggestion() : null
-              "
-              [value]="editing.body()"
-              [readOnly]="isOpening()"
-              (input)="onInput()"
-              (keydown)="onSourceKeydown($event)"
-              (click)="onCaretMoved()"
-              (blur)="closeSuggestions()"
-              (paste)="onPaste($event)"
+              [text]="editing.body()"
+              [documentId]="editing.noteId"
+              [livePreview]="!showSource()"
+              [editable]="!isOpening()"
+              [contentAttributes]="sourceAttributes()"
+              [handlers]="handlers"
               (dragover)="onDragOver($event)"
-              (drop)="onDrop($event)"
-            ></textarea>
+            />
             @if (suggestions().length > 0) {
               <app-link-suggestions
                 [links]="suggestions()"
@@ -240,7 +268,7 @@
         @if (mode() !== editorModes.Write || isReadOnly()) {
           <app-markdown-preview
             class="editor__preview"
-            [body]="editing.body()"
+            [body]="previewBody()"
             [source]="editing.noteId"
             (taskToggled)="toggleTask($event)"
             (linkOpened)="openLink($event)"

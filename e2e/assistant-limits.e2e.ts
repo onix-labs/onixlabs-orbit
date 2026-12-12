@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 
+import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 
 // The assistant's limits, with the echo provider: a conversation pushed past a small limit keeps
@@ -31,7 +32,7 @@ async function ask(orbit: OrbitApp, text: string): Promise<void> {
 
 async function writeNote(orbit: OrbitApp, text: string): Promise<void> {
   await orbit.window.getByTestId('new-note').click();
-  await orbit.window.getByTestId('note-body').fill(text);
+  await fillNoteBody(orbit.window, text);
   await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
 }
 
