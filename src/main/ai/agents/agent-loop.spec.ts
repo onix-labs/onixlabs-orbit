@@ -1,4 +1,5 @@
 import { ActivityDecision } from '@shared/ai/activity-decision';
+import type { AgentEvent } from '@shared/ai/agent-event';
 import type { ActivityEntry } from '@shared/ai/activity-entry';
 import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import { ActionPolicy } from '@shared/ai/action-policy';
@@ -16,7 +17,11 @@ import { ToolCallStatus } from '@shared/ai/tool-call-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ContextLimits } from '../context/context-limits';
+import { ModelProvider } from '../providers/model-provider';
 import type { ModelRequest } from '../providers/model-request';
+import type { ModelStreamEvent } from '../providers/model-stream-event';
+import { ModelStreamEventKind } from '../providers/model-stream-event-kind';
+import { ProviderError } from '../providers/provider-error';
 import type { ModelTool } from '../providers/model-tool';
 import { AiTestBed } from '../testing/ai-test-bed';
 import { ScriptedModelProvider } from '../testing/scripted-model-provider';
@@ -25,6 +30,53 @@ import { scriptedText } from '../testing/scripted-text';
 import { AgentLoop } from './agent-loop';
 import { AgentRunMode } from './agent-run-mode';
 import { mailAgent } from './mail-agent';
+
+// Says something, then fails (or is stopped) before the answer is finished.
+class FailingProvider extends ModelProvider {
+  public constructor(
+    private readonly text: string,
+    private readonly error: Error,
+    private readonly controller?: AbortController,
+  ) {
+    super();
+  }
+
+  public async *stream(_request: ModelRequest, _signal: AbortSignal): AsyncGenerator<ModelStreamEvent> {
+    await Promise.resolve();
+    yield { kind: ModelStreamEventKind.Text, text: this.text };
+    this.controller?.abort();
+    throw this.error;
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve([]);
+  }
+}
+
+// Stands in for a model asked to "add a to-do for tomorrow": it can only know the date from the
+// newest [Sent …] line, as a real model must.
+class TomorrowModel extends ModelProvider {
+  public readonly requests: Array<ModelRequest> = [];
+
+  public async *stream(request: ModelRequest): AsyncGenerator<ModelStreamEvent> {
+    this.requests.push(request);
+    await Promise.resolve();
+    if (this.requests.length > 1) {
+      yield* scriptedText('Added.');
+      return;
+    }
+    const newest: ChatMessage | undefined = request.messages.findLast(
+      (message: ChatMessage): boolean => message.role === ChatRole.User,
+    );
+    const today: string = /^\[Sent [^(]*\((\d{4}-\d{2}-\d{2})\)/.exec(newest?.text ?? '')?.[1] ?? 'unknown';
+    const tomorrow: string = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    yield* scriptedCall('call-1', 'todos.create-todo', { title: 'Buy milk', due: tomorrow });
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve(['tomorrow']);
+  }
+}
 
 describe('AgentLoop', (): void => {
   let bed: AiTestBed;
@@ -339,10 +391,109 @@ describe('AgentLoop', (): void => {
     ).resolves.toBe(RunFinishReason.Completed);
   });
 
+  it('picks up after the step cap when run again, and finishes', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Loop');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      ...[1, 2, 3, 4, 5].map((step: number) => scriptedCall(`call-${String(step)}`, 'mail.read-message', { id: 'm1' })),
+      scriptedText('All read.'),
+    ]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.StepLimit);
+    const finished: AgentEvent | undefined = bed.notifier.events.at(-1);
+    expect(finished).toMatchObject({ kind: AgentEventKind.RunFinished, finish: RunFinishReason.StepLimit });
+    expect((await bed.conversations.messages(id)).at(-1)?.role).toBe(ChatRole.Tool);
+
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    expect(messages.filter((message: ChatMessage): boolean => message.role === ChatRole.User)).toHaveLength(1);
+    expect(messages.at(-1)?.text).toBe('All read.');
+  });
+
+  it('keeps the part of an answer that arrived before a failure, marked as cut short', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Tell me a story');
+    const failing: FailingProvider = new FailingProvider('Once upon', new ProviderError('Boom', 500));
+    await expect(bed.run(id, failing, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Failed);
+
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    expect(messages.at(-1)).toMatchObject({ role: ChatRole.Assistant, text: 'Once upon', incomplete: true });
+    expect(bed.notifier.events.at(-1)).toMatchObject({
+      kind: AgentEventKind.RunFinished,
+      finish: RunFinishReason.Failed,
+      text: 'The AI service is having trouble. Try again in a moment.',
+    });
+  });
+
+  it('keeps a stopped answer, and never sends a cut-short answer back to the model', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Tell me a story');
+    const controller: AbortController = new AbortController();
+    const stopping: FailingProvider = new FailingProvider(
+      'Once upon',
+      new DOMException('The run was stopped.', 'AbortError'),
+      controller,
+    );
+    await expect(bed.run(id, stopping, AgentRunMode.Chat, controller.signal)).resolves.toBe(RunFinishReason.Stopped);
+    expect((await bed.conversations.messages(id)).at(-1)).toMatchObject({ text: 'Once upon', incomplete: true });
+
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Once upon a time.')]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+
+    // Only the question goes back (with its [Sent …] line), not the cut-short answer.
+    const sent: ReadonlyArray<ChatMessage> = provider.requests[0]?.messages ?? [];
+    expect(sent.map((message: ChatMessage): ChatRole => message.role)).toEqual([ChatRole.User]);
+    expect(sent[0]?.text).toMatch(/Tell me a story$/);
+  });
+
   it('records usage per agent and model, with an estimated cost', async (): Promise<void> => {
     await bed.run(await bed.conversation('Hi'), new ScriptedModelProvider([scriptedText('Hello')]), AgentRunMode.Chat);
     await expect(bed.usage.list(1)).resolves.toEqual([
       expect.objectContaining({ model: 'claude-opus-5-5', inputTokens: 100, outputTokens: 20, costIsEstimate: true }),
     ]);
+  });
+
+  describe('knows the date', (): void => {
+    it('starts each user message with when it was sent, and keeps the system prompt free of it', async (): Promise<void> => {
+      bed.clock.moveTo('Europe/London');
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hi')]);
+
+      await bed.run(await bed.conversation('What day is it?'), provider, AgentRunMode.Chat);
+
+      expect(provider.requests[0]?.messages[0]?.text).toBe(
+        '[Sent Friday 20 November 2026 (2026-11-20), 09:00, Europe/London (UTC+00:00)]\nWhat day is it?',
+      );
+      expect(provider.requests[0]?.system).not.toContain('2026');
+    });
+
+    it('adds a to-do for tomorrow in the user’s own time zone', async (): Promise<void> => {
+      // 12:00 UTC on Friday 20 November is already 01:00 on Saturday in Auckland.
+      bed.clock.advance(3 * 60 * 60 * 1000);
+      bed.clock.moveTo('Pacific/Auckland');
+      await bed.policies.set('todos.create-todo', ActionPolicy.Allow);
+      const model: TomorrowModel = new TomorrowModel();
+
+      await bed.run(await bed.conversation('Add a to-do for tomorrow: buy milk'), model, AgentRunMode.Chat);
+
+      expect(bed.createdTodos).toEqual([{ title: 'Buy milk', due: '2026-11-22' }]);
+    });
+
+    it('keeps earlier messages word for word as the conversation goes on', async (): Promise<void> => {
+      const id: ConversationId = await bed.conversation('Hello');
+      const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hi'), scriptedText('Fine')]);
+      await bed.run(id, provider, AgentRunMode.Chat);
+      bed.clock.advance(2 * 24 * 60 * 60 * 1000);
+      await bed.conversations.append(id, {
+        role: ChatRole.User,
+        text: 'And now?',
+        toolCalls: [],
+        toolResults: [],
+        replay: undefined,
+        at: bed.clock.now().toISOString(),
+      });
+
+      await bed.run(id, provider, AgentRunMode.Chat);
+
+      const [first, second] = provider.requests;
+      expect(second?.messages.slice(0, first?.messages.length)).toEqual(first?.messages);
+      expect(second?.messages.at(-1)?.text).toContain('Sunday 22 November 2026');
+    });
   });
 });

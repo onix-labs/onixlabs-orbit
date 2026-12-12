@@ -155,4 +155,10 @@
       }
     </div>
   </pebble-scroll-area>
+  @if (usage() !== '') {
+    <p class="sidebar__usage" data-testid="attachment-usage">
+      <pebble-icon name="paperclip" />
+      {{ usage() }}
+    </p>
+  }
 </nav>

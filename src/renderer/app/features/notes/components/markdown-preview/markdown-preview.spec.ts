@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Attachment } from '@shared/notes/attachment';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
@@ -72,6 +73,28 @@ describe('MarkdownPreview', (): void => {
       'https://evil.example/b',
     ]);
     expect(queryByTestId(fixture, 'note-images-notice')).toBeUndefined();
+  });
+
+  it('shows an attached file as a chip with its name and size, and previews a PDF from it', async (): Promise<void> => {
+    const pdf: Attachment = await bridge.notes.addFileAttachment({
+      fileName: 'Plan.pdf',
+      bytes: new TextEncoder().encode('%PDF-1.4 and some more'),
+    });
+    fixture.componentRef.setInput('body', `[Plan.pdf](attachment:${pdf.id})`);
+    await fixture.whenStable();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    await fixture.whenStable();
+    const chip: HTMLAnchorElement | null = hostElement(fixture).querySelector('a.attachment-chip');
+    expect(chip?.textContent).toBe('Plan.pdf22 bytes');
+    expect(chip?.classList.contains('attachment-chip--pdf')).toBe(true);
+
+    chip?.click();
+    await fixture.whenStable();
+
+    expect(bridge.notes.previewed).toEqual([pdf.id]);
+    expect(bridge.openedLinks).toEqual([]);
   });
 
   it('hides pictures again when it shows another note', async (): Promise<void> => {

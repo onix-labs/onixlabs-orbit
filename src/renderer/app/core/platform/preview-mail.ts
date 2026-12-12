@@ -36,7 +36,7 @@ import type { MailNotificationSettings } from '@shared/mail/mail-notification-se
 import { mailNotificationDefaults } from '@shared/mail/mail-notification-defaults';
 import type { MessageRefListener } from '@shared/mail/message-ref-listener';
 import type { InlineImage } from '@shared/mail/inline-image';
-import { sniffImageType } from '@shared/mail/sniff-image-type';
+import { sniffImageType } from '@shared/files/sniff-image-type';
 import type { CreateFolderRequest } from '@shared/mail/create-folder-request';
 import type { MailFolderRef } from '@shared/mail/mail-folder-ref';
 import type { MoveFolderRequest } from '@shared/mail/move-folder-request';

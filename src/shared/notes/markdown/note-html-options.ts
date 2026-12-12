@@ -1,3 +1,4 @@
+import type { Attachment } from '../attachment';
 import type { AttachmentId } from '../attachment-id';
 
 /**
@@ -11,4 +12,9 @@ export interface NoteHtmlOptions {
   readonly allowHtml: boolean;
   /** The address to show an attachment from, or `undefined` while it is not available. */
   readonly resolveAttachment: (id: AttachmentId) => string | undefined;
+  /**
+   * What an attached file is, for its chip (`[name](attachment:<id>)`). Without it (an export), a
+   * file shows as its name only.
+   */
+  readonly describeAttachment?: ((id: AttachmentId) => Attachment | undefined) | undefined;
 }

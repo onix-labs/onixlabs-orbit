@@ -11,8 +11,8 @@ import { MailOutboxStore } from './outbox/mail-outbox-store';
 import { MailStorageSettingsStore } from './outbox/mail-storage-settings-store';
 import { MailStorageHandlers } from './outbox/mail-storage-handlers';
 import { mailOutboxRefusedContract } from '@shared/ipc/contracts/mail-outbox-refused-contract';
-import { ElectronAttachmentViewer } from './attachments/electron-attachment-viewer';
-import { ShellFileOpener } from './attachments/shell-file-opener';
+import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
+import { ShellFileOpener } from '../files/shell-file-opener';
 import { MailAttachmentHandlers } from './attachments/mail-attachment-handlers';
 import { AttachmentTransfers } from './attachments/attachment-transfers';
 import { ElectronSaveLocationPicker } from './attachments/electron-save-location-picker';
@@ -41,6 +41,17 @@ import { LiveMailServerCheck } from './imap/live-mail-server-check';
 import { MailServerAccounts } from './imap/mail-server-accounts';
 import { MailServerHandlers } from './imap/mail-server-handlers';
 import { MailServerSettingsStore } from './imap/mail-server-settings-store';
+import { CalDavAccounts } from '../accounts/caldav/caldav-accounts';
+import { CalDavAddressFinder } from '../accounts/caldav/caldav-address-finder';
+import { CalDavHandlers } from '../accounts/caldav/caldav-handlers';
+import { CalDavServerSettingsStore } from '../accounts/caldav/caldav-server-settings-store';
+import { DnsServiceRecordLookup } from '../accounts/caldav/dns-service-record-lookup';
+import { LiveCalDavServerCheck } from '../accounts/caldav/live-caldav-server-check';
+import { FetchHttpClient as CalendarFetchHttpClient } from '../calendar/http/fetch-http-client';
+import { CalDavCalendarProvider } from '../calendar/providers/caldav/caldav-calendar-provider';
+import { StoredCalDavServerSource } from '../calendar/providers/caldav/stored-caldav-server-source';
+import { IdSource } from '../calendar/support/id-source';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import { builtInMicrosoftClientId } from '../accounts/built-in-microsoft-client-id';
 import { createAccountId } from '../accounts/create-account-id';
 import { ICloudCredentialCheck } from '../accounts/icloud/icloud-credential-check';
@@ -149,6 +160,7 @@ export class MailModule extends FeatureModule {
     );
 
     const mailServers: MailServerSettingsStore = new MailServerSettingsStore(context.database);
+    const calDavServers: CalDavServerSettingsStore = new CalDavServerSettingsStore(context.database);
     const cache: MailCacheStore = new MailCacheStore(context.database);
     const mode: MailSearchMode = await cache.open();
     context.logger.info('mail', `Mail search uses ${mode}.`);
@@ -285,6 +297,7 @@ export class MailModule extends FeatureModule {
       await scheduledStore.forgetAccount(accountId);
       await snoozeStore.forgetAccount(accountId);
       await mailServers.forget(accountId);
+      await calDavServers.forget(accountId);
       providers.forget(accountId);
       await publishChange(undefined);
     });
@@ -299,6 +312,29 @@ export class MailModule extends FeatureModule {
         passwords,
         mailServers,
         new LiveMailServerCheck(),
+        createAccountId,
+        now,
+        async (): Promise<void> => manager.notifyChanged(),
+        context.logger,
+      ),
+    ).register(context.ipc);
+    // Calendar-only accounts on other CalDAV servers sign in here with the rest; calendar syncs them.
+    new CalDavHandlers(
+      new CalDavAccounts(
+        accounts,
+        passwords,
+        calDavServers,
+        new CalDavAddressFinder(new DnsServiceRecordLookup()),
+        new LiveCalDavServerCheck(
+          new CalDavCalendarProvider(
+            new CalendarFetchHttpClient(),
+            directory,
+            new IdSource(),
+            (): string => Intl.DateTimeFormat().resolvedOptions().timeZone,
+            new StoredCalDavServerSource(calDavServers),
+            CalendarSourceKind.CalDav,
+          ),
+        ),
         createAccountId,
         now,
         async (): Promise<void> => manager.notifyChanged(),

@@ -50,6 +50,7 @@ import { spellingSuggestionIndex } from '../menus/spelling-suggestion-index';
 import { TabMenuCommand } from '../menus/tab-menu-command';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import type { PageView } from '../page-view';
+import type { SavedPage } from '../actions/saved-page';
 import type { ScreenSource } from '../permissions/screen-source';
 import type { SavedTabs } from '../saved-tabs';
 import type { BrowserWindowDependencies } from './browser-window-dependencies';
@@ -1274,6 +1275,7 @@ export class BrowserWindowController {
         }
         return;
       case BrowserMenuCommand.SavePageToNotes:
+      case BrowserMenuCommand.SaveLinkToNotes:
       case BrowserMenuCommand.AddPageAsTodo:
         if (active !== undefined) {
           await this.keepPage(active, choice);
@@ -1303,7 +1305,7 @@ export class BrowserWindowController {
   // reached only through their actions, by the browser as a whole.
   private async keepPage(
     tabId: TabId,
-    choice: BrowserMenuCommand.SavePageToNotes | BrowserMenuCommand.AddPageAsTodo,
+    choice: BrowserMenuCommand.SavePageToNotes | BrowserMenuCommand.SaveLinkToNotes | BrowserMenuCommand.AddPageAsTodo,
   ): Promise<void> {
     const tab: TabState | undefined = this.dependencies.tabs.state.tabs.find(
       (candidate: TabState): boolean => candidate.id === tabId,
@@ -1311,19 +1313,53 @@ export class BrowserWindowController {
     if (tab === undefined) {
       return;
     }
-    const toNotes: boolean = choice === BrowserMenuCommand.SavePageToNotes;
+    const commands: BrowserWindowDependencies['commands'] = this.dependencies.commands;
+    const toNotes: boolean = choice !== BrowserMenuCommand.AddPageAsTodo;
     let title: string;
     let message: string;
     try {
-      const kept: string = toNotes
-        ? await this.dependencies.commands.savePageToNotes(tab.title, tab.url)
-        : await this.dependencies.commands.addPageAsTodo(tab.title, tab.url);
+      if (choice === BrowserMenuCommand.SavePageToNotes) {
+        const saved: SavedPage = await commands.savePageToNotes({
+          title: tab.title,
+          url: tab.url,
+          contentsId: this.dependencies.tabs.view(tabId)?.contentsId,
+        });
+        message = saved.hasArticle ? saved.title : `${saved.title}. Orbit found no article here, so kept the link.`;
+      } else {
+        message =
+          choice === BrowserMenuCommand.SaveLinkToNotes
+            ? await commands.saveLinkToNotes(tab.title, tab.url)
+            : await commands.addPageAsTodo(tab.title, tab.url);
+      }
       title = toNotes ? 'Saved to notes' : 'Added as a to-do';
-      message = kept;
     } catch {
       title = toNotes ? 'Not saved to notes' : 'Not added as a to-do';
       message = 'Orbit could not keep this page. Try again in a moment.';
     }
+    await this.showKept(title, toNotes, message);
+  }
+
+  // The page menu's Save Selection to Notes: the text selected, as a quote, with where it came from.
+  private async keepSelection(tabId: TabId, request: PageContextMenuRequest): Promise<void> {
+    const tab: TabState | undefined = this.dependencies.tabs.state.tabs.find(
+      (candidate: TabState): boolean => candidate.id === tabId,
+    );
+    let title: string = 'Saved to notes';
+    let message: string;
+    try {
+      message = await this.dependencies.commands.saveSelectionToNotes(
+        tab?.title ?? '',
+        request.pageUrl,
+        request.selectionText,
+      );
+    } catch {
+      title = 'Not saved to notes';
+      message = 'Orbit could not keep the selection. Try again in a moment.';
+    }
+    await this.showKept(title, true, message);
+  }
+
+  private async showKept(title: string, toNotes: boolean, message: string): Promise<void> {
     await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
       title,
       icon: toNotes ? 'notes' : 'list-check',
@@ -1434,6 +1470,9 @@ export class BrowserWindowController {
         return;
       case PageMenuCommand.SelectAll:
         view?.selectAll();
+        return;
+      case PageMenuCommand.SaveSelectionToNotes:
+        void this.keepSelection(tabId, request);
         return;
       case PageMenuCommand.SearchSelection:
         tabs.openUrl(

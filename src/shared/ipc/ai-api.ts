@@ -11,6 +11,7 @@ import type { BackgroundBudgetStatus } from '../ai/background-budget-status';
 import type { ApprovalAnswer } from '../ai/approval-answer';
 import type { ApprovalRequest } from '../ai/approval-request';
 import type { ApprovalsChangedListener } from '../ai/approvals-changed-listener';
+import type { BranchConversationRequest } from '../ai/branch-conversation-request';
 import type { ConnectionRequest } from '../ai/connection-request';
 import type { ConnectionTestResult } from '../ai/connection-test-result';
 import type { Conversation } from '../ai/conversation';
@@ -58,6 +59,10 @@ export interface AiApi {
   deleteConversation(request: ConversationRequest): Promise<boolean>;
   sendMessage(request: SendMessageRequest): Promise<SendMessageResult>;
   stopRun(request: ConversationRequest): Promise<boolean>;
+  /** Lets the agent go on where it left off (the step limit, a stop or a failure). */
+  continueRun(request: ConversationRequest): Promise<boolean>;
+  /** Asks again from an earlier question, in a new conversation. */
+  branchConversation(request: BranchConversationRequest): Promise<SendMessageResult>;
   onAgentEvent(listener: AgentEventListener): Unsubscribe;
   listApprovals(): Promise<ReadonlyArray<ApprovalRequest>>;
   answerApproval(answer: ApprovalAnswer): Promise<ReadonlyArray<ApprovalRequest>>;

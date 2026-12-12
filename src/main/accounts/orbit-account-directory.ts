@@ -68,7 +68,9 @@ export class OrbitAccountDirectory extends AccountDirectory {
   public async getPassword(accountId: AccountId): Promise<string | undefined> {
     const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
     const usesPassword: boolean =
-      account?.provider === AccountProvider.ICloud || account?.provider === AccountProvider.Imap;
+      account?.provider === AccountProvider.ICloud ||
+      account?.provider === AccountProvider.Imap ||
+      account?.provider === AccountProvider.CalDav;
     if (account === undefined || !usesPassword || account.needsSignIn) {
       return undefined;
     }
@@ -118,8 +120,12 @@ export class OrbitAccountDirectory extends AccountDirectory {
     if (account.provider === AccountProvider.Pretend) {
       return pretendAccessToken;
     }
-    if (account.provider === AccountProvider.ICloud || account.provider === AccountProvider.Imap) {
-      // iCloud and mail servers sign in with a password (see getPassword), never a token.
+    if (
+      account.provider === AccountProvider.ICloud ||
+      account.provider === AccountProvider.Imap ||
+      account.provider === AccountProvider.CalDav
+    ) {
+      // iCloud, mail servers and calendar servers sign in with a password (see getPassword), never a token.
       throw new AccountSignInRequiredError(accountId);
     }
     if (account.needsSignIn) {

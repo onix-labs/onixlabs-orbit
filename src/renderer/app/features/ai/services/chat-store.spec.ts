@@ -2,12 +2,78 @@ import { TestBed } from '@angular/core/testing';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { AgentEvent } from '@shared/ai/agent-event';
+import { AgentEventKind } from '@shared/ai/agent-event-kind';
+import type { AgentEventListener } from '@shared/ai/agent-event-listener';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
+import type { ChatMessage } from '@shared/ai/chat-message';
+import { ChatRole } from '@shared/ai/chat-role';
+import type { Conversation } from '@shared/ai/conversation';
+import type { ConversationId } from '@shared/ai/conversation-id';
+import type { ConversationRequest } from '@shared/ai/conversation-request';
+import { RunFinishReason } from '@shared/ai/run-finish-reason';
+import type { SendMessageResult } from '@shared/ai/send-message-result';
+import { ToolCallStatus } from '@shared/ai/tool-call-status';
+import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import { describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { PreviewAi } from '../../../core/platform/preview-ai';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
 import { ChatStore } from './chat-store';
 import type { TranscriptItem } from './transcript-item';
+import { UnfinishedReason } from './unfinished-reason';
+
+function message(role: ChatRole, text: string, incomplete: boolean = false): ChatMessage {
+  return { role, text, toolCalls: [], toolResults: [], replay: undefined, at: '', incomplete };
+}
+
+// The preview agent, with the saved conversation and the run's events in the test's hands, so it
+// can stop at its step limit or fail as a real one would.
+class ScriptedAi extends PreviewAi {
+  public saved: ReadonlyArray<ChatMessage> = [];
+  public readonly continued: Array<ConversationId> = [];
+  public readonly branched: Array<BranchConversationRequest> = [];
+  private listener: AgentEventListener | undefined = undefined;
+
+  public override onAgentEvent(listener: AgentEventListener): Unsubscribe {
+    this.listener = listener;
+    return super.onAgentEvent(listener);
+  }
+
+  public override async getConversation(request: ConversationRequest): Promise<Conversation> {
+    const conversation: Conversation = await super.getConversation(request);
+    return { ...conversation, messages: this.saved };
+  }
+
+  public override async continueRun(request: ConversationRequest): Promise<boolean> {
+    this.continued.push(request.conversationId);
+    return Promise.resolve(true);
+  }
+
+  public override async branchConversation(request: BranchConversationRequest): Promise<SendMessageResult> {
+    this.branched.push(request);
+    return super.branchConversation(request);
+  }
+
+  public play(conversationId: ConversationId, events: ReadonlyArray<Partial<AgentEvent>>): void {
+    for (const event of events) {
+      this.listener?.({
+        conversationId,
+        kind: AgentEventKind.Text,
+        text: '',
+        toolCall: undefined,
+        toolResult: undefined,
+        finish: undefined,
+        ...event,
+      });
+    }
+  }
+}
+
+class ScriptedBridge extends PreviewOrbitBridge {
+  public override readonly ai: ScriptedAi = new ScriptedAi();
+}
 
 async function settle(): Promise<void> {
   for (let turn: number = 0; turn < 10; turn++) {
@@ -61,5 +127,107 @@ describe('ChatStore', (): void => {
     await settle();
     expect(store.running()).toBe(false);
     expect(lines(store).at(-1)).toBe('assistant:Added it to your to-dos.');
+  });
+
+  describe('when a run does not finish', (): void => {
+    let scripted: ScriptedBridge;
+    let id: ConversationId;
+
+    async function createScripted(): Promise<void> {
+      scripted = new ScriptedBridge();
+      TestBed.configureTestingModule({ providers: [ChatStore, { provide: OrbitBridge, useValue: scripted }] });
+      store = TestBed.inject(ChatStore);
+      await store.start(OrbitPartName.Mail);
+      await store.send('Read everything');
+      await settle();
+      const open: ConversationId | undefined = store.conversationId();
+      if (open === undefined) {
+        throw new Error('No conversation was opened.');
+      }
+      id = open;
+    }
+
+    it('says what the agent is doing while it works', async (): Promise<void> => {
+      await createScripted();
+      scripted.ai.play(id, [{ kind: AgentEventKind.RunStarted }]);
+      expect(store.activity()).toBe('Thinking…');
+      scripted.ai.play(id, [
+        { kind: AgentEventKind.ToolStarted, toolCall: { id: 'c1', name: 'mail.list-messages', input: {} } },
+      ]);
+      expect(store.activity()).toBe('Reading your mail…');
+      scripted.ai.play(id, [{ kind: AgentEventKind.Text, text: 'Here' }]);
+      expect(store.activity()).toBe('Writing…');
+    });
+
+    it('offers to continue after the step limit, and continues in the same conversation', async (): Promise<void> => {
+      await createScripted();
+      scripted.ai.saved = [
+        message(ChatRole.User, 'Read everything'),
+        { ...message(ChatRole.Assistant, ''), toolCalls: [{ id: 'c1', name: 'mail.list-messages', input: {} }] },
+        {
+          ...message(ChatRole.Tool, ''),
+          toolResults: [
+            {
+              callId: 'c1',
+              name: 'mail.list-messages',
+              status: ToolCallStatus.Succeeded,
+              content: '[]',
+              output: '[]',
+              untrusted: false,
+            },
+          ],
+        },
+      ];
+      scripted.ai.play(id, [
+        { kind: AgentEventKind.RunStarted },
+        { kind: AgentEventKind.RunFinished, finish: RunFinishReason.StepLimit },
+      ]);
+      await settle();
+
+      expect(store.unfinished()).toBe(UnfinishedReason.StepLimit);
+      expect(store.error()).toBe('');
+
+      await store.resume();
+
+      expect(scripted.ai.continued).toEqual([id]);
+    });
+
+    it('keeps a partial answer after a failure, marked as incomplete, with the reason', async (): Promise<void> => {
+      await createScripted();
+      scripted.ai.saved = [message(ChatRole.User, 'Read everything'), message(ChatRole.Assistant, 'I started', true)];
+      scripted.ai.play(id, [
+        { kind: AgentEventKind.RunStarted },
+        { kind: AgentEventKind.Text, text: 'I started' },
+        { kind: AgentEventKind.RunFinished, finish: RunFinishReason.Failed, text: 'The AI account is out of credit.' },
+      ]);
+      await settle();
+
+      expect(store.transcript().at(-1)).toMatchObject({ text: 'I started', incomplete: true });
+      expect(store.unfinished()).toBe(UnfinishedReason.Failed);
+      expect(store.error()).toBe('The AI account is out of credit.');
+      expect(store.lastAnswerKey()).toBe(store.transcript().at(-1)?.key);
+    });
+
+    it('asks a reworded question in a new conversation', async (): Promise<void> => {
+      await createScripted();
+      scripted.ai.saved = [message(ChatRole.User, 'Read everything'), message(ChatRole.Assistant, 'Done.')];
+      await store.open(id);
+
+      await store.branch(0, 'Read the newest');
+      await settle();
+
+      expect(scripted.ai.branched).toEqual([{ conversationId: id, messageIndex: 0, text: 'Read the newest' }]);
+      expect(store.conversationId()).not.toBe(id);
+    });
+
+    it('tries the last question again', async (): Promise<void> => {
+      await createScripted();
+      scripted.ai.saved = [message(ChatRole.User, 'Read everything'), message(ChatRole.Assistant, 'Done.')];
+      await store.open(id);
+
+      await store.tryAgain();
+
+      expect(scripted.ai.branched).toEqual([{ conversationId: id, messageIndex: 0, text: 'Read everything' }]);
+    });
   });
 });

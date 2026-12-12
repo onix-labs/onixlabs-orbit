@@ -1,0 +1,81 @@
+@use '../../calendar-colors' as colors;
+
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+}
+
+@include colors.color-classes('search-entry');
+
+.results {
+  display: grid;
+  gap: var(--pebble-space-4);
+  padding: var(--pebble-space-2);
+}
+
+.results__heading {
+  margin: 0 0 var(--pebble-space-2);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}
+
+.results__list {
+  display: grid;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  width: 100%;
+  padding: var(--pebble-space-2) var(--pebble-space-3);
+  border: 0;
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface);
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--pebble-surface-alt);
+  }
+}
+
+.search-entry__dot {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--calendar-color);
+}
+
+.search-entry__date {
+  flex: none;
+  width: 9.5rem;
+  font-weight: var(--pebble-weight-medium);
+}
+
+.search-entry__time {
+  flex: none;
+  width: 8rem;
+  color: var(--pebble-text-muted);
+}
+
+.search-entry__title {
+  flex: 1;
+  font-weight: var(--pebble-weight-medium);
+}
+
+.search-entry__repeat,
+.search-entry__location {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}

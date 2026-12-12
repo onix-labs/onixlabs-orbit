@@ -21,6 +21,8 @@ import { testAccounts } from '../../testing/test-accounts';
 import type { RemoteCalendar } from '../remote-calendar';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import { CalDavCalendarProvider } from './caldav-calendar-provider';
+import type { CalDavServer } from './caldav-server';
+import { calDavServerOf } from './caldav-server-of';
 
 const account: Account | undefined = testAccounts[1];
 const ids: IdSource = new IdSource();
@@ -299,6 +301,61 @@ describe('CalDavCalendarProvider', (): void => {
     await expect(
       provider.delete(account, calendar, { remoteId: 'https://attacker.example/steal.ics', scope: EditScope.Series }),
     ).rejects.toBeInstanceOf(CalendarHttpError);
+  });
+
+  it('makes do with a server that names no principal or calendar home', async (): Promise<void> => {
+    const calendarHome: string =
+      '<response><href>/dav/</href><propstat><prop><resourcetype><collection/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>' +
+      '<response><href>/dav/work/</href><propstat><prop><resourcetype><collection/><C:calendar/></resourcetype><displayname>Work</displayname></prop><status>HTTP/1.1 200 OK</status></propstat></response>';
+    const withoutPrincipal: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {
+      const url: URL = new URL(request.url);
+      if (url.pathname === '/.well-known/caldav') {
+        return { status: 404, headers: {}, body: '' };
+      }
+      return request.headers['Depth'] === '1'
+        ? ok(multistatus(calendarHome))
+        : ok(
+            multistatus(
+              '<response><href>/dav/</href><propstat><prop/><status>HTTP/1.1 200 OK</status></propstat></response>',
+            ),
+          );
+    });
+    const withoutHome: ScriptedHttpClient = new ScriptedHttpClient((request: HttpRequest): HttpResponse => {
+      const url: URL = new URL(request.url);
+      if (url.pathname === '/') {
+        return ok(
+          multistatus(
+            '<response><href>/</href><propstat><prop><current-user-principal><href>/dav/</href></current-user-principal></prop><status>HTTP/1.1 200 OK</status></propstat></response>',
+          ),
+        );
+      }
+      return request.headers['Depth'] === '1'
+        ? ok(multistatus(calendarHome))
+        : ok(
+            multistatus(
+              '<response><href>/dav/</href><propstat><prop/><status>HTTP/1.1 200 OK</status></propstat></response>',
+            ),
+          );
+    });
+    const server: CalDavServer = calDavServerOf({
+      url: 'https://dav.example.com/',
+      username: 'ada',
+      allowsUnencrypted: false,
+      trustedOrigins: [],
+    });
+
+    for (const http of [withoutPrincipal, withoutHome]) {
+      const provider: CalDavCalendarProvider = new CalDavCalendarProvider(
+        http,
+        new FakeAccountDirectory(testAccounts, passwords),
+        ids,
+        (): string => 'Europe/London',
+      );
+      const calendars: ReadonlyArray<RemoteCalendar> = await provider.listCalendarsWith(server, 'ada', 'secret');
+      expect(calendars.map((found: RemoteCalendar): string => found.remoteId)).toEqual([
+        'https://dav.example.com/dav/work/',
+      ]);
+    }
   });
 
   it('stops using a password iCloud refused, until the user enters a new one', async (): Promise<void> => {

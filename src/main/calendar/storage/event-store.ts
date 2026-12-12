@@ -14,9 +14,12 @@ import type { SqliteRow } from '../../storage/sqlite-row';
 import type { SqliteStatement } from '../../storage/sqlite-statement';
 import type { SqliteValue } from '../../storage/sqlite-value';
 import type { EventRecord } from './event-record';
+import type { EventSearchMatch } from './event-search-match';
 import { SyncState } from './sync-state';
 
 const day: number = 86_400_000;
+/** Later than any event, for a series that never ends. */
+const endless: number = 8_640_000_000_000_000;
 
 function bound(text: string, isEnd: boolean): number {
   const instant: number | undefined = parseInstant(text);
@@ -67,6 +70,52 @@ export class EventStore {
       [...calendarIds, end + day, start - day, end + day, start - day, end + day, start - day],
     );
     return this.eventsOf(rows);
+  }
+
+  /**
+   * The events whose title, location, notes or people match a full-text query, each with the rest
+   * of its series, nearest to a moment first (a series is as near as can be while it runs). Those
+   * that may still have an occurrence to come and those that have ended are limited apart, so
+   * neither crowds out the other.
+   * @param calendarIds The calendars to look in.
+   * @param query An FTS5 query (from `buildEventSearchQuery`).
+   * @param now The moment to be near, in milliseconds since the epoch.
+   * @param limit How many events (series counted once) to answer at most on each side of it.
+   * @returns Returns the matches.
+   */
+  public async search(
+    calendarIds: ReadonlyArray<CalendarId>,
+    query: string,
+    now: number,
+    limit: number,
+  ): Promise<ReadonlyArray<EventSearchMatch>> {
+    if (calendarIds.length === 0) {
+      return [];
+    }
+    const placeholders: string = calendarIds.map((): string => '?').join(', ');
+    // When a row's last occurrence ends at the latest; rows saved before that was recorded count as endless.
+    const reach: string = `COALESCE(e.series_end_ms, CASE WHEN e.is_recurring = 1 THEN ${String(endless)} ELSE e.end_ms END)`;
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `WITH matched AS (
+        SELECT e.calendar_id, e.uid, MAX(${reach}) AS reach,
+          MIN(CASE WHEN ${reach} < ? THEN ? - ${reach} WHEN e.start_ms > ? THEN e.start_ms - ? ELSE 0 END) AS distance
+        FROM calendar_events_fts f
+          JOIN calendar_search_keys k ON k.seq = f.rowid
+          JOIN calendar_events e ON e.id = k.event_id
+        WHERE calendar_events_fts MATCH ? AND e.calendar_id IN (${placeholders})
+        GROUP BY e.calendar_id, e.uid
+      ),
+      chosen AS (
+        SELECT * FROM (SELECT * FROM matched WHERE reach > ? ORDER BY distance LIMIT ?)
+        UNION ALL
+        SELECT * FROM (SELECT * FROM matched WHERE reach <= ? ORDER BY distance LIMIT ?)
+      )
+      SELECT e.calendar_id, e.uid, e.data, e.start_ms, e.series_end_ms
+        FROM chosen c JOIN calendar_events e ON e.uid = c.uid AND e.calendar_id = c.calendar_id
+        ORDER BY c.distance, e.calendar_id, e.uid`,
+      [now, now, now, now, query, ...calendarIds, now, limit, now, limit],
+    );
+    return this.matchesOf(rows);
   }
 
   public async get(id: CalendarEventId): Promise<EventRecord | undefined> {
@@ -159,6 +208,37 @@ export class EventStore {
         event.recurrenceId === undefined ? null : bound(event.recurrenceId, false),
       ],
     };
+  }
+
+  private matchesOf(rows: ReadonlyArray<SqliteRow>): ReadonlyArray<EventSearchMatch> {
+    const groups: Map<string, Array<SqliteRow>> = new Map<string, Array<SqliteRow>>();
+    for (const row of rows) {
+      const key: string = `${String(row['calendar_id'])}\u0000${String(row['uid'])}`;
+      const group: Array<SqliteRow> | undefined = groups.get(key);
+      if (group === undefined) {
+        groups.set(key, [row]);
+      } else {
+        group.push(row);
+      }
+    }
+    return [...groups.values()].flatMap((group: ReadonlyArray<SqliteRow>): ReadonlyArray<EventSearchMatch> => {
+      const events: ReadonlyArray<CalendarEvent> = this.eventsOf(group);
+      if (events.length === 0) {
+        return [];
+      }
+      const starts: ReadonlyArray<number> = group.map((row: SqliteRow): number => Number(row['start_ms']));
+      const ends: ReadonlyArray<SqliteValue | undefined> = group.map(
+        (row: SqliteRow): SqliteValue | undefined => row['series_end_ms'],
+      );
+      const isEndless: boolean = ends.some((end: SqliteValue | undefined): boolean => typeof end !== 'number');
+      return [
+        {
+          events,
+          earliest: Math.min(...starts),
+          latest: isEndless ? undefined : Math.max(...ends.map((end: SqliteValue | undefined): number => Number(end))),
+        },
+      ];
+    });
   }
 
   private eventsOf(rows: ReadonlyArray<SqliteRow>): ReadonlyArray<CalendarEvent> {

@@ -35,4 +35,5 @@ export enum PageMenuCommand {
   SavePdf = 'save-pdf',
   Print = 'print',
   ReloadFrame = 'reload-frame',
+  SaveSelectionToNotes = 'save-selection-to-notes',
 }

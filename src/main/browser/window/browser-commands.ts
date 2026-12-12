@@ -4,6 +4,8 @@ import type { BrowserWindowController } from './browser-window-controller';
 import type { BrowsingDataChoice } from './browsing-data-choice';
 import type { MoveTarget } from './move-target';
 import type { PageView } from '../page-view';
+import type { PageToSave } from '../actions/page-to-save';
+import type { SavedPage } from '../actions/saved-page';
 
 /**
  * What a browser window asks of the browser as a whole.
@@ -44,8 +46,17 @@ export abstract class BrowserCommands {
 
   public abstract clearBrowsingData(choice: BrowsingDataChoice): Promise<void>;
 
-  /** Saves a page (its title and address) as a note; answers the note's title. */
-  public abstract savePageToNotes(title: string, url: string): Promise<string>;
+  /**
+   * Saves a page as a note: its article with its pictures, or its link alone when it has none.
+   * @returns Returns the note's title, and whether the article came.
+   */
+  public abstract savePageToNotes(page: PageToSave): Promise<SavedPage>;
+
+  /** Saves a page's title and address alone as a note; answers the note's title. */
+  public abstract saveLinkToNotes(title: string, url: string): Promise<string>;
+
+  /** Saves the text selected on a page as a note; answers the note's title. */
+  public abstract saveSelectionToNotes(title: string, url: string, selection: string): Promise<string>;
 
   /** Adds a page (its title and address) as a to-do; answers the to-do's title. */
   public abstract addPageAsTodo(title: string, url: string): Promise<string>;

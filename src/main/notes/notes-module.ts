@@ -4,9 +4,16 @@ import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
+import { ShellFileOpener } from '../files/shell-file-opener';
+import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import type { Migration } from '../storage/migration';
+import { NoteWithPicturesAction } from './actions/note-with-pictures-action';
 import { NotesActions } from './actions/notes-actions';
+import { AttachmentHandlers } from './attachments/attachment-handlers';
+import { AttachmentOpener } from './attachments/attachment-opener';
 import { AttachmentStore } from './attachments/attachment-store';
+import { ElectronAttachmentChooser } from './attachments/electron-attachment-chooser';
 import { ElectronNotesDialogs } from './dialogs/electron-notes-dialogs';
 import { NoteExporter } from './export/note-exporter';
 import { NodeNoteFiles } from './files/node-note-files';
@@ -28,8 +35,8 @@ import { SystemClock } from './system-clock';
 import { TrashPurger } from './trash-purger';
 
 /**
- * The notes part: Orbit keeps its own copy of every note in its database, with images as files
- * under the user's data (`notes/attachments`), and everything can be exported as plain files, or
+ * The notes part: Orbit keeps its own copy of every note in its database, with pictures and other
+ * attached files under the user's data (`notes/attachments`), and everything can be exported as plain files, or
  * kept in step as plain files in a folder the user chooses.
  */
 export class NotesModule extends FeatureModule {
@@ -74,6 +81,18 @@ export class NotesModule extends FeatureModule {
     );
     new NotesHandlers(service, transfer).register(context.ipc);
     new NotesActions(service).register(context.actions);
+    new NoteWithPicturesAction(service).register(context.actions);
+    new AttachmentHandlers(
+      attachments,
+      new AttachmentOpener(
+        attachments,
+        files,
+        new ElectronAttachmentViewer(),
+        new ShellFileOpener(),
+        new XattrFileQuarantine(process.platform, context.logger),
+      ),
+      new ElectronAttachmentChooser(),
+    ).register(context.ipc);
     const mirror: NotesMirror = new NotesMirror(
       new MirrorStore(context.database),
       notes,

@@ -1,4 +1,4 @@
-import { FileOpener } from '../mail/attachments/file-opener';
+import { FileOpener } from '../files/file-opener';
 
 /**
  * {@link FileOpener} that keeps what it was asked to open.

@@ -158,7 +158,7 @@
             >
               <pebble-icon name="keyboard" label="Keyboard shortcuts" />
             </button>
-            <app-assistant-launcher [part]="assistantPart" />
+            <app-assistant-launcher [part]="assistantPart" [attach]="openEmail()" />
           </div>
           <div class="mail__view">
             <pebble-select

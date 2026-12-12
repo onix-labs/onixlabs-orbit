@@ -36,7 +36,7 @@ async function writeNote(orbit: OrbitApp, text: string): Promise<void> {
 }
 
 test('a conversation pushed past a small limit keeps working, and says it was shortened', async (): Promise<void> => {
-  const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_FAKE_AI: '1', ORBIT_FAKE_AI_MESSAGE_TOKENS: '60' });
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_FAKE_AI: '1', ORBIT_FAKE_AI_MESSAGE_TOKENS: '100' });
   try {
     await addClaude(orbit);
     await switchOn(orbit, 'mail');

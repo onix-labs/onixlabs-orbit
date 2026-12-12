@@ -26,6 +26,7 @@ import type { BackgroundBudgetListener } from '@shared/ai/background-budget-list
 import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
 import type { BackgroundSpend } from '@shared/ai/background-spend';
 import { BudgetUnit } from '@shared/ai/budget-unit';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -51,6 +52,7 @@ import type { OllamaProgressListener } from '@shared/ai/ollama-progress-listener
 import type { OllamaStatus } from '@shared/ai/ollama-status';
 import { OllamaTask } from '@shared/ai/ollama-task';
 import { RunFinishReason } from '@shared/ai/run-finish-reason';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { SendMessageRequest } from '@shared/ai/send-message-request';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
 import type { SetPolicyRequest } from '@shared/ai/set-policy-request';
@@ -405,7 +407,37 @@ export class PreviewAi implements AiApi {
     } else {
       conversation = this.require(request.conversationId);
     }
-    conversation.messages.push(this.message(ChatRole.User, request.text, [], []));
+    const attached: AttachedItem | undefined = request.attached;
+    conversation.messages.push({
+      ...this.message(ChatRole.User, request.text, [], []),
+      attachment: attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+    });
+    void this.run(conversation, request.text);
+    return Promise.resolve({ conversationId: conversation.summary.id });
+  }
+
+  public async continueRun(request: ConversationRequest): Promise<boolean> {
+    const conversation: PreviewConversation = this.require(request.conversationId);
+    const question: ChatMessage | undefined = conversation.messages
+      .filter((message: ChatMessage): boolean => message.role === ChatRole.User)
+      .at(-1);
+    void this.run(conversation, question?.text ?? '');
+    return Promise.resolve(true);
+  }
+
+  public async branchConversation(request: BranchConversationRequest): Promise<SendMessageResult> {
+    const source: PreviewConversation = this.require(request.conversationId);
+    const conversation: PreviewConversation = {
+      summary: {
+        ...source.summary,
+        id: brand(`conv-preview-${String(this.nextId++)}`, isConversationId),
+        updatedAt: new Date().toISOString(),
+        isRunning: false,
+      },
+      messages: [...source.messages.slice(0, request.messageIndex), this.message(ChatRole.User, request.text, [], [])],
+      stopped: false,
+    };
+    this.conversations.set(conversation.summary.id, conversation);
     void this.run(conversation, request.text);
     return Promise.resolve({ conversationId: conversation.summary.id });
   }

@@ -179,4 +179,14 @@ export const mailMigrations: ReadonlyArray<Migration> = [
     description: 'The inbox tab each message is in (Focused, Promotions)',
     statements: ['ALTER TABLE mail_messages ADD COLUMN category TEXT'],
   },
+  {
+    version: 211,
+    description: 'The CalDAV servers of other calendar accounts',
+    statements: [
+      `CREATE TABLE caldav_servers (
+        account_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL
+      )`,
+    ],
+  },
 ];

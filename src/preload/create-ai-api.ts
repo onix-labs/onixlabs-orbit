@@ -64,6 +64,9 @@ import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
 import { setBackgroundBudgetContract } from '@shared/ipc/contracts/set-background-budget-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
+import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
+import { branchConversationContract } from '@shared/ipc/contracts/branch-conversation-contract';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import { suggestionsChangedContract } from '@shared/ipc/contracts/suggestions-changed-contract';
 import { testAiConnectionContract } from '@shared/ipc/contracts/test-ai-connection-contract';
 import { updateAgentContract } from '@shared/ipc/contracts/update-agent-contract';
@@ -122,6 +125,11 @@ export function createAiApi(port: IpcRendererPort): AiApi {
   const deleteConversation: Invoker<ConversationRequest, boolean> = createInvoker(port, deleteConversationContract);
   const sendMessage: Invoker<SendMessageRequest, SendMessageResult> = createInvoker(port, sendMessageContract);
   const stopRun: Invoker<ConversationRequest, boolean> = createInvoker(port, stopRunContract);
+  const continueRun: Invoker<ConversationRequest, boolean> = createInvoker(port, continueRunContract);
+  const branchConversation: Invoker<BranchConversationRequest, SendMessageResult> = createInvoker(
+    port,
+    branchConversationContract,
+  );
   const onAgentEvent: Subscriber<AgentEvent> = createSubscriber(port, agentEventContract);
   const listApprovals: Invoker<undefined, ReadonlyArray<ApprovalRequest>> = createInvoker(port, listApprovalsContract);
   const answerApproval: Invoker<ApprovalAnswer, ReadonlyArray<ApprovalRequest>> = createInvoker(
@@ -179,6 +187,9 @@ export function createAiApi(port: IpcRendererPort): AiApi {
     deleteConversation: async (request: ConversationRequest): Promise<boolean> => deleteConversation(request),
     sendMessage: async (request: SendMessageRequest): Promise<SendMessageResult> => sendMessage(request),
     stopRun: async (request: ConversationRequest): Promise<boolean> => stopRun(request),
+    continueRun: async (request: ConversationRequest): Promise<boolean> => continueRun(request),
+    branchConversation: async (request: BranchConversationRequest): Promise<SendMessageResult> =>
+      branchConversation(request),
     onAgentEvent: (listener: AgentEventListener): Unsubscribe => onAgentEvent(listener),
     listApprovals: async (): Promise<ReadonlyArray<ApprovalRequest>> => listApprovals(undefined),
     answerApproval: async (answer: ApprovalAnswer): Promise<ReadonlyArray<ApprovalRequest>> => answerApproval(answer),
