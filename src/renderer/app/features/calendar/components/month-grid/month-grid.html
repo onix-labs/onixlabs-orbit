@@ -46,6 +46,8 @@
             [class.month__day--target]="dropOn.has(day.key)"
             [attr.data-testid]="'month-day-' + day.key"
             (dblclick)="create.emit(day.date)"
+            (dragover)="allowTodoDrop($event)"
+            (drop)="dropTodo($event, day.date)"
           >
             <button
               type="button"
@@ -79,6 +81,9 @@
                 >
                   {{ chip.label }}
                 </button>
+              }
+              @for (item of day.todos; track item.key) {
+                <app-todo-chip [todo]="item.todo" [time]="item.time" (complete)="completeTodo.emit($event)" />
               }
               @if (day.more) {
                 <button type="button" class="month__more" (click)="pickDay.emit(day.date)">{{ day.more }}</button>

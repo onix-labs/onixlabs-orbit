@@ -1,3 +1,4 @@
+import type { ShownTodo } from '../../layout/shown-todo';
 import type { AgendaEntry } from './agenda-entry';
 
 /**
@@ -8,4 +9,5 @@ export interface AgendaSection {
   readonly heading: string;
   readonly isToday: boolean;
   readonly entries: ReadonlyArray<AgendaEntry>;
+  readonly todos: ReadonlyArray<ShownTodo>;
 }

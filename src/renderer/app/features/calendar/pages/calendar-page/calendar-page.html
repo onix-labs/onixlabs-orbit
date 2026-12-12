@@ -38,6 +38,8 @@
     }
     <app-calendar-list
       [calendars]="calendars()"
+      [showsTodos]="showsTodos()"
+      (toggleTodos)="toggleTodos()"
       (toggleCalendar)="toggle($event)"
       (addCalendar)="addCalendar()"
       (editCalendar)="editCalendar($event)"
@@ -100,7 +102,10 @@
             [showWeekNumbers]="settings().showWeekNumbers"
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
+            [todos]="todos()"
             (open)="openOccurrence($event)"
+            (completeTodo)="completeTodo($event)"
+            (moveTodo)="moveTodo($event)"
             (pickDay)="openDay($event)"
             (create)="newEventOn($event)"
             (move)="moved($event)"
@@ -124,7 +129,9 @@
             [today]="today()"
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
+            [todos]="todos()"
             (open)="openOccurrence($event)"
+            (completeTodo)="completeTodo($event)"
             (menu)="showEventMenu($event)"
           />
         }
@@ -138,6 +145,9 @@
             [workingDays]="settings().workingDays"
             [workingHoursStart]="settings().workingHoursStart"
             [workingHoursEnd]="settings().workingHoursEnd"
+            [todos]="todos()"
+            (completeTodo)="completeTodo($event)"
+            (moveTodo)="moveTodo($event)"
             [secondTimeZone]="settings().secondTimeZone"
             [density]="settings().density"
             [startMinute]="startMinute()"

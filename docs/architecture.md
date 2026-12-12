@@ -110,7 +110,7 @@ The actions, as registered at start:
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
 | mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
-| to-dos | `list-lists`, `list-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
+| to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
 
 The cross-part flows:
@@ -124,9 +124,29 @@ The cross-part flows:
   Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
   from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Mail → calendar, from any message.** "New event from this message" in the reading pane goes to
+  the calendar with `newEvent=1` and what the event starts with (`newEventQueryOf`): the subject as
+  title, the sender as the person to invite, and notes naming the sender with a link back,
+  `orbit://mail/message?account=…&message=…` (`formatMailMessageLink`). Nothing is saved until the
+  user saves the event window. An event whose notes hold such a link (`findMailMessageLink`) offers
+  "Open the email this came from", which goes to `/mail` with `openAccount` and `openMessage`.
+  The mail agent, woken by new mail, may suggest `calendar.add-event` at a date and time a message
+  names (its wake details carry the `messageLink` for the notes). The message is fenced as
+  untrusted, a woken agent can only read and suggest, `add-event` takes no attendees, and accepting
+  the suggestion asks for approval of its exact input even when adding events is allowed
+  (`assistant-engine.spec.ts` drives this with a message hiding instructions).
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
   The to-do keeps the email as its `source` (account, message id, sender, subject, arrival).
+- **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's
+  settings, off at first), the open to-dos due on the days shown appear among the events: in the
+  all-day row, or at their time (moved to the calendar's zone), in the month and agenda too. The
+  calendar reads them with `todos.list-due-todos`, completes a ticked one with
+  `todos.complete-todo` and moves a dragged one with `todos.update-todo` (`CalendarTodos`), keeping
+  only the id, title and due day it shows. A to-do dropped on a day of the month keeps its time; in
+  the all-day row it becomes due on the day with no time; among the hours it is due then, written on
+  its own zone's clock. Only drags carrying Orbit's to-do type move anything. It reads
+  them again whenever the calendar is shown, as To-dos doesn't tell it of changes.
 - **Browser → notes and to-dos.** "Add Page as To-do" sends the page's title and address, which the
   to-do keeps as its `source`, not as text in its notes. To notes
   (`PageHandoff`), the browser menu's "Save Page to Notes" sends the whole article: the page's

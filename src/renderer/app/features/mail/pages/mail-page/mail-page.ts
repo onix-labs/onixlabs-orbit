@@ -113,6 +113,7 @@ import { periodStart } from '../../services/period-start';
 import { RecentSearches } from '../../services/recent-searches';
 import { SearchPeriod } from '../../services/search-period';
 import { SearchScope } from '../../services/search-scope';
+import { newEventQueryOf } from './new-event-query-of';
 import type { SearchFormControls } from './search-form-controls';
 
 /**
@@ -365,6 +366,14 @@ export class MailPage implements OnInit {
     this.resetFilters();
     this.searchForm.controls.query.setValue('');
     await this.store.selectFolder(folder);
+  }
+
+  /** Opens the calendar's event window for a new event made from the open message. */
+  protected async newEventFromMessage(): Promise<void> {
+    const message: MailMessage | undefined = this.store.message();
+    if (message !== undefined) {
+      await this.router.navigate(['/', AppPath.Calendar], { queryParams: newEventQueryOf(message) });
+    }
   }
 
   protected async open(message: MailMessageSummary): Promise<void> {

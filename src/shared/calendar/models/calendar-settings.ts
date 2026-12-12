@@ -18,6 +18,8 @@ export interface CalendarSettings {
   readonly timeZone: string;
   readonly defaultReminderMinutes?: number | undefined;
   readonly defaultView: CalendarViewKind;
+  /** Whether to-dos due on the days shown appear among the events; off until the user turns it on. */
+  readonly showTodos?: boolean | undefined;
   /** Week numbers beside the month view and the mini month. */
   readonly showWeekNumbers: boolean;
   /** An IANA time zone shown beside the day and week views, or empty for none. */

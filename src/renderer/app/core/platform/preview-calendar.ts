@@ -11,6 +11,7 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import type { ReminderItem } from '@shared/calendar/models/reminder-item';
 import type { UnsentChange } from '@shared/calendar/models/unsent-change';
@@ -31,12 +32,15 @@ import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-oc
 import type { CalendarChange } from '@shared/calendar/requests/calendar-change';
 import type { CalendarChangeListener } from '@shared/calendar/requests/calendar-change-listener';
 import type { CalendarRequest } from '@shared/calendar/requests/calendar-request';
+import type { CalendarTodoRequest } from '@shared/calendar/requests/calendar-todo-request';
 import type { CreateCalendarRequest } from '@shared/calendar/requests/create-calendar-request';
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
+import type { DueTodosRequest } from '@shared/calendar/requests/due-todos-request';
 import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
 import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
@@ -364,6 +368,29 @@ export class PreviewCalendar implements CalendarApi {
     this.resolved.push(request);
     this.unsent = this.unsent.filter((change: UnsentChange): boolean => change.id !== request.id);
     this.changed('sync');
+    await Promise.resolve();
+  }
+
+  /** Open to-dos with a due day, standing in for the to-dos part; tests put them here. */
+  public todos: Array<CalendarTodo> = [];
+  public readonly completedTodos: Array<string> = [];
+
+  public async listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>> {
+    return Promise.resolve(
+      this.todos.filter((todo: CalendarTodo): boolean => todo.due.date >= request.from && todo.due.date <= request.to),
+    );
+  }
+
+  public async completeTodo(request: CalendarTodoRequest): Promise<void> {
+    this.completedTodos.push(request.todoId);
+    this.todos = this.todos.filter((todo: CalendarTodo): boolean => todo.id !== request.todoId);
+    await Promise.resolve();
+  }
+
+  public async moveTodo(request: MoveTodoRequest): Promise<void> {
+    this.todos = this.todos.map((todo: CalendarTodo): CalendarTodo =>
+      todo.id === request.todoId ? { ...todo, due: request.due } : todo,
+    );
     await Promise.resolve();
   }
 

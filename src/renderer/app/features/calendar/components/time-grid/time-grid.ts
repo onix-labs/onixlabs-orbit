@@ -14,6 +14,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
@@ -43,10 +44,16 @@ import { formatTime } from '../../layout/format-time';
 import { layoutBars } from '../../layout/layout-bars';
 import { layoutDay } from '../../layout/layout-day';
 import type { PlacedBar } from '../../layout/placed-bar';
+import type { PlacedTodo } from '../../layout/placed-todo';
 import type { PositionedOccurrence } from '../../layout/positioned-occurrence';
 import { secondZoneHours } from '../../layout/second-zone-hours';
+import { todoDragType } from '../../layout/todo-drag-type';
+import { todoDueAt } from '../../layout/todo-due-at';
+import type { TodoMove } from '../../layout/todo-move';
+import { todosOnDay } from '../../layout/todos-on-day';
 import { wallMinute } from '../../layout/wall-minute';
 import { zoneAbbreviation } from '../../layout/zone-abbreviation';
+import { TodoChip } from '../todo-chip/todo-chip';
 import type { DragGhost } from './drag-ghost';
 import { DragKind } from './drag-kind';
 import type { DragState } from './drag-state';
@@ -56,6 +63,7 @@ import type { TimeGridBlock } from './time-grid-block';
 import type { TimeGridChip } from './time-grid-chip';
 import type { TimeGridColumn } from './time-grid-column';
 import type { TimeGridSelection } from './time-grid-selection';
+import type { TimeGridTodo } from './time-grid-todo';
 
 const day: number = 1440;
 const snap: number = 15;
@@ -76,10 +84,13 @@ function percent(minutes: number): string {
  * row with a bar for each all-day event, a line at the current time, and a second zone's hours
  * beside the user's when chosen. Drag on empty time to make an event; drag an event to another time
  * or day (past midnight too), or its top or bottom edge to change when it starts or ends; hold ⌥ to
- * drag a copy. All-day events drag along their row.
+ * drag a copy. All-day events drag along their row. To-dos due on a day sit in the all-day row
+ * below the bars, and timed ones at their time; they are dragged with the browser's own drag,
+ * carrying only Orbit's to-do type, so they never start an event's drag.
  */
 @Component({
   selector: 'app-time-grid',
+  imports: [TodoChip],
   templateUrl: './time-grid.html',
   styleUrl: './time-grid.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,10 +110,14 @@ export class TimeGrid {
   public readonly density: InputSignal<TimeGridDensity> = input<TimeGridDensity>(TimeGridDensity.Comfortable);
   /** Minutes after midnight the view opens scrolled to; the start of working hours when unset. */
   public readonly startMinute: InputSignal<number | undefined> = input<number | undefined>(undefined);
+  /** The to-dos due on the days shown; none while the calendar hides to-dos. */
+  public readonly todos: InputSignal<ReadonlyArray<CalendarTodo>> = input<ReadonlyArray<CalendarTodo>>([]);
   public readonly create: OutputEmitterRef<TimeGridSelection> = output<TimeGridSelection>();
   public readonly move: OutputEmitterRef<OccurrenceMove> = output<OccurrenceMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
+  public readonly completeTodo: OutputEmitterRef<CalendarTodo> = output<CalendarTodo>();
+  public readonly moveTodo: OutputEmitterRef<TodoMove> = output<TodoMove>();
 
   protected readonly drag: WritableSignal<DragState | undefined> = signal<DragState | undefined>(undefined);
   protected readonly allDayDrag: DayDragTracker = new DayDragTracker();
@@ -140,6 +155,8 @@ export class TimeGrid {
     (): ReadonlyArray<TimeGridColumn> => {
       const zone: string = this.timeZone();
       const occurrences: ReadonlyArray<CalendarOccurrence> = this.occurrences();
+      const todos: ReadonlyArray<CalendarTodo> = this.todos();
+      const lanes: number = this.barLanes();
       const working: ReadonlyArray<Weekday> = this.workingDays();
       return this.days().map((date: CivilDate, index: number): TimeGridColumn => ({
         key: formatCivilDate(date),
@@ -153,6 +170,7 @@ export class TimeGrid {
         blocks: layoutDay(occurrences, date, zone).map((item: PositionedOccurrence): TimeGridBlock =>
           this.block(item, zone),
         ),
+        ...this.todosOf(todosOnDay(todos, date, zone), zone, lanes),
       }));
     },
   );
@@ -163,9 +181,12 @@ export class TimeGrid {
         this.chip(bar),
       ),
   );
-  /** The all-day row's grid rows: one per lane of bars, and at least one. */
+  /** The all-day row's grid rows: one per lane of bars, then one per to-do of the busiest day, and at least one. */
   protected readonly allDayRows: Signal<string> = computed<string>((): string => {
-    const lanes: number = Math.max(1, ...this.allDay().map((chip: TimeGridChip): number => chip.gridRow));
+    const lanes: number = Math.max(
+      1,
+      this.barLanes() + Math.max(0, ...this.columns().map((column: TimeGridColumn): number => column.dayTodos.length)),
+    );
     return Array.from({ length: lanes }, (): string => 'minmax(1.5rem, auto)').join(' ');
   });
   /** The days an all-day drag would put its event on, by `YYYY-MM-DD`. */
@@ -198,6 +219,10 @@ export class TimeGrid {
     return index < 0 ? undefined : { day: index, top: percent(wallMinute(this.now(), this.timeZone())) };
   });
 
+  /** How many lanes the all-day bars take; the day's to-dos sit in the rows below them. */
+  private readonly barLanes: Signal<number> = computed<number>((): number =>
+    Math.max(0, ...this.allDay().map((chip: TimeGridChip): number => chip.gridRow)),
+  );
   private readonly scroller: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly surface: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly allDayRow: Signal<ElementRef<HTMLElement>> =
@@ -243,6 +268,10 @@ export class TimeGrid {
     }
     const [dayIndex, at] = point;
     const target: Element | null = event.target instanceof Element ? event.target : null;
+    if (target !== null && target.closest('[data-todo]') !== null) {
+      // A to-do in the grid takes its own clicks and drags: a press on it never starts an event.
+      return;
+    }
     const blockKey: string | null | undefined = target?.closest('[data-block]')?.getAttribute('data-block');
     const block: TimeGridBlock | undefined =
       blockKey === null || blockKey === undefined ? undefined : this.findBlock(blockKey);
@@ -363,6 +392,35 @@ export class TimeGrid {
     this.allDayDrag.cancel();
   }
 
+  /** Lets a to-do be dropped here; anything else dragged in is refused. */
+  protected allowTodoDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes(todoDragType) === true) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  /** A to-do dropped in the all-day row becomes due on the day under it, with no time. */
+  protected dropTodoOnDay(event: DragEvent): void {
+    const todo: CalendarTodo | undefined = this.droppedTodo(event);
+    const index: number | undefined = this.allDayIndexAt(event);
+    const date: CivilDate | undefined = index === undefined ? undefined : this.days()[index];
+    if (todo !== undefined && date !== undefined) {
+      this.moveTodo.emit({ todo, due: { date: formatCivilDate(date) } });
+    }
+  }
+
+  /** A to-do dropped among the hours becomes due at that time, to the quarter hour. */
+  protected dropTodoAt(event: DragEvent): void {
+    const todo: CalendarTodo | undefined = this.droppedTodo(event);
+    const point: readonly [number, number] | undefined = this.pointAt(event);
+    const date: CivilDate | undefined = point === undefined ? undefined : this.days()[point[0]];
+    if (todo === undefined || point === undefined || date === undefined) {
+      return;
+    }
+    this.moveTodo.emit({ todo, due: todoDueAt(todo, this.instantAt(date, Math.min(day - snap, point[1]))) });
+  }
+
   private finishCreate(drag: DragState): void {
     const date: CivilDate | undefined = this.days()[drag.day];
     if (date === undefined) {
@@ -438,7 +496,16 @@ export class TimeGrid {
     return pieces;
   }
 
-  private pointAt(event: PointerEvent): readonly [number, number] | undefined {
+  private droppedTodo(event: DragEvent): CalendarTodo | undefined {
+    const id: string | undefined = event.dataTransfer?.getData(todoDragType);
+    if (id === undefined || id === '') {
+      return undefined;
+    }
+    event.preventDefault();
+    return this.todos().find((todo: CalendarTodo): boolean => todo.id === id);
+  }
+
+  private pointAt(event: MouseEvent): readonly [number, number] | undefined {
     const rect: DOMRect = this.surface().nativeElement.getBoundingClientRect();
     const count: number = this.days().length;
     if (rect.height <= 0 || rect.width <= 0 || count === 0) {
@@ -452,7 +519,7 @@ export class TimeGrid {
     return [dayIndex, Math.min(day, Math.max(0, Math.round(raw / snap) * snap))];
   }
 
-  private allDayIndexAt(event: PointerEvent): number | undefined {
+  private allDayIndexAt(event: MouseEvent): number | undefined {
     const rect: DOMRect = this.allDayRow().nativeElement.getBoundingClientRect();
     const count: number = this.days().length;
     if (rect.width <= 0 || count === 0) {
@@ -476,6 +543,29 @@ export class TimeGrid {
       }
     }
     return undefined;
+  }
+
+  private todosOf(
+    placed: ReadonlyArray<PlacedTodo>,
+    zone: string,
+    lanes: number,
+  ): Pick<TimeGridColumn, 'dayTodos' | 'timedTodos'> {
+    const dayTodos: Array<TimeGridTodo> = [];
+    const timedTodos: Array<TimeGridTodo> = [];
+    for (const item of placed) {
+      if (item.instant === undefined) {
+        dayTodos.push({ key: item.todo.id, todo: item.todo, time: '', top: '0%', row: lanes + dayTodos.length + 1 });
+      } else {
+        timedTodos.push({
+          key: item.todo.id,
+          todo: item.todo,
+          time: formatTime(item.instant, zone),
+          top: percent(item.minute ?? 0),
+          row: 0,
+        });
+      }
+    }
+    return { dayTodos, timedTodos };
   }
 
   private chip(bar: PlacedBar): TimeGridChip {

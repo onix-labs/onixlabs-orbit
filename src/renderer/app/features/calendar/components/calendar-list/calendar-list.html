@@ -85,4 +85,26 @@
       </ul>
     </div>
   }
+  <div class="calendars__group">
+    <h3 class="calendars__heading">Other</h3>
+    <ul class="calendars__list">
+      <li class="calendar-row calendar-row--todos">
+        <button
+          type="button"
+          class="calendar-row__toggle"
+          [attr.aria-pressed]="showsTodos()"
+          [attr.aria-label]="showsTodos() ? 'Hide to-dos' : 'Show to-dos'"
+          data-testid="toggle-todos"
+          (click)="toggleTodos.emit()"
+        >
+          <span class="calendar-row__swatch" [class.calendar-row__swatch--on]="showsTodos()">
+            @if (showsTodos()) {
+              <pebble-icon name="check" />
+            }
+          </span>
+          <span class="calendar-row__name">To-dos</span>
+        </button>
+      </li>
+    </ul>
+  </div>
 </section>

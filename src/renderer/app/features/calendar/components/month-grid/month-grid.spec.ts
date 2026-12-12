@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
@@ -16,6 +17,8 @@ import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { sampleOccurrence } from '../../../../../../testing/sample-occurrence';
 import type { OccurrenceMove } from '../../editing/occurrence-move';
+import { todoDragType } from '../../layout/todo-drag-type';
+import type { TodoMove } from '../../layout/todo-move';
 import { viewDays } from '../../layout/view-days';
 import { MonthGrid } from './month-grid';
 
@@ -145,5 +148,42 @@ describe('MonthGrid drags', (): void => {
     expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
       '2026-12-08 2026-12-21',
     ]);
+  });
+
+  it('shows a to-do below the bars on its day, and a press on it never drags an event', async (): Promise<void> => {
+    const rent: CalendarTodo = { id: 'todo-1', title: 'Pay rent', due: { date: '2026-12-09', time: '09:00' } };
+    fixture.componentRef.setInput('todos', [rent]);
+    fixture.componentRef.setInput('showWeekNumbers', true);
+    await fixture.whenStable();
+    const seen: Array<OccurrenceMove> = moves();
+    const day: HTMLElement | undefined = queryByTestId(fixture, 'month-day-2026-12-09');
+    const chip: HTMLElement | undefined = queryByTestId(fixture, 'todo-todo-1');
+
+    expect(day?.querySelector('.month__items')?.contains(chip ?? null)).toBe(true);
+    expect(day?.textContent).toContain('Lunch');
+    chip?.dispatchEvent(press('pointerdown', 250, 150));
+    chip?.dispatchEvent(press('pointermove', 450, 150));
+    chip?.dispatchEvent(press('pointerup', 450, 150));
+    expect(seen).toEqual([]);
+  });
+
+  it('makes a to-do dropped on another day due then, at its time, with week numbers shown', async (): Promise<void> => {
+    const rent: CalendarTodo = { id: 'todo-1', title: 'Pay rent', due: { date: '2026-12-09', time: '09:00' } };
+    fixture.componentRef.setInput('todos', [rent]);
+    fixture.componentRef.setInput('showWeekNumbers', true);
+    await fixture.whenStable();
+    const todoMoves: Array<TodoMove> = [];
+    fixture.componentInstance.moveTodo.subscribe((move: TodoMove): void => {
+      todoMoves.push(move);
+    });
+    // jsdom has no DragEvent: a mouse event carrying what a drag would.
+    const drop: MouseEvent = new MouseEvent('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: [todoDragType], getData: (type: string): string => (type === todoDragType ? 'todo-1' : '') },
+    });
+
+    queryByTestId(fixture, 'month-day-2026-12-11')?.dispatchEvent(drop);
+
+    expect(todoMoves).toEqual([{ todo: rent, due: { date: '2026-12-11', time: '09:00' } }]);
   });
 });

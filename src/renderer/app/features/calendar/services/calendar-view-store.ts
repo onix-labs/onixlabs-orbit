@@ -4,6 +4,8 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
+import type { CalendarTodoDue } from '@shared/calendar/models/calendar-todo-due';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
@@ -26,6 +28,7 @@ import { addDays } from '@shared/calendar/time/add-days';
 import { addMonths } from '@shared/calendar/time/add-months';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { civilDateOf } from '@shared/calendar/time/civil-date-of';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
 import { startOfDay } from '@shared/calendar/time/start-of-day';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
@@ -75,9 +78,12 @@ export class CalendarViewStore {
   /** Changes that did not reach the user's accounts, waiting on the user. */
   public readonly unsent: WritableSignal<ReadonlyArray<UnsentChange>> = signal<ReadonlyArray<UnsentChange>>([]);
   public readonly isLoaded: WritableSignal<boolean> = signal<boolean>(false);
+  /** The open to-dos due around the days shown, while the calendar shows to-dos. */
+  public readonly todos: WritableSignal<ReadonlyArray<CalendarTodo>> = signal<ReadonlyArray<CalendarTodo>>([]);
   /** Now, moved on by the page every half minute so the "now" line and today follow the clock. */
   public readonly now: WritableSignal<number> = signal<number>(Date.now());
 
+  public readonly showsTodos: Signal<boolean> = computed<boolean>((): boolean => this.settings().showTodos === true);
   public readonly timeZone: Signal<string> = computed<string>((): string =>
     this.settings().timeZone === '' ? systemTimeZone() : this.settings().timeZone,
   );
@@ -369,6 +375,53 @@ export class CalendarViewStore {
     });
   }
 
+  /**
+   * Fetches the to-dos for the days shown again: they change in To-dos, which doesn't tell the
+   * calendar, so the calendar asks each time the user comes back to it.
+   */
+  public async refreshTodos(): Promise<void> {
+    const days: ReadonlyArray<CivilDate> = this.days();
+    const first: CivilDate | undefined = days[0];
+    const last: CivilDate | undefined = days.at(-1);
+    if (!this.isStarted || first === undefined || last === undefined) {
+      return;
+    }
+    const request: number = this.request;
+    const todos: ReadonlyArray<CalendarTodo> = await this.loadTodos(first, last);
+    if (request === this.request) {
+      this.todos.set(todos);
+    }
+  }
+
+  /** Shows or hides the to-dos due on the days shown; the main process remembers it. */
+  public async toggleTodos(): Promise<void> {
+    const settings: CalendarSettings = { ...this.settings(), showTodos: !this.showsTodos() };
+    this.settings.set(settings);
+    await this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
+      await this.bridge.calendar.updateSettings(settings);
+    });
+  }
+
+  /** Completes a to-do ticked on the calendar, in To-dos; it leaves the calendar at once. */
+  public async completeTodo(todo: CalendarTodo): Promise<boolean> {
+    this.todos.update((todos: ReadonlyArray<CalendarTodo>): ReadonlyArray<CalendarTodo> =>
+      todos.filter((item: CalendarTodo): boolean => item.id !== todo.id),
+    );
+    return this.attempt(`Orbit could not complete “${todo.title}”.`, async (): Promise<void> => {
+      await this.bridge.calendar.completeTodo({ todoId: todo.id });
+    });
+  }
+
+  /** Gives a to-do dragged on the calendar its new due day and time, in To-dos; it moves at once. */
+  public async moveTodo(todo: CalendarTodo, due: CalendarTodoDue): Promise<boolean> {
+    this.todos.update((todos: ReadonlyArray<CalendarTodo>): ReadonlyArray<CalendarTodo> =>
+      todos.map((item: CalendarTodo): CalendarTodo => (item.id === todo.id ? { ...item, due } : item)),
+    );
+    return this.attempt(`Orbit could not move “${todo.title}”.`, async (): Promise<void> => {
+      await this.bridge.calendar.moveTodo({ todoId: todo.id, due });
+    });
+  }
+
   public async recolor(calendar: CalendarSummary, color: CalendarColor): Promise<boolean> {
     return this.attempt('Orbit could not change the calendar.', async (): Promise<void> => {
       await this.bridge.calendar.updateCalendar({ calendarId: calendar.id, color });
@@ -468,10 +521,33 @@ export class CalendarViewStore {
       end: new Date(startOfDay(addDays(last, 1), zone)).toISOString(),
     };
     await this.ensureRange(range, request);
-    const occurrences: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences(range);
+    const [occurrences, todos] = await Promise.all([
+      this.bridge.calendar.listOccurrences(range),
+      this.loadTodos(first, last),
+    ]);
     // A slower answer for a range the user has already left is dropped.
     if (request === this.request) {
       this.occurrences.set(occurrences);
+      this.todos.set(todos);
+    }
+  }
+
+  /**
+   * The to-dos due a day either side of the days shown, as a to-do due at a time in another zone
+   * may fall on a neighbouring day here. Without them (to-dos off, or not to be had) the view
+   * still shows its events.
+   */
+  private async loadTodos(first: CivilDate, last: CivilDate): Promise<ReadonlyArray<CalendarTodo>> {
+    if (!this.showsTodos()) {
+      return [];
+    }
+    try {
+      return await this.bridge.calendar.listDueTodos({
+        from: formatCivilDate(addDays(first, -1)),
+        to: formatCivilDate(addDays(last, 1)),
+      });
+    } catch {
+      return [];
     }
   }
 

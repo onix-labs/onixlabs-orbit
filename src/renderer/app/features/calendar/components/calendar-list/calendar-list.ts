@@ -22,7 +22,7 @@ import type { CalendarRow } from './calendar-row';
 
 /**
  * The user's calendars, grouped by where they come from, each with its colour and a toggle to show
- * or hide it.
+ * or hide it, and To-dos, which shows the to-dos due on the days shown.
  */
 @Component({
   selector: 'app-calendar-list',
@@ -34,7 +34,10 @@ import type { CalendarRow } from './calendar-row';
 export class CalendarList {
   public readonly calendars: InputSignal<ReadonlyArray<CalendarSummary>> =
     input.required<ReadonlyArray<CalendarSummary>>();
+  /** Whether the to-dos due on the days shown appear among the events. */
+  public readonly showsTodos: InputSignal<boolean> = input<boolean>(false);
   public readonly toggleCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
+  public readonly toggleTodos: OutputEmitterRef<void> = output();
   public readonly addCalendar: OutputEmitterRef<void> = output();
   public readonly editCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();
   public readonly exportCalendar: OutputEmitterRef<CalendarSummary> = output<CalendarSummary>();

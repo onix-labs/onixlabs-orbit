@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { OrbitEvent } from '@shared/events/orbit-event';
+import { formatMailMessageLink } from '@shared/mail/format-mail-message-link';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 
 import type { OrbitEvents } from '../events/orbit-events';
@@ -50,6 +51,8 @@ export class NewMailAnnouncer {
       details: {
         accountId: message.accountId,
         messageId: message.id,
+        // Opens the message from what an agent makes of it, such as an event's notes.
+        messageLink: formatMailMessageLink({ accountId: message.accountId, messageId: message.id }),
         threadId: message.threadId,
         from: { name: message.from.name, address: message.from.address },
         subject: message.subject,

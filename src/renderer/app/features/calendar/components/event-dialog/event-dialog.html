@@ -170,6 +170,19 @@
       }
     </div>
     <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
+    @if (mailLink()) {
+      <button
+        type="button"
+        pebble-button
+        class="event-form__open-email"
+        [size]="small"
+        [variant]="ghost"
+        data-testid="event-open-email"
+        (click)="openEmail()"
+      >
+        <pebble-icon name="mail" /> Open the email this came from
+      </button>
+    }
     <pebble-checkbox formControlName="isPrivate" data-testid="event-private">
       Private: people who share this calendar see only that the time is taken
     </pebble-checkbox>

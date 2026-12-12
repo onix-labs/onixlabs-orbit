@@ -34,6 +34,8 @@
       (pointermove)="allDayPointerMove($event)"
       (pointerup)="allDayPointerUp($event)"
       (pointercancel)="allDayCancel()"
+      (dragover)="allowTodoDrop($event)"
+      (drop)="dropTodoOnDay($event)"
     >
       @for (column of columns(); track column.key) {
         <div
@@ -69,6 +71,17 @@
           }
         </button>
       }
+      @for (column of columns(); track column.key) {
+        @for (item of column.dayTodos; track item.key) {
+          <app-todo-chip
+            class="grid__all-day-todo"
+            [style.grid-column]="column.column"
+            [style.grid-row]="item.row"
+            [todo]="item.todo"
+            (complete)="completeTodo.emit($event)"
+          />
+        }
+      }
     </div>
   </div>
   <div class="grid__scroll" #scroller>
@@ -93,6 +106,8 @@
         (pointermove)="pointerMove($event)"
         (pointerup)="pointerUp($event)"
         (pointercancel)="cancel()"
+        (dragover)="allowTodoDrop($event)"
+        (drop)="dropTodoAt($event)"
       >
         @for (column of columns(); track column.key; let index = $index) {
           <div
@@ -139,6 +154,16 @@
                   <span class="grid-event__resize grid-event__resize--end" data-resize="end" aria-hidden="true"></span>
                 }
               </button>
+            }
+            @for (item of column.timedTodos; track item.key) {
+              <app-todo-chip
+                class="grid-todo"
+                data-todo
+                [style.top]="item.top"
+                [todo]="item.todo"
+                [time]="item.time"
+                (complete)="completeTodo.emit($event)"
+              />
             }
             @for (piece of pieces; track piece.key) {
               @if (piece.day === index) {

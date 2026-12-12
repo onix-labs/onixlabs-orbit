@@ -216,6 +216,18 @@
   cursor: grab;
 }
 
+.grid__all-day-todo {
+  align-self: center;
+  margin: 1px 2px;
+}
+
+.grid-todo {
+  position: absolute;
+  inset-inline: 2px;
+  z-index: 1;
+  box-shadow: var(--pebble-shadow-sm);
+}
+
 .grid-event--fixed {
   cursor: pointer;
 }

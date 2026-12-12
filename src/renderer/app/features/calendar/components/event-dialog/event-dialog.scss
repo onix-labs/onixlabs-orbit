@@ -28,6 +28,11 @@
   gap: var(--pebble-space-2);
 }
 
+.event-form__open-email {
+  justify-self: start;
+  align-self: flex-start;
+}
+
 .event-form__attendees {
   display: flex;
   flex-wrap: wrap;

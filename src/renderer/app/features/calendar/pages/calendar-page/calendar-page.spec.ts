@@ -7,6 +7,7 @@ import { ReminderState } from '@shared/calendar/models/reminder-state';
 import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import { UnsentResolution } from '@shared/calendar/models/unsent-resolution';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
@@ -169,6 +170,38 @@ describe('CalendarPage', (): void => {
     await fixture.whenStable();
 
     expect(queryByTestId(fixture, 'reminder-list')).toBeUndefined();
+  });
+
+  it('shows the to-dos due on a day once switched on, and ticking one completes it', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    if (!(bridge.calendar instanceof PreviewCalendar)) {
+      throw new Error('No preview calendar.');
+    }
+    const preview: PreviewCalendar = bridge.calendar;
+    const day: string = formatCivilDate(store.focus());
+    preview.todos = [
+      { id: 'todo-1', title: 'Send invoice', due: { date: day } },
+      { id: 'todo-2', title: 'Call the bank', due: { date: day, time: '15:00', timeZone: store.timeZone() } },
+    ];
+    await store.refresh();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'todo-todo-1')).toBeUndefined();
+
+    queryByTestId(fixture, 'toggle-todos')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(store.settings().showTodos).toBe(true);
+    expect(queryByTestId(fixture, 'all-day-row')?.textContent).toContain('Send invoice');
+    expect(queryByTestId(fixture, `column-${day}`)?.textContent).toContain('Call the bank');
+
+    queryByTestId(fixture, 'todo-todo-1')?.querySelector<HTMLElement>('[data-testid="complete-todo"]')?.click();
+    await flushAsync();
+    await fixture.whenStable();
+
+    expect(preview.completedTodos).toEqual(['todo-1']);
+    expect(queryByTestId(fixture, 'todo-todo-1')).toBeUndefined();
+    expect(queryByTestId(fixture, 'todo-todo-2')).toBeDefined();
   });
 
   function eventButton(title: string): HTMLElement {

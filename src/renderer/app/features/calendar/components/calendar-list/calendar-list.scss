@@ -47,6 +47,10 @@
   align-items: center;
 }
 
+.calendar-row--todos {
+  --calendar-color: var(--pebble-text-muted);
+}
+
 .calendar-row__action {
   opacity: 0;
 

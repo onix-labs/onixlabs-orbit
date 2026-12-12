@@ -4,6 +4,8 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
+import { moveTodoRequestSchema } from '@shared/calendar/requests/move-todo-request-schema';
 import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import { printCalendarRequestSchema } from '@shared/calendar/requests/print-calendar-request-schema';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
@@ -46,6 +48,10 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
 
   public override async resolveUnsent(request: ResolveUnsentRequest): Promise<void> {
     await super.resolveUnsent(resolveUnsentRequestSchema.parse(request));
+  }
+
+  public override async moveTodo(request: MoveTodoRequest): Promise<void> {
+    await super.moveTodo(moveTodoRequestSchema.parse(request));
   }
 
   public override async searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult> {

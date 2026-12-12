@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
@@ -33,9 +34,16 @@ import { layoutBars } from '../../layout/layout-bars';
 import type { MonthCell } from '../../layout/month-cell';
 import { monthWeeks } from '../../layout/month-weeks';
 import type { PlacedBar } from '../../layout/placed-bar';
+import { showTodos } from '../../layout/show-todos';
+import type { ShownTodo } from '../../layout/shown-todo';
+import { todoDragType } from '../../layout/todo-drag-type';
+import { todoDueOn } from '../../layout/todo-due-on';
+import type { TodoMove } from '../../layout/todo-move';
+import { todosOnDay } from '../../layout/todos-on-day';
 import { weekNumberOfRow } from '../../layout/week-number-of-row';
 import { weekdayLabels } from '../../layout/weekday-labels';
 import type { WeekdayLabel } from '../mini-month/weekday-label';
+import { TodoChip } from '../todo-chip/todo-chip';
 import type { MonthBar } from './month-bar';
 import type { MonthChip } from './month-chip';
 import type { MonthDay } from './month-day';
@@ -52,11 +60,14 @@ function isTentative(occurrence: CalendarOccurrence): boolean {
 
 /**
  * The month view: six weeks of days, each with its first few events, and the week numbers when the
- * user asks for them. An event over several days is one bar across them. Events are dragged to other days (⌥ to copy), and an all-day event is
+ * user asks for them, and the to-dos due on each day while the calendar shows them (a to-do is
+ * dragged with the browser's own drag, carrying only Orbit's to-do type, so it never starts an
+ * event's drag). An event over several days is one bar across them. Events are dragged to other days (⌥ to copy), and an all-day event is
  * stretched by its ends.
  */
 @Component({
   selector: 'app-month-grid',
+  imports: [TodoChip],
   templateUrl: './month-grid.html',
   styleUrl: './month-grid.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,11 +81,15 @@ export class MonthGrid {
     input.required<ReadonlyArray<CalendarOccurrence>>();
   public readonly timeZone: InputSignal<string> = input.required<string>();
   public readonly showWeekNumbers: InputSignal<boolean> = input<boolean>(false);
+  /** The to-dos due on the days shown; none while the calendar hides to-dos. */
+  public readonly todos: InputSignal<ReadonlyArray<CalendarTodo>> = input<ReadonlyArray<CalendarTodo>>([]);
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly pickDay: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly create: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
   public readonly move: OutputEmitterRef<OccurrenceMove> = output<OccurrenceMove>();
+  public readonly completeTodo: OutputEmitterRef<CalendarTodo> = output<CalendarTodo>();
+  public readonly moveTodo: OutputEmitterRef<TodoMove> = output<TodoMove>();
 
   protected readonly tracker: DayDragTracker = new DayDragTracker();
   protected readonly weekdays: Signal<ReadonlyArray<WeekdayLabel>> = computed<ReadonlyArray<WeekdayLabel>>(
@@ -177,6 +192,25 @@ export class MonthGrid {
     this.tracker.cancel();
   }
 
+  /** Lets a to-do be dropped on a day; anything else dragged in is refused. */
+  protected allowTodoDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes(todoDragType) === true) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  /** A to-do dropped on a day becomes due on it, at the time it had. */
+  protected dropTodo(event: DragEvent, date: CivilDate): void {
+    const id: string | undefined = event.dataTransfer?.getData(todoDragType);
+    const todo: CalendarTodo | undefined =
+      id === undefined || id === '' ? undefined : this.todos().find((item: CalendarTodo): boolean => item.id === id);
+    if (todo !== undefined) {
+      event.preventDefault();
+      this.moveTodo.emit({ todo, due: todoDueOn(todo, date, this.timeZone()) });
+    }
+  }
+
   /** The index in `days` of the day under the pointer. */
   private indexAt(event: PointerEvent): number | undefined {
     const element: HTMLElement = this.weeksElement().nativeElement;
@@ -207,6 +241,7 @@ export class MonthGrid {
       bars.map((bar: PlacedBar): string => occurrenceKey(bar.occurrence)),
     );
     const capacity: number = shown - lanes;
+    const todos: ReadonlyArray<CalendarTodo> = this.todos();
     return {
       key: cells[0]?.key ?? '',
       rows: ['auto', ...Array.from({ length: lanes }, (): string => 'auto'), 'minmax(0, 1fr)'].join(' '),
@@ -217,7 +252,14 @@ export class MonthGrid {
         const hiddenBars: number = bars.filter(
           (bar: PlacedBar): boolean => bar.lane >= lanes && bar.first <= index && index < bar.first + bar.span,
         ).length;
-        const hidden: number = hiddenBars + Math.max(0, own.length - capacity);
+        // The day's own events and to-dos share its lines below the bars; a to-do keeps one line
+        // even on a busy day, so it never hides wholly behind "+n more".
+        const dayTodos: ReadonlyArray<ShownTodo> = showTodos(todosOnDay(todos, cell.date, zone), zone);
+        const todoLines: number =
+          dayTodos.length === 0 ? 0 : Math.min(dayTodos.length, Math.max(1, capacity - own.length));
+        const eventLines: number = Math.max(0, capacity - todoLines);
+        const hidden: number =
+          hiddenBars + Math.max(0, own.length - eventLines) + Math.max(0, dayTodos.length - todoLines);
         return {
           key: cell.key,
           date: cell.date,
@@ -227,7 +269,7 @@ export class MonthGrid {
           ariaLabel: formatDate(cell.date, { weekday: 'long', day: 'numeric', month: 'long' }),
           isInMonth: cell.isInMonth,
           isToday: cell.isToday,
-          chips: own.slice(0, capacity).map((occurrence: CalendarOccurrence): MonthChip => ({
+          chips: own.slice(0, eventLines).map((occurrence: CalendarOccurrence): MonthChip => ({
             key: occurrenceKey(occurrence),
             occurrence,
             label: occurrence.isAllDay
@@ -237,6 +279,7 @@ export class MonthGrid {
             isTentative: isTentative(occurrence),
             isDraggable: canDrag(occurrence),
           })),
+          todos: dayTodos.slice(0, todoLines),
           more: hidden > 0 ? `+${String(hidden)} more` : '',
         };
       }),

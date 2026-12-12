@@ -1,0 +1,15 @@
+<button
+  type="button"
+  class="todo-chip__tick"
+  role="checkbox"
+  aria-checked="false"
+  [attr.aria-label]="tickLabel()"
+  data-testid="complete-todo"
+  (click)="complete.emit(todo())"
+></button>
+<span class="todo-chip__title">
+  @if (time()) {
+    <span class="todo-chip__time">{{ time() }}</span>
+  }
+  {{ todo().title }}
+</span>

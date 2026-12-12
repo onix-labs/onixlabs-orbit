@@ -108,6 +108,8 @@ export class ReadingPane {
   /** The user answered the attached invitation; the pane says this sends a reply. */
   public readonly answerInvitation: OutputEmitterRef<InvitationResponse> = output<InvitationResponse>();
   public readonly createTodo: OutputEmitterRef<void> = output();
+  /** Make a calendar event from the message, in the calendar's event window. */
+  public readonly newEvent: OutputEmitterRef<void> = output();
   public readonly saveToNotes: OutputEmitterRef<void> = output();
   public readonly openLink: OutputEmitterRef<string> = output<string>();
   public readonly openMessage: OutputEmitterRef<MailMessageSummary> = output<MailMessageSummary>();

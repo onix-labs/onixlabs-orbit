@@ -36,6 +36,11 @@
             </button>
           </li>
         }
+        @for (item of section.todos; track item.key) {
+          <li class="agenda__todo">
+            <app-todo-chip [todo]="item.todo" [time]="item.time" (complete)="completeTodo.emit($event)" />
+          </li>
+        }
       </ul>
     </section>
   } @empty {
