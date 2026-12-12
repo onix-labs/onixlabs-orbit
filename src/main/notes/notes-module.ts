@@ -19,6 +19,8 @@ import { ElectronAttachmentChooser } from './attachments/electron-attachment-cho
 import { ElectronNotesDialogs } from './dialogs/electron-notes-dialogs';
 import { NoteExporter } from './export/note-exporter';
 import { NodeNoteFiles } from './files/node-note-files';
+import { AppleNotesImporter } from './import/apple/apple-notes-importer';
+import { OsascriptNotesScriptRunner } from './import/apple/osascript-notes-script-runner';
 import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
@@ -83,6 +85,7 @@ export class NotesModule extends FeatureModule {
       files,
       new NoteImporter(files, notes, notebooks, attachments, clock),
       new EvernoteImporter(files, notes, notebooks, attachments, clock),
+      new AppleNotesImporter(process.platform, new OsascriptNotesScriptRunner(), notes, notebooks, attachments, clock),
       new NoteExporter(
         files,
         notes,

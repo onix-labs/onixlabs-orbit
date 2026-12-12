@@ -13,12 +13,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EventPublisher } from '../ipc/event-publisher';
 import { OrbitEvents } from '../events/orbit-events';
 import { NoteExporter } from './export/note-exporter';
+import { AppleNotesImporter } from './import/apple/apple-notes-importer';
 import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { NotesNotifier } from './notes-notifier';
 import { NotesTransfer } from './notes-transfer';
 import { FakeNotePrinter } from './testing/fake-note-printer';
+import { FakeNotesScriptRunner } from './testing/fake-notes-script-runner';
 import { FakeNotesDialogs } from './testing/fake-notes-dialogs';
 import { NotesTestBed } from './testing/notes-test-bed';
 
@@ -73,6 +75,14 @@ describe('NotesTransfer', (): void => {
       bed.files,
       new NoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
       new EvernoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
+      new AppleNotesImporter(
+        'linux',
+        new FakeNotesScriptRunner(),
+        bed.notes,
+        bed.notebooks,
+        bed.attachments,
+        bed.clock,
+      ),
       new NoteExporter(bed.files, bed.notes, bed.notebooks, bed.attachments, new NoteMarkdown(), printer),
       new ZipArchive(bed.files),
       bed.service,

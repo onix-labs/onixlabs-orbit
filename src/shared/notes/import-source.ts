@@ -8,4 +8,6 @@ export enum ImportSource {
   Notion = 'notion',
   /** One or more Evernote exports (`.enex` files); each becomes a notebook. */
   Evernote = 'evernote',
+  /** The Notes app on this Mac, read through its scripting interface; Macs only. */
+  AppleNotes = 'apple-notes',
 }

@@ -63,6 +63,7 @@ export class NotesSidebar implements OnInit {
   /** "3 attached files, 4.2 MB", or nothing before the figure arrives or while there are none. */
   protected readonly usage: Signal<string>;
   protected readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
+  protected readonly isMac: Signal<boolean>;
   protected readonly templatesOpen: WritableSignal<boolean> = signal<boolean>(false);
 
   public constructor(
@@ -76,6 +77,7 @@ export class NotesSidebar implements OnInit {
     this.tree = store.notebookTree;
     this.tags = store.tags;
     this.templates = store.templates;
+    this.isMac = store.isMac;
     this.openId = computed<NoteId | undefined>((): NoteId | undefined => store.current()?.id);
     this.usage = computed<string>((): string => {
       const usage: AttachmentUsage | undefined = attachments.usage();
@@ -177,6 +179,18 @@ export class NotesSidebar implements OnInit {
 
   protected async importEvernote(): Promise<void> {
     await this.store.importNotes(ImportSource.Evernote);
+  }
+
+  protected async importAppleNotes(): Promise<void> {
+    const confirmed: boolean = await this.confirm.ask({
+      heading: 'Import from Apple Notes?',
+      message:
+        'Orbit reads the notes in the Notes app on this Mac and copies them into an “Apple Notes” notebook; nothing in Notes changes. macOS asks first whether Orbit may control Notes. Titles, text, lists, tables, links, dates and folders come across, and pictures where Notes includes them. Locked notes, drawings, scanned documents and other attachments, and ticks on checklists do not; locked notes are listed as left out.',
+      confirmLabel: 'Import',
+    });
+    if (confirmed) {
+      await this.store.importNotes(ImportSource.AppleNotes);
+    }
   }
 
   protected isNotebook(id: NotebookId): boolean {

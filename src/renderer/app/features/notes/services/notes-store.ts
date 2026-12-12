@@ -8,7 +8,7 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { Attachment } from '@shared/notes/attachment';
 import type { ExportResult } from '@shared/notes/export-result';
 import type { ImportResult } from '@shared/notes/import-result';
-import type { ImportSource } from '@shared/notes/import-source';
+import { ImportSource } from '@shared/notes/import-source';
 import type { ListNotesRequest } from '@shared/notes/list-notes-request';
 import type { Note } from '@shared/notes/note';
 import { NoteExportFormat } from '@shared/notes/note-export-format';
@@ -27,6 +27,7 @@ import type { NotesChanged } from '@shared/notes/notes-changed';
 import type { TagCount } from '@shared/notes/tag-count';
 import { toggleTask } from '@shared/notes/toggle-task';
 import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
+import { PlatformName } from '@shared/models/platform-name';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { AttachmentImages } from './attachment-images';
@@ -63,6 +64,8 @@ export class NotesStore {
   public readonly backlinks: Signal<ReadonlyArray<NoteSummary>>;
   public readonly isLoaded: Signal<boolean>;
   public readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
+  /** Whether Orbit runs on a Mac, where Apple Notes can be imported. */
+  public readonly isMac: Signal<boolean>;
   public readonly mode: WritableSignal<EditorMode> = signal<EditorMode>(EditorMode.Split);
   public readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
 
@@ -85,6 +88,7 @@ export class NotesStore {
   private readonly openDraft: WritableSignal<NoteDraft | undefined> = signal<NoteDraft | undefined>(undefined);
   private readonly linksHere: WritableSignal<ReadonlyArray<NoteSummary>> = signal<ReadonlyArray<NoteSummary>>([]);
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly onMac: WritableSignal<boolean> = signal<boolean>(false);
   private readonly allTemplates: WritableSignal<ReadonlyArray<NoteTemplate>> = signal<ReadonlyArray<NoteTemplate>>([]);
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -113,6 +117,7 @@ export class NotesStore {
     this.backlinks = this.linksHere.asReadonly();
     this.isLoaded = this.loaded.asReadonly();
     this.templates = this.allTemplates.asReadonly();
+    this.isMac = this.onMac.asReadonly();
   }
 
   public async start(): Promise<void> {
@@ -125,7 +130,7 @@ export class NotesStore {
     this.unsubscribeRenames = this.bridge.notes.onLinksRenamed((renamed: LinksRenamed): void => {
       this.offerUndoRename(renamed);
     });
-    await Promise.all([this.refresh(), this.loadTemplates()]);
+    await Promise.all([this.refresh(), this.loadTemplates(), this.loadPlatform()]);
     this.loaded.set(true);
     const resume: NoteId | undefined = this.resumeId ?? this.listed()[0]?.id;
     this.resumeId = undefined;
@@ -468,7 +473,12 @@ export class NotesStore {
       );
       await this.refresh();
     } catch {
-      this.toasts.show('Those notes could not be imported.', Intent.Danger);
+      this.toasts.show(
+        source === ImportSource.AppleNotes
+          ? 'Apple Notes could not be read. If macOS asked, allow Orbit to control Notes in System Settings › Privacy & Security › Automation, then try again.'
+          : 'Those notes could not be imported.',
+        Intent.Danger,
+      );
     }
   }
 
@@ -540,6 +550,10 @@ export class NotesStore {
     this.show(restored);
     this.toasts.show('Restored the earlier version.', Intent.Success);
     await this.refresh();
+  }
+
+  private async loadPlatform(): Promise<void> {
+    this.onMac.set((await this.bridge.app.getInfo()).platform === PlatformName.Mac);
   }
 
   private async restore(id: NoteId, state: NoteState): Promise<void> {
