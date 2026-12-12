@@ -85,4 +85,9 @@ export const aiMigrations: ReadonlyArray<Migration> = [
     description: 'Mark conversations shortened to fit a model',
     statements: ['ALTER TABLE ai_conversations ADD COLUMN is_shortened INTEGER NOT NULL DEFAULT 0'],
   },
+  {
+    version: 602,
+    description: 'A model per agent for background work',
+    statements: ['ALTER TABLE ai_agents ADD COLUMN background_model TEXT'],
+  },
 ];

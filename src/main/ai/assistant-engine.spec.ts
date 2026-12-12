@@ -87,10 +87,19 @@ describe('AssistantEngine', (): void => {
     await expect(
       engine.send({ conversationId: undefined, agent: OrbitPartName.Mail, text: 'Hi' }),
     ).rejects.toBeInstanceOf(AiSetupError);
-    await agents.update({ part: OrbitPartName.Mail, enabled: true, connectionId: connection.id, model: undefined });
-    factory.provider = new ScriptedModelProvider([scriptedText('Hello!')]);
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: connection.id,
+      model: undefined,
+      backgroundModel: 'llama3.2:1b',
+    });
+    const chatProvider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Hello!')]);
+    factory.provider = chatProvider;
     const id: ConversationId = await engine.send({ conversationId: undefined, agent: OrbitPartName.Mail, text: 'Hi' });
     await waitUntil(finished);
+    // What the user asks for uses the agent's own model.
+    expect(chatProvider.requests[0]?.model).toBe('llama3.2:3b');
     const listed: ReadonlyArray<ConversationSummary> = await engine.list(OrbitPartName.Mail);
     expect(listed).toEqual([
       expect.objectContaining({ id, title: 'Hi', origin: ConversationOrigin.Chat, isRunning: false }),
@@ -102,10 +111,16 @@ describe('AssistantEngine', (): void => {
   });
 
   it('wakes an agent into a suggestion that goes through the gate when accepted', async (): Promise<void> => {
-    await agents.update({ part: OrbitPartName.Mail, enabled: true, connectionId: connection.id, model: undefined });
+    await agents.update({
+      part: OrbitPartName.Mail,
+      enabled: true,
+      connectionId: connection.id,
+      model: undefined,
+      backgroundModel: 'llama3.2:1b',
+    });
     // Even an action the user allows asks first when it comes from a suggestion.
     await bed.policies.set('calendar.add-event', ActionPolicy.Allow);
-    factory.provider = new ScriptedModelProvider([
+    const scripted: ScriptedModelProvider = new ScriptedModelProvider([
       scriptedCall('call-1', 'assistant.suggest', {
         subjectKey: 'invite-1',
         title: 'Add this to your calendar?',
@@ -115,6 +130,7 @@ describe('AssistantEngine', (): void => {
       }),
       scriptedText('One invitation.'),
     ]);
+    factory.provider = scripted;
     await engine.wake(OrbitPartName.Mail, [
       {
         part: OrbitPartName.Mail,
@@ -125,6 +141,8 @@ describe('AssistantEngine', (): void => {
         occurredAt: '2026-11-20T09:00:00.000Z',
       },
     ]);
+    // Work the agent does by itself uses the cheaper model chosen for it.
+    expect(scripted.requests[0]?.model).toBe('llama3.2:1b');
     await expect(engine.isKnown('invite-1')).resolves.toBe(true);
     const [suggestion] = await engine.listSuggestions(false);
     if (suggestion === undefined) {

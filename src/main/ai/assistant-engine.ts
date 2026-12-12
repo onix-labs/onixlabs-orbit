@@ -62,7 +62,7 @@ export class AssistantEngine extends WakeTarget {
   }
 
   public async send(request: SendMessageRequest): Promise<ConversationId> {
-    const agent: ResolvedAgent = await this.agents.resolve(request.agent);
+    const agent: ResolvedAgent = await this.agents.resolve(request.agent, AgentRunMode.Chat);
     let id: ConversationId;
     if (request.conversationId === undefined) {
       id = this.ids.conversation();
@@ -141,7 +141,7 @@ export class AssistantEngine extends WakeTarget {
   }
 
   public async wake(part: OrbitPartName, events: ReadonlyArray<OrbitEvent>): Promise<void> {
-    const agent: ResolvedAgent = await this.agents.resolve(part);
+    const agent: ResolvedAgent = await this.agents.resolve(part, AgentRunMode.Wake);
     const id: ConversationId = this.ids.conversation();
     await this.conversations.create({
       id,

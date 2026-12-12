@@ -179,6 +179,8 @@ export class PreviewAi implements AiApi {
       enabled: true,
       connectionId: connection.id,
       model: undefined,
+      backgroundModel: undefined,
+      wakesByItself: part !== OrbitPartName.Browser,
     }));
     this.suggestions = [
       {
@@ -313,6 +315,7 @@ export class PreviewAi implements AiApi {
       enabled: request.enabled,
       connectionId: request.connectionId,
       model: request.model,
+      backgroundModel: request.backgroundModel,
     };
     this.agents = this.agents.map((agent: AgentSummary): AgentSummary =>
       agent.part === request.part ? updated : agent,
