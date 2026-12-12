@@ -6,6 +6,7 @@ import type { TodoChanges } from './todo-changes';
 import { todoDueSchema } from './todo-due-schema';
 import { todoListIdSchema } from './todo-list-id-schema';
 import { TodoPriority } from './todo-priority';
+import { todoSectionIdSchema } from './todo-section-id-schema';
 import { todoStepChangeSchema } from './todo-step-change-schema';
 import { todoTagSchema } from './todo-tag-schema';
 
@@ -22,6 +23,7 @@ export const todoChangesSchema: ZodType<TodoChanges> = z.strictObject({
   priority: z.enum(TodoPriority).optional(),
   isFlagged: z.boolean().optional(),
   listId: todoListIdSchema.optional(),
+  sectionId: todoSectionIdSchema.nullable().optional(),
   tags: z.array(todoTagSchema).max(50).optional(),
   steps: z.array(todoStepChangeSchema).max(500).optional(),
 });

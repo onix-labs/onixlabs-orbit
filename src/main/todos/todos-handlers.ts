@@ -17,6 +17,15 @@ import { reorderListsTodosContract } from '@shared/ipc/contracts/reorder-lists-t
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
 import { renameTagTodosContract } from '@shared/ipc/contracts/rename-tag-todos-contract';
 import { deleteTagTodosContract } from '@shared/ipc/contracts/delete-tag-todos-contract';
+import { createSectionTodosContract } from '@shared/ipc/contracts/create-section-todos-contract';
+import { deleteSectionTodosContract } from '@shared/ipc/contracts/delete-section-todos-contract';
+import { reorderSectionsTodosContract } from '@shared/ipc/contracts/reorder-sections-todos-contract';
+import { updateSectionTodosContract } from '@shared/ipc/contracts/update-section-todos-contract';
+import type { CreateTodoSectionRequest } from '@shared/todos/create-todo-section-request';
+import type { ReorderTodoSectionsRequest } from '@shared/todos/reorder-todo-sections-request';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionRequest } from '@shared/todos/todo-section-request';
+import type { UpdateTodoSectionRequest } from '@shared/todos/update-todo-section-request';
 import { syncListTodosContract } from '@shared/ipc/contracts/sync-list-todos-contract';
 import { unlinkListTodosContract } from '@shared/ipc/contracts/unlink-list-todos-contract';
 import { updateListTodosContract } from '@shared/ipc/contracts/update-list-todos-contract';
@@ -111,6 +120,23 @@ export class TodosHandlers {
       await this.todos.deleteTag(request.tag);
       return this.todos.overview();
     });
+    registry.handle(createSectionTodosContract, async (request: CreateTodoSectionRequest): Promise<TodoSection> =>
+      this.todos.createSection(request.listId, request.name),
+    );
+    registry.handle(updateSectionTodosContract, async (request: UpdateTodoSectionRequest): Promise<TodoSection> =>
+      this.todos.updateSection(request),
+    );
+    registry.handle(deleteSectionTodosContract, async (request: TodoSectionRequest): Promise<TodosOverview> => {
+      await this.todos.deleteSection(request.sectionId);
+      return this.todos.overview();
+    });
+    registry.handle(
+      reorderSectionsTodosContract,
+      async (request: ReorderTodoSectionsRequest): Promise<TodosOverview> => {
+        await this.todos.reorderSections(request.sectionIds);
+        return this.todos.overview();
+      },
+    );
     registry.handle(getLinkServicesTodosContract, async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> =>
       this.sync.describeServices(),
     );

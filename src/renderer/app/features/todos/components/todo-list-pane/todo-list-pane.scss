@@ -75,6 +75,29 @@
   }
 }
 
+.pane__section {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-3);
+}
+
+.pane__section-name {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+
+.pane__section-count {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+// An empty or folded section still takes a dragged row.
+.pane__list--section {
+  min-height: var(--pebble-space-4);
+}
+
 .pane__done-toggle {
   margin: var(--pebble-space-3) 0 var(--pebble-space-2);
 }

@@ -3,6 +3,7 @@ import type { TodoDue } from './todo-due';
 import type { TodoId } from './todo-id';
 import type { TodoListId } from './todo-list-id';
 import type { TodoPriority } from './todo-priority';
+import type { TodoSectionId } from './todo-section-id';
 import type { TodoStep } from './todo-step';
 
 /**
@@ -12,6 +13,8 @@ import type { TodoStep } from './todo-step';
 export interface Todo {
   readonly id: TodoId;
   readonly listId: TodoListId;
+  /** The section of its list it sits under; none for the to-dos above every section. */
+  readonly sectionId?: TodoSectionId | undefined;
   readonly title: string;
   readonly notes: string;
   readonly due?: TodoDue | undefined;

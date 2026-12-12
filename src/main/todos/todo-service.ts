@@ -4,6 +4,7 @@ import { daysBetween } from '@shared/todos/days-between';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import { createTodoId } from '@shared/todos/create-todo-id';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
+import { createTodoSectionId } from '@shared/todos/create-todo-section-id';
 import { createTodoStepId } from '@shared/todos/create-todo-step-id';
 import type { CreateTodoListRequest } from '@shared/todos/create-todo-list-request';
 import { defaultReminderAt } from '@shared/todos/default-reminder-at';
@@ -30,6 +31,9 @@ import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import type { TodoQuery } from '@shared/todos/todo-query';
 import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionId } from '@shared/todos/todo-section-id';
+import type { UpdateTodoSectionRequest } from '@shared/todos/update-todo-section-request';
 import type { SnoozeChoice } from '@shared/todos/snooze-choice';
 import { snoozeUntil } from '@shared/todos/snooze-until';
 import type { TodoStep } from '@shared/todos/todo-step';
@@ -44,6 +48,7 @@ import type { TodoSyncProviders } from './sync/todo-sync-providers';
 import { TodoField } from './todo-field';
 import { TodoListNotFoundError } from './todo-list-not-found-error';
 import { TodoNotFoundError } from './todo-not-found-error';
+import { TodoSectionNotFoundError } from './todo-section-not-found-error';
 import type { TodoStore } from './todo-store';
 import type { TodosChangedCallback } from './todos-changed-callback';
 
@@ -69,11 +74,10 @@ export class TodoService {
   }
 
   public async overview(): Promise<TodosOverview> {
-    const [lists, todos]: [ReadonlyArray<TodoList>, ReadonlyArray<Todo>] = await Promise.all([
-      this.store.listLists(),
-      this.store.listTodos(),
-    ]);
+    const [lists, todos, sections]: [ReadonlyArray<TodoList>, ReadonlyArray<Todo>, ReadonlyArray<TodoSection>] =
+      await Promise.all([this.store.listLists(), this.store.listTodos(), this.store.listSections()]);
     return {
+      sections,
       lists: lists.map((list: TodoList): TodoListSummary => ({
         ...list,
         openCount: todos.filter((todo: Todo): boolean => todo.listId === list.id && isTodoOpen(todo)).length,
@@ -144,6 +148,53 @@ export class TodoService {
     this.changed(listIds);
   }
 
+  /** Adds a section at the end of a list. */
+  public async createSection(listId: TodoListId, name: string): Promise<TodoSection> {
+    await this.getList(listId);
+    const existing: ReadonlyArray<TodoSection> = await this.store.listSections(listId);
+    const now: string = this.clock.now().toISOString();
+    const section: TodoSection = {
+      id: createTodoSectionId(),
+      listId,
+      name: name.trim(),
+      order: existing.reduce((top: number, item: TodoSection): number => Math.max(top, item.order + 1), 0),
+      isFolded: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await this.store.saveSection(section);
+    this.changed([listId]);
+    return section;
+  }
+
+  public async updateSection(request: UpdateTodoSectionRequest): Promise<TodoSection> {
+    const section: TodoSection = await this.getSection(request.sectionId);
+    const updated: TodoSection = {
+      ...section,
+      name: request.name?.trim() ?? section.name,
+      isFolded: request.isFolded ?? section.isFolded,
+      updatedAt: this.clock.now().toISOString(),
+    };
+    await this.store.saveSection(updated);
+    this.changed([section.listId]);
+    return updated;
+  }
+
+  /** Deletes a section; its to-dos stay in the list, above every section. */
+  public async deleteSection(sectionId: TodoSectionId): Promise<void> {
+    const section: TodoSection = await this.getSection(sectionId);
+    await this.store.deleteSection(sectionId);
+    this.changed([section.listId]);
+  }
+
+  public async reorderSections(sectionIds: ReadonlyArray<TodoSectionId>): Promise<void> {
+    const sections: ReadonlyArray<TodoSection> = await Promise.all(
+      sectionIds.map(async (sectionId: TodoSectionId): Promise<TodoSection> => this.getSection(sectionId)),
+    );
+    await this.store.reorderSections(sectionIds, this.clock.now().toISOString());
+    this.changed([...new Set<TodoListId>(sections.map((section: TodoSection): TodoListId => section.listId))]);
+  }
+
   public async createTodo(listId: TodoListId, draft: TodoDraft): Promise<Todo> {
     await this.getList(listId);
     const now: string = this.clock.now().toISOString();
@@ -161,13 +212,23 @@ export class TodoService {
 
   public async updateTodo(todoId: TodoId, changes: TodoChanges): Promise<Todo> {
     const todo: Todo = await this.getTodo(todoId);
-    if (changes.listId !== undefined && changes.listId !== todo.listId) {
+    const isMoving: boolean = changes.listId !== undefined && changes.listId !== todo.listId;
+    if (changes.listId !== undefined && isMoving) {
       await this.getList(changes.listId);
+    }
+    const sectionId: TodoSectionId | undefined =
+      changes.sectionId === undefined ? (isMoving ? undefined : todo.sectionId) : (changes.sectionId ?? undefined);
+    if (sectionId !== undefined) {
+      const section: TodoSection = await this.getSection(sectionId);
+      if (section.listId !== (changes.listId ?? todo.listId)) {
+        throw new TodoSectionNotFoundError(sectionId);
+      }
     }
     const now: string = this.clock.now().toISOString();
     const updated: Todo = {
       ...todo,
       listId: changes.listId ?? todo.listId,
+      sectionId,
       title: changes.title?.trim() ?? todo.title,
       notes: changes.notes ?? todo.notes,
       due: changes.due === undefined ? todo.due : (changes.due ?? undefined),
@@ -265,6 +326,7 @@ export class TodoService {
     return Promise.all(
       picked.map(async (list: TodoList): Promise<ExportedTodoList> => ({
         list,
+        sections: await this.store.listSections(list.id),
         todos: await this.store.listTodos(list.id),
       })),
     );
@@ -280,9 +342,24 @@ export class TodoService {
         colour: source.colour,
         icon: source.icon,
       });
+      const sections: Map<string, TodoSectionId> = new Map<string, TodoSectionId>();
+      const names: ReadonlyArray<string> = [
+        ...new Set<string>([
+          ...(source.sections ?? []),
+          ...source.todos.flatMap((draft: TodoDraft): ReadonlyArray<string> =>
+            draft.section === undefined ? [] : [draft.section],
+          ),
+        ]),
+      ];
+      for (const name of names) {
+        sections.set(name, (await this.createSection(list.id, name.slice(0, 200))).id);
+      }
       const now: string = this.clock.now().toISOString();
       for (const [index, draft] of source.todos.entries()) {
-        await this.store.saveTodo(this.fromDraft(list.id, draft, index, now), this.allFieldsAt(now), true);
+        const todo: Todo = this.fromDraft(list.id, draft, index, now);
+        const sectionId: TodoSectionId | undefined =
+          draft.section === undefined ? undefined : sections.get(draft.section);
+        await this.store.saveTodo({ ...todo, sectionId }, this.allFieldsAt(now), true);
         todoCount += 1;
       }
       listIds.push(list.id);
@@ -447,6 +524,14 @@ export class TodoService {
 
   private allFieldsAt(now: string): FieldTimes {
     return Object.fromEntries(allFields.map((field: TodoField): [TodoField, string] => [field, now]));
+  }
+
+  private async getSection(sectionId: TodoSectionId): Promise<TodoSection> {
+    const section: TodoSection | undefined = await this.store.getSection(sectionId);
+    if (section === undefined) {
+      throw new TodoSectionNotFoundError(sectionId);
+    }
+    return section;
   }
 
   private async getList(listId: TodoListId): Promise<TodoList> {

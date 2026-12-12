@@ -15,6 +15,15 @@ import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
 import { renameTagTodosContract } from '@shared/ipc/contracts/rename-tag-todos-contract';
 import { deleteTagTodosContract } from '@shared/ipc/contracts/delete-tag-todos-contract';
+import { createSectionTodosContract } from '@shared/ipc/contracts/create-section-todos-contract';
+import { deleteSectionTodosContract } from '@shared/ipc/contracts/delete-section-todos-contract';
+import { reorderSectionsTodosContract } from '@shared/ipc/contracts/reorder-sections-todos-contract';
+import { updateSectionTodosContract } from '@shared/ipc/contracts/update-section-todos-contract';
+import type { CreateTodoSectionRequest } from '@shared/todos/create-todo-section-request';
+import type { ReorderTodoSectionsRequest } from '@shared/todos/reorder-todo-sections-request';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionRequest } from '@shared/todos/todo-section-request';
+import type { UpdateTodoSectionRequest } from '@shared/todos/update-todo-section-request';
 import { getLinkServicesTodosContract } from '@shared/ipc/contracts/get-link-services-todos-contract';
 import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
 import { linkListTodosContract } from '@shared/ipc/contracts/link-list-todos-contract';
@@ -92,6 +101,22 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
   );
   const renameTagInvoker: Invoker<RenameTodoTagRequest, TodosOverview> = createInvoker(port, renameTagTodosContract);
   const deleteTagInvoker: Invoker<TodoTagRequest, TodosOverview> = createInvoker(port, deleteTagTodosContract);
+  const createSectionInvoker: Invoker<CreateTodoSectionRequest, TodoSection> = createInvoker(
+    port,
+    createSectionTodosContract,
+  );
+  const updateSectionInvoker: Invoker<UpdateTodoSectionRequest, TodoSection> = createInvoker(
+    port,
+    updateSectionTodosContract,
+  );
+  const deleteSectionInvoker: Invoker<TodoSectionRequest, TodosOverview> = createInvoker(
+    port,
+    deleteSectionTodosContract,
+  );
+  const reorderSectionsInvoker: Invoker<ReorderTodoSectionsRequest, TodosOverview> = createInvoker(
+    port,
+    reorderSectionsTodosContract,
+  );
   const getLinkServicesInvoker: Invoker<EmptyRequest, ReadonlyArray<TodoLinkServiceInfo>> = createInvoker(
     port,
     getLinkServicesTodosContract,
@@ -133,6 +158,11 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     reorderTodos: async (request: ReorderTodosRequest): Promise<TodosOverview> => reorderTodosInvoker(request),
     renameTag: async (request: RenameTodoTagRequest): Promise<TodosOverview> => renameTagInvoker(request),
     deleteTag: async (request: TodoTagRequest): Promise<TodosOverview> => deleteTagInvoker(request),
+    createSection: async (request: CreateTodoSectionRequest): Promise<TodoSection> => createSectionInvoker(request),
+    updateSection: async (request: UpdateTodoSectionRequest): Promise<TodoSection> => updateSectionInvoker(request),
+    deleteSection: async (request: TodoSectionRequest): Promise<TodosOverview> => deleteSectionInvoker(request),
+    reorderSections: async (request: ReorderTodoSectionsRequest): Promise<TodosOverview> =>
+      reorderSectionsInvoker(request),
     getLinkServices: async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> => getLinkServicesInvoker(undefined),
     listRemoteLists: async (request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>> =>
       listRemoteListsInvoker(request),

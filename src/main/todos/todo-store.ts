@@ -3,11 +3,14 @@ import { repeatRuleSchema } from '@shared/todos/repeat-rule-schema';
 import type { Todo } from '@shared/todos/todo';
 import { isTodoId } from '@shared/todos/is-todo-id';
 import { isTodoListId } from '@shared/todos/is-todo-list-id';
+import { isTodoSectionId } from '@shared/todos/is-todo-section-id';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoList } from '@shared/todos/todo-list';
 import { TodoListColour } from '@shared/todos/todo-list-colour';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import { TodoPriority } from '@shared/todos/todo-priority';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionId } from '@shared/todos/todo-section-id';
 import type { TodoStep } from '@shared/todos/todo-step';
 import { todoStepSchema } from '@shared/todos/todo-step-schema';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
@@ -31,7 +34,7 @@ const fieldTimesSchema: ZodType<FieldTimes> = z.partialRecord(z.enum(TodoField),
 
 const todoColumns: string = `id, list_id, title, notes, due_date, due_time, due_time_zone, reminder_at, repeat_rule,
   priority, is_flagged, completed_at, is_archived, sort_order, tags, steps, field_times, created_at, updated_at,
-  start_date`;
+  start_date, section_id`;
 
 // Records a change for a linked list's push; a list that is not linked keeps no change log.
 const recordChangeSql: string = `INSERT INTO todo_changes (list_id, todo_id, remote_id, is_deleted, changed_at)
@@ -77,7 +80,7 @@ export class TodoStore {
 
   public async deleteList(listId: TodoListId): Promise<void> {
     await this.database.transaction(
-      ['todo_changes', 'todo_remote_items', 'todo_list_links', 'todos']
+      ['todo_changes', 'todo_remote_items', 'todo_list_links', 'todos', 'todo_sections']
         .map((table: string): SqliteStatement => ({
           sql: `DELETE FROM ${table} WHERE list_id = ?`,
           parameters: [listId],
@@ -91,6 +94,67 @@ export class TodoStore {
       listIds.map((listId: TodoListId, index: number): SqliteStatement => ({
         sql: 'UPDATE todo_lists SET sort_order = ?, updated_at = ? WHERE id = ?',
         parameters: [index, now, listId],
+      })),
+    );
+  }
+
+  /**
+   * @param listId One list's sections, or every list's when missing.
+   * @returns Returns the sections, in their lists' order.
+   */
+  public async listSections(listId?: TodoListId): Promise<ReadonlyArray<TodoSection>> {
+    const rows: ReadonlyArray<SqliteRow> =
+      listId === undefined
+        ? await this.database.query('SELECT * FROM todo_sections ORDER BY sort_order, created_at', [])
+        : await this.database.query('SELECT * FROM todo_sections WHERE list_id = ? ORDER BY sort_order, created_at', [
+            listId,
+          ]);
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<TodoSection> => {
+      const section: TodoSection | undefined = this.readSection(row);
+      return section === undefined ? [] : [section];
+    });
+  }
+
+  public async getSection(sectionId: TodoSectionId): Promise<TodoSection | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT * FROM todo_sections WHERE id = ?', [
+      sectionId,
+    ]);
+    return rows[0] === undefined ? undefined : this.readSection(rows[0]);
+  }
+
+  public async saveSection(section: TodoSection): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: `INSERT INTO todo_sections (id, list_id, name, sort_order, is_folded, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (id) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order,
+            is_folded = excluded.is_folded, updated_at = excluded.updated_at`,
+        parameters: [
+          section.id,
+          section.listId,
+          section.name,
+          section.order,
+          section.isFolded ? 1 : 0,
+          section.createdAt,
+          section.updatedAt,
+        ],
+      },
+    ]);
+  }
+
+  /** Deletes a section; its to-dos stay in the list, outside any section. */
+  public async deleteSection(sectionId: TodoSectionId): Promise<void> {
+    await this.database.transaction([
+      { sql: 'UPDATE todos SET section_id = NULL WHERE section_id = ?', parameters: [sectionId] },
+      { sql: 'DELETE FROM todo_sections WHERE id = ?', parameters: [sectionId] },
+    ]);
+  }
+
+  public async reorderSections(sectionIds: ReadonlyArray<TodoSectionId>, now: string): Promise<void> {
+    await this.database.transaction(
+      sectionIds.map((sectionId: TodoSectionId, index: number): SqliteStatement => ({
+        sql: 'UPDATE todo_sections SET sort_order = ?, updated_at = ? WHERE id = ?',
+        parameters: [index, now, sectionId],
       })),
     );
   }
@@ -151,13 +215,14 @@ export class TodoStore {
       statements.push(...this.removalStatements(previousListId, todo.id, todo.updatedAt));
     }
     statements.push({
-      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET list_id = excluded.list_id, title = excluded.title, notes = excluded.notes,
           due_date = excluded.due_date, due_time = excluded.due_time, due_time_zone = excluded.due_time_zone,
           reminder_at = excluded.reminder_at, repeat_rule = excluded.repeat_rule, priority = excluded.priority,
           is_flagged = excluded.is_flagged, completed_at = excluded.completed_at, is_archived = excluded.is_archived,
           sort_order = excluded.sort_order, tags = excluded.tags, steps = excluded.steps,
           field_times = excluded.field_times, updated_at = excluded.updated_at, start_date = excluded.start_date,
+          section_id = excluded.section_id,
           reminder_fired_at = CASE WHEN todos.reminder_at IS excluded.reminder_at THEN todos.reminder_fired_at END,
           due_posted_at = CASE WHEN todos.due_date IS excluded.due_date AND todos.due_time IS excluded.due_time
             AND todos.due_time_zone IS excluded.due_time_zone THEN todos.due_posted_at END`,
@@ -182,6 +247,7 @@ export class TodoStore {
         todo.createdAt,
         todo.updatedAt,
         todo.startDate ?? null,
+        todo.sectionId ?? null,
       ],
     });
     if (recordChange) {
@@ -459,6 +525,23 @@ export class TodoStore {
     };
   }
 
+  private readSection(row: SqliteRow): TodoSection | undefined {
+    const id: SqliteValue | undefined = row['id'];
+    const listId: SqliteValue | undefined = row['list_id'];
+    if (!isTodoSectionId(id) || !isTodoListId(listId)) {
+      return undefined;
+    }
+    return {
+      id,
+      listId,
+      name: this.text(row['name']),
+      order: this.number(row['sort_order']),
+      isFolded: row['is_folded'] === 1,
+      createdAt: this.text(row['created_at']),
+      updatedAt: this.text(row['updated_at']),
+    };
+  }
+
   private readLink(row: SqliteRow): StoredLink | undefined {
     const service: ZodSafeParseResult<TodoSyncService> = z.enum(TodoSyncService).safeParse(row['service']);
     const remoteListId: string | undefined = this.optionalText(row['remote_list_id']);
@@ -500,6 +583,7 @@ export class TodoStore {
           ? undefined
           : { date, time: this.optionalText(row['due_time']), timeZone: this.optionalText(row['due_time_zone']) },
       startDate: this.optionalText(row['start_date']),
+      sectionId: isTodoSectionId(row['section_id']) ? row['section_id'] : undefined,
       reminderAt: this.optionalText(row['reminder_at']),
       repeat,
       priority: priority.success ? priority.data : TodoPriority.None,

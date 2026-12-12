@@ -57,6 +57,15 @@
       <button type="button" pebble-menu-item icon="settings" (triggered)="settings.emit()">
         List settings and linking…
       </button>
+      <button
+        type="button"
+        pebble-menu-item
+        icon="layout-list"
+        data-testid="add-section"
+        (triggered)="sectionAdded.emit()"
+      >
+        Add section…
+      </button>
       <pebble-menu-divider />
       <button type="button" pebble-menu-item icon="file-code" (triggered)="exported.emit(formats.Json)">
         Export as JSON
@@ -111,41 +120,100 @@
   </form>
 
   <div class="pane__scroll">
-    @if (todos().length === 0) {
+    @if (todos().length === 0 && sections().length === 0) {
       <pebble-empty-state icon="checks" heading="Nothing here" [text]="emptyText()" data-testid="todos-empty">
         <p class="pane__hint"><pebble-kbd>N</pebble-kbd> adds a to-do, <pebble-kbd>/</pebble-kbd> searches.</p>
       </pebble-empty-state>
     } @else {
-      @for (group of groups(); track group.key) {
-        @if (group.heading; as heading) {
-          <h2 class="pane__group-heading" [attr.data-testid]="'group-' + group.key">{{ heading }}</h2>
-        }
-        <div
-          class="pane__list"
-          role="list"
-          cdkDropList
-          [cdkDropListData]="group.todos"
-          [cdkDropListSortingDisabled]="!canReorder()"
-          (cdkDropListDropped)="drop($event)"
-          [attr.data-testid]="group.key === 'all' ? 'todo-rows' : 'todo-rows-' + group.key"
-        >
-          @for (todo of group.todos; track todo.id) {
-            <app-todo-row
-              role="listitem"
-              cdkDrag
-              [cdkDragData]="todo"
-              (cdkDragEnded)="dragEnded(todo, $event)"
-              [todo]="todo"
-              [today]="today()"
-              [isOpen]="todo.id === openTodoId()"
-              [listName]="listNameOf(todo)"
-              [isDraggable]="canReorder()"
-              (toggled)="toggle(todo, $event)"
-              (opened)="opened.emit(todo.id)"
-            />
+      <div cdkDropListGroup>
+        @for (group of groups(); track group.key) {
+          @if (group.section; as section) {
+            <div class="pane__section" [attr.data-testid]="'section-' + section.name">
+              <button
+                type="button"
+                class="pane__fold"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-expanded]="!section.isFolded"
+                [attr.aria-label]="(section.isFolded ? 'Show ' : 'Hide ') + section.name"
+                [attr.data-testid]="'fold-' + section.name"
+                (click)="sectionFolded.emit(section)"
+              >
+                <pebble-icon [name]="section.isFolded ? 'chevron-right' : 'chevron-down'" />
+              </button>
+              <h2 class="pane__group-heading pane__section-name">{{ section.name }}</h2>
+              <span class="pane__section-count">{{ group.todos.length }}</span>
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                [attr.aria-label]="'Section actions for ' + section.name"
+                [attr.data-testid]="'section-actions-' + section.name"
+                [pebbleMenuTrigger]="sectionMenu"
+              >
+                <pebble-icon name="dots" />
+              </button>
+              <ng-template #sectionMenu>
+                <pebble-menu>
+                  <button type="button" pebble-menu-item icon="pencil" (triggered)="sectionRenamed.emit(section)">
+                    Rename section…
+                  </button>
+                  <button
+                    type="button"
+                    pebble-menu-item
+                    icon="arrow-up"
+                    (triggered)="sectionMoved.emit({ section, by: -1 })"
+                  >
+                    Move up
+                  </button>
+                  <button
+                    type="button"
+                    pebble-menu-item
+                    icon="arrow-down"
+                    (triggered)="sectionMoved.emit({ section, by: 1 })"
+                  >
+                    Move down
+                  </button>
+                  <pebble-menu-divider />
+                  <button type="button" pebble-menu-item icon="trash" (triggered)="sectionDeleted.emit(section)">
+                    Delete section…
+                  </button>
+                </pebble-menu>
+              </ng-template>
+            </div>
+          } @else if (group.heading; as heading) {
+            <h2 class="pane__group-heading" [attr.data-testid]="'group-' + group.key">{{ heading }}</h2>
           }
-        </div>
-      }
+          <div
+            class="pane__list"
+            [class.pane__list--section]="group.section"
+            role="list"
+            cdkDropList
+            [cdkDropListData]="group.todos"
+            [cdkDropListSortingDisabled]="!canReorder()"
+            (cdkDropListDropped)="drop($event, group)"
+            [attr.data-testid]="group.key === 'all' ? 'todo-rows' : 'todo-rows-' + (group.section?.name ?? group.key)"
+          >
+            @for (todo of group.section?.isFolded ? [] : group.todos; track todo.id) {
+              <app-todo-row
+                role="listitem"
+                cdkDrag
+                [cdkDragData]="todo"
+                (cdkDragEnded)="dragEnded(todo, $event)"
+                [todo]="todo"
+                [today]="today()"
+                [isOpen]="todo.id === openTodoId()"
+                [listName]="listNameOf(todo)"
+                [isDraggable]="canReorder()"
+                (toggled)="toggle(todo, $event)"
+                (opened)="opened.emit(todo.id)"
+              />
+            }
+          </div>
+        }
+      </div>
     }
 
     @if (done().length > 0) {

@@ -29,6 +29,7 @@
       [lists]="lists()"
       [list]="currentList()"
       [tag]="currentTag()"
+      [sections]="sections()"
       [openTodoId]="openTodoId()"
       [canReorder]="canReorder()"
       [today]="today()"
@@ -45,6 +46,12 @@
       (synced)="syncCurrent()"
       (tagRenamed)="renameTag()"
       (tagDeleted)="deleteTag()"
+      (sectionAdded)="addSection()"
+      (sectionRenamed)="renameSection($event)"
+      (sectionFolded)="foldSection($event)"
+      (sectionMoved)="moveSection($event)"
+      (sectionDeleted)="deleteSection($event)"
+      (arranged)="arrange($event)"
     />
     @if (openTodo(); as todo) {
       <app-todo-detail

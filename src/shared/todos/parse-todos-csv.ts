@@ -34,7 +34,15 @@ export function parseTodosCsv(text: string, fallbackName: string): ReadonlyArray
       lists.set(name, [...(lists.get(name) ?? []), draft]);
     }
   }
-  return [...lists.entries()].map(([name, todos]: [string, Array<TodoDraft>]): ImportedTodoList => ({ name, todos }));
+  return [...lists.entries()].map(([name, todos]: [string, Array<TodoDraft>]): ImportedTodoList => ({
+    name,
+    sections: [
+      ...new Set<string>(
+        todos.flatMap((todo: TodoDraft): ReadonlyArray<string> => (todo.section === undefined ? [] : [todo.section])),
+      ),
+    ],
+    todos,
+  }));
 }
 
 function toDraft(cell: (name: string) => string): TodoDraft | undefined {
@@ -56,6 +64,7 @@ function toDraft(cell: (name: string) => string): TodoDraft | undefined {
       .split(/[\s,]+/)
       .map((tag: string): string => tag.replace(/^#/, ''))
       .filter(Boolean),
+    section: cell('section') || undefined,
     steps: cell('steps')
       .split(/\r?\n/)
       .map((line: string): string => line.trim())

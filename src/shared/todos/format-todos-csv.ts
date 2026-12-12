@@ -2,6 +2,7 @@ import { escapeCsvCell } from './escape-csv-cell';
 import type { ExportedTodoList } from './exported-todo-list';
 import { formatRepeatCode } from './format-repeat-code';
 import type { Todo } from './todo';
+import type { TodoSection } from './todo-section';
 import type { TodoStep } from './todo-step';
 import { todosCsvColumns } from './todos-csv-columns';
 
@@ -12,10 +13,13 @@ import { todosCsvColumns } from './todos-csv-columns';
  */
 export function formatTodosCsv(lists: ReadonlyArray<ExportedTodoList>): string {
   const lines: Array<string> = [todosCsvColumns.join(',')];
-  for (const { list, todos } of lists) {
+  for (const { list, sections, todos } of lists) {
     for (const todo of [...todos].sort((first: Todo, second: Todo): number => first.order - second.order)) {
+      const section: string =
+        sections?.find((candidate: TodoSection): boolean => candidate.id === todo.sectionId)?.name ?? '';
       const cells: ReadonlyArray<string> = [
         list.name,
+        section,
         todo.title,
         todo.notes,
         todo.due?.date ?? '',

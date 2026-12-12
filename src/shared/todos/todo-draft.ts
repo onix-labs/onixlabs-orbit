@@ -20,4 +20,6 @@ export interface TodoDraft {
   readonly completedAt?: string | undefined;
   readonly tags?: ReadonlyArray<string> | undefined;
   readonly steps?: ReadonlyArray<TodoStepDraft> | undefined;
+  /** The name of the section it sits under, when a list is imported with its sections. */
+  readonly section?: string | undefined;
 }

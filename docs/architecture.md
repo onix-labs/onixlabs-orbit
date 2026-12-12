@@ -550,7 +550,11 @@ weeks on chosen weekdays, months or years on the day or on its weekday of the mo
 Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative
 patterns and end-date ranges. The sidebar lists the tags on open to-dos; a tag
 shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
-`todos:delete-tag`).
+`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today it becomes
+due today, onto Flagged it is flagged. A list can have sections (`todo_sections`, `todos.section_id`,
+Orbit's own, not synced): added, renamed, folded and moved up or down from their menus, with to-dos
+dragged between them. They travel in JSON exports, as a `section` column in CSV and as `##`
+headings in Markdown.
 
 ## Notes
 

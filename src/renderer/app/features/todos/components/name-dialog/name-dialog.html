@@ -1,0 +1,16 @@
+<pebble-dialog [heading]="data.heading" (closeRequested)="close()">
+  <form [formGroup]="form" (ngSubmit)="save()">
+    <pebble-text-field [label]="data.label" formControlName="name" data-testid="name-dialog-field" />
+  </form>
+  <button type="button" pebble-button pebbleDialogActions (click)="close()">Cancel</button>
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    [variant]="primary"
+    data-testid="name-dialog-confirm"
+    (click)="save()"
+  >
+    {{ data.confirmLabel }}
+  </button>
+</pebble-dialog>

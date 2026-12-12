@@ -14,6 +14,7 @@ interface DraftInProgress {
   title: string;
   isDone: boolean;
   details: string;
+  section: string | undefined;
   steps: Array<TodoStepDraft>;
   notes: Array<string>;
 }
@@ -21,13 +22,17 @@ interface DraftInProgress {
 /** A list being read. */
 interface ListInProgress {
   readonly name: string;
+  /** The heading level that started it; none for to-dos before any heading. */
+  readonly level: number;
+  readonly sections: Array<string>;
   readonly todos: Array<DraftInProgress>;
 }
 
 /**
  * Reads Markdown checklists: Orbit's own export, or any notes with `- [ ]` items, `-`, `*` or `1.`
  * bullets, or plain lines (as when a list is pasted from another app). `#` headings start a new
- * list; indented items are steps of the item above, and indented `>` lines its notes.
+ * list, and deeper headings under one start a section of it; indented items are steps of the item
+ * above, and indented `>` lines its notes.
  * @param text The file's text.
  * @param fallbackName The list name for items before the first heading.
  * @param importedAt When, as an ISO 8601 instant: the completion time of ticked items that carry none.
@@ -40,19 +45,27 @@ export function parseTodosMarkdown(
 ): ReadonlyArray<ImportedTodoList> {
   const lists: Array<ListInProgress> = [];
   let current: ListInProgress | undefined = undefined;
+  let section: string | undefined = undefined;
   for (const rawLine of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line: string = rawLine.replace(/\t/g, '    ');
     if (line.trim() === '' || /^\s*(```|---|\*\*\*)\s*$/.test(line)) {
       continue;
     }
-    const heading: RegExpExecArray | null = /^#{1,6}\s+(.+?)\s*#*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      current = { name: heading[1].trim(), todos: [] };
-      lists.push(current);
+    const heading: RegExpExecArray | null = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+    if (heading?.[2] !== undefined) {
+      const level: number = heading[1]?.length ?? 1;
+      if (current !== undefined && current.level > 0 && level > current.level) {
+        section = heading[2].trim();
+        current.sections.push(section);
+      } else {
+        current = { name: heading[2].trim(), level, sections: [], todos: [] };
+        section = undefined;
+        lists.push(current);
+      }
       continue;
     }
     if (current === undefined) {
-      current = { name: fallbackName, todos: [] };
+      current = { name: fallbackName, level: 0, sections: [], todos: [] };
       lists.push(current);
     }
     const isIndented: boolean = /^\s{2,}/.test(line);
@@ -75,6 +88,7 @@ export function parseTodosMarkdown(
         title: (details?.[1] ?? body).trim(),
         isDone,
         details: details?.[2] ?? '',
+        section,
         steps: [],
         notes: [],
       });
@@ -84,6 +98,7 @@ export function parseTodosMarkdown(
     .filter((list: ListInProgress): boolean => list.todos.length > 0)
     .map((list: ListInProgress): ImportedTodoList => ({
       name: list.name,
+      sections: [...new Set<string>(list.sections)],
       todos: list.todos
         .map((item: DraftInProgress): TodoDraft | undefined => toDraft(item, importedAt))
         .filter((draft: TodoDraft | undefined): draft is TodoDraft => draft !== undefined),
@@ -119,6 +134,7 @@ function toDraft(item: DraftInProgress, importedAt: string): TodoDraft | undefin
     completedAt: fields.get('completed') ?? doneAt,
     tags: (fields.get('tags') ?? '').split(/\s+/).filter(Boolean),
     steps: item.steps,
+    section: item.section,
   };
   // Details another app wrote in braces may not be Orbit's; the title and steps are kept anyway.
   const checked: ZodSafeParseResult<TodoDraft> = todoDraftSchema.safeParse(candidate);
@@ -126,5 +142,5 @@ function toDraft(item: DraftInProgress, importedAt: string): TodoDraft | undefin
     return checked.data;
   }
   const title: string = item.details === '' ? item.title : `${item.title} {${item.details}}`;
-  return { title, notes: candidate.notes, steps: item.steps, completedAt: doneAt };
+  return { title, notes: candidate.notes, steps: item.steps, completedAt: doneAt, section: item.section };
 }

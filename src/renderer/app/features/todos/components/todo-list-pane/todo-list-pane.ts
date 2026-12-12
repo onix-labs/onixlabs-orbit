@@ -1,4 +1,4 @@
-import { CdkDrag, type CdkDragDrop, type CdkDragEnd, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, type CdkDragDrop, type CdkDragEnd, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -42,14 +42,18 @@ import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSection } from '@shared/todos/todo-section';
 import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
+import type { SectionMove } from '../../models/section-move';
+import type { TodoArrangement } from '../../models/todo-arrangement';
 import type { TodoDrop } from '../../models/todo-drop';
 import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
 import { describeDue } from '../../utils/describe-due';
+import { groupBySection } from '../../utils/group-by-section';
 import { groupOverdue } from '../../utils/group-overdue';
 import { todoDropTargetOf } from '../../utils/todo-drop-target-of';
 import { TodoRow } from '../todo-row/todo-row';
@@ -66,6 +70,7 @@ import type { QuickAddControls } from './quick-add-controls';
     ReactiveFormsModule,
     CdkDrag,
     CdkDropList,
+    CdkDropListGroup,
     Button,
     Chip,
     EmptyState,
@@ -92,6 +97,8 @@ export class TodoListPane {
   public readonly lists: InputSignal<ReadonlyArray<TodoListSummary>> = input<ReadonlyArray<TodoListSummary>>([]);
   /** The list showing; none for a smart list. */
   public readonly list: InputSignal<TodoListSummary | undefined> = input<TodoListSummary | undefined>(undefined);
+  /** The list's sections, in order; none outside a list. */
+  public readonly sections: InputSignal<ReadonlyArray<TodoSection>> = input<ReadonlyArray<TodoSection>>([]);
   /** The tag showing on its own; none otherwise. */
   public readonly tag: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly openTodoId: InputSignal<TodoId | undefined> = input<TodoId | undefined>(undefined);
@@ -111,6 +118,13 @@ export class TodoListPane {
   public readonly exported: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
   public readonly synced: OutputEmitterRef<void> = output();
   public readonly tagRenamed: OutputEmitterRef<void> = output();
+  public readonly sectionAdded: OutputEmitterRef<void> = output();
+  public readonly sectionRenamed: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  public readonly sectionFolded: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  public readonly sectionMoved: OutputEmitterRef<SectionMove> = output<SectionMove>();
+  public readonly sectionDeleted: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  /** A row dragged to a place in a list with sections. */
+  public readonly arranged: OutputEmitterRef<TodoArrangement> = output<TodoArrangement>();
   public readonly tagDeleted: OutputEmitterRef<void> = output();
 
   protected readonly formats: typeof TodoFileFormat = TodoFileFormat;
@@ -125,8 +139,12 @@ export class TodoListPane {
     (): TodoListLink | undefined => this.list()?.link,
   );
   protected readonly groups: Signal<ReadonlyArray<TodoGroup>> = computed<ReadonlyArray<TodoGroup>>(
-    (): ReadonlyArray<TodoGroup> =>
-      this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }],
+    (): ReadonlyArray<TodoGroup> => {
+      if (this.list() !== undefined && this.sections().length > 0) {
+        return groupBySection(this.todos(), this.sections());
+      }
+      return this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }];
+    },
   );
   /** What quick add has understood so far, shown as chips under the field. */
   protected readonly preview: Signal<ReadonlyArray<string>>;
@@ -181,8 +199,13 @@ export class TodoListPane {
     this.completion.emit({ todoId: todo.id, isCompleted });
   }
 
-  protected drop(event: CdkDragDrop<ReadonlyArray<Todo>>): void {
-    if (event.previousContainer === event.container && this.canReorder()) {
+  protected drop(event: CdkDragDrop<ReadonlyArray<Todo>, ReadonlyArray<Todo>, Todo>, group: TodoGroup): void {
+    if (!this.canReorder()) {
+      return;
+    }
+    if (this.sections().length > 0) {
+      this.arranged.emit({ todoId: event.item.data.id, sectionId: group.section?.id, index: event.currentIndex });
+    } else if (event.previousContainer === event.container) {
       this.reordered.emit({ from: event.previousIndex, to: event.currentIndex });
     }
   }

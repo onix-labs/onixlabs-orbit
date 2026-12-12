@@ -1,3 +1,4 @@
+import type { DialogRef } from '@angular/cdk/dialog';
 import { DOCUMENT } from '@angular/common';
 import {
   type AfterViewInit,
@@ -33,19 +34,25 @@ import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSection } from '@shared/todos/todo-section';
+import { firstValueFrom } from 'rxjs';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
 
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 
 import { ImportRemoteDialog } from '../../components/import-remote-dialog/import-remote-dialog';
 import { ListSettingsDialog } from '../../components/list-settings-dialog/list-settings-dialog';
+import { NameDialog } from '../../components/name-dialog/name-dialog';
 import { RenameTagDialog } from '../../components/rename-tag-dialog/rename-tag-dialog';
 import { TodoDetail } from '../../components/todo-detail/todo-detail';
 import { TodoListPane } from '../../components/todo-list-pane/todo-list-pane';
 import { TodoSidebar } from '../../components/todo-sidebar/todo-sidebar';
 import type { ImportRemoteData } from '../../models/import-remote-data';
 import type { ListSettingsData } from '../../models/list-settings-data';
+import type { NameDialogData } from '../../models/name-dialog-data';
 import type { RenameTagData } from '../../models/rename-tag-data';
+import type { SectionMove } from '../../models/section-move';
+import type { TodoArrangement } from '../../models/todo-arrangement';
 import type { ReorderMove } from '../../models/reorder-move';
 import { smartListEntries } from '../../models/smart-list-entries';
 import type { SmartListEntry } from '../../models/smart-list-entry';
@@ -79,6 +86,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly counts: Signal<SmartListCounts>;
   protected readonly tags: Signal<ReadonlyArray<string>>;
   protected readonly currentTag: Signal<string | undefined>;
+  protected readonly sections: Signal<ReadonlyArray<TodoSection>>;
   protected readonly selection: Signal<TodoQuery>;
   protected readonly openTodos: Signal<ReadonlyArray<Todo>>;
   protected readonly doneTodos: Signal<ReadonlyArray<Todo>>;
@@ -109,6 +117,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     this.counts = store.counts;
     this.tags = store.tags;
     this.currentTag = store.currentTag;
+    this.sections = store.sections;
     this.selection = store.selection;
     this.openTodos = store.openTodos;
     this.doneTodos = store.doneTodos;
@@ -277,6 +286,75 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
         await this.store.deleteTag(tag);
       });
     }
+  }
+
+  protected async addSection(): Promise<void> {
+    const name: string | undefined = await this.askName({
+      heading: 'New section',
+      label: 'Name',
+      name: '',
+      confirmLabel: 'Add section',
+    });
+    if (name !== undefined) {
+      await this.attempt('Orbit couldn’t add that section.', async (): Promise<void> => {
+        await this.store.addSection(name);
+      });
+    }
+  }
+
+  protected async renameSection(section: TodoSection): Promise<void> {
+    const name: string | undefined = await this.askName({
+      heading: 'Rename section',
+      label: 'Name',
+      name: section.name,
+      confirmLabel: 'Rename',
+    });
+    if (name !== undefined && name !== section.name) {
+      await this.attempt('Orbit couldn’t rename that section.', async (): Promise<void> => {
+        await this.store.renameSection(section.id, name);
+      });
+    }
+  }
+
+  protected async foldSection(section: TodoSection): Promise<void> {
+    await this.attempt('Orbit couldn’t fold that section.', async (): Promise<void> => {
+      await this.store.toggleSection(section);
+    });
+  }
+
+  protected async moveSection(move: SectionMove): Promise<void> {
+    await this.attempt('Orbit couldn’t move that section.', async (): Promise<void> => {
+      await this.store.moveSection(move);
+    });
+  }
+
+  protected async deleteSection(section: TodoSection): Promise<void> {
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Delete the section “${section.name}”?`,
+      message: 'Its to-dos stay in the list, above the other sections.',
+      confirmLabel: 'Delete section',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.attempt('Orbit couldn’t delete that section.', async (): Promise<void> => {
+        await this.store.deleteSection(section.id);
+      });
+    }
+  }
+
+  protected async arrange(arrangement: TodoArrangement): Promise<void> {
+    await this.attempt('Orbit couldn’t save the new order.', async (): Promise<void> => {
+      await this.store.arrange(arrangement);
+    });
+  }
+
+  private async askName(data: NameDialogData): Promise<string | undefined> {
+    const ref: DialogRef<string, NameDialog> = this.dialogs.open<string, NameDialogData, NameDialog>(NameDialog, {
+      data,
+      label: data.heading,
+      width: '26rem',
+    });
+    return firstValueFrom(ref.closed);
   }
 
   protected importService(): void {

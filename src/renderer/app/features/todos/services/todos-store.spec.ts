@@ -1,6 +1,7 @@
 import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoSection } from '@shared/todos/todo-section';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import { addDays } from '@shared/todos/add-days';
 import { localDateOf } from '@shared/todos/local-date-of';
@@ -165,6 +166,24 @@ describe('TodosStore', (): void => {
     await store.drop({ todoId: bread.id, target: { smartList: SmartListKind.Flagged } });
 
     expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.isFlagged).toBe(true);
+  });
+
+  it('adds sections to the list showing, files a to-do under one, and keeps the order', async (): Promise<void> => {
+    await store.select({ listId: store.lists()[1]?.id });
+    await store.addSection('Bakery');
+    await store.addSection('Dairy');
+    const [bakery, dairy]: ReadonlyArray<TodoSection> = store.sections();
+    const bread: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Bread') ?? never();
+
+    await store.arrange({ todoId: bread.id, sectionId: bakery?.id, index: 0 });
+
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.sectionId).toBe(bakery?.id);
+    await store.moveSection({ section: dairy ?? never(), by: -1 });
+    expect(store.sections().map((section: TodoSection): string => section.name)).toEqual(['Dairy', 'Bakery']);
+    await store.toggleSection(bakery ?? never());
+    expect(store.sections().find((section: TodoSection): boolean => section.id === bakery?.id)?.isFolded).toBe(true);
+    await store.deleteSection(bakery?.id ?? never());
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.sectionId).toBeUndefined();
   });
 
   it('reloads when the main process says something changed', async (): Promise<void> => {

@@ -190,3 +190,32 @@ test('drags a to-do onto another list, and onto Today to make it due today', asy
     await orbit.dispose();
   }
 });
+
+test('adds a section, drags a to-do into it, and keeps it folded across a restart', async (): Promise<void> => {
+  const first: OrbitApp = await OrbitApp.launch();
+  await openList(first.window, 'To-dos');
+  await quickAdd(first.window, 'Buy stamps');
+  await first.window.getByTestId('list-actions').click();
+  await first.window.getByTestId('add-section').click();
+  await first.window.getByTestId('name-dialog-field').locator('input').fill('Errands');
+  await first.window.getByTestId('name-dialog-confirm').click();
+  await expect(first.window.getByTestId('section-Errands')).toBeVisible();
+
+  await drag(first.window, first.window.getByTestId('todo-Buy stamps'), first.window.getByTestId('todo-rows-Errands'));
+  await expect(first.window.getByTestId('todo-rows-Errands')).toContainText('Buy stamps');
+
+  await first.window.getByTestId('fold-Errands').click();
+  await expect(first.window.getByTestId('todo-rows-Errands').getByTestId('todo-Buy stamps')).toHaveCount(0);
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await openList(second.window, 'To-dos');
+    await expect(second.window.getByTestId('section-Errands')).toBeVisible();
+    await expect(second.window.getByTestId('todo-rows-Errands').getByTestId('todo-Buy stamps')).toHaveCount(0);
+    await second.window.getByTestId('fold-Errands').click();
+    await expect(second.window.getByTestId('todo-rows-Errands')).toContainText('Buy stamps');
+  } finally {
+    await second.dispose();
+  }
+});

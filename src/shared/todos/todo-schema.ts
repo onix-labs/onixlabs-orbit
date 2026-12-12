@@ -7,6 +7,7 @@ import { todoDueSchema } from './todo-due-schema';
 import { todoIdSchema } from './todo-id-schema';
 import { todoListIdSchema } from './todo-list-id-schema';
 import { TodoPriority } from './todo-priority';
+import { todoSectionIdSchema } from './todo-section-id-schema';
 import { todoStepSchema } from './todo-step-schema';
 import { todoTagSchema } from './todo-tag-schema';
 
@@ -16,6 +17,7 @@ import { todoTagSchema } from './todo-tag-schema';
 export const todoSchema: ZodType<Todo> = z.strictObject({
   id: todoIdSchema,
   listId: todoListIdSchema,
+  sectionId: todoSectionIdSchema.optional(),
   title: z.string().max(1000),
   notes: z.string().max(100_000),
   due: todoDueSchema.optional(),

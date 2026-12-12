@@ -11,6 +11,8 @@ import type { Migration } from '../storage/migration';
  * - `todo_remote_items.base` is the to-do's fields as Orbit and the service last agreed on them, so
  *   a sync can tell which side changed a field without comparing two computers' clocks.
  * - `todos.start_date` is the day a to-do becomes relevant; it is Orbit's own and never synced.
+ * - `todo_sections` are headings inside a list, and `todos.section_id` the one a to-do sits under;
+ *   both are Orbit's own and never synced.
  */
 export const todosMigrations: ReadonlyArray<Migration> = [
   {
@@ -94,5 +96,22 @@ export const todosMigrations: ReadonlyArray<Migration> = [
     version: 403,
     description: 'To-dos: the day each to-do becomes relevant',
     statements: ['ALTER TABLE todos ADD COLUMN start_date TEXT'],
+  },
+  {
+    version: 404,
+    description: 'To-dos: sections inside a list',
+    statements: [
+      `CREATE TABLE todo_sections (
+        id TEXT PRIMARY KEY,
+        list_id TEXT NOT NULL REFERENCES todo_lists (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_order REAL NOT NULL,
+        is_folded INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      'CREATE INDEX todo_sections_by_list ON todo_sections (list_id, sort_order)',
+      'ALTER TABLE todos ADD COLUMN section_id TEXT',
+    ],
   },
 ];

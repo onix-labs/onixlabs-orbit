@@ -23,4 +23,5 @@ export const todoDraftSchema: ZodType<TodoDraft> = z.strictObject({
   completedAt: z.iso.datetime({ offset: true }).optional(),
   tags: z.array(todoTagSchema).max(50).optional(),
   steps: z.array(todoStepDraftSchema).max(500).optional(),
+  section: z.string().trim().min(1).max(200).optional(),
 });

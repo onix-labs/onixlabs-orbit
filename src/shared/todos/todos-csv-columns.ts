@@ -4,6 +4,7 @@
  */
 export const todosCsvColumns: ReadonlyArray<string> = [
   'list',
+  'section',
   'title',
   'notes',
   'due_date',

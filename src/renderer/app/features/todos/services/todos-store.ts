@@ -20,6 +20,8 @@ import type { TodoList } from '@shared/todos/todo-list';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionId } from '@shared/todos/todo-section-id';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
 import type { TodoSyncService } from '@shared/todos/todo-sync-service';
 import type { TodosOverview } from '@shared/todos/todos-overview';
@@ -31,7 +33,11 @@ import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import type { ReorderMove } from '../models/reorder-move';
 import { smartListEntries } from '../models/smart-list-entries';
 import type { SmartListEntry } from '../models/smart-list-entry';
+import type { SectionMove } from '../models/section-move';
+import type { TodoArrangement } from '../models/todo-arrangement';
 import type { TodoDrop } from '../models/todo-drop';
+import type { TodoGroup } from '../models/todo-group';
+import { groupBySection } from '../utils/group-by-section';
 
 const noCounts: SmartListCounts = { today: 0, overdue: 0, upcoming: 0, flagged: 0, completed: 0, anytime: 0, all: 0 };
 
@@ -87,6 +93,15 @@ export class TodosStore {
   public readonly currentSmartList: Signal<SmartListEntry | undefined> = computed<SmartListEntry | undefined>(
     (): SmartListEntry | undefined =>
       smartListEntries.find((entry: SmartListEntry): boolean => entry.kind === this.selectionState().smartList),
+  );
+  /** The sections of the list showing, in order. */
+  public readonly sections: Signal<ReadonlyArray<TodoSection>> = computed<ReadonlyArray<TodoSection>>(
+    (): ReadonlyArray<TodoSection> => {
+      const listId: TodoListId | undefined = this.selectionState().listId;
+      return (this.overviewState()?.sections ?? [])
+        .filter((section: TodoSection): boolean => section.listId === listId)
+        .sort((first: TodoSection, second: TodoSection): number => first.order - second.order);
+    },
   );
   /** The tag showing on its own, from the sidebar's tag list. */
   public readonly currentTag: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
@@ -321,6 +336,81 @@ export class TodosStore {
     if (changes !== undefined) {
       await this.update(drop.todoId, changes);
     }
+  }
+
+  public async addSection(name: string): Promise<void> {
+    const listId: TodoListId | undefined = this.selectionState().listId;
+    if (listId !== undefined && name.trim() !== '') {
+      await this.bridge.todos.createSection({ listId, name: name.trim() });
+      await this.refresh();
+    }
+  }
+
+  public async renameSection(sectionId: TodoSectionId, name: string): Promise<void> {
+    await this.bridge.todos.updateSection({ sectionId, name });
+    await this.refresh();
+  }
+
+  public async toggleSection(section: TodoSection): Promise<void> {
+    await this.bridge.todos.updateSection({ sectionId: section.id, isFolded: !section.isFolded });
+    await this.refresh();
+  }
+
+  /** Deletes a section; its to-dos move up, out of any section. */
+  public async deleteSection(sectionId: TodoSectionId): Promise<void> {
+    await this.bridge.todos.deleteSection({ sectionId });
+    await this.refresh();
+  }
+
+  /** Moves a section up (-1) or down (1) among the list's sections. */
+  public async moveSection(move: SectionMove): Promise<void> {
+    const order: Array<TodoSection> = [...this.sections()];
+    const from: number = order.findIndex((section: TodoSection): boolean => section.id === move.section.id);
+    const to: number = from + move.by;
+    const [moved]: Array<TodoSection> = order.splice(from, 1);
+    if (moved === undefined || to < 0 || to > order.length) {
+      return;
+    }
+    order.splice(to, 0, moved);
+    await this.bridge.todos.reorderSections({
+      sectionIds: order.map((section: TodoSection): TodoSectionId => section.id),
+    });
+    await this.refresh();
+  }
+
+  /**
+   * Puts a to-do at a place under a section (or above them all), in a list with sections: it joins
+   * that section, and the list's order follows what shows.
+   */
+  public async arrange(arrangement: TodoArrangement): Promise<void> {
+    const moved: Todo | undefined = this.openTodos().find((todo: Todo): boolean => todo.id === arrangement.todoId);
+    if (moved === undefined || !this.canReorder()) {
+      return;
+    }
+    const groups: ReadonlyArray<Array<Todo>> = groupBySection(
+      this.openTodos().filter((todo: Todo): boolean => todo.id !== moved.id),
+      this.sections(),
+    ).map((group: TodoGroup): Array<Todo> => [...group.todos]);
+    const sectionIndex: number =
+      arrangement.sectionId === undefined
+        ? 0
+        : this.sections().findIndex((section: TodoSection): boolean => section.id === arrangement.sectionId) + 1;
+    const target: Array<Todo> | undefined = groups[sectionIndex];
+    if (target === undefined) {
+      return;
+    }
+    target.splice(Math.max(0, Math.min(target.length, arrangement.index)), 0, {
+      ...moved,
+      sectionId: arrangement.sectionId,
+    });
+    const ordered: ReadonlyArray<Todo> = [...groups.flat(), ...this.doneTodos()];
+    // Shown at once, so the row doesn't jump back while the main process saves.
+    this.todosState.set(ordered.map((todo: Todo, index: number): Todo => ({ ...todo, order: index })));
+    if (moved.sectionId !== arrangement.sectionId) {
+      await this.bridge.todos.updateTodo({ todoId: moved.id, changes: { sectionId: arrangement.sectionId ?? null } });
+    }
+    await this.bridge.todos.reorderTodos({ todoIds: ordered.map((todo: Todo): TodoId => todo.id) });
+    await this.refresh();
   }
 
   /** Moves an open to-do within the list showing; done ones keep their places after. */
