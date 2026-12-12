@@ -21,6 +21,7 @@ import { deleteNotebookContract } from '@shared/ipc/contracts/delete-notebook-co
 import { emptyTrashContract } from '@shared/ipc/contracts/empty-trash-contract';
 import { exportNoteContract } from '@shared/ipc/contracts/export-note-contract';
 import { exportNotesContract } from '@shared/ipc/contracts/export-notes-contract';
+import { printNoteContract } from '@shared/ipc/contracts/print-note-contract';
 import { findNoteContract } from '@shared/ipc/contracts/find-note-contract';
 import { getNoteContract } from '@shared/ipc/contracts/get-note-contract';
 import { getRevisionContract } from '@shared/ipc/contracts/get-revision-contract';
@@ -117,6 +118,7 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const importNotes: Invoker<ImportNotesRequest, ImportResult | undefined> = createInvoker(port, importNotesContract);
   const exportNotes: Invoker<ExportNotesRequest, ExportResult | undefined> = createInvoker(port, exportNotesContract);
   const exportNote: Invoker<ExportNoteRequest, ExportResult | undefined> = createInvoker(port, exportNoteContract);
+  const printNote: Invoker<NoteRequest, boolean> = createInvoker(port, printNoteContract);
   const onNotesChanged: Subscriber<NotesChanged> = createSubscriber(port, notesChangedContract);
   const getMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, getNotesMirrorContract);
   const chooseMirrorFolder: Invoker<undefined, NotesMirrorStatus> = createInvoker(
@@ -166,6 +168,7 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     importNotes: async (request: ImportNotesRequest): Promise<ImportResult | undefined> => importNotes(request),
     exportNotes: async (request: ExportNotesRequest): Promise<ExportResult | undefined> => exportNotes(request),
     exportNote: async (request: ExportNoteRequest): Promise<ExportResult | undefined> => exportNote(request),
+    printNote: async (request: NoteRequest): Promise<boolean> => printNote(request),
     onChanged: (listener: NotesChangedListener): Unsubscribe => onNotesChanged(listener),
     getMirror: async (): Promise<NotesMirrorStatus> => getMirror(undefined),
     chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),

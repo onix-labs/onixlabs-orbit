@@ -130,6 +130,12 @@ describe('NotesStore', (): void => {
     expect(store.draft()?.body()).toContain('- [x] Paste images straight in');
   });
 
+  it('saves the open note before printing it', async (): Promise<void> => {
+    store.edit({ body: '# Welcome to Notes\n\nPrinted as typed' });
+    await store.printNote();
+    expect(bridge.notes.requests.slice(-2)).toEqual(['updateNote', 'printNote']);
+  });
+
   function never(): never {
     throw new Error('Missing test data.');
   }

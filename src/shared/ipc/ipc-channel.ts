@@ -66,6 +66,7 @@ export enum IpcChannel {
   NotesImport = 'notes:import-notes',
   NotesExport = 'notes:export-notes',
   NotesExportNote = 'notes:export-note',
+  NotesPrintNote = 'notes:print-note',
   NotesChanged = 'notes:changed',
   NotesGetMirror = 'notes:get-mirror',
   NotesChooseMirrorFolder = 'notes:choose-mirror-folder',

@@ -11,7 +11,7 @@ import type { ImportResult } from '@shared/notes/import-result';
 import type { ImportSource } from '@shared/notes/import-source';
 import type { ListNotesRequest } from '@shared/notes/list-notes-request';
 import type { Note } from '@shared/notes/note';
-import type { NoteExportFormat } from '@shared/notes/note-export-format';
+import { NoteExportFormat } from '@shared/notes/note-export-format';
 import type { NoteId } from '@shared/notes/note-id';
 import type { NoteLink } from '@shared/notes/note-link';
 import type { NoteRevision } from '@shared/notes/note-revision';
@@ -431,10 +431,27 @@ export class NotesStore {
     try {
       const result: ExportResult | undefined = await this.bridge.notes.exportNote({ id: note.id, format });
       if (result !== undefined) {
-        this.toasts.show('Exported the note.', Intent.Success);
+        this.toasts.show(
+          format === NoteExportFormat.Pdf ? 'Saved the note as a PDF.' : 'Exported the note.',
+          Intent.Success,
+        );
       }
     } catch {
       this.toasts.show('The note could not be exported.', Intent.Danger);
+    }
+  }
+
+  /** Opens the system's print dialog for the open note, as it is now. */
+  public async printNote(): Promise<void> {
+    const note: Note | undefined = this.openNote();
+    if (note === undefined) {
+      return;
+    }
+    await this.openDraft()?.flush(false);
+    try {
+      await this.bridge.notes.printNote({ id: note.id });
+    } catch {
+      this.toasts.show('The note could not be printed.', Intent.Danger);
     }
   }
 

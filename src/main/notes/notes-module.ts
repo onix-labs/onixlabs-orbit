@@ -20,6 +20,7 @@ import { NodeNoteFiles } from './files/node-note-files';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { notesMigrations } from './notes-migrations';
+import { ElectronNotePrinter } from './printing/electron-note-printer';
 import { NotesHandlers } from './notes-handlers';
 import { MirrorStore } from './mirror/mirror-store';
 import { NotesMirror } from './mirror/notes-mirror';
@@ -73,7 +74,14 @@ export class NotesModule extends FeatureModule {
       dialogs,
       files,
       new NoteImporter(files, notes, notebooks, attachments, clock),
-      new NoteExporter(files, notes, notebooks, attachments, new NoteMarkdown()),
+      new NoteExporter(
+        files,
+        notes,
+        notebooks,
+        attachments,
+        new NoteMarkdown(),
+        new ElectronNotePrinter(files, join(folder, 'print')),
+      ),
       new ZipArchive(files),
       service,
       notifier,

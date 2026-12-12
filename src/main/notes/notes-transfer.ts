@@ -62,10 +62,7 @@ export class NotesTransfer {
   }
 
   public async exportNote(id: NoteId, format: NoteExportFormat, senderId: number): Promise<ExportResult | undefined> {
-    const note: Note | undefined = await this.service.getNote(id);
-    if (note === undefined) {
-      throw new NotesError('There is no such note.');
-    }
+    const note: Note = await this.noteOf(id);
     const file: string | undefined = await this.dialogs.chooseExportFile(senderId, safeFileName(note.title), format);
     if (file === undefined) {
       return undefined;
@@ -73,6 +70,19 @@ export class NotesTransfer {
     const result: ExportResult = await this.exporter.exportNote(note, file, format);
     this.dialogs.reveal(result.path);
     return result;
+  }
+
+  /** Opens the system's print dialog for a note, laid out as its PDF is. */
+  public async printNote(id: NoteId): Promise<void> {
+    await this.exporter.printNote(await this.noteOf(id));
+  }
+
+  private async noteOf(id: NoteId): Promise<Note> {
+    const note: Note | undefined = await this.service.getNote(id);
+    if (note === undefined) {
+      throw new NotesError('There is no such note.');
+    }
+    return note;
   }
 
   private async importArchive(archive: string): Promise<ImportResult> {

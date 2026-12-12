@@ -6,7 +6,7 @@ import {
   shell,
   webContents,
 } from 'electron';
-import type { SaveDialogReturnValue, WebContents } from 'electron';
+import type { FileFilter, SaveDialogReturnValue, WebContents } from 'electron';
 
 import { NoteExportFormat } from '@shared/notes/note-export-format';
 
@@ -60,15 +60,11 @@ export class ElectronNotesDialogs extends NotesDialogs {
     suggestedName: string,
     format: NoteExportFormat,
   ): Promise<string | undefined> {
-    const extension: string = format === NoteExportFormat.Html ? 'html' : 'md';
+    const filter: FileFilter = this.filterFor(format);
     const options: Electron.SaveDialogOptions = {
-      title: 'Export note',
-      defaultPath: `${suggestedName}.${extension}`,
-      filters: [
-        format === NoteExportFormat.Html
-          ? { name: 'Web page', extensions: ['html'] }
-          : { name: 'Markdown', extensions: ['md'] },
-      ],
+      title: format === NoteExportFormat.Pdf ? 'Save note as PDF' : 'Export note',
+      defaultPath: `${suggestedName}.${filter.extensions[0] ?? 'md'}`,
+      filters: [filter],
     };
     const window: BrowserWindow | undefined = this.windowOf(senderId);
     const result: SaveDialogReturnValue =
@@ -78,6 +74,17 @@ export class ElectronNotesDialogs extends NotesDialogs {
 
   public reveal(path: string): void {
     shell.showItemInFolder(path);
+  }
+
+  private filterFor(format: NoteExportFormat): FileFilter {
+    switch (format) {
+      case NoteExportFormat.Html:
+        return { name: 'Web page', extensions: ['html'] };
+      case NoteExportFormat.Pdf:
+        return { name: 'PDF', extensions: ['pdf'] };
+      case NoteExportFormat.Markdown:
+        return { name: 'Markdown', extensions: ['md'] };
+    }
   }
 
   private async open(senderId: number, options: OpenDialogOptions): Promise<string | undefined> {

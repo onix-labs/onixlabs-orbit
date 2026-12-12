@@ -203,6 +203,10 @@ export class NoteEditor {
     await this.store.exportNote(format);
   }
 
+  protected async print(): Promise<void> {
+    await this.store.printNote();
+  }
+
   protected async move(value: string): Promise<void> {
     const node: NotebookNode | undefined = this.store
       .notebookTree()

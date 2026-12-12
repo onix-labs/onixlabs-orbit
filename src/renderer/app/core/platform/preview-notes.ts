@@ -380,6 +380,11 @@ export class PreviewNotes implements NotesApi {
     return Promise.resolve(undefined);
   }
 
+  public async printNote(request: NoteRequest): Promise<boolean> {
+    this.requests.push('printNote');
+    return Promise.resolve(this.notes.has(request.id));
+  }
+
   public async getMirror(): Promise<NotesMirrorStatus> {
     return Promise.resolve(this.mirror);
   }
