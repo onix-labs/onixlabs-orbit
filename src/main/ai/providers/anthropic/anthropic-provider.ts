@@ -1,6 +1,7 @@
 import { z, type ZodSafeParseResult, type ZodType } from 'zod';
 
 import type { FetchFunction } from '../fetch-function';
+import type { ModelInfo } from '../model-info';
 import { ModelProvider } from '../model-provider';
 import type { ModelRequest } from '../model-request';
 import type { ModelStreamEvent } from '../model-stream-event';
@@ -12,19 +13,29 @@ import { withoutSchemaKeyword } from '../without-schema-keyword';
 import { AnthropicStreamReader } from './anthropic-stream-reader';
 import { toAnthropicMessages } from './to-anthropic-messages';
 
-interface ModelEntry {
-  readonly id: string;
-}
-
 interface ModelList {
-  readonly data: ReadonlyArray<ModelEntry>;
+  readonly data: ReadonlyArray<ModelInfo>;
 }
 
-const modelListSchema: ZodType<ModelList> = z.looseObject({ data: z.array(z.looseObject({ id: z.string() })) });
+const limitSchema: z.ZodOptional<z.ZodNumber> = z.number().int().positive().optional();
+// Anthropic reports each model's context window as `max_input_tokens` and its longest answer as
+// `max_tokens`.
+const modelListSchema: ZodType<ModelList> = z.looseObject({
+  data: z.array(
+    z
+      .looseObject({ id: z.string(), ['max_input_tokens']: limitSchema, ['max_tokens']: limitSchema })
+      .transform((entry: Readonly<Record<string, unknown>> & { readonly id: string }): ModelInfo => ({
+        id: entry.id,
+        contextWindow: typeof entry['max_input_tokens'] === 'number' ? entry['max_input_tokens'] : undefined,
+        maxOutputTokens: typeof entry['max_tokens'] === 'number' ? entry['max_tokens'] : undefined,
+      })),
+  ),
+});
 
 const apiVersion: string = '2026-10-21';
 const officialHost: string = 'api.anthropic.com';
-const maxTokens: number = 64000;
+// The longest answer asked for when the service has not reported the model's own limit.
+const defaultMaxTokens: number = 64000;
 // Models that accept server-side refusal fallbacks; a declined answer is retried on the model
 // Anthropic recommends instead of simply stopping.
 const fallbackModels: ReadonlySet<string> = new Set<string>([
@@ -58,7 +69,7 @@ export class AnthropicProvider extends ModelProvider {
     const useFallbacks: boolean = official && fallbackModels.has(request.model);
     const body: Readonly<Record<string, unknown>> = {
       model: request.model,
-      max_tokens: maxTokens,
+      max_tokens: request.maxOutputTokens ?? defaultMaxTokens,
       system: request.system,
       messages: toAnthropicMessages(request.messages),
       stream: true,
@@ -100,6 +111,15 @@ export class AnthropicProvider extends ModelProvider {
   }
 
   public async listModels(signal: AbortSignal): Promise<ReadonlyArray<string>> {
+    return (await this.listModelInfo(signal)).map((model: ModelInfo): string => model.id);
+  }
+
+  /**
+   * The models, with the context window and longest answer Anthropic reports for each.
+   * @param signal Stops the call.
+   * @returns Returns the models.
+   */
+  public override async listModelInfo(signal: AbortSignal): Promise<ReadonlyArray<ModelInfo>> {
     const response: Response = await this.fetch(`${this.baseUrl}/v1/models?limit=1000`, {
       method: 'GET',
       headers: this.headers(),
@@ -112,7 +132,7 @@ export class AnthropicProvider extends ModelProvider {
     if (!list.success) {
       throw new ProviderError('Anthropic sent a model list Orbit could not read.', undefined);
     }
-    return list.data.data.map((entry: ModelEntry): string => entry.id);
+    return list.data.data;
   }
 
   private headers(): Readonly<Record<string, string>> {

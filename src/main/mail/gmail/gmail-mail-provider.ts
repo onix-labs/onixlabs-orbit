@@ -19,7 +19,7 @@ import { outgoingText } from '@shared/mail/outgoing-text';
 import { HttpMethod } from '../../net/http-method';
 import { buildMimeMessage } from '../compose/build-mime-message';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
-import type { CalendarReply } from '../cross-part/calendar-reply';
+import type { CalendarMessage } from '../cross-part/calendar-message';
 import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { mapWithConcurrency } from '../map-with-concurrency';
@@ -395,17 +395,18 @@ export class GmailMailProvider extends MailProvider {
     await this.gmail.postWithoutAnswer('/messages/send', { raw: this.encode(outgoing.mime), ...thread });
   }
 
-  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
+  public async sendCalendarMessage(message: CalendarMessage): Promise<void> {
     const raw: string = buildMimeMessage({
       from: { name: this.account.displayName, address: this.account.email },
-      to: [reply.to],
+      to: message.to,
       cc: [],
       bcc: [],
-      subject: reply.subject,
-      text: reply.text,
-      html: renderMailMarkdown(reply.text),
+      subject: message.subject,
+      text: message.text,
+      html: renderMailMarkdown(message.text),
       date: new Date(this.now()),
-      calendarReply: reply.ics,
+      calendarReply: message.ics,
+      calendarMethod: message.method,
       boundary: `orbit-${randomBytes(12).toString('hex')}`,
     });
     await this.gmail.postWithoutAnswer('/messages/send', { raw: Buffer.from(raw, 'utf8').toString('base64url') });

@@ -28,6 +28,9 @@ import type { BackgroundSpend } from '@shared/ai/background-spend';
 import { BudgetUnit } from '@shared/ai/budget-unit';
 import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
+import type { ModelPriceInfo } from '@shared/ai/model-price-info';
+import { ModelPriceSource } from '@shared/ai/model-price-source';
+import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
@@ -167,6 +170,7 @@ export class PreviewAi implements AiApi {
   private readonly budgetListeners: Set<BackgroundBudgetListener> = new Set<BackgroundBudgetListener>();
   private budget: BackgroundBudget = defaultBackgroundBudget;
   private ollamaModels: Array<string> = [];
+  private readonly userPrices: Map<string, SetModelPriceRequest> = new Map<string, SetModelPriceRequest>();
   public exported: number = 0;
 
   public constructor() {
@@ -176,7 +180,7 @@ export class PreviewAi implements AiApi {
       kind: AiProviderKind.Ollama,
       label: 'Preview AI',
       baseUrl: 'http://127.0.0.1:11434',
-      models: ['preview'],
+      models: ['preview', 'preview-large'],
       defaultModel: 'preview',
       needsKey: false,
       hasKey: false,
@@ -399,6 +403,7 @@ export class PreviewAi implements AiApi {
           updatedAt: new Date().toISOString(),
           isShortened: false,
           isRunning: false,
+          model: request.model,
         },
         messages: [],
         stopped: false,
@@ -406,6 +411,9 @@ export class PreviewAi implements AiApi {
       this.conversations.set(conversation.summary.id, conversation);
     } else {
       conversation = this.require(request.conversationId);
+      if (request.model !== undefined) {
+        conversation.summary = { ...conversation.summary, model: request.model };
+      }
     }
     const attached: AttachedItem | undefined = request.attached;
     conversation.messages.push({
@@ -557,6 +565,36 @@ export class PreviewAi implements AiApi {
 
   public onBackgroundBudgetChanged(listener: BackgroundBudgetListener): Unsubscribe {
     return this.subscribe(this.budgetListeners, listener);
+  }
+
+  public async listModelPrices(): Promise<ReadonlyArray<ModelPriceInfo>> {
+    const models: ReadonlyArray<string> = [
+      ...new Set<string>([
+        ...this.connections.flatMap((connection: AiConnection): ReadonlyArray<string> => connection.models),
+        ...this.userPrices.keys(),
+      ]),
+    ];
+    return Promise.resolve(
+      models.map((model: string): ModelPriceInfo => {
+        const user: SetModelPriceRequest | undefined = this.userPrices.get(model);
+        return {
+          model,
+          inputPerMillion: user?.inputPerMillion,
+          outputPerMillion: user?.outputPerMillion,
+          source: user === undefined ? ModelPriceSource.Unknown : ModelPriceSource.User,
+          checkedOn: undefined,
+        };
+      }),
+    );
+  }
+
+  public async setModelPrice(request: SetModelPriceRequest): Promise<ReadonlyArray<ModelPriceInfo>> {
+    if (request.inputPerMillion === undefined) {
+      this.userPrices.delete(request.model);
+    } else {
+      this.userPrices.set(request.model, request);
+    }
+    return this.listModelPrices();
   }
 
   private budgetStatus(): BackgroundBudgetStatus {

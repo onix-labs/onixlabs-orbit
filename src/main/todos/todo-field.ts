@@ -12,4 +12,5 @@ export enum TodoField {
   Flagged = 'flagged',
   Completed = 'completed',
   Tags = 'tags',
+  Steps = 'steps',
 }

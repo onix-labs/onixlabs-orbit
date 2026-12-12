@@ -1,4 +1,5 @@
 import type { Todo } from '@shared/todos/todo';
+import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
 import type { TodoList } from '@shared/todos/todo-list';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
@@ -6,6 +7,7 @@ import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { TodoTestBed } from '../testing/todo-test-bed';
+import { TodoField } from '../todo-field';
 import type { RemoteTodo } from './remote-todo';
 import { TodoListAlreadyLinkedError } from './todo-list-already-linked-error';
 import { TodoSyncUnavailableError } from './todo-sync-unavailable-error';
@@ -120,31 +122,113 @@ describe('TodoSyncEngine', (): void => {
     expect(bed.microsoft.items.get(remoteId)).toMatchObject({ title: 'Milk, 2 pints', notes: 'Skimmed' });
   });
 
-  it('keeps a to-do deleted at the service, completed and archived', async (): Promise<void> => {
+  it('deletes in Orbit a to-do deleted at the service', async (): Promise<void> => {
     const todo: Todo = await bed.service.createTodo(list.id, { title: 'Eggs' });
     await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
     bed.microsoft.remove(bed.microsoft.byTitle('Eggs')?.remoteId ?? '');
     bed.tick();
+
     const result: TodoSyncResult = await bed.engine.sync(list.id);
-    expect(result.archived).toBe(1);
-    expect(await bed.store.getTodo(todo.id)).toMatchObject({
-      isArchived: true,
-      completedAt: bed.clock.now().toISOString(),
-    });
-    // Changing it later never brings it back at the service.
-    await bed.service.updateTodo(todo.id, { title: 'Eggs again' });
-    await bed.engine.sync(list.id);
-    expect(bed.microsoft.byTitle('Eggs again')).toBeUndefined();
+
+    expect(result.deleted).toBe(1);
+    expect(await bed.store.getTodo(todo.id)).toBeUndefined();
+    expect(await titles()).toEqual([]);
   });
 
-  it('archives a to-do the service lost when Orbit pushes a change to it', async (): Promise<void> => {
+  it('keeps a to-do Orbit changed after the service deleted it, and sends it back', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Eggs' });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const remoteId: string = bed.microsoft.byTitle('Eggs')?.remoteId ?? '';
+    bed.microsoft.remove(remoteId);
+    bed.tick();
+    await bed.service.updateTodo(todo.id, { title: 'Free-range eggs' });
+
+    const result: TodoSyncResult = await bed.engine.sync(list.id);
+
+    expect(result.deleted).toBe(0);
+    expect(await bed.store.getTodo(todo.id)).toMatchObject({ title: 'Free-range eggs', isArchived: false });
+    const back: RemoteTodo | undefined = bed.microsoft.byTitle('Free-range eggs');
+    expect(back?.remoteId).not.toBe(remoteId);
+    expect(await bed.store.remoteIdFor(list.id, todo.id)).toBe(back?.remoteId);
+  });
+
+  it('sends a to-do back when the service lost it before Orbit pushed a change', async (): Promise<void> => {
     const todo: Todo = await bed.service.createTodo(list.id, { title: 'Tea' });
     await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
     bed.microsoft.items.clear();
     bed.tick();
     await bed.service.updateTodo(todo.id, { notes: 'Green' });
+
     await bed.engine.sync(list.id);
-    expect(await bed.store.getTodo(todo.id)).toMatchObject({ isArchived: true });
+
+    expect(await bed.store.getTodo(todo.id)).toMatchObject({ notes: 'Green', isArchived: false });
+    expect(bed.microsoft.byTitle('Tea')).toMatchObject({ notes: 'Green' });
+  });
+
+  it('sends only the fields Orbit changed, and nothing when nothing did', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Milk', notes: 'Semi-skimmed' });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const remoteId: string = bed.microsoft.byTitle('Milk')?.remoteId ?? '';
+    bed.tick();
+    await bed.service.updateTodo(todo.id, { title: 'Oat milk' });
+    await bed.engine.sync(list.id);
+    expect(bed.microsoft.updates.map((fields: ReadonlySet<TodoField>): Array<TodoField> => [...fields])).toEqual([
+      [TodoField.Title],
+    ]);
+
+    // A change that ends where it began has nothing to send.
+    await bed.service.updateTodo(todo.id, { notes: 'Oat' });
+    await bed.service.updateTodo(todo.id, { notes: 'Semi-skimmed' });
+    await bed.engine.sync(list.id);
+
+    expect(bed.microsoft.updates).toHaveLength(1);
+    expect(bed.microsoft.items.get(remoteId)).toMatchObject({ title: 'Oat milk', notes: 'Semi-skimmed' });
+  });
+
+  it('syncs steps both ways, keeping the ids of steps that stay', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Pack',
+      steps: [{ title: 'Passport' }, { title: 'Charger' }],
+    });
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const remoteId: string = bed.microsoft.byTitle('Pack')?.remoteId ?? '';
+    expect(bed.microsoft.items.get(remoteId)?.steps).toEqual([
+      { title: 'Passport', isCompleted: false },
+      { title: 'Charger', isCompleted: false },
+    ]);
+    const passport: TodoStep | undefined = todo.steps[0];
+    bed.tick();
+    bed.microsoft.edit(remoteId, {
+      steps: [
+        { title: 'Passport', isCompleted: true },
+        { title: 'Adapter', isCompleted: false },
+      ],
+    });
+
+    await bed.engine.sync(list.id);
+
+    const steps: ReadonlyArray<TodoStep> = (await bed.store.getTodo(todo.id))?.steps ?? [];
+    expect(steps.map((step: TodoStep): [string, boolean] => [step.title, step.isCompleted])).toEqual([
+      ['Passport', true],
+      ['Adapter', false],
+    ]);
+    expect(steps[0]?.id).toBe(passport?.id);
+  });
+
+  it('shows how many changed to-dos are waiting for the next sync', async (): Promise<void> => {
+    await bed.engine.link({ listId: list.id, service: TodoSyncService.MicrosoftTodo, remoteListId: 'remote-list-1' });
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Rice' });
+    await bed.service.updateTodo(todo.id, { notes: 'Basmati' });
+    await bed.service.createTodo(list.id, { title: 'Beans' });
+    expect((await bed.store.getList(list.id))?.link?.waiting).toBe(2);
+
+    await bed.engine.sync(list.id);
+
+    expect((await bed.store.getList(list.id))?.link?.waiting).toBe(0);
+  });
+
+  it('says what each service leaves in Orbit', async (): Promise<void> => {
+    expect((await bed.engine.describeServices())[0]?.limits).toBe('Tags stay in Orbit.');
   });
 
   it('deletes the service’s copy when Orbit deletes a to-do', async (): Promise<void> => {

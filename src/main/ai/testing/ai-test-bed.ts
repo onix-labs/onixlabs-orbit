@@ -30,6 +30,7 @@ import { aiMigrations } from '../storage/ai-migrations';
 import { SuggestionStore } from '../suggestions/suggestion-store';
 import { BackgroundAllowance } from '../usage/background-allowance';
 import { BackgroundBudgetStore } from '../usage/background-budget-store';
+import { ModelPriceBook } from '../usage/model-price-book';
 import { UsageStore } from '../usage/usage-store';
 import { ManualClock } from './manual-clock';
 import { MaskingEncryption } from './masking-encryption';
@@ -85,7 +86,8 @@ export class AiTestBed {
   public readonly conversations: ConversationStore = new ConversationStore(this.database, this.clock);
   public readonly suggestions: SuggestionStore = new SuggestionStore(this.database, this.ids, this.clock);
   public readonly activity: ActivityLog = new ActivityLog(this.database, this.clock);
-  public readonly usage: UsageStore = new UsageStore(this.database, this.clock);
+  public readonly prices: ModelPriceBook = new ModelPriceBook(this.database);
+  public readonly usage: UsageStore = new UsageStore(this.database, this.clock, this.prices);
   public readonly budgets: BackgroundBudgetStore = new BackgroundBudgetStore(this.database);
   public readonly allowance: BackgroundAllowance = new BackgroundAllowance(
     this.budgets,

@@ -32,8 +32,8 @@ export interface Todo {
   /** When it was done, as an ISO 8601 instant; none while it is open. */
   readonly completedAt?: string | undefined;
   /**
-   * Deleted at the linked service. Orbit never loses a to-do, so it keeps it, completed, out of
-   * the way.
+   * Deleted at the linked service by an older Orbit, which kept such to-dos completed and out of
+   * the way. Orbit now deletes them, so only to-dos from then carry it.
    */
   readonly isArchived: boolean;
   /** Its place in its list; smaller comes first. */

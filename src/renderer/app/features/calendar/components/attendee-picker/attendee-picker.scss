@@ -1,0 +1,56 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.picker__field {
+  position: relative;
+}
+
+.picker__suggestions {
+  @include pebble.surface;
+
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  margin: var(--pebble-space-1) 0 0;
+  padding: var(--pebble-space-1);
+  list-style: none;
+}
+
+.picker__suggestion {
+  display: flex;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-2);
+  border-radius: var(--pebble-radius-sm);
+  cursor: pointer;
+}
+
+.picker__suggestion--active {
+  background: var(--pebble-surface-alt);
+}
+
+.picker__name {
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.picker__email,
+.picker__role {
+  color: var(--pebble-text-muted);
+}
+
+.picker__people {
+  display: grid;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picker__person {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}

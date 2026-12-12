@@ -13,12 +13,16 @@ import type { ConversationSummary } from '@shared/ai/conversation-summary';
 import { RunFinishReason } from '@shared/ai/run-finish-reason';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
+import type { SelectOption } from '@pebble/components/select/select-option';
+import type { AiConnection } from '@shared/ai/ai-connection';
+import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { applyAgentEvent } from './apply-agent-event';
 import { buildTranscript } from './build-transcript';
 import { describeToolActivity } from './describe-tool-activity';
 import type { LiveRun } from './live-run';
+import { ModelMenu } from './model-menu';
 import type { TranscriptItem } from './transcript-item';
 import { TranscriptItemKind } from './transcript-item-kind';
 import { UnfinishedReason } from './unfinished-reason';
@@ -60,6 +64,8 @@ export class ChatStore implements OnDestroy {
   >(new Map<ConversationId, LiveRun>());
   private readonly failure: WritableSignal<string> = signal<string>('');
   private readonly sending: WritableSignal<boolean> = signal<boolean>(false);
+  /** The model the user picked for the next question, until another conversation is opened. */
+  private readonly picked: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   private unsubscribe: Unsubscribe | undefined = undefined;
 
   public readonly agentPart: Signal<OrbitPartName> = this.part.asReadonly();
@@ -73,10 +79,29 @@ export class ChatStore implements OnDestroy {
     const agent: AgentSummary | undefined = this.agent();
     return agent !== undefined && agent.enabled && agent.connectionId !== undefined;
   });
+  /** Whether any AI connection is set up; until one is, no agent can answer. */
   /** Whether the open conversation has grown long enough that its start is shortened when sent. */
   public readonly isShortened: Signal<boolean> = computed<boolean>(
     (): boolean =>
       this.list().find((summary: ConversationSummary): boolean => summary.id === this.openId())?.isShortened ?? false,
+  );
+  private readonly connection: Signal<AiConnection | undefined> = computed<AiConnection | undefined>(
+    (): AiConnection | undefined => this.models.connection(this.agent()?.connectionId),
+  );
+  /** The agent's own model, which a conversation uses unless another is picked for it. */
+  public readonly agentModel: Signal<string | undefined> = computed<string | undefined>(
+    (): string | undefined => this.agent()?.model ?? this.connection()?.defaultModel,
+  );
+  /** The model the open conversation answers with. */
+  public readonly model: Signal<string | undefined> = computed<string | undefined>(
+    (): string | undefined =>
+      this.picked() ??
+      this.list().find((summary: ConversationSummary): boolean => summary.id === this.openId())?.model ??
+      this.agentModel(),
+  );
+  /** The models the agent's connection offers, with their prices. */
+  public readonly modelOptions: Signal<ReadonlyArray<SelectOption>> = computed<ReadonlyArray<SelectOption>>(
+    (): ReadonlyArray<SelectOption> => this.models.options(this.agent()?.connectionId),
   );
   private readonly run: Signal<LiveRun | undefined> = computed<LiveRun | undefined>((): LiveRun | undefined => {
     const id: ConversationId | undefined = this.openId();
@@ -136,14 +161,40 @@ export class ChatStore implements OnDestroy {
     return last?.kind === TranscriptItemKind.Assistant ? 'Writing…' : 'Thinking…';
   });
 
-  public constructor(private readonly bridge: OrbitBridge) {}
+  public constructor(
+    private readonly bridge: OrbitBridge,
+    private readonly models: ModelMenu,
+  ) {}
 
   public async start(part: OrbitPartName): Promise<void> {
     this.unsubscribe ??= this.bridge.ai.onAgentEvent((event: AgentEvent): void => {
       void this.follow(event);
     });
-    this.agentList.set(await this.bridge.ai.listAgents());
+    await this.reloadAgents();
     await this.selectAgent(part);
+  }
+
+  /** Reads the agents and their connections again, after they were set up or changed. */
+  public async reloadAgents(): Promise<void> {
+    const [agents] = await Promise.all([this.bridge.ai.listAgents(), this.models.load()]);
+    this.agentList.set(agents);
+  }
+
+  /**
+   * Picks the model the open conversation (or the next new one) answers with from now on.
+   * @param model One of the models the agent's connection offers.
+   */
+  public chooseModel(model: string): void {
+    this.picked.set(model);
+  }
+
+  /**
+   * Asks the agent's service which models it offers now, so a new model can be picked.
+   * @returns Returns what the service said, or `undefined` when the agent has no connection.
+   */
+  public async refreshModels(): Promise<ConnectionTestResult | undefined> {
+    const connection: AiConnection | undefined = this.connection();
+    return connection === undefined ? undefined : this.models.refresh(connection.id);
   }
 
   public async selectAgent(part: OrbitPartName): Promise<void> {
@@ -153,12 +204,14 @@ export class ChatStore implements OnDestroy {
   }
 
   public newConversation(): void {
+    this.picked.set(undefined);
     this.openId.set(undefined);
     this.saved.set([]);
     this.failure.set('');
   }
 
   public async open(id: ConversationId): Promise<void> {
+    this.picked.set(undefined);
     this.openId.set(id);
     this.failure.set('');
     const conversation: Conversation = await this.bridge.ai.getConversation({ conversationId: id });
@@ -192,6 +245,7 @@ export class ChatStore implements OnDestroy {
           agent: this.part(),
           text: trimmed,
           attached,
+          model: this.picked(),
         });
         this.openId.set(result.conversationId);
       },
@@ -234,6 +288,7 @@ export class ChatStore implements OnDestroy {
         conversationId: id,
         messageIndex,
         text: trimmed,
+        model: this.picked(),
       });
       this.openId.set(result.conversationId);
       this.saved.set([...earlier, question(trimmed, attachment)]);

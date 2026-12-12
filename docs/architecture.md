@@ -108,7 +108,7 @@ The actions, as registered at start:
 | Part | Actions |
 |---|---|
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
-| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message`, `suggest-addresses`, `send-calendar-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
@@ -124,6 +124,19 @@ The cross-part flows:
   Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
   from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Calendar → mail, for meetings.** The event window's Invite people suggests, as the user types,
+  the people Mail knows they have written to or heard from (`calendar:suggest-people` runs
+  `mail.suggest-addresses`, as compose's address fields do). A meeting on one of Orbit's own
+  calendars has no server to invite anyone, so the window asks which mail account sends its
+  invitations (`calendar:list-invitation-senders`); that account becomes the organiser, and on
+  each save or delete `CalendarMeetings` writes the iTIP REQUEST or CANCEL (the whole series,
+  SEQUENCE counted in seconds since 2024, no alarm) and runs `mail.send-calendar-message`, which
+  sends it as Gmail, IMAP and the pretend inbox send replies (a `text/calendar` alternative with the
+  method) or through Graph as an `invite.ics` attachment. People taken off a meeting get a
+  cancellation. Answering an invitation kept only in Orbit from the calendar sends its reply the
+  same way, from the account it was sent to, with the user's note. Each send follows the user's
+  Save, Delete or answer in the window; agents can't reach it (`book-meeting` refuses Orbit's own
+  calendars).
 - **Mail → calendar, from any message.** "New event from this message" in the reading pane goes to
   the calendar with `newEvent=1` and what the event starts with (`newEventQueryOf`): the subject as
   title, the sender as the person to invite, and notes naming the sender with a link back,
@@ -184,7 +197,16 @@ The cross-part flows:
 In the windows, features don't import each other either. The shell (`app.ts`) places the
 browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
 strip; anything two parts use lives in `app/shared/` (the assistant's Ask button,
-`AssistantLauncher`, is there and sits in every part's header).
+`AssistantLauncher`, is there and sits in every part's header). The shell also places the
+assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
+part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
+panel, and the panel takes the request (that agent, the item as the question's chip, and any
+question the part wrote, such as Translate Page's, in the box). View › Show
+Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
+assistant's own page. Whether it is open and its width are settings, so it comes back as left in
+every window, and the browser's page (a view over the window) follows its tile's size, so nothing
+is under the panel. The page and the panel share the conversation display (`ConversationView`),
+each around its own `ChatStore`.
 
 ## The shell
 
@@ -357,9 +379,17 @@ window reports.
   styles leave the page (saving it to notes alone asks for its pictures' addresses too), and Orbit's window shows the blocks as text in the page's place, in the
   font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
   `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
-  article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
-  it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
-  text untrusted), which needs the assistant page to take a prepared question.
+  article with it. The article is the page's text, so it stays untrusted.
+- **Translate Page** (browser menu, page menu, reader view's translate button): Orbit has no
+  translator of its own, and rewriting the page in place would mean writing a model's output into a
+  live page, so the page goes to the browser agent instead. The menus send `ShellCommand.TranslatePage`
+  to the window's page, which hands the active tab (as an attached page) and a question asking for
+  it in the user's language (`translationQuestion`, from `navigator.language`) to
+  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page.
+  The user reads both and sends, through their own AI connection; with none set up, the assistant
+  says so and links to its Connections settings. The page is read by `browser.read-page` and fenced
+  as untrusted like any attached page, so the conversation asks before anything beyond reading,
+  whatever the page says.
 - **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
   one window's tab manager to another's (`TabManager.detach`/`adopt`, the view re-parented by
   `PageViewFactory.release`/`adopt`), so a form half filled or a video playing goes with it. Move Tab
@@ -579,6 +609,31 @@ repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and c
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 
+Meetings (`features/calendar/components/attendee-picker`, `meeting-options`, `invitation-reply`,
+`notify-attendees-dialog`; `main/calendar/meetings/`). Attendees carry a name and are required or
+optional. On an Outlook or Google calendar an "Add a Teams call" or "Add a Google Meet call" switch
+asks the service for a link as the event is saved (Graph's `isOnlineMeeting` with
+`teamsForBusiness`; Google's `conferenceData.createRequest` with `conferenceDataVersion=1`); the
+link the answer carries is kept at once (`RemoteWriteResult.onlineMeetingUrl`) and shows with Join.
+Before a meeting the user organised is changed or deleted the window asks "Send an update to
+attendees?" where the service lets Orbit choose (Google's `sendUpdates=none`, Orbit's own
+calendars), and before deleting one on Outlook or a CalDAV server, which always tell the attendees.
+An invitation is answered with a note, and on Outlook with a proposed new time (Graph's
+`proposedNewTime`, sent only with Maybe or Decline, as Outlook requires); Google and CalDAV have no
+way to propose one.
+
+Seeing when people are free (`scheduling-view`, `calendar:get-schedules`, `MeetingScheduler`): the
+event window's "See when people are free" draws the meeting's day with a row for the user (from
+every calendar kept in Orbit) and one for each person, busy, tentative and away times shaded, their
+working hours said on the user's clock and the hours outside them greyed, and the meeting as a band
+dragged (or moved with ← and →) in quarter hours. People's times come from the service of the
+calendar the meeting is on: Outlook's `getSchedule` (with working hours) and Google's `freeBusy`,
+which answer only for the user's organisation and calendars shared with them. Anyone else, everyone
+on Orbit's own, iCloud and CalDAV calendars, and everyone when the service can't be reached is
+"unknown", drawn hatched and never counted as free. Find a time offers the next few times in the
+following week inside the user's working hours when the user and every needed person who can be
+seen are free and within their own working hours (optional people don't hold one back).
+
 The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
 by how many events it has). The calendar's settings add ISO week numbers to the month view and the
 mini month, a second time zone's hours beside the day and week views (labelled with the offset on
@@ -615,7 +670,13 @@ the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Remin
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
-this computer's clock with the service's.
+this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
+Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
+`limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
+service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new
+one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
+holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
 Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
@@ -726,6 +787,19 @@ it, so a damaged database never loses the way to its backups).
   free, unpriced models count at the dearest rate). Once reached, agents don't wake and a woken run
   stops before its next call; chat is never blocked, only told. Today's spend shows beneath the
   assistant's navigation.
+- **Models and prices**: `src/main/ai/catalogue/model-catalogue.ts` is the one dated data file of
+  list prices and context-window families; every model a preset suggests has an entry (priced, or
+  deliberately "price unknown"), which a test checks. Orbit never fetches prices. A service's own
+  model list, and the limits it reports (Anthropic reports each model's window and longest answer),
+  are asked for only when the user tests a connection or presses "Check for new models", and win
+  over the catalogue. Prices the user enters (Usage › Model prices) win over listed ones.
+- **A model per conversation**: the Model menu above every conversation (`ModelPicker` in
+  `ConversationView`, so the page and the side panel both have it, fed by `ChatStore` and
+  `ModelMenu`) picks from the agent's connection; the choice is saved with the
+  conversation and used by Continue, Edit and Try again. A model the connection no longer offers
+  falls back to its default.
+- **First-run setup** (`SetupGuide`, in `ConversationView`): offered while no AI is connected —
+  service, key, test, which agents to switch on, and a first question.
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.
@@ -753,6 +827,7 @@ and Linux).
 | ⌃Tab, ⌃⇧Tab, ⌘1–8, ⌘9 | Next, previous, numbered and last tab |
 | ⇧⌘A | Search tabs in every window |
 | ⌘, | Settings |
+| ⌥⌘A | Show or hide the assistant's panel beside the part |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
 | ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |

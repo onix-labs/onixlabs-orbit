@@ -21,7 +21,8 @@ import type { OutgoingMail } from '@shared/mail/outgoing-mail';
 import { HttpMethod } from '../../net/http-method';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
-import type { CalendarReply } from '../cross-part/calendar-reply';
+import type { CalendarMessage } from '../cross-part/calendar-message';
+import { ItipMethod } from '@shared/calendar/ical/itip-method';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 import type { AttachmentContent } from '../providers/attachment-content';
@@ -387,20 +388,20 @@ export class GraphMailProvider extends MailProvider {
     return page.value.length > 0;
   }
 
-  public async sendCalendarReply(reply: CalendarReply): Promise<void> {
-    // Graph cannot send a bare text/calendar part, so the reply goes as an attachment with the
+  public async sendCalendarMessage(message: CalendarMessage): Promise<void> {
+    // Graph cannot send a bare text/calendar part, so the calendar goes as an attachment with the
     // iTIP method in its type, which Outlook, Google Calendar and Apple Calendar all read.
     await this.graph.postWithoutAnswer('/me/sendMail', {
       message: {
-        subject: reply.subject,
-        body: { contentType: 'Text', content: reply.text },
-        toRecipients: recipients([reply.to]),
+        subject: message.subject,
+        body: { contentType: 'Text', content: message.text },
+        toRecipients: recipients(message.to),
         attachments: [
           {
             '@odata.type': '#microsoft.graph.fileAttachment',
-            name: 'reply.ics',
-            contentType: 'text/calendar; method=REPLY; charset=UTF-8',
-            contentBytes: Buffer.from(reply.ics, 'utf8').toString('base64'),
+            name: message.method === ItipMethod.Reply ? 'reply.ics' : 'invite.ics',
+            contentType: `text/calendar; method=${message.method}; charset=UTF-8`,
+            contentBytes: Buffer.from(message.ics, 'utf8').toString('base64'),
           },
         ],
       },

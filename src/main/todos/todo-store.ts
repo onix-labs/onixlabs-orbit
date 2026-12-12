@@ -54,7 +54,8 @@ export class TodoStore {
   public async listLists(): Promise<ReadonlyArray<TodoList>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT l.*, k.service, k.account_id, k.remote_list_id, k.remote_list_name, k.linked_at, k.last_synced_at,
-        k.last_error FROM todo_lists l LEFT JOIN todo_list_links k ON k.list_id = l.id ORDER BY l.sort_order, l.created_at`,
+        k.last_error, (SELECT COUNT(DISTINCT c.todo_id) FROM todo_changes c WHERE c.list_id = l.id) AS waiting
+        FROM todo_lists l LEFT JOIN todo_list_links k ON k.list_id = l.id ORDER BY l.sort_order, l.created_at`,
       [],
     );
     return rows.flatMap((row: SqliteRow): ReadonlyArray<TodoList> => {
@@ -373,6 +374,18 @@ export class TodoStore {
     return this.optionalText(rows[0]?.['remote_id']);
   }
 
+  /** The service's ids of every to-do of the list Orbit knows there. */
+  public async remoteIdsOf(listId: TodoListId): Promise<ReadonlyArray<string>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT remote_id FROM todo_remote_items WHERE list_id = ?',
+      [listId],
+    );
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<string> => {
+      const remoteId: string | undefined = this.optionalText(row['remote_id']);
+      return remoteId === undefined ? [] : [remoteId];
+    });
+  }
+
   public async todoIdForRemote(listId: TodoListId, remoteId: string): Promise<TodoId | undefined> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT todo_id FROM todo_remote_items WHERE list_id = ? AND remote_id = ?',
@@ -420,11 +433,12 @@ export class TodoStore {
     ]);
   }
 
-  public async unmapRemote(listId: TodoListId, todoId: TodoId): Promise<void> {
-    await this.database.transaction([
-      this.unmapStatement(listId, todoId),
-      { sql: 'DELETE FROM todo_changes WHERE list_id = ? AND todo_id = ?', parameters: [listId, todoId] },
-    ]);
+  /**
+   * Forgets which of the service's to-dos a to-do is, keeping its unsent changes, so the next push
+   * sends it as a new one.
+   */
+  public async forgetRemote(listId: TodoListId, todoId: TodoId): Promise<void> {
+    await this.database.transaction([this.unmapStatement(listId, todoId)]);
   }
 
   public async pendingChanges(listId: TodoListId): Promise<ReadonlyArray<PendingTodoChange>> {
@@ -560,6 +574,7 @@ export class TodoStore {
       linkedAt: this.text(row['linked_at']),
       lastSyncedAt: this.optionalText(row['last_synced_at']),
       lastError: this.optionalText(row['last_error']),
+      waiting: typeof row['waiting'] === 'number' ? row['waiting'] : 0,
     };
   }
 

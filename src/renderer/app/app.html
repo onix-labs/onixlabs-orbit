@@ -1,4 +1,8 @@
-<div class="shell" [class.shell--side-hidden]="!isSideStripShown()">
+<div
+  class="shell"
+  [class.shell--side-hidden]="!isSideStripShown()"
+  [class.shell--assistant-shown]="isAssistantPanelShown()"
+>
   <header class="title-strip" data-testid="title-strip">
     <!-- Between the macOS window buttons and the first tab. -->
     <button
@@ -51,5 +55,18 @@
   <main class="content">
     <router-outlet />
   </main>
+
+  <!-- Loaded the first time it opens, so windows that never use it don't carry the chat. -->
+  @if (isAssistantPanelShown()) {
+    @defer (on immediate) {
+      <app-assistant-panel
+        class="assistant-panel"
+        [part]="shownPart()"
+        [width]="assistantPanel.width()"
+        (widthChange)="resizeAssistantPanel($event)"
+        (closed)="closeAssistantPanel()"
+      />
+    }
+  }
 </div>
 <pebble-toast-host />

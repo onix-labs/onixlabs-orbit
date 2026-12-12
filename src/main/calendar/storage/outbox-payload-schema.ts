@@ -20,4 +20,8 @@ export const outboxPayloadSchema: ZodType<OutboxPayload> = z.object({
   fields: z.array(z.enum(EventField)).max(20).optional(),
   response: z.enum(InvitationResponse).optional(),
   comment: z.string().optional(),
+  proposedStart: z.string().optional(),
+  proposedEnd: z.string().optional(),
+  addVideoCall: z.boolean().optional(),
+  notifyAttendees: z.boolean().optional(),
 });

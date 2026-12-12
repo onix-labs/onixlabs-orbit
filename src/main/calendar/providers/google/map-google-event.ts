@@ -9,8 +9,8 @@ import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import type { RemoteEvent } from '../remote-event';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
 import type { GoogleCalendarContext } from './google-calendar-context';
-import type { GoogleEntryPointDto } from './google-entry-point-dto';
 import type { GoogleEventDto } from './google-event-dto';
+import { googleJoinUrlOf } from './google-join-url-of';
 import type { GoogleReminderDto } from './google-reminder-dto';
 import { googleResponse } from './google-response';
 import { googleTimeOf } from './google-time-of';
@@ -56,10 +56,6 @@ export function mapGoogleEvent(
   // Google keeps notes as HTML; Orbit shows and edits them as text.
   const notes: string = plainTextOfHtml(dto.description ?? '').trim();
   const location: string = dto.location ?? '';
-  const video: string | undefined =
-    (dto.conferenceData?.entryPoints ?? []).find(
-      (entry: GoogleEntryPointDto): boolean => entry.entryPointType === 'video' && typeof entry.uri === 'string',
-    )?.uri ?? undefined;
   const zone: string | undefined =
     [dto.start?.timeZone, calendar.timeZone].find(
       (candidate: string | null | undefined): boolean => typeof candidate === 'string' && isTimeZone(candidate),
@@ -70,7 +66,7 @@ export function mapGoogleEvent(
     title: dto.summary ?? '',
     location,
     notes,
-    onlineMeetingUrl: dto.hangoutLink ?? video ?? findMeetingLink(`${location}\n${notes}`) ?? '',
+    onlineMeetingUrl: googleJoinUrlOf(dto) ?? findMeetingLink(`${location}\n${notes}`) ?? '',
     isAllDay: typeof dto.start?.date === 'string',
     start: googleTimeOf(dto.start),
     end: googleTimeOf(dto.end),

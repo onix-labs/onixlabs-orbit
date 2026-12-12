@@ -9,6 +9,7 @@ import { chooseWindowOpening } from './choose-window-opening';
 import { findInPageOptions } from './find-in-page-options';
 import { chooseFavicon } from './icons/choose-favicon';
 import type { UserAgentSource } from './identity/user-agent-source';
+import { isLocalPageUrl } from './is-local-page-url';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import type { CertificateDecision } from './certificates/certificate-decision';
@@ -110,7 +111,9 @@ export class ElectronPageView extends PageView {
   }
 
   public load(url: string): void {
-    if (!isTabUrl(url)) {
+    // A page on the Mac's disk reaches here only from a file the user opened with Orbit (the tabs
+    // let no other way through); a page's own links to files are still stopped in `will-navigate`.
+    if (!isTabUrl(url) && !isLocalPageUrl(url)) {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }

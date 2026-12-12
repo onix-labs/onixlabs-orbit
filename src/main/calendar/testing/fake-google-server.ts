@@ -106,7 +106,10 @@ export class FakeGoogleServer extends HttpClient {
       return this.list(url);
     }
     if (path === events && request.method === 'POST') {
-      const fields: Record<string, unknown> = bodySchema.parse(JSON.parse(request.body ?? '{}'));
+      const fields: Record<string, unknown> = this.withConference(
+        bodySchema.parse(JSON.parse(request.body ?? '{}')),
+        url,
+      );
       const id: string = `google${String(this.nextId++)}`;
       const item: FakeGoogleItem = this.itemOf(id, 1, { iCalUID: `${id}@google.com`, status: 'confirmed', ...fields });
       this.items.set(id, item);
@@ -126,6 +129,23 @@ export class FakeGoogleServer extends HttpClient {
       default:
         return json(405, { error: {} });
     }
+  }
+
+  /**
+   * As Google does, makes a Meet call for an event that asks for one, but only when the request
+   * says it understands conference data (`conferenceDataVersion=1`); otherwise drops the request.
+   */
+  private withConference(fields: Record<string, unknown>, url: URL): Record<string, unknown> {
+    const { conferenceData, ...rest } = fields;
+    if (conferenceData === undefined || url.searchParams.get('conferenceDataVersion') !== '1') {
+      return rest;
+    }
+    const link: string = `https://meet.google.com/fake-${String(this.nextId)}`;
+    return {
+      ...rest,
+      hangoutLink: link,
+      conferenceData: { entryPoints: [{ entryPointType: 'video', uri: link }] },
+    };
   }
 
   private list(url: URL): HttpResponse {

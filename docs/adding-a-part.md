@@ -72,5 +72,7 @@ One function building the part's API from its contracts; one line in `create-ren
 - Use Pebble's building blocks from `src/pebble/components/`; add to Pebble rather than styling one-offs.
 - Features never import each other; anything two parts use goes in `app/shared/`.
 - An "Ask" button in the part's header: `<app-assistant-launcher [part]="assistantPart" />`
-  (`app/shared/ui/assistant-launcher/`, with `assistantPart: OrbitPartName` on the component),
-  which opens the assistant on the part's agent.
+  (`app/shared/ui/assistant-launcher/`, with `assistantPart: OrbitPartName` on the component, and
+  `[attach]` for what the user has open), which opens the assistant's panel beside the part on its
+  agent, with the item attached to the question. A part that draws a web page (or anything) over
+  the window must size it to its own tile, which shrinks when the panel opens.

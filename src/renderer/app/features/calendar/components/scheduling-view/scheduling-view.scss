@@ -1,0 +1,126 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.schedule__bar {
+  display: flex;
+  gap: var(--pebble-space-2);
+}
+
+.schedule {
+  display: grid;
+  gap: var(--pebble-space-1);
+}
+
+.schedule__row {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.schedule__name {
+  display: grid;
+  overflow: hidden;
+  font-size: var(--pebble-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule__note,
+.schedule__hint {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.schedule__hint {
+  margin: 0;
+}
+
+.schedule__track {
+  position: relative;
+  height: 1.75rem;
+  overflow: hidden;
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface-alt);
+}
+
+.schedule__row--hours .schedule__track {
+  height: 1rem;
+  background: transparent;
+}
+
+.schedule__track--unknown {
+  background: repeating-linear-gradient(135deg, var(--pebble-surface-alt) 0 0.4rem, var(--pebble-border) 0.4rem 0.5rem);
+}
+
+.schedule__track--handle {
+  height: 1.25rem;
+  overflow: visible;
+  background: transparent;
+}
+
+.schedule__hour {
+  position: absolute;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.schedule__unknown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
+.schedule__block {
+  position: absolute;
+  inset-block: 0;
+  background: var(--pebble-accent);
+  opacity: 0.75;
+}
+
+.schedule__block--tentative {
+  opacity: 0.4;
+}
+
+.schedule__block--away {
+  background: var(--pebble-warning);
+}
+
+.schedule__block--off {
+  background: var(--pebble-border);
+  opacity: 0.6;
+}
+
+.schedule__band {
+  position: absolute;
+  inset-block: 0;
+  border: 2px solid var(--pebble-text);
+  border-radius: var(--pebble-radius-sm);
+  pointer-events: none;
+}
+
+.schedule__handle {
+  position: absolute;
+  inset-block: 0;
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-text);
+  cursor: grab;
+  touch-action: none;
+}
+
+.schedule__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

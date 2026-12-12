@@ -122,7 +122,7 @@ export class AgentLoop {
       run.mode,
       this.registry.get('browser.search-web') !== undefined,
     );
-    const limit: number = this.limits.forMessages(run.model, system, JSON.stringify(tools));
+    const limit: number = this.limits.forMessages(run.model, system, JSON.stringify(tools), run.limits);
     let isMarkedShortened: boolean = false;
     await this.closeUnansweredCalls(run);
     for (let step: number = 0; step < this.maxSteps; step++) {
@@ -148,7 +148,13 @@ export class AgentLoop {
         await this.conversations.markShortened(run.conversationId);
         isMarkedShortened = true;
       }
-      const answer: ModelAnswer = await this.ask(run, { model: run.model, system, messages: sent.messages, tools });
+      const answer: ModelAnswer = await this.ask(run, {
+        model: run.model,
+        system,
+        messages: sent.messages,
+        tools,
+        maxOutputTokens: run.limits?.maxOutputTokens,
+      });
       await this.append(run, ChatRole.Assistant, answer.text, answer.calls, [], answer.replay);
       if (answer.calls.length === 0) {
         return RunFinishReason.Completed;
