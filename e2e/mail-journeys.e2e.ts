@@ -148,8 +148,10 @@ test('adds an invitation to the calendar, where it then shows', async (): Promis
 
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar')).toBeVisible();
-    await orbit.window.keyboard.press('a');
-    await expect(orbit.window.getByTestId('agenda')).toContainText('Design sync');
+    // The pretend invitation is fixed to 26 November 2026, so it is found by search, which reaches past
+    // events, rather than in the agenda, which only shows the next 30 days.
+    await orbit.window.getByTestId('calendar-search').locator('input').fill('Design sync');
+    await expect(orbit.window.getByTestId('calendar-search-result')).toContainText('Design sync');
   } finally {
     await orbit.dispose();
   }
