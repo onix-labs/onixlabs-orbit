@@ -119,6 +119,8 @@ export class CalendarViewStore {
   public readonly history: CalendarHistory = new CalendarHistory();
 
   private isStarted: boolean = false;
+  /** Whether the user has picked a view, so the default from settings no longer applies. */
+  private isViewChosen: boolean = false;
   private request: number = 0;
 
   public constructor(private readonly bridge: OrbitBridge) {}
@@ -131,10 +133,17 @@ export class CalendarViewStore {
     this.bridge.calendar.onChanged((): void => {
       void this.refresh();
     });
+    // The calendar shows before its settings arrive; a view or day the user picks in that moment
+    // is theirs, and the defaults must not take it back.
+    const focusBefore: CivilDate = this.focus();
     const settings: CalendarSettings = await this.bridge.calendar.getSettings();
     this.settings.set(settings);
-    this.view.set(settings.defaultView);
-    this.focus.set(civilDateOf(Date.now(), this.timeZone()));
+    if (!this.isViewChosen) {
+      this.view.set(settings.defaultView);
+    }
+    if (this.focus() === focusBefore) {
+      this.focus.set(civilDateOf(Date.now(), this.timeZone()));
+    }
     await this.refresh();
     this.isLoaded.set(true);
   }
@@ -164,6 +173,7 @@ export class CalendarViewStore {
   }
 
   public setView(view: CalendarViewKind): void {
+    this.isViewChosen = true;
     this.view.set(view);
     void this.loadRange(++this.request);
   }
