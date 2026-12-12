@@ -9,8 +9,13 @@ export interface IcsEventWrite {
   readonly event: IcsEventData;
   readonly preserved?: ReadonlyArray<IcsProperty> | undefined;
   /**
-   * The VEVENT's own components (its VALARMs) to write as they were, when the user didn't change
-   * the reminder, so alarms Orbit doesn't show (a second one, an email one) are kept.
+   * The VEVENT's own components (its VALARMs) to write as they were, so alarms Orbit doesn't show
+   * (an email one, one at a fixed time) are kept.
    */
   readonly preservedComponents?: ReadonlyArray<IcsComponent> | undefined;
+  /**
+   * The user didn't change the reminders, so the preserved components are the alarms, whole; when
+   * not set, Orbit writes an alarm for each of the event's reminders beside them.
+   */
+  readonly keepsAlarms?: boolean | undefined;
 }

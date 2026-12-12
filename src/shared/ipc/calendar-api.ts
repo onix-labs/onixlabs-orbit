@@ -1,3 +1,6 @@
+import type { EventAttachment } from '../calendar/models/event-attachment';
+import type { AttachmentRequest } from '../calendar/requests/attachment-request';
+import type { OpenAttachmentResult } from '../calendar/requests/open-attachment-result';
 import type { CalendarEvent } from '../calendar/models/calendar-event';
 import type { CalendarOccurrence } from '../calendar/models/calendar-occurrence';
 import type { CalendarPerson } from '../calendar/models/calendar-person';
@@ -69,6 +72,10 @@ export interface CalendarApi {
   ensureRange(request: OccurrenceRangeRequest): Promise<void>;
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
+  /** The files attached to an event, asked of its account when it keeps them apart (Outlook). */
+  listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>>;
+  /** Opens an event's attachment safely: a PDF in Orbit's PDF window, never a program. */
+  openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult>;
   /** People to invite for what was typed, from those Mail knows. */
   suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>>;
   /** The mail accounts that can send the invitations of a meeting on one of Orbit's own calendars. */

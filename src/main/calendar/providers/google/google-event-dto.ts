@@ -3,6 +3,7 @@ import type { GoogleConferenceDataDto } from './google-conference-data-dto';
 import type { GoogleEventTimeDto } from './google-event-time-dto';
 import type { GooglePersonDto } from './google-person-dto';
 import type { GoogleRemindersDto } from './google-reminders-dto';
+import type { GoogleAttachmentDto } from './google-attachment-dto';
 
 /**
  * The fields of a Google Calendar `Event` that Orbit reads, as Google sends them. A deleted event
@@ -32,4 +33,8 @@ export interface GoogleEventDto {
   readonly conferenceData?: GoogleConferenceDataDto | null | undefined;
   readonly transparency?: string | null | undefined;
   readonly visibility?: string | null | undefined;
+  /** One of Google's eleven event colours; absent for the calendar's own. */
+  readonly colorId?: string | null | undefined;
+  /** Links to files in Google Drive. */
+  readonly attachments?: ReadonlyArray<GoogleAttachmentDto> | null | undefined;
 }

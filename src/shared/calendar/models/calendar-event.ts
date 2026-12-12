@@ -1,10 +1,12 @@
 import type { CalendarAttendee } from './calendar-attendee';
+import type { CalendarColor } from './calendar-color';
 import type { CalendarEventId } from './calendar-event-id';
 import type { CalendarId } from './calendar-id';
 import type { CalendarPerson } from './calendar-person';
 import type { RecurrenceRule } from './recurrence-rule';
 import type { ResponseStatus } from './response-status';
 import type { ShowAs } from './show-as';
+import type { EventAttachment } from './event-attachment';
 
 /**
  * One event, or one repeating series, as Orbit keeps it. Instants are stored in UTC with the
@@ -19,6 +21,8 @@ export interface CalendarEvent {
   readonly title: string;
   readonly location: string;
   readonly notes: string;
+  /** The notes formatted (links, emphasis, lists), as HTML; `undefined` when they are plain text. Never shown unsanitised. */
+  readonly notesHtml?: string | undefined;
   /** A Teams, Zoom, Meet or other link; empty when there is none. */
   readonly onlineMeetingUrl: string;
   readonly isAllDay: boolean;
@@ -28,6 +32,8 @@ export interface CalendarEvent {
   readonly end: string;
   /** The IANA time zone the event was planned in. */
   readonly timeZone: string;
+  /** The zone the event ends in, when not its start's (a flight); `undefined` for the same. */
+  readonly endTimeZone?: string | undefined;
   readonly recurrence?: RecurrenceRule | undefined;
   /** Original starts of occurrences removed from the series. */
   readonly exceptionDates: ReadonlyArray<string>;
@@ -41,10 +47,20 @@ export interface CalendarEvent {
   readonly organizer?: CalendarPerson | undefined;
   /** Minutes before the start to remind the user; `undefined` for no reminder. */
   readonly reminderMinutes?: number | undefined;
+  /** Further reminders beside the first, minutes before the start. */
+  readonly moreReminderMinutes?: ReadonlyArray<number> | undefined;
   /** How the time shows to others looking for a free slot; `undefined` when the server says nothing (busy). */
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */
   readonly isPrivate?: boolean | undefined;
+  /** The user's own labels for the event (Outlook categories, iCalendar CATEGORIES). */
+  readonly categories?: ReadonlyArray<string> | undefined;
+  /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
+  readonly color?: CalendarColor | undefined;
+  /** The files attached, when the server sends them with the event (Google, iCalendar). */
+  readonly attachments?: ReadonlyArray<EventAttachment> | undefined;
+  /** The server keeps files with the event that are listed only when asked for (Outlook). */
+  readonly hasAttachments?: boolean | undefined;
   /** The user's own answer, when someone else invited them. */
   readonly myResponse: ResponseStatus;
   readonly isInvitation: boolean;

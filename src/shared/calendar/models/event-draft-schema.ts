@@ -1,5 +1,6 @@
 import { z, type ZodType } from 'zod';
 
+import { CalendarColor } from './calendar-color';
 import { ShowAs } from './show-as';
 
 import { attendeeDraftSchema } from './attendee-draft-schema';
@@ -20,16 +21,21 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     title: z.string().trim().max(1024),
     location: z.string().max(2048),
     notes: z.string().max(100_000),
+    notesHtml: z.string().max(200_000).optional(),
     onlineMeetingUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(4096)]),
     isAllDay: z.boolean(),
     start: eventTimeSchema,
     end: eventTimeSchema,
     timeZone: timeZoneSchema,
+    endTimeZone: timeZoneSchema.optional(),
     recurrence: recurrenceRuleSchema.optional(),
     attendees: z.array(attendeeDraftSchema).max(500),
     reminderMinutes: z.int().min(0).max(40_320).optional(),
+    moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
     showAs: z.enum(ShowAs).optional(),
     isPrivate: z.boolean().optional(),
+    categories: z.array(z.string().trim().min(1).max(255)).max(50).optional(),
+    color: z.enum(CalendarColor).optional(),
     addVideoCall: z.boolean().optional(),
     organizerAccountId: z
       .string()

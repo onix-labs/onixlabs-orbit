@@ -263,16 +263,23 @@ export class CalendarActions {
       title: input.title ?? event.title,
       location: input.location ?? event.location,
       notes: input.notes ?? event.notes,
+      // Notes an agent rewrites are text; the formatting goes with the old ones.
+      notesHtml: input.notes === undefined ? event.notesHtml : undefined,
       onlineMeetingUrl: event.onlineMeetingUrl,
       isAllDay: event.isAllDay,
       start: input.start === undefined ? event.start : this.normalized(input.start),
       end: input.end === undefined ? event.end : this.normalized(input.end),
       timeZone: event.timeZone,
+      endTimeZone: event.endTimeZone,
       recurrence: event.recurrence,
       attendees: [],
       reminderMinutes: input.reminderMinutes ?? event.reminderMinutes,
+      // An agent sets one reminder; the user's others stay unless it changed that one.
+      moreReminderMinutes: input.reminderMinutes === undefined ? event.moreReminderMinutes : undefined,
       showAs: event.showAs,
       isPrivate: event.isPrivate,
+      categories: event.categories,
+      color: event.color,
     });
     return this.service.saveEvent({
       eventId: event.id,

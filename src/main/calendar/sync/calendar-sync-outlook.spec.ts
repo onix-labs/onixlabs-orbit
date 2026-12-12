@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -428,5 +429,124 @@ describe('CalendarSync with Outlook', (): void => {
       workingHoursOnly: false,
     });
     expect(slots[0]?.start).toBe('2026-11-25T09:00:00.000Z');
+  });
+
+  it('reads an event’s categories and sends only them when the user changes them', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Board meeting',
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+      categories: ['Red category', 'Board'],
+      sensitivity: 'private',
+      isReminderOn: true,
+      reminderMinutesBeforeStart: 15,
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    expect(occurrence?.categories).toEqual(['Red category', 'Board']);
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { categories: ['Board', 'Travel'] }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ categories: ['Board', 'Travel'] });
+    expect(server.item(id)?.fields).toMatchObject({
+      categories: ['Board', 'Travel'],
+      sensitivity: 'private',
+      reminderMinutesBeforeStart: 15,
+    });
+  });
+  it('reads a flight ending in another zone and writes its end on that zone’s clock', async (): Promise<void> => {
+    server.add({
+      subject: 'Flight to New York',
+      start: { dateTime: '2026-11-26T10:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-26T18:00:00.0000000', timeZone: 'UTC' },
+      originalStartTimeZone: 'GMT Standard Time',
+      originalEndTimeZone: 'Eastern Standard Time',
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ timeZone: 'Europe/London', endTimeZone: 'America/New_York' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { end: '2026-11-26T19:00:00.000Z' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toMatchObject({
+      start: { dateTime: '2026-11-26T10:00:00', timeZone: 'GMT Standard Time' },
+      end: { dateTime: '2026-11-26T14:00:00', timeZone: 'Eastern Standard Time' },
+    });
+  });
+  it('reads formatted notes as HTML, and writes formatted notes as HTML', async (): Promise<void> => {
+    server.add({
+      subject: 'Board meeting',
+      body: { contentType: 'html', content: '<html><body><p><b>Agenda</b></p></body></html>' },
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+    });
+    server.add({
+      subject: 'Lunch',
+      body: { contentType: 'html', content: '<html><body><p>Just lunch</p></body></html>' },
+      start: { dateTime: '2026-11-26T12:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-26T13:00:00.0000000', timeZone: 'UTC' },
+    });
+    await sync.syncNow();
+    const [board, lunch] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(board?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ notes: 'Agenda', notesHtml: '<html><body><p><b>Agenda</b></p></body></html>' });
+    const plain: CalendarEvent = await bed.service.getEvent(lunch?.eventId ?? bed.ids.eventId());
+    expect(plain.notes).toBe('Just lunch');
+    expect(plain.notesHtml).toBeUndefined();
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda and minutes', notesHtml: '<p><b>Agenda</b> and minutes</p>' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({
+      body: { contentType: 'html', content: '<p><b>Agenda</b> and minutes</p>' },
+    });
+  });
+  it('lists the files Outlook keeps with an event and fetches one, and an edit leaves them', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Board meeting',
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+    });
+    server.attach(id, {
+      name: 'Agenda.pdf',
+      contentType: 'application/pdf',
+      size: 8,
+      contentBytes: Buffer.from('%PDF-1.7').toString('base64'),
+    });
+    server.attach(id, { name: 'logo.png', contentType: 'image/png', size: 4, isInline: true, contentBytes: 'AAAA' });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event.hasAttachments).toBe(true);
+
+    const listed: ReadonlyArray<EventAttachment> = await sync.listAttachments(event.id);
+    expect(listed).toEqual([{ id: 'ATT-1', name: 'Agenda.pdf', contentType: 'application/pdf', size: 8 }]);
+    const bytes: Uint8Array | undefined = await sync.fetchAttachment(event.id, 'ATT-1');
+    expect(new TextDecoder().decode(bytes)).toBe('%PDF-1.7');
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Board meeting (moved)' }),
+    });
+    await sync.syncNow();
+    expect(Object.keys(bodyOf(server.sent('PATCH')[0]))).toEqual(['subject']);
+    expect(await sync.listAttachments(event.id)).toHaveLength(1);
   });
 });

@@ -31,6 +31,7 @@ import { Intent } from '@pebble/core/intent';
 import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -40,7 +41,11 @@ import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequenc
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
+import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
 import { ShowAs } from '@shared/calendar/models/show-as';
+import { formattedNotesOf } from '@shared/calendar/text/formatted-notes-of';
+import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -73,6 +78,13 @@ import type { EventDialogData } from './event-dialog-data';
 import type { EventDialogResult } from './event-dialog-result';
 import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
+import { EventNotesHtml } from '../../services/event-notes-html';
+import { EventAttachments } from '../event-attachments/event-attachments';
+import { EventLabels } from '../event-labels/event-labels';
+import { NotesEditor } from '../notes-editor/notes-editor';
+import { eventColorsFor, keepsCategories } from '../event-labels/label-support';
+import { moreReminderLimit } from '../more-reminders/more-reminder-limit';
+import { MoreReminders } from '../more-reminders/more-reminders';
 import { reminderOptions } from './reminder-options';
 import { RepeatChoice } from './repeat-choice';
 import type { RepeatEnd } from '../../../../shared/ui/repeat-builder/repeat-end';
@@ -130,6 +142,10 @@ function dateOf(text: string, timeZone: string): CivilDate {
     MeetingOptions,
     InvitationReply,
     SchedulingView,
+    MoreReminders,
+    EventLabels,
+    NotesEditor,
+    EventAttachments,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -150,6 +166,11 @@ export class EventDialog {
   protected readonly responses: typeof InvitationResponse = InvitationResponse;
   protected readonly reminders: ReadonlyArray<SelectOption> = reminderOptions;
   protected readonly zones: ReadonlyArray<SelectOption> = timeZoneOptions();
+  /** For a flight: the end on the destination's clock, or the start's zone. */
+  protected readonly endZones: ReadonlyArray<SelectOption> = [
+    { value: '', label: 'Same as the start' },
+    ...timeZoneOptions(),
+  ];
   protected readonly scopes: ReadonlyArray<SegmentedOption>;
   protected readonly weekStart: Weekday;
   protected readonly event: CalendarEvent | undefined;
@@ -164,6 +185,22 @@ export class EventDialog {
   protected readonly isRepeatApproximate: boolean;
   /** The ways the chosen calendar can show the time (Google keeps only busy and free). */
   protected readonly showAsOptions: Signal<ReadonlyArray<SelectOption>>;
+  /** Reminders beyond the first (a day before as well as ten minutes before). */
+  protected readonly moreReminders: WritableSignal<ReadonlyArray<number>>;
+  /** How many more the chosen calendar keeps: none in Outlook, so the choice is hidden there. */
+  protected readonly moreReminderLimit: Signal<number>;
+  /** Whether a first reminder is chosen, for further ones to be offered. */
+  protected readonly hasReminder: Signal<boolean>;
+  /** The notes formatted, as safe HTML; `undefined` while they are plain text. */
+  protected readonly notesHtml: WritableSignal<string | undefined>;
+  /** The user's own labels for the event. */
+  protected readonly categories: WritableSignal<ReadonlyArray<string>>;
+  /** The event's own colour; `undefined` for its calendar's. */
+  protected readonly eventColor: WritableSignal<CalendarColor | undefined>;
+  /** Whether the chosen calendar keeps categories (Google doesn't). */
+  protected readonly keepsCategories: Signal<boolean>;
+  /** The colours the chosen calendar can give an event (none in Outlook). */
+  protected readonly eventColors: Signal<ReadonlyArray<CalendarColor>>;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -216,6 +253,7 @@ export class EventDialog {
     private readonly dialogRef: DialogRef<EventDialogResult>,
     private readonly bridge: OrbitBridge,
     private readonly router: Router,
+    private readonly notesSafety: EventNotesHtml,
     @Inject(DIALOG_DATA) private readonly data: EventDialogData,
   ) {
     const { event, occurrence, timeZone } = data;
@@ -268,14 +306,15 @@ export class EventDialog {
     const end: string = occurrence?.end ?? event?.end ?? data.end;
     const isAllDay: boolean = event?.isAllDay ?? data.isAllDay;
     const zone: string = event?.timeZone ?? timeZone;
+    const endZone: string = event?.endTimeZone ?? zone;
     const startDate: CivilDate = dateOf(start, zone);
-    const lastDate: CivilDate = isAllDay ? addDays(dateOf(end, zone), -1) : dateOf(end, zone);
+    const lastDate: CivilDate = isAllDay ? addDays(dateOf(end, zone), -1) : dateOf(end, endZone);
     const startText: WallText = isAllDay
       ? { date: formatCivilDate(startDate), time: '09:00' }
       : wallTextOf(eventTimeRange(start, zone), zone);
     const endText: WallText = isAllDay
       ? { date: formatCivilDate(lastDate), time: '10:00' }
-      : wallTextOf(eventTimeRange(end, zone), zone);
+      : wallTextOf(eventTimeRange(end, endZone), endZone);
     const seriesStart: CivilDate =
       event === undefined || event.isSeriesInstance ? startDate : dateOf(event.start, zone);
     const repeatEnd: RepeatEnd = repeatEndOfRule(this.customRule, zone, formatCivilDate(addDays(startDate, 90)));
@@ -304,6 +343,7 @@ export class EventDialog {
       endDate: formBuilder.control<string>(endText.date),
       endTime: formBuilder.control<string>(endText.time),
       timeZone: formBuilder.control<string>(zone),
+      endTimeZone: formBuilder.control<string>(event?.endTimeZone ?? ''),
       repeat: formBuilder.control<string>(shownRepeat),
       location: formBuilder.control<string>(event?.location ?? ''),
       onlineMeetingUrl: formBuilder.control<string>(event?.onlineMeetingUrl ?? ''),
@@ -371,7 +411,8 @@ export class EventDialog {
     this.canPropose = this.isInvitation && !this.isReadOnly && calendar?.source === CalendarSourceKind.Microsoft;
     this.viewTimeZone = timeZone;
     this.proposalStart = startText;
-    this.proposalEnd = endText;
+    // A proposal reads both times on the start's clock, even for an event that ends in another zone.
+    this.proposalEnd = isAllDay ? endText : wallTextOf(eventTimeRange(end, zone), zone);
     const formChanges: Signal<unknown> = toSignal<unknown>(this.form.valueChanges, { initialValue: undefined });
     this.typedTimes = computed<MeetingSpan | undefined>((): MeetingSpan | undefined => {
       formChanges();
@@ -394,6 +435,27 @@ export class EventDialog {
         ? all.filter((option: SelectOption): boolean => !googleLacks.has(option.value))
         : all;
     });
+    this.moreReminders = signal<ReadonlyArray<number>>(event?.moreReminderMinutes ?? []);
+    this.notesHtml = signal<string | undefined>(
+      event?.notesHtml === undefined ? undefined : this.notesSafety.sanitize(event.notesHtml),
+    );
+    this.categories = signal<ReadonlyArray<string>>(event?.categories ?? []);
+    this.eventColor = signal<CalendarColor | undefined>(event?.color);
+    const chosenSource: Signal<CalendarSourceKind | undefined> = computed<CalendarSourceKind | undefined>(
+      (): CalendarSourceKind | undefined =>
+        data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source,
+    );
+    this.keepsCategories = computed<boolean>((): boolean => keepsCategories(chosenSource()));
+    this.eventColors = computed<ReadonlyArray<CalendarColor>>((): ReadonlyArray<CalendarColor> =>
+      eventColorsFor(chosenSource()),
+    );
+    this.moreReminderLimit = computed<number>((): number =>
+      moreReminderLimit(data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source),
+    );
+    const reminderText: Signal<string> = toSignal(controls.reminder.valueChanges, {
+      initialValue: controls.reminder.value,
+    });
+    this.hasReminder = computed<boolean>((): boolean => reminderText() !== '');
     const weekStart: Weekday = data.settings.weekStart;
     this.weekStart = weekStart;
     this.builderStart = computed<CivilDate>((): CivilDate => parseCivilDate(startDateValue()) ?? startDate);
@@ -438,8 +500,9 @@ export class EventDialog {
     const zone: string = isTimeZone(this.form.controls.timeZone.value)
       ? this.form.controls.timeZone.value
       : this.data.timeZone;
+    const endZone: string = this.endZoneOf(this.form.controls.endTimeZone.value, zone);
     const start: WallText = wallTextOf(Date.parse(times.start), zone);
-    const end: WallText = wallTextOf(Date.parse(times.end), zone);
+    const end: WallText = wallTextOf(Date.parse(times.end), endZone);
     this.form.patchValue({ startDate: start.date, startTime: start.time, endDate: end.date, endTime: end.time });
   }
 
@@ -540,8 +603,16 @@ export class EventDialog {
     }
     const zone: string = isTimeZone(value.timeZone) ? value.timeZone : this.data.timeZone;
     const start: number | undefined = instantOfWallText({ date: value.startDate, time: value.startTime }, zone);
-    const end: number | undefined = instantOfWallText({ date: value.endDate, time: value.endTime }, zone);
+    const end: number | undefined = instantOfWallText(
+      { date: value.endDate, time: value.endTime },
+      this.endZoneOf(value.endTimeZone, zone),
+    );
     return start === undefined || end === undefined || end <= start ? undefined : { start, end };
+  }
+
+  /** The zone the end is typed in: its own, or the start's when it has none. */
+  private endZoneOf(endTimeZone: string, startZone: string): string {
+    return isTimeZone(endTimeZone) ? endTimeZone : startZone;
   }
 
   private scope(): EditScope {
@@ -577,7 +648,10 @@ export class EventDialog {
         { date: value.startDate, time: value.startTime },
         zone,
       );
-      const endInstant: number | undefined = instantOfWallText({ date: value.endDate, time: value.endTime }, zone);
+      const endInstant: number | undefined = instantOfWallText(
+        { date: value.endDate, time: value.endTime },
+        this.endZoneOf(value.endTimeZone, zone),
+      );
       if (startInstant === undefined || endInstant === undefined) {
         this.error.set('Enter a start and end time.');
         return undefined;
@@ -609,6 +683,11 @@ export class EventDialog {
       start,
       end,
       timeZone: zone,
+      endTimeZone: value.isAllDay
+        ? undefined
+        : this.endZoneOf(value.endTimeZone, zone) === zone
+          ? undefined
+          : value.endTimeZone,
       recurrence: this.canRepeat
         ? ruleForRepeat(
             repeatChoice,
@@ -623,7 +702,10 @@ export class EventDialog {
           )
         : undefined,
       attendees: this.attendees(),
-      reminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
+      ...this.reminderLeads(value.reminder),
+      notesHtml: formattedNotesOf(this.notesHtml()),
+      categories: this.categories().length === 0 ? undefined : this.categories(),
+      color: this.eventColor(),
       showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
       isPrivate: value.isPrivate ? true : this.event?.isPrivate === undefined ? undefined : false,
       ...this.meetingFields(url),
@@ -643,6 +725,31 @@ export class EventDialog {
       ...(wantsCall ? { addVideoCall: true } : {}),
       ...(sendsOwn ? { organizerAccountId: sender } : {}),
     };
+  }
+
+  /** Starts formatting plain notes: each line a paragraph. */
+  protected formatNotes(): void {
+    this.notesHtml.set(this.notesSafety.fromText(this.form.controls.notes.value));
+  }
+
+  /** Drops the formatting, keeping the words and the addresses of links. */
+  protected plainNotes(): void {
+    this.form.controls.notes.setValue(plainTextOfHtml(this.notesHtml() ?? ''));
+    this.notesHtml.set(undefined);
+  }
+
+  /** Keeps the formatted notes, and their text for search and the email link. */
+  protected notesChanged(html: string): void {
+    this.notesHtml.set(html);
+    this.form.controls.notes.setValue(plainTextOfHtml(html));
+  }
+
+  /** The first reminder and those beyond it that the chosen calendar keeps. */
+  private reminderLeads(first: string): ReminderLeads {
+    if (first === '') {
+      return { reminderMinutes: undefined };
+    }
+    return reminderLeadsOf([Number(first), ...this.moreReminders().slice(0, this.moreReminderLimit())]);
   }
 
   /**

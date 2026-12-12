@@ -113,6 +113,152 @@ describe('EventDialog', (): void => {
     });
   });
 
+  it('saves a second reminder beside the first', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Google } : calendar,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="event-add-reminder"]')?.click();
+    await flushAsync();
+    await (await select(dialog, 'Another reminder')).choose('60');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { reminderMinutes: 60, moreReminderMinutes: [15] } },
+    });
+  });
+
+  it('offers no second reminder on an Outlook calendar, which keeps one', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Microsoft } : calendar,
+    );
+    open({});
+    await loader.getHarness(DialogHarness);
+    expect(document.querySelector('[data-testid="event-add-reminder"]')).toBeNull();
+  });
+
+  it('saves categories typed in and the event’s own colour', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.ICloud } : calendar,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await field(dialog, 'Categories')).setValue('Work, Travel');
+    document.querySelector<HTMLButtonElement>('[data-testid="event-add-category"]')?.click();
+    await flushAsync();
+    await (await select(dialog, 'Colour')).choose('teal');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { categories: ['Work', 'Travel'], color: 'teal' } },
+    });
+  });
+
+  it('offers Google colours but no categories on a Google calendar', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Google } : calendar,
+    );
+    open({});
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    expect(document.querySelector('[data-testid="event-categories"]')).toBeNull();
+    expect(await (await select(dialog, 'Colour')).getOptionLabels()).not.toContain('Teal');
+  });
+
+  it('saves a flight whose end is typed on its destination’s clock', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await select(dialog, 'Ends in time zone')).choose('America/New_York');
+    await (await field(dialog, 'Ends')).setValue('2026-11-24');
+    const times: Array<TextFieldHarness> = [];
+    for (const harness of await dialog.getAllHarnesses(TextFieldHarness)) {
+      if ((await harness.getLabel()) === 'At') {
+        times.push(harness);
+      }
+    }
+    await times[1]?.setValue('13:00');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: {
+        draft: {
+          start: '2026-11-24T10:00:00.000Z',
+          end: '2026-11-24T18:00:00.000Z',
+          timeZone: 'Europe/London',
+          endTimeZone: 'America/New_York',
+        },
+      },
+    });
+  });
+
+  it('shows an event’s end on the clock of the zone it ends in', async (): Promise<void> => {
+    const event: CalendarEvent = await preview.getEvent({
+      eventId:
+        (await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-30T00:00:00Z' }))[0]?.eventId ??
+        missing(),
+    });
+    open({
+      event: {
+        ...event,
+        isAllDay: false,
+        start: '2026-11-26T10:00:00.000Z',
+        end: '2026-11-26T18:00:00.000Z',
+        timeZone: 'Europe/London',
+        endTimeZone: 'America/New_York',
+        recurrence: undefined,
+        isReadOnly: false,
+        isInvitation: false,
+      },
+    });
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const ats: Array<string> = [];
+    for (const harness of await dialog.getAllHarnesses(TextFieldHarness)) {
+      if ((await harness.getLabel()) === 'At') {
+        ats.push(await harness.getValue());
+      }
+    }
+    expect(ats).toEqual(['10:00', '13:00']);
+  });
+
+  it('shows formatted notes safely and saves them formatted', async (): Promise<void> => {
+    const event: CalendarEvent = await preview.getEvent({
+      eventId:
+        (await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-30T00:00:00Z' }))[0]?.eventId ??
+        missing(),
+    });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      event: {
+        ...event,
+        isReadOnly: false,
+        isInvitation: false,
+        notes: 'Agenda',
+        notesHtml: '<p><b>Agenda</b><img src="https://tracker.example/x.gif"><script>alert(1)</script></p>',
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await flushAsync();
+    const notes: HTMLElement | null = document.querySelector('[data-testid="event-notes-formatted"]');
+    expect(notes?.innerHTML).toBe('<p><b>Agenda</b></p>');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { notes: 'Agenda', notesHtml: '<p><b>Agenda</b></p>' } },
+    });
+  });
+
+  it('starts formatting plain notes, a paragraph a line', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="event-format-notes"]')?.click();
+    await flushAsync();
+    expect(document.querySelector('[data-testid="event-notes-formatted"]')).not.toBeNull();
+    await dialog.clickAction('Save');
+    const saved: EventDialogResult | undefined = await result;
+    // Paragraphs alone aren't formatting, so nothing formatted is kept.
+    expect(saved?.save?.draft.notesHtml).toBeUndefined();
+  });
+
   it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
     const notes: string = `From an email from Sam.\nOpen it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`;
     const ref: DialogRef<EventDialogResult, EventDialog> = open({

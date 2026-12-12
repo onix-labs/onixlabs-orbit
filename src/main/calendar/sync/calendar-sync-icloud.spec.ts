@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -178,5 +179,158 @@ describe('CalendarSync with iCloud', (): void => {
     expect(written).toContain('TRANSP:OPAQUE');
     expect(written.match(/BEGIN:VALARM/g)).toHaveLength(2);
     expect(written).toContain('ACTION:EMAIL');
+  });
+
+  it('reads every alarm and writes the reminders set in Orbit beside the email one', async (): Promise<void> => {
+    server.put(
+      'flight.ics',
+      object('flight@icloud.com', 'Flight', '20261126', [
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        'TRIGGER:-PT10M',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:AUDIO',
+        'TRIGGER:-PT1H',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:EMAIL',
+        'TRIGGER:-P2D',
+        'SUMMARY:Soon',
+        'DESCRIPTION:Soon',
+        'ATTENDEE:mailto:matthew@icloud.com',
+        'END:VALARM',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ reminderMinutes: 60, moreReminderMinutes: [10] });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { reminderMinutes: 1440, moreReminderMinutes: [30, 5] }),
+    });
+    await sync.syncNow();
+
+    const written: string = (server.object('flight.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written.match(/BEGIN:VALARM/g)).toHaveLength(4);
+    expect(written).toContain('ACTION:EMAIL');
+    expect(written).toContain('TRIGGER:-P2D');
+    expect(written).toContain('TRIGGER:-P1D');
+    expect(written).toContain('TRIGGER:-PT30M');
+    expect(written).toContain('TRIGGER:-PT5M');
+    expect(written).not.toContain('TRIGGER:-PT1H');
+  });
+
+  it('reads categories and a colour, keeps a shade it only approximates, and writes changes', async (): Promise<void> => {
+    server.put(
+      'review.ics',
+      object('review@icloud.com', 'Review', '20261126', [
+        'CATEGORIES:Work,Q4\\, planning',
+        'CATEGORIES:Important',
+        'COLOR:tomato',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    expect(occurrence).toMatchObject({ color: 'coral', categories: ['Work', 'Q4, planning', 'Important'] });
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Review (with Sam)' }),
+    });
+    await sync.syncNow();
+    let written: string = (server.object('review.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('COLOR:tomato');
+    expect(written).toContain('CATEGORIES:Work,Q4\\, planning,Important');
+
+    const changed: CalendarEvent = await bed.service.getEvent(event.id);
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(changed, { categories: ['Home'], color: CalendarColor.Teal }),
+    });
+    await sync.syncNow();
+    written = (server.object('review.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('CATEGORIES:Home');
+    expect(written).not.toContain('Important');
+    expect(written).toContain('COLOR:lightseagreen');
+    expect(written).not.toContain('tomato');
+  });
+  it('reads formatted notes from X-ALT-DESC and writes them back beside the text', async (): Promise<void> => {
+    server.put(
+      'plan.ics',
+      object('plan@icloud.com', 'Plan', '20261126', [
+        'DESCRIPTION:Agenda',
+        'X-ALT-DESC;FMTTYPE=text/html:<p><b>Agenda</b></p>',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ notes: 'Agenda', notesHtml: '<p><b>Agenda</b></p>' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda, minutes', notesHtml: '<p><b>Agenda</b>, minutes</p>' }),
+    });
+    await sync.syncNow();
+
+    const written: string = (server.object('plan.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('DESCRIPTION:Agenda\\, minutes');
+    expect(written).toContain('X-ALT-DESC;FMTTYPE=text/html:<p><b>Agenda</b>\\, minutes</p>');
+    expect(written.match(/X-ALT-DESC/g)).toHaveLength(1);
+  });
+  it('lists files kept inside an event and linked from it, opens their bytes, and keeps them on edit', async (): Promise<void> => {
+    server.put(
+      'trip.ics',
+      object('trip@icloud.com', 'Trip', '20261126', [
+        `ATTACH;VALUE=BINARY;ENCODING=BASE64;FMTTYPE=application/pdf;X-FILENAME=Ticket.pdf:${Buffer.from('%PDF-1.7 ticket').toString('base64')}`,
+        'ATTACH;FMTTYPE=image/jpeg;SIZE=2048;MANAGED-ID=1:https://p01-content.icloud.com/x/Map.jpg',
+        'ATTACH:javascript:alert(1)',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(await sync.listAttachments(event.id)).toEqual([
+      { id: 'ics-0', name: 'Ticket.pdf', contentType: 'application/pdf', size: 15 },
+      {
+        id: 'ics-1',
+        name: 'Map.jpg',
+        contentType: 'image/jpeg',
+        size: 2048,
+        url: 'https://p01-content.icloud.com/x/Map.jpg',
+      },
+    ]);
+    expect(new TextDecoder().decode(await sync.fetchAttachment(event.id, 'ics-0'))).toBe('%PDF-1.7 ticket');
+    expect(await sync.fetchAttachment(event.id, 'ics-1')).toBeUndefined();
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Trip to Lisbon' }),
+    });
+    await sync.syncNow();
+    const written: string = (server.object('trip.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written.match(/^ATTACH/gm)).toHaveLength(3);
+    expect(written).toContain('X-FILENAME=Ticket.pdf');
   });
 });

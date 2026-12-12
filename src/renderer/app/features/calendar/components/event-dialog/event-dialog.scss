@@ -32,3 +32,9 @@
   justify-self: start;
   align-self: flex-start;
 }
+
+.event-form__reminders {
+  display: grid;
+  gap: var(--pebble-space-2);
+  align-content: start;
+}

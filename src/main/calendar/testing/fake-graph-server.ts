@@ -72,6 +72,10 @@ export class FakeGraphServer extends HttpClient {
     Readonly<Record<string, unknown>>
   >();
   private readonly cancelled: Set<string> = new Set<string>();
+  private readonly attachments: Map<string, Array<Readonly<Record<string, unknown>>>> = new Map<
+    string,
+    Array<Readonly<Record<string, unknown>>>
+  >();
   private readonly changes: Array<FakeGraphChange> = [];
   private nextMeeting: number = 1;
   private clock: number = 1;
@@ -87,6 +91,21 @@ export class FakeGraphServer extends HttpClient {
     this.items.set(id, { id, version: 1, fields: { type: 'singleInstance', isOrganizer: true, ...fields } });
     this.changed(id, false);
     return id;
+  }
+
+  /**
+   * Attaches a file to an event, as Outlook keeps it: apart, listed and fetched on request.
+   * @param id The event.
+   * @param attachment Its `fileAttachment` properties, with `contentBytes`.
+   * @returns Returns the attachment's id.
+   */
+  public attach(id: string, attachment: Readonly<Record<string, unknown>>): string {
+    const list: Array<Readonly<Record<string, unknown>>> = this.attachments.get(id) ?? [];
+    const attachmentId: string = `ATT-${String(list.length + 1)}`;
+    list.push({ '@odata.type': '#microsoft.graph.fileAttachment', isInline: false, ...attachment, id: attachmentId });
+    this.attachments.set(id, list);
+    this.change(id, { hasAttachments: true });
+    return attachmentId;
   }
 
   /**
@@ -156,6 +175,25 @@ export class FakeGraphServer extends HttpClient {
     }
     if (request.method === 'POST' && path === `/me/calendars/${this.calendarId}/events`) {
       return this.create(request);
+    }
+    const attachmentMatch: RegExpExecArray | null = /^\/me\/events\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
+    if (request.method === 'GET' && attachmentMatch !== null) {
+      const list: ReadonlyArray<Readonly<Record<string, unknown>>> =
+        this.attachments.get(decodeURIComponent(attachmentMatch[1] ?? '')) ?? [];
+      if (attachmentMatch[2] === undefined) {
+        // Listing leaves the content out, as $select asks.
+        return json(200, {
+          value: list.map((item: Readonly<Record<string, unknown>>): Record<string, unknown> => {
+            const { contentBytes: _bytes, ...rest } = item;
+            return rest;
+          }),
+        });
+      }
+      const found: Readonly<Record<string, unknown>> | undefined = list.find(
+        (item: Readonly<Record<string, unknown>>): boolean =>
+          item['id'] === decodeURIComponent(attachmentMatch[2] ?? ''),
+      );
+      return found === undefined ? json(404, { error: { code: 'ErrorItemNotFound' } }) : json(200, found);
     }
     const eventMatch: RegExpExecArray | null = /^\/me\/events\/([^/]+)$/.exec(path);
     const id: string = decodeURIComponent(eventMatch?.[1] ?? '');

@@ -1,0 +1,53 @@
+@if (attachments().length > 0) {
+  <section class="attachments" aria-label="Attachments" data-testid="event-attachments">
+    <h3 class="attachments__title"><pebble-icon name="paperclip" /> Attachments</h3>
+    <ul class="attachments__list">
+      @for (attachment of attachments(); track attachment.id) {
+        <li class="attachments__item">
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            data-testid="event-attachment"
+            [attr.title]="attachment.url === undefined ? 'Open ' + attachment.name : 'Open in the browser'"
+            (click)="open(attachment)"
+          >
+            <pebble-icon [name]="attachment.url === undefined ? 'file-text' : 'link'" />
+            {{ attachment.name }}
+          </button>
+          @if (sizeOf(attachment); as size) {
+            <span class="attachments__size">{{ size }}</span>
+          }
+        </li>
+      }
+    </ul>
+    @if (heldBack(); as held) {
+      <pebble-notice [intent]="warning" data-testid="event-attachment-held">
+        @switch (held.risk) {
+          @case (risks.Dangerous) {
+            {{ held.attachment.name }} is a program or script, so Orbit won’t open it.
+          }
+          @case (risks.TooLarge) {
+            {{ held.attachment.name }} is larger than Orbit opens (25 MB). Open the event in its own app to get it.
+          }
+          @default {
+            {{ held.attachment.name }} isn’t the kind of file its name says. Open it only if you trust who sent it.
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              data-testid="event-attachment-open-anyway"
+              (click)="open(held.attachment, true)"
+            >
+              Open anyway
+            </button>
+          }
+        }
+      </pebble-notice>
+    }
+    @if (error(); as message) {
+      <pebble-notice [intent]="warning">{{ message }}</pebble-notice>
+    }
+  </section>
+}

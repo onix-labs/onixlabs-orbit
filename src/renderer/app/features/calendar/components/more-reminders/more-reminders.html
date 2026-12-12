@@ -1,0 +1,33 @@
+<ul class="more-reminders" data-testid="event-more-reminders">
+  @for (each of minutes(); track $index) {
+    <li class="more-reminders__row">
+      <pebble-select
+        label="Another reminder"
+        hideLabel
+        [options]="optionsFor(each)"
+        [value]="valueOf(each)"
+        [disabled]="disabled()"
+        [attr.data-testid]="'event-more-reminder-' + $index"
+        (valueChange)="change($index, $event)"
+      />
+      @if (!disabled()) {
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          aria-label="Remove this reminder"
+          [attr.data-testid]="'event-remove-reminder-' + $index"
+          (click)="remove($index)"
+        >
+          <pebble-icon name="x" />
+        </button>
+      }
+    </li>
+  }
+</ul>
+@if (canAdd()) {
+  <button type="button" pebble-button [variant]="ghost" [size]="small" data-testid="event-add-reminder" (click)="add()">
+    <pebble-icon name="plus" /> Add a reminder
+  </button>
+}

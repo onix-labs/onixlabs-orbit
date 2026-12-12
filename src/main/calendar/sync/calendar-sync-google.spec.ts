@@ -3,6 +3,7 @@ import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import { isAccountId } from '@shared/accounts/is-account-id';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -336,5 +337,160 @@ describe('CalendarSync with Google', (): void => {
         ],
       },
     });
+  });
+  it('sends every pop-up reminder set in Orbit and keeps the email one Google has', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Flight',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 2880 },
+        ],
+      },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ reminderMinutes: 10 });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { reminderMinutes: 1440, moreReminderMinutes: [10] }),
+    });
+    await sync.syncNow();
+
+    expect(
+      server.sent('PATCH').map((request: HttpRequest): ReadonlyArray<string> => Object.keys(bodyOf(request))),
+    ).toEqual([['reminders']]);
+    expect(server.item(id)?.fields).toMatchObject({
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 1440 },
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 2880 },
+        ],
+      },
+    });
+    const [again] = await occurrences();
+    expect(await bed.service.getEvent(again?.eventId ?? bed.ids.eventId())).toMatchObject({
+      reminderMinutes: 1440,
+      moreReminderMinutes: [10],
+    });
+  });
+  it('reads an event’s own colour and sends only it when the user changes it', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Gym',
+      colorId: '5',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    expect(occurrence?.color).toBe(CalendarColor.Amber);
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { color: CalendarColor.Violet }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ colorId: '3' });
+    expect(server.item(id)?.fields).toMatchObject({ summary: 'Gym', colorId: '3' });
+  });
+  it('reads a flight ending in another zone and sends each end with its own zone', async (): Promise<void> => {
+    server.add({
+      summary: 'Flight to New York',
+      start: { dateTime: '2026-11-26T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-26T18:00:00Z', timeZone: 'America/New_York' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ timeZone: 'Europe/London', endTimeZone: 'America/New_York' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { endTimeZone: 'America/Chicago' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toMatchObject({
+      start: { timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-26T18:00:00.000Z', timeZone: 'America/Chicago' },
+    });
+  });
+  it('reads formatted notes and sends the formatted notes the user writes', async (): Promise<void> => {
+    server.add({
+      summary: 'Planning',
+      description: '<b>Agenda</b>: see <a href="https://example.com/plan">the plan</a>',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({
+      notes: 'Agenda: see the plan (https://example.com/plan)',
+      notesHtml: '<b>Agenda</b>: see <a href="https://example.com/plan">the plan</a>',
+    });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda', notesHtml: '<p><i>Agenda</i></p>' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ description: '<p><i>Agenda</i></p>' });
+  });
+  it('lists Google’s Drive attachments as links to open in the browser, and keeps them on edit', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Review',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      attachments: [
+        {
+          fileUrl: 'https://drive.google.com/file/d/abc',
+          title: 'Plan.docx',
+          mimeType: 'application/msword',
+          fileId: 'abc',
+        },
+        { fileUrl: 'javascript:alert(1)', title: 'Bad' },
+      ],
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(await sync.listAttachments(event.id)).toEqual([
+      {
+        id: 'abc',
+        name: 'Plan.docx',
+        contentType: 'application/msword',
+        size: 0,
+        url: 'https://drive.google.com/file/d/abc',
+      },
+    ]);
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Review (final)' }),
+    });
+    await sync.syncNow();
+    expect(Object.keys(bodyOf(server.sent('PATCH')[0]))).toEqual(['summary']);
+    expect(server.item(id)?.fields['attachments']).toHaveLength(2);
   });
 });

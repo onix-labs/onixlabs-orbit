@@ -16,11 +16,13 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
     title: event.title,
     location: event.location,
     notes: event.notes,
+    notesHtml: event.notesHtml,
     onlineMeetingUrl: event.onlineMeetingUrl,
     isAllDay: event.isAllDay,
     start: event.start,
     end: event.end,
     timeZone: event.timeZone,
+    endTimeZone: event.endTimeZone,
     recurrence: event.isSeriesInstance ? undefined : event.recurrence,
     attendees: event.attendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
       email: attendee.email,
@@ -28,8 +30,11 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
       isOptional: attendee.isOptional,
     })),
     reminderMinutes: event.reminderMinutes,
+    moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
+    categories: event.categories,
+    color: event.color,
     ...changes,
   };
 }

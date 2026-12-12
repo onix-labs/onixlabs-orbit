@@ -1,3 +1,6 @@
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
+import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
+import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isAccountId } from '@shared/accounts/is-account-id';
@@ -172,7 +175,11 @@ export class PreviewCalendar implements CalendarApi {
       return Promise.resolve(created);
     }
     if (existing.isInvitation) {
-      return this.replace({ ...existing, reminderMinutes: draft.reminderMinutes });
+      return this.replace({
+        ...existing,
+        reminderMinutes: draft.reminderMinutes,
+        moreReminderMinutes: draft.moreReminderMinutes,
+      });
     }
     if (request.scope === EditScope.Occurrence && existing.recurrence !== undefined) {
       const override: CalendarEvent = {
@@ -402,6 +409,20 @@ export class PreviewCalendar implements CalendarApi {
     await Promise.resolve();
   }
 
+  /** Attachments opened, for tests. */
+  public readonly openedAttachments: Array<AttachmentRequest> = [];
+
+  public async listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>> {
+    return Promise.resolve(
+      this.events.find((item: CalendarEvent): boolean => item.id === request.eventId)?.attachments ?? [],
+    );
+  }
+
+  public async openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult> {
+    this.openedAttachments.push(request);
+    return Promise.resolve({ isOpened: true });
+  }
+
   /** Reminders to list; tests put them here. */
   public reminders: Array<ReminderItem> = [];
 
@@ -541,7 +562,9 @@ export class PreviewCalendar implements CalendarApi {
       myResponse: item.event.myResponse,
       hasAttendees: item.event.attendees.length > 0,
       reminderMinutes: item.event.reminderMinutes,
-      color: colors.get(item.event.calendarId) ?? CalendarColor.Blue,
+      moreReminderMinutes: item.event.moreReminderMinutes,
+      color: item.event.color ?? colors.get(item.event.calendarId) ?? CalendarColor.Blue,
+      categories: item.event.categories,
       isReadOnly: item.event.isReadOnly,
     }));
   }
@@ -628,6 +651,7 @@ export class PreviewCalendar implements CalendarApi {
       title: draft.title === '' ? 'New event' : draft.title,
       location: draft.location,
       notes: draft.notes,
+      notesHtml: draft.notesHtml,
       onlineMeetingUrl: draft.onlineMeetingUrl,
       isAllDay: draft.isAllDay,
       start: draft.start,
@@ -638,8 +662,11 @@ export class PreviewCalendar implements CalendarApi {
       isSeriesInstance: false,
       attendees: this.attendeesOf(draft, []),
       reminderMinutes: draft.reminderMinutes,
+      moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
+      categories: draft.categories,
+      color: draft.color,
       myResponse: ResponseStatus.None,
       isInvitation: false,
       isReadOnly: calendar?.isReadOnly ?? false,

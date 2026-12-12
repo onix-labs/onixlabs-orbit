@@ -1,3 +1,8 @@
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
+import { icsAttachmentBytes } from '@shared/calendar/ical/ics-attachments';
+import type { IcsComponent } from '@shared/calendar/ical/ics-component';
+import type { IcsReadResult } from '@shared/calendar/ical/ics-read-result';
+import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
@@ -60,6 +65,15 @@ function messageOf(error: unknown): string {
     return 'Offline: showing the last copy Orbit has.';
   }
   return error instanceof Error ? error.message : 'The sync failed.';
+}
+
+/** The VEVENT of a stored iCalendar object that a row stands for: the series, or one changed occurrence. */
+function componentOf(rawIcs: string, recurrenceId: string | undefined): IcsComponent | undefined {
+  const read: IcsReadResult = readIcsEvents(rawIcs, { fallbackTimeZone: 'UTC', ownEmails: [] });
+  const index: number = read.events.findIndex(
+    (event: IcsEventData): boolean => (event.recurrenceId ?? '') === (recurrenceId ?? ''),
+  );
+  return index < 0 ? undefined : read.components[index];
 }
 
 /**
@@ -208,6 +222,65 @@ export class CalendarSync {
       this.deps.logger.warn('calendar', 'Could not fetch the repeat of a series.', error);
       return undefined;
     }
+  }
+
+  /**
+   * The files attached to an event: those that came with it, or for Outlook, asked of the account.
+   * @param eventId The event.
+   * @returns Returns the attachments; none when the account can't be reached.
+   */
+  public async listAttachments(eventId: CalendarEventId): Promise<ReadonlyArray<EventAttachment>> {
+    const record: EventRecord | undefined = await this.deps.events.get(eventId);
+    if (record === undefined) {
+      return [];
+    }
+    if (record.event.hasAttachments !== true) {
+      return record.event.attachments ?? [];
+    }
+    const place: readonly [CalendarRecord, Account, CalendarProvider] | undefined = await this.placeOf(record);
+    if (place === undefined) {
+      return [];
+    }
+    try {
+      return await place[2].listAttachments(place[1], place[0], record);
+    } catch (error: unknown) {
+      this.deps.logger.warn('calendar', 'Could not list an event’s attachments.', error);
+      return [];
+    }
+  }
+
+  /**
+   * The content of a file attached to an event: from the event itself (iCalendar), or fetched from
+   * the account (Outlook).
+   * @param eventId The event.
+   * @param attachmentId The file.
+   * @returns Returns the bytes, or `undefined` when there are none to open (a link, say).
+   */
+  public async fetchAttachment(eventId: CalendarEventId, attachmentId: string): Promise<Uint8Array | undefined> {
+    const record: EventRecord | undefined = await this.deps.events.get(eventId);
+    if (record === undefined) {
+      return undefined;
+    }
+    if (record.rawIcs !== undefined) {
+      const component: IcsComponent | undefined = componentOf(record.rawIcs, record.event.recurrenceId);
+      return component === undefined ? undefined : icsAttachmentBytes(component, attachmentId);
+    }
+    const place: readonly [CalendarRecord, Account, CalendarProvider] | undefined = await this.placeOf(record);
+    return place === undefined ? undefined : place[2].fetchAttachment(place[1], place[0], record, attachmentId);
+  }
+
+  private async placeOf(
+    record: EventRecord,
+  ): Promise<readonly [CalendarRecord, Account, CalendarProvider] | undefined> {
+    const calendar: CalendarRecord | undefined = await this.deps.calendars.get(record.event.calendarId);
+    const account: Account | undefined = (await this.deps.accounts.list()).find(
+      (item: Account): boolean => item.id === calendar?.accountId,
+    );
+    const provider: CalendarProvider | undefined =
+      account === undefined ? undefined : this.deps.providers.get(account.provider);
+    return calendar === undefined || account === undefined || provider === undefined
+      ? undefined
+      : [calendar, account, provider];
   }
 
   /**

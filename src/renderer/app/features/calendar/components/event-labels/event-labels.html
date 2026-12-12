@@ -1,0 +1,53 @@
+@if (showsCategories()) {
+  <div class="labels__categories" data-testid="event-categories">
+    @if (categories().length > 0) {
+      <ul class="labels__chips">
+        @for (name of categories(); track name) {
+          <li>
+            <pebble-chip
+              [removable]="!disabled()"
+              [removeLabel]="'Remove ' + name"
+              data-testid="event-category"
+              (removed)="remove(name)"
+              >{{ name }}</pebble-chip
+            >
+          </li>
+        }
+      </ul>
+    }
+    @if (!disabled()) {
+      <div class="labels__add">
+        <pebble-text-field
+          class="labels__field"
+          label="Categories"
+          placeholder="Add a category"
+          [value]="typed()"
+          data-testid="event-category-input"
+          (keydown)="onKeydown($event)"
+          (valueChange)="typed.set($event)"
+        />
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          data-testid="event-add-category"
+          [disabled]="typed().trim() === ''"
+          (click)="add()"
+        >
+          Add
+        </button>
+      </div>
+    }
+  </div>
+}
+@if (colors().length > 0) {
+  <pebble-select
+    label="Colour"
+    [options]="colorOptions()"
+    [value]="colorValue()"
+    [disabled]="disabled()"
+    data-testid="event-color"
+    (valueChange)="chooseColor($event)"
+  />
+}

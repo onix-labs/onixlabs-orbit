@@ -1,0 +1,47 @@
+// Not encapsulated: the notes' own paragraphs and links are styled too, so every rule sits under
+// the editor's element.
+app-notes-editor {
+  display: grid;
+  gap: var(--pebble-space-1);
+}
+
+app-notes-editor .notes__label {
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-semibold);
+  color: var(--pebble-heading);
+}
+
+app-notes-editor .notes__toolbar {
+  display: flex;
+  gap: var(--pebble-space-1);
+}
+
+app-notes-editor .notes__link {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+app-notes-editor .notes__link-field {
+  flex: 1;
+}
+
+app-notes-editor .notes__surface {
+  min-height: 4.5rem;
+  max-height: 16rem;
+  overflow: auto;
+  padding: var(--pebble-space-2);
+  border: 1px solid var(--pebble-border);
+  border-radius: var(--pebble-radius-sm);
+  background: var(--pebble-surface);
+  color: var(--pebble-text);
+  overflow-wrap: anywhere;
+
+  :where(p) {
+    margin: 0 0 var(--pebble-space-1);
+  }
+
+  :where(a) {
+    color: var(--pebble-primary);
+  }
+}

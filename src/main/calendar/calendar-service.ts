@@ -309,6 +309,7 @@ export class CalendarService {
       const event: CalendarEvent = {
         ...existing.event,
         reminderMinutes: request.draft.reminderMinutes,
+        moreReminderMinutes: request.draft.moreReminderMinutes,
         updatedAt: this.now(),
       };
       await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
@@ -1258,25 +1259,32 @@ export class CalendarService {
     | 'title'
     | 'location'
     | 'notes'
+    | 'notesHtml'
     | 'onlineMeetingUrl'
     | 'isAllDay'
     | 'start'
     | 'end'
     | 'timeZone'
+    | 'endTimeZone'
     | 'attendees'
     | 'reminderMinutes'
+    | 'moreReminderMinutes'
     | 'showAs'
     | 'isPrivate'
+    | 'categories'
+    | 'color'
   > {
     return {
       title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
       location: draft.location.trim(),
       notes: draft.notes,
+      notesHtml: draft.notesHtml,
       onlineMeetingUrl: draft.onlineMeetingUrl,
       isAllDay: draft.isAllDay,
       start: draft.start,
       end: draft.end,
       timeZone: draft.timeZone,
+      endTimeZone: draft.endTimeZone === draft.timeZone ? undefined : draft.endTimeZone,
       attendees: draft.attendees.map((attendee: AttendeeDraft): CalendarAttendee => ({
         email: attendee.email.toLowerCase(),
         name: attendee.name,
@@ -1286,8 +1294,11 @@ export class CalendarService {
           ResponseStatus.NeedsAction,
       })),
       reminderMinutes: draft.reminderMinutes,
+      moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
+      categories: draft.categories,
+      color: draft.color,
     };
   }
 
@@ -1299,11 +1310,13 @@ export class CalendarService {
       title: data.title,
       location: data.location,
       notes: data.notes,
+      notesHtml: data.notesHtml,
       onlineMeetingUrl: data.onlineMeetingUrl,
       isAllDay: data.isAllDay,
       start: data.start,
       end: data.end,
       timeZone: data.timeZone,
+      endTimeZone: data.endTimeZone,
       recurrence: data.recurrence,
       exceptionDates: data.exceptionDates,
       recurrenceDates: data.recurrenceDates,
@@ -1312,8 +1325,12 @@ export class CalendarService {
       attendees: data.attendees,
       organizer: data.organizer,
       reminderMinutes: data.reminderMinutes,
+      moreReminderMinutes: data.moreReminderMinutes,
       showAs: data.showAs,
       isPrivate: data.isPrivate,
+      categories: data.categories,
+      color: data.color,
+      attachments: data.attachments,
       myResponse: this.myResponseOf(data),
       isInvitation: data.isInvitation,
       isReadOnly: false,

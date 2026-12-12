@@ -1,0 +1,29 @@
+:host {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--pebble-space-3);
+}
+
+.labels__categories {
+  display: grid;
+  gap: var(--pebble-space-2);
+}
+
+.labels__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.labels__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.labels__field {
+  flex: 1;
+}

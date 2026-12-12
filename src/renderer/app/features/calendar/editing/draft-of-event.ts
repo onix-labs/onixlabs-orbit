@@ -18,11 +18,13 @@ export function draftOfEvent(event: CalendarEvent, times: EventTimes): EventDraf
     title: event.title,
     location: event.location,
     notes: event.notes,
+    notesHtml: event.notesHtml,
     onlineMeetingUrl: event.onlineMeetingUrl,
     isAllDay: times.isAllDay,
     start: times.start,
     end: times.end,
     timeZone: event.timeZone,
+    endTimeZone: event.endTimeZone,
     recurrence: event.recurrence,
     // The draft carries who is invited, not how they answered.
     attendees: event.attendees.map((attendee: CalendarAttendee): AttendeeDraft => ({
@@ -31,7 +33,10 @@ export function draftOfEvent(event: CalendarEvent, times: EventTimes): EventDraf
       isOptional: attendee.isOptional,
     })),
     reminderMinutes: event.reminderMinutes,
+    moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
+    categories: event.categories,
+    color: event.color,
   };
 }

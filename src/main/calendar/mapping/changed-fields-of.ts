@@ -1,3 +1,4 @@
+import { allReminderMinutes } from '@shared/calendar/models/all-reminder-minutes';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 
@@ -20,18 +21,26 @@ export function changedFieldsOf(before: CalendarEvent, after: CalendarEvent): Re
   const changes: ReadonlyArray<readonly [EventField, boolean]> = [
     [EventField.Title, before.title !== after.title],
     [EventField.Location, before.location !== after.location],
-    [EventField.Notes, before.notes !== after.notes || before.onlineMeetingUrl !== after.onlineMeetingUrl],
+    [
+      EventField.Notes,
+      before.notes !== after.notes ||
+        (before.notesHtml ?? '') !== (after.notesHtml ?? '') ||
+        before.onlineMeetingUrl !== after.onlineMeetingUrl,
+    ],
     [
       EventField.Times,
       before.start !== after.start ||
         before.end !== after.end ||
         before.isAllDay !== after.isAllDay ||
-        before.timeZone !== after.timeZone,
+        before.timeZone !== after.timeZone ||
+        (before.endTimeZone ?? before.timeZone) !== (after.endTimeZone ?? after.timeZone),
     ],
     [EventField.Attendees, attendeesKey(before.attendees) !== attendeesKey(after.attendees)],
-    [EventField.Reminder, before.reminderMinutes !== after.reminderMinutes],
+    [EventField.Reminder, allReminderMinutes(before).join() !== allReminderMinutes(after).join()],
     [EventField.ShowAs, before.showAs !== after.showAs],
     [EventField.Privacy, (before.isPrivate ?? false) !== (after.isPrivate ?? false)],
+    [EventField.Categories, (before.categories ?? []).join('\n') !== (after.categories ?? []).join('\n')],
+    [EventField.Color, before.color !== after.color],
   ];
   return changes
     .filter(([, changed]: readonly [EventField, boolean]): boolean => changed)

@@ -1,0 +1,71 @@
+<span class="notes__label" id="event-notes-label">Notes</span>
+@if (!disabled()) {
+  <div class="notes__toolbar" role="toolbar" aria-label="Format the notes">
+    <button type="button" pebble-button [variant]="ghost" [size]="small" aria-label="Bold" (click)="toggleInline('B')">
+      <pebble-icon name="bold" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Italic"
+      (click)="toggleInline('I')"
+    >
+      <pebble-icon name="italic" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Bulleted list"
+      (click)="makeList()"
+    >
+      <pebble-icon name="list" />
+    </button>
+    <button
+      type="button"
+      pebble-button
+      [variant]="ghost"
+      [size]="small"
+      aria-label="Link"
+      data-testid="event-notes-link"
+      (click)="startLink()"
+    >
+      <pebble-icon name="link" />
+    </button>
+  </div>
+  @if (isLinking()) {
+    <div class="notes__link">
+      <pebble-text-field
+        class="notes__link-field"
+        label="Link address"
+        placeholder="https://…"
+        [type]="urlType"
+        [value]="linkAddress()"
+        data-testid="event-notes-link-address"
+        (keydown)="onLinkKeydown($event)"
+        (valueChange)="linkAddress.set($event)"
+      />
+      <button type="button" pebble-button [size]="small" data-testid="event-notes-add-link" (click)="addLink()">
+        Add link
+      </button>
+    </div>
+  }
+}
+<div
+  #surface
+  class="notes__surface"
+  role="textbox"
+  aria-multiline="true"
+  aria-labelledby="event-notes-label"
+  tabindex="0"
+  data-testid="event-notes-formatted"
+  [attr.contenteditable]="disabled() ? 'false' : 'true'"
+  [attr.aria-readonly]="disabled()"
+  (input)="changed()"
+  (paste)="onPaste($event)"
+  (click)="onClick($event)"
+  (keydown)="onKeydown($event)"
+></div>

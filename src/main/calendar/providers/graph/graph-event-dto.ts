@@ -32,7 +32,13 @@ export interface GraphEventDto {
   readonly type?: string | null | undefined;
   readonly seriesMasterId?: string | null | undefined;
   readonly originalStartTimeZone?: string | null | undefined;
+  /** The zone the event ends in, as Outlook names it (a Windows name or IANA). */
+  readonly originalEndTimeZone?: string | null | undefined;
   readonly originalStart?: string | null | undefined;
   readonly showAs?: string | null | undefined;
   readonly sensitivity?: string | null | undefined;
+  /** The names of the Outlook categories the event is in. */
+  readonly categories?: ReadonlyArray<string> | null | undefined;
+  /** Files are attached, listed only when asked for. */
+  readonly hasAttachments?: boolean | null | undefined;
 }

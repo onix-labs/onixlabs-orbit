@@ -33,6 +33,7 @@ import { MenuCommandRouter } from './shell/menu-command-router';
 import { MailOpenRouter } from './shell/mail-open-router';
 import { TitleStripSlot } from './shell/title-strip-slot';
 import { UnreadMailCount } from './shell/unread-mail-count';
+import { WaitingReminderCount } from './shell/waiting-reminder-count';
 
 /**
  * The window's shell: a title strip the window is dragged by, a side strip of Orbit's parts, the
@@ -67,6 +68,9 @@ export class App {
   protected readonly mailPath: AppPath = AppPath.Mail;
   protected readonly badgeIntent: Intent = Intent.Notification;
   protected readonly unreadMail: Signal<number>;
+  protected readonly calendarPath: AppPath = AppPath.Calendar;
+  /** Reminders shown or missed and not yet dismissed or snoozed. */
+  protected readonly waitingReminders: Signal<number>;
   protected readonly isSideStripShown: Signal<boolean>;
   /** The assistant beside the part; not over the assistant's own page, nor in pop-ups. */
   protected readonly isAssistantPanelShown: Signal<boolean>;
@@ -80,12 +84,14 @@ export class App {
     router: Router,
     requests: AssistantPanelRequests,
     unread: UnreadMailCount,
+    waiting: WaitingReminderCount,
     menuCommands: MenuCommandRouter,
     mailOpens: MailOpenRouter,
     @Inject(DOCUMENT) document: Document,
   ) {
     this.isBare = isBarePath(document.location.pathname);
     this.unreadMail = unread.count;
+    this.waitingReminders = waiting.count;
     this.isSideStripShown = computed<boolean>((): boolean => settings.settings().isSideStripShown);
     // The parts the user hid in Settings › Appearance stay out of the side strip.
     this.parts = computed<ReadonlyArray<OrbitPart>>((): ReadonlyArray<OrbitPart> => {
@@ -111,6 +117,7 @@ export class App {
     });
     if (!this.isBare) {
       void unread.start();
+      void waiting.start();
       menuCommands.start();
       mailOpens.start();
     }

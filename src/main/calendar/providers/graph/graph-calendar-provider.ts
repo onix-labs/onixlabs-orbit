@@ -1,5 +1,6 @@
 import type { Account } from '@shared/accounts/account';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
@@ -24,6 +25,7 @@ import type { HttpClient } from '../../http/http-client';
 import type { HttpResponse } from '../../http/http-response';
 import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
+import type { EventRecord } from '../../storage/event-record';
 import { EventField } from '../../storage/event-field';
 import { CalendarProvider } from '../calendar-provider';
 import type { RemoteCalendar } from '../remote-calendar';
@@ -54,6 +56,9 @@ import type { GraphDeltaPage } from './graph-delta-page';
 import type { GraphDeltaState } from './graph-delta-state';
 import type { GraphRemovedDto } from './graph-removed-dto';
 import { graphRemovedDtoSchema } from './graph-removed-dto-schema';
+import type { GraphAttachmentDto } from './graph-attachment-dto';
+import { graphAttachmentDtoSchema, graphAttachmentPageDtoSchema } from './graph-attachment-dto-schema';
+import type { GraphAttachmentPageDto } from './graph-attachment-page-dto';
 import { mapGraphEvent } from './map-graph-event';
 import { readGraphDeltaState } from './read-graph-delta-state';
 import { writeGraphDeltaState } from './write-graph-delta-state';
@@ -85,8 +90,11 @@ const eventFields: string = [
   'type',
   'seriesMasterId',
   'originalStartTimeZone',
+  'originalEndTimeZone',
   'showAs',
   'sensitivity',
+  'categories',
+  'hasAttachments',
 ].join(',');
 
 /** Where each part of an event goes in Graph's event body. */
@@ -99,6 +107,7 @@ const graphKeys: ReadonlyMap<EventField, ReadonlyArray<string>> = new Map<EventF
   [EventField.Reminder, ['isReminderOn', 'reminderMinutesBeforeStart']],
   [EventField.ShowAs, ['showAs']],
   [EventField.Privacy, ['sensitivity']],
+  [EventField.Categories, ['categories']],
 ]);
 
 const responseActions: ReadonlyMap<InvitationResponse, string> = new Map<InvitationResponse, string>([
@@ -426,6 +435,53 @@ export class GraphCalendarProvider extends CalendarProvider {
     );
   }
 
+  public override async listAttachments(
+    account: Account,
+    _calendar: CalendarRecord,
+    record: EventRecord,
+  ): Promise<ReadonlyArray<EventAttachment>> {
+    if (record.remoteId === undefined || record.event.hasAttachments !== true) {
+      return [];
+    }
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/events/${encodeURIComponent(record.remoteId)}/attachments?$select=id,name,contentType,size,isInline`,
+    );
+    const parsed: GraphAttachmentPageDto = graphAttachmentPageDtoSchema.parse(this.json(response));
+    // Pictures shown inside the notes are part of them, not files to open.
+    return (parsed.value ?? [])
+      .filter((item: GraphAttachmentDto): boolean => item.isInline !== true)
+      .map((item: GraphAttachmentDto): EventAttachment => ({
+        id: item.id,
+        name: item.name ?? 'Attachment',
+        contentType: item.contentType ?? '',
+        size: item.size ?? 0,
+      }));
+  }
+
+  public override async fetchAttachment(
+    account: Account,
+    _calendar: CalendarRecord,
+    record: EventRecord,
+    attachmentId: string,
+  ): Promise<Uint8Array | undefined> {
+    if (record.remoteId === undefined) {
+      return undefined;
+    }
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/events/${encodeURIComponent(record.remoteId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    );
+    const parsed: GraphAttachmentDto = graphAttachmentDtoSchema.parse(this.json(response));
+    // Only a file is fetched: an Outlook item or a link to OneDrive has no bytes here.
+    if (parsed['@odata.type'] !== '#microsoft.graph.fileAttachment' || typeof parsed.contentBytes !== 'string') {
+      return undefined;
+    }
+    return Uint8Array.from(Buffer.from(parsed.contentBytes, 'base64'));
+  }
+
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
     const action: string = responseActions.get(response.response) ?? 'accept';
     const remoteId: string = response.record.remoteId ?? '';
@@ -524,7 +580,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
-      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text", odata.maxpagesize=250',
+      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="html", odata.maxpagesize=250',
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
