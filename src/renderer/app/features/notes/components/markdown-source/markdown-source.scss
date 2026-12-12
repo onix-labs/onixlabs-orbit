@@ -1,0 +1,188 @@
+// Not encapsulated (the editor builds its own elements): everything is under `.markdown-source`.
+.markdown-source {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--pebble-text);
+
+  .cm-editor {
+    flex: 1;
+    min-height: 0;
+    background: transparent;
+
+    // Orbit draws no focus rings; CodeMirror's own dotted one goes too.
+    &.cm-focused {
+      outline: none;
+    }
+  }
+
+  .cm-scroller {
+    padding: var(--pebble-space-3) var(--pebble-space-4);
+    // Focus mode sets these to write the source in the body font.
+    font-family: var(--note-source-font, var(--pebble-font-mono));
+    font-size: var(--note-source-size, var(--pebble-text-sm));
+    line-height: 1.7;
+    overflow: auto;
+  }
+
+  .cm-content {
+    padding: 0;
+    caret-color: var(--pebble-text);
+    tab-size: 2;
+  }
+
+  .cm-line {
+    padding: 0;
+  }
+
+  .cm-cursor {
+    border-left-color: var(--pebble-text);
+  }
+
+  .cm-selectionBackground,
+  .cm-focused .cm-selectionBackground {
+    background: var(--pebble-selection);
+  }
+
+  .cm-placeholder {
+    color: var(--pebble-text-muted);
+  }
+
+  .cm-searchMatch {
+    background: var(--pebble-warning-subtle);
+  }
+
+  .cm-panels {
+    border-color: var(--pebble-border);
+    background: var(--pebble-surface-alt);
+    color: var(--pebble-text);
+  }
+
+  // Code blocks are always coloured and set apart, in either view.
+  .cm-lp-codeblock {
+    background: var(--pebble-surface-alt);
+    font-family: var(--pebble-font-mono);
+  }
+
+  .cm-lp-fence {
+    color: var(--pebble-text-muted);
+  }
+}
+
+// Live preview: the note reads as formatted text, symbols hidden away from the caret.
+.markdown-source--live {
+  .cm-scroller {
+    font-family: var(--pebble-font);
+    font-size: var(--pebble-text-md);
+    line-height: 1.65;
+  }
+
+  .cm-lp-heading {
+    color: var(--pebble-heading);
+    font-weight: var(--pebble-weight-semibold);
+    line-height: 1.3;
+  }
+
+  .cm-lp-h1 {
+    padding-top: var(--pebble-space-3);
+    font-size: var(--pebble-text-2xl);
+  }
+
+  .cm-lp-h2 {
+    padding-top: var(--pebble-space-2);
+    font-size: var(--pebble-text-xl);
+  }
+
+  .cm-lp-h3 {
+    padding-top: var(--pebble-space-1);
+    font-size: var(--pebble-text-lg);
+  }
+
+  .cm-lp-strong {
+    font-weight: var(--pebble-weight-bold);
+  }
+
+  .cm-lp-em {
+    font-style: italic;
+  }
+
+  .cm-lp-strike {
+    text-decoration: line-through;
+  }
+
+  .cm-lp-code {
+    padding: 0 0.2em;
+    border-radius: var(--pebble-radius-sm);
+    background: var(--pebble-surface-alt);
+    font-family: var(--pebble-font-mono);
+    font-size: 0.9em;
+  }
+
+  .cm-lp-link {
+    color: var(--pebble-info);
+  }
+
+  .cm-lp-wikilink {
+    color: var(--pebble-heading);
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+  }
+
+  .cm-lp-image,
+  .cm-lp-html {
+    color: var(--pebble-text-muted);
+  }
+
+  .cm-lp-quote {
+    padding-left: var(--pebble-space-3);
+    border-left: 3px solid var(--pebble-border-strong);
+    color: var(--pebble-text-muted);
+  }
+
+  .cm-lp-bullet {
+    display: inline-block;
+    width: 1ch;
+    color: var(--pebble-text-muted);
+  }
+
+  .cm-lp-task {
+    margin: 0 var(--pebble-space-1) 0 0;
+    accent-color: var(--pebble-primary);
+    cursor: pointer;
+    vertical-align: -0.1em;
+  }
+
+  .cm-lp-rule {
+    display: inline-block;
+    width: 100%;
+    border-top: var(--pebble-border-width) solid var(--pebble-border-strong);
+    vertical-align: middle;
+  }
+
+  .cm-lp-table-source {
+    font-family: var(--pebble-font-mono);
+    font-size: var(--pebble-text-sm);
+  }
+
+  .cm-lp-table {
+    padding: var(--pebble-space-1) 0;
+    overflow-x: auto;
+
+    table {
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: var(--pebble-space-1) var(--pebble-space-3);
+      border: var(--pebble-border-width) solid var(--pebble-border);
+      text-align: left;
+      cursor: text;
+    }
+
+    th {
+      background: var(--pebble-surface-alt);
+      font-weight: var(--pebble-weight-semibold);
+    }
+  }
+}

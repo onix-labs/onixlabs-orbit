@@ -1,9 +1,11 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import type { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { queryEditorByTestId, typeInto } from '../../../../../../testing/query-editor-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { AttachmentImages } from '../../services/attachment-images';
@@ -37,12 +39,11 @@ describe('NotesPage', (): void => {
 
   it('saves what is typed after a pause', async (): Promise<void> => {
     vi.useFakeTimers();
-    const area: HTMLElement | undefined = queryByTestId(fixture, 'note-body');
-    if (!(area instanceof HTMLTextAreaElement)) {
-      throw new Error('No text box.');
+    const view: EditorView | undefined = queryEditorByTestId(fixture, 'note-body');
+    if (view === undefined) {
+      throw new Error('No editor.');
     }
-    area.value = '# Welcome to Notes\n\nTyped in the test';
-    area.dispatchEvent(new Event('input'));
+    typeInto(view, '# Welcome to Notes\n\nTyped in the test');
     await vi.advanceTimersByTimeAsync(1000);
     await fixture.whenStable();
     const store: NotesStore = TestBed.inject(NotesStore);

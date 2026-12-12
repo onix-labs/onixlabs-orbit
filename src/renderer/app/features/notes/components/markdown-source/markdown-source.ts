@@ -1,0 +1,89 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  ElementRef,
+  input,
+  type InputSignal,
+  type OnDestroy,
+  untracked,
+  ViewEncapsulation,
+} from '@angular/core';
+
+import { MarkdownSurface } from '../../editing/markdown-surface';
+import type { SurfaceHandlers } from '../../editing/surface-handlers';
+
+/**
+ * Where the note's Markdown is written: the live-preview editor (see {@link MarkdownSurface}), or
+ * with `livePreview` off, the plain source. Not encapsulated: the editor builds its own elements,
+ * so its styles are scoped by the `.markdown-source` class instead.
+ */
+@Component({
+  selector: 'app-markdown-source',
+  templateUrl: './markdown-source.html',
+  styleUrl: './markdown-source.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  encapsulation: ViewEncapsulation.None,
+  host: {
+    class: 'markdown-source',
+    '[class.markdown-source--live]': 'livePreview()',
+  },
+})
+export class MarkdownSource implements OnDestroy {
+  /** The note's Markdown. Changes made here come back through `handlers.changed`. */
+  public readonly text: InputSignal<string> = input.required<string>();
+  /** Which note it is: a different one starts a fresh undo history. */
+  public readonly documentId: InputSignal<string> = input.required<string>();
+  public readonly livePreview: InputSignal<boolean> = input<boolean>(true);
+  public readonly label: InputSignal<string> = input<string>('Note');
+  public readonly placeholder: InputSignal<string> = input<string>('');
+  /** Attributes for the editable element, such as ARIA for suggestions shown beside it. */
+  public readonly contentAttributes: InputSignal<Readonly<Record<string, string>>> = input<
+    Readonly<Record<string, string>>
+  >({});
+  public readonly handlers: InputSignal<SurfaceHandlers> = input.required<SurfaceHandlers>();
+
+  private surface: MarkdownSurface | undefined = undefined;
+  private shownId: string | undefined = undefined;
+
+  public constructor(host: ElementRef<HTMLElement>) {
+    effect((): void => {
+      const text: string = this.text();
+      const id: string = this.documentId();
+      untracked((): void => {
+        if (this.surface === undefined) {
+          this.surface = new MarkdownSurface({
+            parent: host.nativeElement,
+            text,
+            livePreview: this.livePreview(),
+            placeholder: this.placeholder(),
+            label: this.label(),
+            handlers: this.handlers(),
+          });
+        } else {
+          this.surface.show(text, id !== this.shownId);
+        }
+        this.shownId = id;
+      });
+    });
+    effect((): void => {
+      this.surface?.setLivePreview(this.livePreview());
+    });
+    effect((): void => {
+      const attributes: Readonly<Record<string, string>> = this.contentAttributes();
+      untracked((): void => {
+        this.surface?.setAttributes(attributes);
+      });
+    });
+  }
+
+  /** The editor, once it is showing. */
+  public get editor(): MarkdownSurface | undefined {
+    return this.surface;
+  }
+
+  public ngOnDestroy(): void {
+    this.surface?.destroy();
+    this.surface = undefined;
+  }
+}
