@@ -12,4 +12,8 @@ export interface TranscriptItem {
   readonly text: string;
   readonly call: ChatToolCall | undefined;
   readonly result: ChatToolResult | undefined;
+  /** For the user's saved questions, their place among the conversation's messages. */
+  readonly messageIndex: number | undefined;
+  /** An answer cut short by a failure or a stop. */
+  readonly incomplete: boolean;
 }
