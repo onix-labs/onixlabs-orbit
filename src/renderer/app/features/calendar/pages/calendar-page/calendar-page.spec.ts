@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewCalendar } from '../../../../core/platform/preview-calendar';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { CheckedPreviewOrbitBridge } from '../../../../../../testing/checked-preview-orbit-bridge';
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -166,6 +167,99 @@ describe('CalendarPage', (): void => {
     await fixture.whenStable();
 
     expect(queryByTestId(fixture, 'reminder-list')).toBeUndefined();
+  });
+
+  function eventButton(title: string): HTMLElement {
+    const found: Element | undefined = [...hostElement(fixture).querySelectorAll('[data-occurrence]')].find(
+      (element: Element): boolean => element.textContent.includes(title),
+    );
+    if (!(found instanceof HTMLElement)) {
+      throw new Error(`No ${title} on screen.`);
+    }
+    return found;
+  }
+
+  function titles(): ReadonlyArray<string> {
+    return store.visibleOccurrences().map((occurrence: CalendarOccurrence): string => occurrence.title);
+  }
+
+  async function settle(): Promise<void> {
+    await flushAsync();
+    await fixture.whenStable();
+    await store.refresh();
+    await fixture.whenStable();
+  }
+
+  it('deletes the event the keyboard is on with Delete', async (): Promise<void> => {
+    const lunch: HTMLElement = eventButton('Lunch with Priya');
+    lunch.focus();
+    lunch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+    await settle();
+
+    expect(titles()).not.toContain('Lunch with Priya');
+  });
+
+  it('moves the keyboard between events with the arrows, leaving the view where it is', async (): Promise<void> => {
+    const before: string = store.title();
+    const lunch: HTMLElement = eventButton('Lunch with Priya');
+    lunch.focus();
+    lunch.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(document.activeElement).not.toBe(lunch);
+    expect(document.activeElement?.hasAttribute('data-occurrence')).toBe(true);
+    expect(store.title()).toBe(before);
+  });
+
+  it('duplicates an event from its right-click menu, without inviting anyone', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    if (!(bridge instanceof PreviewOrbitBridge)) {
+      throw new Error('No preview bridge.');
+    }
+    bridge.menuChoice = 'duplicate';
+    eventButton('1:1 with Alex').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await settle();
+
+    const copies: ReadonlyArray<CalendarOccurrence> = store
+      .visibleOccurrences()
+      .filter((occurrence: CalendarOccurrence): boolean => occurrence.title === '1:1 with Alex');
+    expect(copies).toHaveLength(2);
+    expect(copies.map((occurrence: CalendarOccurrence): boolean => occurrence.hasAttendees).sort()).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('copies an event’s details from its right-click menu', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    if (!(bridge instanceof PreviewOrbitBridge)) {
+      throw new Error('No preview bridge.');
+    }
+    bridge.menuChoice = 'copy';
+    eventButton('Lunch with Priya').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await settle();
+
+    expect(bridge.copied.at(-1)).toContain('Lunch with Priya\n');
+    expect(bridge.copied.at(-1)).toContain('Dishoom');
+  });
+
+  it('moves an event to another calendar from its right-click menu', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    const family: CalendarSummary | undefined = store
+      .calendars()
+      .find((calendar: CalendarSummary): boolean => calendar.name === 'Family');
+    if (!(bridge instanceof PreviewOrbitBridge) || family === undefined) {
+      throw new Error('No preview bridge.');
+    }
+    bridge.menuChoice = `calendar:${family.id}`;
+    eventButton('Lunch with Priya').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    await settle();
+
+    expect(
+      store
+        .visibleOccurrences()
+        .find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Lunch with Priya')?.calendarId,
+    ).toBe(family.id);
   });
 
   it('leaves keys typed into fields alone', (): void => {

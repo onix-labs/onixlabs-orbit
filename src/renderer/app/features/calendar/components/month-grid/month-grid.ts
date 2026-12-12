@@ -15,6 +15,7 @@ import type { CivilDate } from '@shared/calendar/time/civil-date';
 import type { Weekday } from '@shared/calendar/time/weekday';
 
 import { calendarColorClass } from '../../calendar-color-class';
+import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
 import { formatDate } from '../../layout/format-date';
 import { formatTime } from '../../layout/format-time';
 import type { MonthCell } from '../../layout/month-cell';
@@ -46,6 +47,7 @@ export class MonthGrid {
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly pickDay: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly create: OutputEmitterRef<CivilDate> = output<CivilDate>();
+  public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
 
   protected readonly weekdays: Signal<ReadonlyArray<WeekdayLabel>> = computed<ReadonlyArray<WeekdayLabel>>(
     (): ReadonlyArray<WeekdayLabel> => weekdayLabels(this.weekStart(), 'short'),
@@ -79,4 +81,9 @@ export class MonthGrid {
         })),
     );
   });
+
+  protected showMenu(event: MouseEvent, occurrence: CalendarOccurrence): void {
+    event.preventDefault();
+    this.menu.emit({ occurrence, x: event.clientX, y: event.clientY });
+  }
 }

@@ -18,6 +18,7 @@ import { ElectronIpcMainPort } from '../ipc/electron-ipc-main-port';
 import { ElectronRendererBroadcaster } from '../ipc/electron-renderer-broadcaster';
 import { EventPublisher } from '../ipc/event-publisher';
 import { AppHandlers } from '../ipc/handlers/app-handlers';
+import { ElectronClipboardWriter } from '../browser/window/electron-clipboard-writer';
 import { SettingsHandlers } from '../ipc/handlers/settings-handlers';
 import { IpcRegistry } from '../ipc/ipc-registry';
 import { TrustedSenderPolicy } from '../ipc/trusted-sender-policy';
@@ -126,7 +127,12 @@ export class Application {
     );
     const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
     const appInfo: AppInfo = this.appInfo();
-    new AppHandlers(appInfo, new ExternalUrlPolicy(), new ShellExternalOpener()).register(ipc);
+    new AppHandlers(
+      appInfo,
+      new ExternalUrlPolicy(),
+      new ShellExternalOpener(),
+      new ElectronClipboardWriter(),
+    ).register(ipc);
     new SettingsHandlers(settings, events).register(ipc);
     dataSafety.register(backups, ipc, events);
 

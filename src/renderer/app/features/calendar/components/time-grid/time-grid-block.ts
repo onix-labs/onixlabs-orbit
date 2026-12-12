@@ -5,6 +5,8 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
  */
 export interface TimeGridBlock {
   readonly key: string;
+  /** The occurrence's key, the same in every column it crosses. */
+  readonly occurrenceKey: string;
   readonly occurrence: CalendarOccurrence;
   readonly startMinute: number;
   readonly endMinute: number;

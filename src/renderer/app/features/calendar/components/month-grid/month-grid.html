@@ -33,7 +33,9 @@
                     ? 'Repeat may be shown wrongly'
                     : null
               "
+              [attr.data-occurrence]="chip.key"
               (click)="open.emit(chip.occurrence)"
+              (contextmenu)="showMenu($event, chip.occurrence)"
             >
               {{ chip.label }}
             </button>

@@ -26,6 +26,8 @@ import type { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
 
 import { calendarColorClass } from '../../calendar-color-class';
+import { occurrenceKey } from '../../editing/occurrence-key';
+import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
 import { formatDate } from '../../layout/format-date';
 import { formatTime } from '../../layout/format-time';
 import { layoutDay } from '../../layout/layout-day';
@@ -75,6 +77,7 @@ export class TimeGrid {
   public readonly create: OutputEmitterRef<TimeGridSelection> = output<TimeGridSelection>();
   public readonly move: OutputEmitterRef<TimeGridMove> = output<TimeGridMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
+  public readonly menu: OutputEmitterRef<OccurrenceMenuRequest> = output<OccurrenceMenuRequest>();
 
   protected readonly drag: WritableSignal<DragState | undefined> = signal<DragState | undefined>(undefined);
   protected readonly columnCount: Signal<number> = computed<number>((): number => this.days().length);
@@ -166,6 +169,11 @@ export class TimeGrid {
     if (event.detail === 0 || !block.isDraggable) {
       this.open.emit(block.occurrence);
     }
+  }
+
+  protected showMenu(event: MouseEvent, occurrence: CalendarOccurrence): void {
+    event.preventDefault();
+    this.menu.emit({ occurrence, x: event.clientX, y: event.clientY });
   }
 
   protected createAllDay(date: CivilDate): void {
@@ -329,6 +337,7 @@ export class TimeGrid {
     const time: string = `${formatTime(start, zone)} – ${formatTime(end, zone)}`;
     return {
       key: `${occurrence.eventId}|${occurrence.start}|${String(item.startMinute)}`,
+      occurrenceKey: occurrenceKey(occurrence),
       occurrence,
       startMinute: item.startMinute,
       endMinute: item.endMinute,

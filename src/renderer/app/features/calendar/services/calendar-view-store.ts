@@ -20,6 +20,7 @@ import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import { addDays } from '@shared/calendar/time/add-days';
 import { addMonths } from '@shared/calendar/time/add-months';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
@@ -202,6 +203,15 @@ export class CalendarViewStore {
     });
   }
 
+  /** Saves an event and answers with it as saved (a new one has its id), or `undefined` when it failed. */
+  public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent | undefined> {
+    let saved: CalendarEvent | undefined;
+    await this.attempt('Orbit could not save the event.', async (): Promise<void> => {
+      saved = await this.bridge.calendar.saveEvent(request);
+    });
+    return saved;
+  }
+
   public async remove(request: DeleteEventRequest): Promise<boolean> {
     return this.attempt('Orbit could not delete the event.', async (): Promise<void> => {
       await this.bridge.calendar.deleteEvent(request);
@@ -219,6 +229,20 @@ export class CalendarViewStore {
   /** Opens a meeting's link in the system's browser (HTTPS only, checked again by the main process). */
   public async openLink(url: string): Promise<void> {
     await this.bridge.app.openExternal({ url });
+  }
+
+  /** Shows a menu over the window; answers with the chosen item's id. */
+  public async showMenu(request: WindowMenuRequest): Promise<string | undefined> {
+    return this.bridge.app.showMenu(request);
+  }
+
+  /** Puts text on the system clipboard; answers whether it did. */
+  public async copyText(text: string): Promise<boolean> {
+    try {
+      return await this.bridge.app.copyText({ text });
+    } catch {
+      return false;
+    }
   }
 
   public async snoozeReminder(reminder: ReminderItem, minutes: number): Promise<boolean> {

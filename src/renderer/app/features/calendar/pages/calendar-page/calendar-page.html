@@ -80,6 +80,7 @@
             (open)="openOccurrence($event)"
             (pickDay)="openDay($event)"
             (create)="newEventOn($event)"
+            (menu)="showEventMenu($event)"
           />
         }
         @case (views.Agenda) {
@@ -89,6 +90,7 @@
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
             (open)="openOccurrence($event)"
+            (menu)="showEventMenu($event)"
           />
         }
         @default {
@@ -103,6 +105,7 @@
             [workingHoursEnd]="settings().workingHoursEnd"
             (create)="newEvent($event)"
             (move)="moved($event)"
+            (menu)="showEventMenu($event)"
             (open)="openOccurrence($event)"
           />
         }
