@@ -1,10 +1,25 @@
 import { z, type ZodType } from 'zod';
 
-import { ArticleBlockKind, type PageArticle } from './page-article';
+import { type ArticleBlock, ArticleBlockKind, type PageArticle } from './page-article';
 
 /** The most blocks, and the longest block, an article may have. */
 export const mostArticleBlocks: number = 5000;
 export const longestArticleBlock: number = 20_000;
+/** The most pictures an article brings, and the longest address one may have. */
+export const mostArticlePictures: number = 40;
+export const longestPictureAddress: number = 2048;
+
+const pictureAddress: ZodType<string> = z
+  .string()
+  .max(longestPictureAddress)
+  .refine((address: string): boolean => {
+    try {
+      const url: URL = new URL(address);
+      return url.protocol === 'https:' || url.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'Not a web address.');
 
 /** Checks a {@link PageArticle}. */
 export const pageArticleSchema: ZodType<PageArticle> = z.strictObject({
@@ -23,9 +38,16 @@ export const pageArticleSchema: ZodType<PageArticle> = z.strictObject({
         kind: z.enum(ArticleBlockKind),
         level: z.number().int().min(1).max(3).optional(),
         text: z.string().max(longestArticleBlock),
+        source: pictureAddress.optional(),
       }),
     )
-    .max(mostArticleBlocks),
+    .max(mostArticleBlocks)
+    .refine(
+      (blocks: ReadonlyArray<ArticleBlock>): boolean =>
+        blocks.filter((block: ArticleBlock): boolean => block.kind === ArticleBlockKind.Picture).length <=
+        mostArticlePictures,
+      'Too many pictures.',
+    ),
 });
 
 /** A page's answer to "what is your article?", quoting the token it was asked with. */
@@ -40,12 +62,19 @@ export const pageArticleAnswerSchema: ZodType<PageArticleAnswer> = z.strictObjec
   article: pageArticleSchema.nullable(),
 });
 
-/** Main process to page: "what is your article?". */
+/**
+ * Main process to page: "what is your article?", with the pictures' addresses only when saving it
+ * (reader view shows text alone).
+ */
 export interface PageArticleQuestion {
   readonly token: string;
+  readonly withPictures?: boolean | undefined;
 }
 
-export const pageArticleQuestionSchema: ZodType<PageArticleQuestion> = z.strictObject({ token: z.uuid() });
+export const pageArticleQuestionSchema: ZodType<PageArticleQuestion> = z.strictObject({
+  token: z.uuid(),
+  withPictures: z.boolean().optional(),
+});
 
 /** Page to main process: whether the page looks like an article, for the address bar's button. */
 export interface PageReaderable {

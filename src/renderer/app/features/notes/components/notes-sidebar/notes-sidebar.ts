@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, type OnInit, type Signal } from '@angular/core';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
@@ -19,10 +19,13 @@ import type { NoteSummary } from '@shared/notes/note-summary';
 import type { Notebook } from '@shared/notes/notebook';
 import type { NotebookId } from '@shared/notes/notebook-id';
 import type { TagCount } from '@shared/notes/tag-count';
+import { formatBytes } from '@shared/downloads/format-bytes';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
 import { firstValueFrom } from 'rxjs';
 
 import type { NoteFilter } from '../../services/note-filter';
 import type { NotebookNode } from '../../services/notebook-node';
+import { NoteAttachments } from '../../services/note-attachments';
 import { NotesStore } from '../../services/notes-store';
 import { NotebookNameDialog } from '../notebook-name-dialog/notebook-name-dialog';
 import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-data';
@@ -38,7 +41,7 @@ import type { NotebookNameData } from '../notebook-name-dialog/notebook-name-dat
   styleUrl: './notes-sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class NotesSidebar {
+export class NotesSidebar implements OnInit {
   protected readonly scopes: typeof NoteScope = NoteScope;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
   protected readonly sizes: typeof ButtonSize = ButtonSize;
@@ -47,9 +50,12 @@ export class NotesSidebar {
   protected readonly tree: Signal<ReadonlyArray<NotebookNode>>;
   protected readonly tags: Signal<ReadonlyArray<TagCount>>;
   protected readonly openId: Signal<NoteId | undefined>;
+  /** "3 attached files, 4.2 MB", or nothing before the figure arrives or while there are none. */
+  protected readonly usage: Signal<string>;
 
   public constructor(
     private readonly store: NotesStore,
+    private readonly attachments: NoteAttachments,
     private readonly dialogs: PebbleDialog,
     private readonly confirm: PebbleConfirm,
   ) {
@@ -58,6 +64,18 @@ export class NotesSidebar {
     this.tree = store.notebookTree;
     this.tags = store.tags;
     this.openId = computed<NoteId | undefined>((): NoteId | undefined => store.current()?.id);
+    this.usage = computed<string>((): string => {
+      const usage: AttachmentUsage | undefined = attachments.usage();
+      if (usage === undefined || usage.files === 0) {
+        return '';
+      }
+      const files: string = usage.files === 1 ? '1 attached file' : `${String(usage.files)} attached files`;
+      return `${files}, ${formatBytes(usage.bytes)}`;
+    });
+  }
+
+  public ngOnInit(): void {
+    void this.attachments.refreshUsage();
   }
 
   protected isScope(scope: NoteScope): boolean {

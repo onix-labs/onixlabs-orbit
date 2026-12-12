@@ -11,7 +11,7 @@ import type { NotesFolderPlan } from './notes-folder-plan';
 import type { PlannedNoteFile } from './planned-note-file';
 import { safeFileName } from './safe-file-name';
 
-const attachmentReference: RegExp = /\(attachment:([0-9a-f]{64}\.[a-z]+)\)/g;
+const attachmentReference: RegExp = /\(attachment:([0-9a-f]{64}\.[a-z0-9]{1,10})\)/g;
 
 /**
  * Lays notes out as a folder of Markdown files, for an export and for the plain-file copy kept in

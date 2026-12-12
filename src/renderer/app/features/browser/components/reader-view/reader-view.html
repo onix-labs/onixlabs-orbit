@@ -98,6 +98,9 @@
         @case (kinds.Code) {
           <pre class="reader__code">{{ block.text }}</pre>
         }
+        @case (kinds.Picture) {
+          <!-- Reader view shows text alone, and never asks for pictures. -->
+        }
         @default {
           <p class="reader__paragraph">{{ block.text }}</p>
         }

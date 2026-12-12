@@ -1,6 +1,10 @@
 import type { LinksRenamedListener } from '../notes/links-renamed-listener';
 import type { UndoLinksRenamedRequest } from '../notes/undo-links-renamed-request';
 import type { AddAttachmentRequest } from '../notes/add-attachment-request';
+import type { AddFileAttachmentRequest } from '../notes/add-file-attachment-request';
+import type { AttachmentUsage } from '../notes/attachment-usage';
+import type { OpenNoteAttachmentRequest } from '../notes/open-note-attachment-request';
+import type { OpenNoteAttachmentResult } from '../notes/open-note-attachment-result';
 import type { Attachment } from '../notes/attachment';
 import type { AttachmentData } from '../notes/attachment-data';
 import type { AttachmentRequest } from '../notes/attachment-request';
@@ -69,4 +73,14 @@ export interface NotesApi {
   /** Undoes a rename and the link changes it made; answers how many notes were put back. */
   undoLinksRenamed(request: UndoLinksRenamedRequest): Promise<number>;
   onLinksRenamed(listener: LinksRenamedListener): Unsubscribe;
+  /** Keeps any file the window read, such as one dropped on the editor. */
+  addFileAttachment(request: AddFileAttachmentRequest): Promise<Attachment>;
+  /** Shows the file chooser and keeps the files chosen; none when the user cancels. */
+  chooseAttachments(): Promise<ReadonlyArray<Attachment>>;
+  getAttachment(request: AttachmentRequest): Promise<Attachment | undefined>;
+  /** Opens a file in its default app, or answers the risk the user must confirm first. */
+  openAttachment(request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult>;
+  /** Shows a PDF in a window of its own; `false` for anything that is not really one. */
+  previewAttachment(request: AttachmentRequest): Promise<boolean>;
+  getAttachmentUsage(): Promise<AttachmentUsage>;
 }

@@ -111,7 +111,7 @@ The actions, as registered at start:
 | mail | `list-messages`, `search-mail`, `read-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
-| notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `update-note`, `delete-note` |
+| notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
 
 The cross-part flows:
 
@@ -126,8 +126,16 @@ The cross-part flows:
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
-- **Browser → notes and to-dos.** The browser menu's "Save Page to Notes" and "Add Page as To-do"
-  send the page's title and address, never its text (`PageHandoff`).
+- **Browser → notes and to-dos.** "Add Page as To-do" sends the page's title and address. To notes
+  (`PageHandoff`), the browser menu's "Save Page to Notes" sends the whole article: the page's
+  preload pulls it out with Readability (as for reader view, but with its pictures' `http(s)`
+  addresses; tiny ones, tracking pixels, left out), the browser turns it into Markdown with every
+  mark escaped, so the page's text stays text, and fetches the pictures itself through the tab's
+  own session (only real PNG, JPEG, GIF or WebP, never SVG; 10 MB each, 50 MB in all) for
+  `notes.create-note-with-pictures` to keep as attachments. The note reads the same offline and
+  nothing in it loads from the web. A page without an article keeps its link. "Save Link Only to
+  Notes" keeps the link, and the page menu's "Save Selection to Notes" the selected text as a
+  quote. Each note starts with the address and the date it was saved.
 - **Downloads ← every session.** Downloads attach to each registered session; when a private
   window's session is unregistered its downloads leave the list (running ones are cancelled).
 - **Calendar and to-dos ← accounts.** Both read mail's directory; without it the calendar offers
@@ -317,7 +325,7 @@ window reports.
   like an article, and the button shows if so. Opening it asks the preload (token-checked, top
   document only, like page text) to pull the article out of a copy of the document and turn it into
   plain-text blocks (headings, paragraphs, quotes, list items, code); no HTML, links, pictures or
-  styles leave the page, and Orbit's window shows the blocks as text in the page's place, in the
+  styles leave the page (saving it to notes alone asks for its pictures' addresses too), and Orbit's window shows the blocks as text in the page's place, in the
   font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
   `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
   article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
@@ -564,7 +572,13 @@ this computer's clock with the service's.
 runs every change one at a time. Search is FTS5 with a `LIKE` fallback; `[[Title]]` links and
 backlinks; revisions before each stretch of typing and each agent edit (newest 50); a 30-day trash;
 images as files named by their SHA-256, reaching the editor as `data:` addresses; rendering with
-`marked` and DOMPurify. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
+`marked` and DOMPurify. Any other file (dropped on the editor as bytes the window read, or chosen in
+a file chooser the main process shows) is kept the same way, up to 25 MiB each, and shows as a chip
+(`[name](attachment:<id>)`) with its name and size; only pictures ever reach the window as bytes. A
+chip opens a copy (in a folder of Orbit's own, marked as from the internet) in its default app, or
+a PDF in the sandboxed PDF window mail uses (`src/main/files/`); a file that could run programs, or
+whose content isn't what its name says, asks first, judged as mail's attachments and downloads are.
+The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
 folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
 `notes.note-saved`.
 

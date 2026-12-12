@@ -47,7 +47,7 @@ export function answerArticleRequests(port: ArticlePort, page: Window = window):
     }
     let article: PageArticle | null = null;
     try {
-      article = extractArticle(page.document);
+      article = extractArticle(page.document, question.data.withPictures === true);
     } catch {
       article = null;
     }

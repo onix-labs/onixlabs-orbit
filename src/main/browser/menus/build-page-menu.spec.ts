@@ -56,6 +56,11 @@ describe('buildPageMenu', (): void => {
     expect(video.slice(0, 3)).toEqual(['open-media-in-new-tab', 'save-media', 'copy-media-address']);
     expect(ids(buildPageMenu({ ...plain, isInFrame: true }, released))).toContain('reload-frame');
     expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, released))).toContain('look-up');
+    expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, released))).toContain('save-selection-to-notes');
+    expect(ids(buildPageMenu(plain, released))).not.toContain('save-selection-to-notes');
+    expect(
+      ids(buildPageMenu({ ...plain, selectionText: 'comet', pageUrl: 'orbit://settings/' }, released)),
+    ).not.toContain('save-selection-to-notes');
     expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, { ...released, platform: 'linux' }))).not.toContain(
       'look-up',
     );
