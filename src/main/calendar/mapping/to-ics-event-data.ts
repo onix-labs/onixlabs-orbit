@@ -26,6 +26,8 @@ export function toIcsEventData(event: CalendarEvent, sequence: number): IcsEvent
     organizer: event.organizer,
     reminderMinutes: event.reminderMinutes,
     moreReminderMinutes: event.moreReminderMinutes,
+    categories: event.categories,
+    color: event.color,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
     sequence,

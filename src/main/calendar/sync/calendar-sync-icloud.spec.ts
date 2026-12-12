@@ -1,6 +1,7 @@
 import type { Account } from '@shared/accounts/account';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -224,5 +225,46 @@ describe('CalendarSync with iCloud', (): void => {
     expect(written).toContain('TRIGGER:-PT30M');
     expect(written).toContain('TRIGGER:-PT5M');
     expect(written).not.toContain('TRIGGER:-PT1H');
+  });
+
+  it('reads categories and a colour, keeps a shade it only approximates, and writes changes', async (): Promise<void> => {
+    server.put(
+      'review.ics',
+      object('review@icloud.com', 'Review', '20261126', [
+        'CATEGORIES:Work,Q4\\, planning',
+        'CATEGORIES:Important',
+        'COLOR:tomato',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    expect(occurrence).toMatchObject({ color: 'coral', categories: ['Work', 'Q4, planning', 'Important'] });
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { title: 'Review (with Sam)' }),
+    });
+    await sync.syncNow();
+    let written: string = (server.object('review.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('COLOR:tomato');
+    expect(written).toContain('CATEGORIES:Work,Q4\\, planning,Important');
+
+    const changed: CalendarEvent = await bed.service.getEvent(event.id);
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(changed, { categories: ['Home'], color: CalendarColor.Teal }),
+    });
+    await sync.syncNow();
+    written = (server.object('review.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('CATEGORIES:Home');
+    expect(written).not.toContain('Important');
+    expect(written).toContain('COLOR:lightseagreen');
+    expect(written).not.toContain('tomato');
   });
 });

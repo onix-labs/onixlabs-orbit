@@ -275,6 +275,8 @@ export class CalendarActions {
       moreReminderMinutes: input.reminderMinutes === undefined ? event.moreReminderMinutes : undefined,
       showAs: event.showAs,
       isPrivate: event.isPrivate,
+      categories: event.categories,
+      color: event.color,
     });
     return this.service.saveEvent({
       eventId: event.id,

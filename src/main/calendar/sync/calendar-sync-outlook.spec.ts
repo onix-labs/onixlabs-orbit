@@ -429,4 +429,34 @@ describe('CalendarSync with Outlook', (): void => {
     });
     expect(slots[0]?.start).toBe('2026-11-25T09:00:00.000Z');
   });
+
+  it('reads an event’s categories and sends only them when the user changes them', async (): Promise<void> => {
+    const id: string = server.add({
+      subject: 'Board meeting',
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+      categories: ['Red category', 'Board'],
+      sensitivity: 'private',
+      isReminderOn: true,
+      reminderMinutesBeforeStart: 15,
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    expect(occurrence?.categories).toEqual(['Red category', 'Board']);
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { categories: ['Board', 'Travel'] }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ categories: ['Board', 'Travel'] });
+    expect(server.item(id)?.fields).toMatchObject({
+      categories: ['Board', 'Travel'],
+      sensitivity: 'private',
+      reminderMinutesBeforeStart: 15,
+    });
+  });
 });

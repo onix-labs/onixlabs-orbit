@@ -12,6 +12,7 @@ import { formatInstant } from '../time/format-instant';
 import { ianaTimeZoneFor } from '../time/iana-time-zone-for';
 import { alarmMinutes } from './alarm-minutes';
 import { findMeetingLink } from './find-meeting-link';
+import { calendarColorOfIcs } from './ics-event-colors';
 import type { IcsComponent } from './ics-component';
 import type { IcsDateValue } from './ics-date-value';
 import type { IcsEventData } from './ics-event-data';
@@ -39,6 +40,15 @@ function first(component: IcsComponent, name: string): IcsProperty | undefined {
 function text(component: IcsComponent, name: string): string {
   const property: IcsProperty | undefined = first(component, name);
   return property === undefined ? '' : unescapeIcsText(property.value).trim();
+}
+
+function categoriesOf(component: IcsComponent): ReadonlyArray<string> | undefined {
+  const names: ReadonlyArray<string> = component.properties
+    .filter((property: IcsProperty): boolean => property.name === 'CATEGORIES')
+    .flatMap((property: IcsProperty): ReadonlyArray<string> => property.value.split(/(?<!\\),/))
+    .map((name: string): string => unescapeIcsText(name).trim())
+    .filter((name: string): boolean => name !== '');
+  return names.length === 0 ? undefined : [...new Set<string>(names)];
 }
 
 function emailOf(value: string): string {
@@ -204,6 +214,8 @@ function readEvent(
     ...remindersOf(component),
     showAs,
     isPrivate: privacy === 'PRIVATE' || privacy === 'CONFIDENTIAL' ? true : undefined,
+    categories: categoriesOf(component),
+    color: calendarColorOfIcs(text(component, 'COLOR')),
     sequence: Number.isInteger(sequence) ? sequence : 0,
     isCancelled: text(component, 'STATUS').toUpperCase() === 'CANCELLED',
     myResponse: isInvitation ? (mine?.response ?? ResponseStatus.NeedsAction) : ResponseStatus.None,

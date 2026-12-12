@@ -6,6 +6,7 @@ import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurre
 
 import type { RepeatChange } from '../../storage/repeat-change';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
+import { googleColorIdOf } from './google-event-colors';
 import type { GoogleReminderDto } from './google-reminder-dto';
 
 /** Google takes at most five reminders of its own per event. */
@@ -71,6 +72,7 @@ export function googleEventBody(
     body['transparency'] = event.showAs === ShowAs.Free ? 'transparent' : 'opaque';
   }
   body['visibility'] = event.isPrivate === true ? 'private' : 'default';
+  body['colorId'] = googleColorIdOf(event.color);
   if (repeat !== undefined) {
     body['recurrence'] = repeat.rule === undefined ? [] : [`RRULE:${formatRecurrenceRule(repeat.rule)}`];
   }

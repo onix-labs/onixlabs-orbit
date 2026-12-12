@@ -1,4 +1,5 @@
 import type { AttendeeDraft } from './attendee-draft';
+import type { CalendarColor } from './calendar-color';
 import type { CalendarId } from './calendar-id';
 import type { RecurrenceRule } from './recurrence-rule';
 import type { ShowAs } from './show-as';
@@ -25,6 +26,10 @@ export interface EventDraft {
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */
   readonly isPrivate?: boolean | undefined;
+  /** The user's own labels for the event (Outlook categories, iCalendar CATEGORIES). */
+  readonly categories?: ReadonlyArray<string> | undefined;
+  /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
+  readonly color?: CalendarColor | undefined;
   /** Asks Outlook for a Teams link, or Google for a Meet link, when the event is saved. */
   readonly addVideoCall?: boolean | undefined;
   /**

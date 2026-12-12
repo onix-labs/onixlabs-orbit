@@ -3,6 +3,7 @@ import { AccountCapability } from '@shared/accounts/account-capability';
 import type { AccountId } from '@shared/accounts/account-id';
 import { AccountProvider } from '@shared/accounts/account-provider';
 import { isAccountId } from '@shared/accounts/is-account-id';
+import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -381,5 +382,28 @@ describe('CalendarSync with Google', (): void => {
       reminderMinutes: 1440,
       moreReminderMinutes: [10],
     });
+  });
+  it('reads an event’s own colour and sends only it when the user changes it', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Gym',
+      colorId: '5',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    expect(occurrence?.color).toBe(CalendarColor.Amber);
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { color: CalendarColor.Violet }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ colorId: '3' });
+    expect(server.item(id)?.fields).toMatchObject({ summary: 'Gym', colorId: '3' });
   });
 });

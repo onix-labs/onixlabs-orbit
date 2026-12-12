@@ -70,6 +70,7 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
     reminderMinutes: dto.isReminderOn === true ? (dto.reminderMinutesBeforeStart ?? 15) : undefined,
     showAs: graphShowAs.get(dto.showAs ?? ''),
     isPrivate: dto.sensitivity === 'private' || dto.sensitivity === 'confidential' ? true : undefined,
+    categories: (dto.categories ?? []).length === 0 ? undefined : (dto.categories ?? undefined),
     sequence: 0,
     isCancelled: dto.isCancelled === true,
     myResponse: isOrganizer ? ResponseStatus.None : graphResponse(dto.responseStatus?.response),

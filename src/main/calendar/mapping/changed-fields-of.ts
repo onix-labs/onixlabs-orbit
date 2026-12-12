@@ -33,6 +33,8 @@ export function changedFieldsOf(before: CalendarEvent, after: CalendarEvent): Re
     [EventField.Reminder, allReminderMinutes(before).join() !== allReminderMinutes(after).join()],
     [EventField.ShowAs, before.showAs !== after.showAs],
     [EventField.Privacy, (before.isPrivate ?? false) !== (after.isPrivate ?? false)],
+    [EventField.Categories, (before.categories ?? []).join('\n') !== (after.categories ?? []).join('\n')],
+    [EventField.Color, before.color !== after.color],
   ];
   return changes
     .filter(([, changed]: readonly [EventField, boolean]): boolean => changed)

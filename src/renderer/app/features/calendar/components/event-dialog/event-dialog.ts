@@ -31,6 +31,7 @@ import { Intent } from '@pebble/core/intent';
 import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import type { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -75,6 +76,8 @@ import type { EventDialogData } from './event-dialog-data';
 import type { EventDialogResult } from './event-dialog-result';
 import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
+import { EventLabels } from '../event-labels/event-labels';
+import { eventColorsFor, keepsCategories } from '../event-labels/label-support';
 import { moreReminderLimit } from '../more-reminders/more-reminder-limit';
 import { MoreReminders } from '../more-reminders/more-reminders';
 import { reminderOptions } from './reminder-options';
@@ -135,6 +138,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     InvitationReply,
     SchedulingView,
     MoreReminders,
+    EventLabels,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -175,6 +179,14 @@ export class EventDialog {
   protected readonly moreReminderLimit: Signal<number>;
   /** Whether a first reminder is chosen, for further ones to be offered. */
   protected readonly hasReminder: Signal<boolean>;
+  /** The user's own labels for the event. */
+  protected readonly categories: WritableSignal<ReadonlyArray<string>>;
+  /** The event's own colour; `undefined` for its calendar's. */
+  protected readonly eventColor: WritableSignal<CalendarColor | undefined>;
+  /** Whether the chosen calendar keeps categories (Google doesn't). */
+  protected readonly keepsCategories: Signal<boolean>;
+  /** The colours the chosen calendar can give an event (none in Outlook). */
+  protected readonly eventColors: Signal<ReadonlyArray<CalendarColor>>;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -406,6 +418,16 @@ export class EventDialog {
         : all;
     });
     this.moreReminders = signal<ReadonlyArray<number>>(event?.moreReminderMinutes ?? []);
+    this.categories = signal<ReadonlyArray<string>>(event?.categories ?? []);
+    this.eventColor = signal<CalendarColor | undefined>(event?.color);
+    const chosenSource: Signal<CalendarSourceKind | undefined> = computed<CalendarSourceKind | undefined>(
+      (): CalendarSourceKind | undefined =>
+        data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source,
+    );
+    this.keepsCategories = computed<boolean>((): boolean => keepsCategories(chosenSource()));
+    this.eventColors = computed<ReadonlyArray<CalendarColor>>((): ReadonlyArray<CalendarColor> =>
+      eventColorsFor(chosenSource()),
+    );
     this.moreReminderLimit = computed<number>((): number =>
       moreReminderLimit(data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source),
     );
@@ -643,6 +665,8 @@ export class EventDialog {
         : undefined,
       attendees: this.attendees(),
       ...this.reminderLeads(value.reminder),
+      categories: this.categories().length === 0 ? undefined : this.categories(),
+      color: this.eventColor(),
       showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
       isPrivate: value.isPrivate ? true : this.event?.isPrivate === undefined ? undefined : false,
       ...this.meetingFields(url),

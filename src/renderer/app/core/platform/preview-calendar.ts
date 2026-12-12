@@ -546,7 +546,8 @@ export class PreviewCalendar implements CalendarApi {
       hasAttendees: item.event.attendees.length > 0,
       reminderMinutes: item.event.reminderMinutes,
       moreReminderMinutes: item.event.moreReminderMinutes,
-      color: colors.get(item.event.calendarId) ?? CalendarColor.Blue,
+      color: item.event.color ?? colors.get(item.event.calendarId) ?? CalendarColor.Blue,
+      categories: item.event.categories,
       isReadOnly: item.event.isReadOnly,
     }));
   }
@@ -646,6 +647,8 @@ export class PreviewCalendar implements CalendarApi {
       moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
+      categories: draft.categories,
+      color: draft.color,
       myResponse: ResponseStatus.None,
       isInvitation: false,
       isReadOnly: calendar?.isReadOnly ?? false,

@@ -1,4 +1,5 @@
 import type { CalendarAttendee } from './calendar-attendee';
+import type { CalendarColor } from './calendar-color';
 import type { CalendarEventId } from './calendar-event-id';
 import type { CalendarId } from './calendar-id';
 import type { CalendarPerson } from './calendar-person';
@@ -47,6 +48,10 @@ export interface CalendarEvent {
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */
   readonly isPrivate?: boolean | undefined;
+  /** The user's own labels for the event (Outlook categories, iCalendar CATEGORIES). */
+  readonly categories?: ReadonlyArray<string> | undefined;
+  /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
+  readonly color?: CalendarColor | undefined;
   /** The user's own answer, when someone else invited them. */
   readonly myResponse: ResponseStatus;
   readonly isInvitation: boolean;

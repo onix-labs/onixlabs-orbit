@@ -1,5 +1,6 @@
 import { z, type ZodType } from 'zod';
 
+import { CalendarColor } from './calendar-color';
 import { ShowAs } from './show-as';
 
 import { attendeeDraftSchema } from './attendee-draft-schema';
@@ -31,6 +32,8 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
     showAs: z.enum(ShowAs).optional(),
     isPrivate: z.boolean().optional(),
+    categories: z.array(z.string().trim().min(1).max(255)).max(50).optional(),
+    color: z.enum(CalendarColor).optional(),
     addVideoCall: z.boolean().optional(),
     organizerAccountId: z
       .string()

@@ -9,6 +9,7 @@ import { parseInstant } from '../time/parse-instant';
 import { zonedParts } from '../time/zoned-parts';
 import { buildVTimeZone } from './build-vtimezone';
 import { escapeIcsText } from './escape-ics-text';
+import { calendarColorOfIcs, icsColorOf } from './ics-event-colors';
 import { formatIcsDate } from './format-ics-date';
 import { formatIcsDateTime } from './format-ics-date-time';
 import { formatIcsDuration } from './format-ics-duration';
@@ -58,6 +59,14 @@ function attendeeProperty(attendee: CalendarAttendee): IcsProperty {
 
 function textProperty(name: string, value: string): ReadonlyArray<IcsProperty> {
   return value === '' ? [] : [{ name, parameters: {}, value: escapeIcsText(value) }];
+}
+
+/**
+ * A COLOR the event was read with stays as written (a shade Orbit only approximates) while it is
+ * still the event's colour, or one Orbit can't place and the event has no colour of its own.
+ */
+function keepsColor(property: IcsProperty, event: IcsEventData): boolean {
+  return calendarColorOfIcs(property.value) === event.color;
 }
 
 function veventOf(write: IcsEventWrite, now: number): IcsComponent {
@@ -122,10 +131,23 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
   if (event.isCancelled) {
     properties.push({ name: 'STATUS', parameters: {}, value: 'CANCELLED' });
   }
+  if ((event.categories ?? []).length > 0) {
+    properties.push({
+      name: 'CATEGORIES',
+      parameters: {},
+      value: (event.categories ?? []).map(escapeIcsText).join(','),
+    });
+  }
   for (const property of write.preserved ?? []) {
-    if (!managedIcsProperties.has(property.name)) {
+    if (!managedIcsProperties.has(property.name) && (property.name !== 'COLOR' || keepsColor(property, event))) {
       properties.push(property);
     }
+  }
+  const keptColor: boolean = (write.preserved ?? []).some(
+    (property: IcsProperty): boolean => property.name === 'COLOR' && keepsColor(property, event),
+  );
+  if (event.color !== undefined && !keptColor) {
+    properties.push({ name: 'COLOR', parameters: {}, value: icsColorOf(event.color) });
   }
   const components: Array<IcsComponent> = [...(write.preservedComponents ?? [])];
   if (write.keepsAlarms !== true) {

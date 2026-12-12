@@ -31,6 +31,8 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
     moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
+    categories: event.categories,
+    color: event.color,
     ...changes,
   };
 }

@@ -1269,6 +1269,8 @@ export class CalendarService {
     | 'moreReminderMinutes'
     | 'showAs'
     | 'isPrivate'
+    | 'categories'
+    | 'color'
   > {
     return {
       title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
@@ -1291,6 +1293,8 @@ export class CalendarService {
       moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
+      categories: draft.categories,
+      color: draft.color,
     };
   }
 
@@ -1318,6 +1322,8 @@ export class CalendarService {
       moreReminderMinutes: data.moreReminderMinutes,
       showAs: data.showAs,
       isPrivate: data.isPrivate,
+      categories: data.categories,
+      color: data.color,
       myResponse: this.myResponseOf(data),
       isInvitation: data.isInvitation,
       isReadOnly: false,

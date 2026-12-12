@@ -25,4 +25,5 @@ export const managedIcsProperties: ReadonlySet<string> = new Set<string>([
   'TRANSP',
   'CLASS',
   'X-MICROSOFT-CDO-BUSYSTATUS',
+  'CATEGORIES',
 ]);

@@ -1,4 +1,5 @@
 import type { CalendarAttendee } from '../models/calendar-attendee';
+import type { CalendarColor } from '../models/calendar-color';
 import type { CalendarPerson } from '../models/calendar-person';
 import type { RecurrenceRule } from '../models/recurrence-rule';
 import type { ResponseStatus } from '../models/response-status';
@@ -31,6 +32,10 @@ export interface IcsEventData {
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */
   readonly isPrivate?: boolean | undefined;
+  /** The user's own labels for the event (Outlook categories, iCalendar CATEGORIES). */
+  readonly categories?: ReadonlyArray<string> | undefined;
+  /** The event's own colour, over its calendar's; `undefined` for the calendar's. */
+  readonly color?: CalendarColor | undefined;
   readonly sequence: number;
   readonly isCancelled: boolean;
   /** The user's own answer, found by matching their addresses among the attendees. */

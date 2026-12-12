@@ -47,6 +47,7 @@ export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | unde
     isReminderOn: event.reminderMinutes !== undefined,
     reminderMinutesBeforeStart: event.reminderMinutes ?? 0,
     sensitivity: event.isPrivate === true ? 'private' : 'normal',
+    categories: event.categories ?? [],
   };
   if (event.showAs !== undefined) {
     body['showAs'] = {

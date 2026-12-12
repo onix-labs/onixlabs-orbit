@@ -34,7 +34,8 @@ export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColo
     reminderMinutes: event.reminderMinutes,
     moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
-    color,
+    color: event.color ?? color,
+    categories: event.categories,
     isReadOnly: event.isReadOnly,
   };
 }

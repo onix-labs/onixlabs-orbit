@@ -34,5 +34,7 @@ export function draftOfEvent(event: CalendarEvent, times: EventTimes): EventDraf
     moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
+    categories: event.categories,
+    color: event.color,
   };
 }

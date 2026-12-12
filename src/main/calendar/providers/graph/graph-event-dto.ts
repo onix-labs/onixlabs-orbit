@@ -35,4 +35,6 @@ export interface GraphEventDto {
   readonly originalStart?: string | null | undefined;
   readonly showAs?: string | null | undefined;
   readonly sensitivity?: string | null | undefined;
+  /** The names of the Outlook categories the event is in. */
+  readonly categories?: ReadonlyArray<string> | null | undefined;
 }

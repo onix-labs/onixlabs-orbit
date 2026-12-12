@@ -14,4 +14,7 @@ export enum EventField {
   Reminder = 'reminder',
   ShowAs = 'show-as',
   Privacy = 'privacy',
+  Categories = 'categories',
+  /** The event's own colour. */
+  Color = 'color',
 }

@@ -32,4 +32,6 @@ export interface GoogleEventDto {
   readonly conferenceData?: GoogleConferenceDataDto | null | undefined;
   readonly transparency?: string | null | undefined;
   readonly visibility?: string | null | undefined;
+  /** One of Google's eleven event colours; absent for the calendar's own. */
+  readonly colorId?: string | null | undefined;
 }

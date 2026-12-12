@@ -138,6 +138,33 @@ describe('EventDialog', (): void => {
     expect(document.querySelector('[data-testid="event-add-reminder"]')).toBeNull();
   });
 
+  it('saves categories typed in and the event’s own colour', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.ICloud } : calendar,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await (await field(dialog, 'Categories')).setValue('Work, Travel');
+    document.querySelector<HTMLButtonElement>('[data-testid="event-add-category"]')?.click();
+    await flushAsync();
+    await (await select(dialog, 'Colour')).choose('teal');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { categories: ['Work', 'Travel'], color: 'teal' } },
+    });
+  });
+
+  it('offers Google colours but no categories on a Google calendar', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Google } : calendar,
+    );
+    open({});
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    expect(document.querySelector('[data-testid="event-categories"]')).toBeNull();
+    expect(await (await select(dialog, 'Colour')).getOptionLabels()).not.toContain('Teal');
+  });
+
   it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
     const notes: string = `From an email from Sam.\nOpen it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`;
     const ref: DialogRef<EventDialogResult, EventDialog> = open({

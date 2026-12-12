@@ -44,6 +44,7 @@ export const googleEventDtoSchema: ZodType<GoogleEventDto> = z.object({
   hangoutLink: z.string().max(2048).nullish(),
   transparency: z.string().max(16).nullish(),
   visibility: z.string().max(16).nullish(),
+  colorId: z.string().max(8).nullish(),
   conferenceData: z
     .object({
       entryPoints: z

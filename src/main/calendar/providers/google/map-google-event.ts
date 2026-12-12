@@ -11,6 +11,7 @@ import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import type { RemoteEvent } from '../remote-event';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
 import type { GoogleCalendarContext } from './google-calendar-context';
+import { calendarColorOfGoogle } from './google-event-colors';
 import type { GoogleEventDto } from './google-event-dto';
 import { googleJoinUrlOf } from './google-join-url-of';
 import type { GoogleReminderDto } from './google-reminder-dto';
@@ -84,6 +85,7 @@ export function mapGoogleEvent(
     // Google keeps busy or free alone.
     showAs: dto.transparency === 'transparent' ? ShowAs.Free : dto.transparency === 'opaque' ? ShowAs.Busy : undefined,
     isPrivate: dto.visibility === 'private' || dto.visibility === 'confidential' ? true : undefined,
+    color: calendarColorOfGoogle(dto.colorId),
     sequence: dto.sequence ?? 0,
     isCancelled: dto.status === 'cancelled',
     myResponse: isInvitation ? googleResponse(self?.responseStatus) : ResponseStatus.None,
