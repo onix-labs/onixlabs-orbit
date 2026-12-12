@@ -1,28 +1,42 @@
 import { CdkPortalOutlet } from '@angular/cdk/portal';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, Inject, type Signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, effect, Inject, type Signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  type Event as RouterEvent,
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
 import { Badge } from '@pebble/components/badge/badge';
 import { Icon } from '@pebble/components/icon/icon';
 import { ToastHost } from '@pebble/components/toast-host/toast-host';
 import { Intent } from '@pebble/core/intent';
+import type { OrbitPartName } from '@shared/actions/orbit-part-name';
+import { filter, map, type Observable } from 'rxjs';
 
 import { AppPath } from './app-path';
 import { SettingsState } from './core/settings/settings-state';
 import { DockStrip } from './features/dock/components/dock-strip/dock-strip';
 import { ApprovalTray } from './features/ai/components/approval-tray/approval-tray';
+import { AssistantPanel } from './features/ai/components/assistant-panel/assistant-panel';
+import { AssistantPanelRequests } from './shared/parts/assistant-panel-requests';
+import { AssistantPanelLayout } from './shell/assistant-panel-layout';
 import type { OrbitPart } from './shell/orbit-part';
 import { orbitParts } from './shell/orbit-parts';
 import { SidebarMenu } from './shell/sidebar-menu/sidebar-menu';
 import { isBarePath } from './shell/is-bare-path';
+import { partOfUrl } from './shell/part-of-url';
 import { MenuCommandRouter } from './shell/menu-command-router';
 import { MailOpenRouter } from './shell/mail-open-router';
 import { TitleStripSlot } from './shell/title-strip-slot';
 import { UnreadMailCount } from './shell/unread-mail-count';
 
 /**
- * The window's shell: a title strip the window is dragged by, a side strip of Orbit's parts, and
- * the part being shown.
+ * The window's shell: a title strip the window is dragged by, a side strip of Orbit's parts, the
+ * part being shown, and beside it, when open, the assistant's panel.
  */
 @Component({
   selector: 'app-root',
@@ -35,6 +49,7 @@ import { UnreadMailCount } from './shell/unread-mail-count';
     CdkPortalOutlet,
     DockStrip,
     ApprovalTray,
+    AssistantPanel,
     SidebarMenu,
     Badge,
   ],
@@ -53,10 +68,17 @@ export class App {
   protected readonly badgeIntent: Intent = Intent.Notification;
   protected readonly unreadMail: Signal<number>;
   protected readonly isSideStripShown: Signal<boolean>;
+  /** The assistant beside the part; not over the assistant's own page, nor in pop-ups. */
+  protected readonly isAssistantPanelShown: Signal<boolean>;
+  /** The part showing, whose agent the assistant's panel opens on. */
+  protected readonly shownPart: Signal<OrbitPartName | undefined>;
 
   public constructor(
     protected readonly titleStrip: TitleStripSlot,
+    protected readonly assistantPanel: AssistantPanelLayout,
     private readonly settings: SettingsState,
+    router: Router,
+    requests: AssistantPanelRequests,
     unread: UnreadMailCount,
     menuCommands: MenuCommandRouter,
     mailOpens: MailOpenRouter,
@@ -70,11 +92,36 @@ export class App {
       const hidden: ReadonlyArray<string> = settings.settings().hiddenParts;
       return orbitParts.filter((part: OrbitPart): boolean => !hidden.includes(part.path));
     });
+    const urls: Observable<string> = router.events.pipe(
+      filter((event: RouterEvent): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event: NavigationEnd): string => event.urlAfterRedirects),
+    );
+    const url: Signal<string> = toSignal<string, string>(urls, { initialValue: router.url });
+    this.shownPart = computed<OrbitPartName | undefined>((): OrbitPartName | undefined => partOfUrl(url()));
+    this.isAssistantPanelShown = computed<boolean>(
+      (): boolean => !this.isBare && assistantPanel.isShown() && !url().startsWith(`/${AppPath.Assistant}`),
+    );
+    // A part's Ask opens the panel beside it, which then takes the request.
+    effect((): void => {
+      if (requests.asks() > 0) {
+        untracked((): void => {
+          void assistantPanel.open();
+        });
+      }
+    });
     if (!this.isBare) {
       void unread.start();
       menuCommands.start();
       mailOpens.start();
     }
+  }
+
+  protected async resizeAssistantPanel(width: number): Promise<void> {
+    await this.assistantPanel.resize(width);
+  }
+
+  protected async closeAssistantPanel(): Promise<void> {
+    await this.assistantPanel.close();
   }
 
   protected async toggleSideStrip(): Promise<void> {

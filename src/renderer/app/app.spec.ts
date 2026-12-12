@@ -1,5 +1,6 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { OptionalPart } from '@shared/models/optional-part';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -9,6 +10,16 @@ import { App } from './app';
 import { OrbitBridge } from './core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from './core/platform/preview-orbit-bridge';
 import { SettingsState } from './core/settings/settings-state';
+import { AssistantPanelRequests } from './shared/parts/assistant-panel-requests';
+
+async function settle(fixture: ComponentFixture<App>): Promise<void> {
+  for (let turn: number = 0; turn < 10; turn++) {
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+  }
+  await fixture.whenStable();
+}
 
 describe('App', (): void => {
   let fixture: ComponentFixture<App>;
@@ -43,5 +54,18 @@ describe('App', (): void => {
     const element: HTMLElement = hostElement(fixture);
     const mail: Element | null = element.querySelector('[data-testid="part-mail"]');
     expect(mail?.getAttribute('aria-label')).toBe('Mail');
+  });
+
+  it('opens the assistant beside the part when a part asks, and closes it again', async (): Promise<void> => {
+    await TestBed.inject(SettingsState).start();
+    expect(hostElement(fixture).querySelector('[data-testid="assistant-panel"]')).toBeNull();
+
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Mail, undefined);
+    await settle(fixture);
+
+    expect(hostElement(fixture).querySelector('[data-testid="assistant-panel"]')).not.toBeNull();
+    hostElement(fixture).querySelector<HTMLElement>('[data-testid="assistant-panel-close"]')?.click();
+    await settle(fixture);
+    expect(hostElement(fixture).querySelector('[data-testid="assistant-panel"]')).toBeNull();
   });
 });

@@ -27,13 +27,14 @@
 
 .shell {
   display: grid;
-  grid-template-columns: var(--orbit-side-strip-width) 1fr;
+  // The last column is the assistant's panel, when open; it sizes itself.
+  grid-template-columns: var(--orbit-side-strip-width) minmax(0, 1fr) auto;
   // minmax(0, …): the window's height sets the row, never the content's. Otherwise a short window
   // let the side strip's buttons stretch the row past the window, cutting off everything below.
   grid-template-rows: 2.75rem minmax(0, 1fr);
   grid-template-areas:
-    'title title'
-    'side content';
+    'title title title'
+    'side content panel';
   height: 100%;
   background: var(--pebble-bg);
 }
@@ -165,6 +166,17 @@
   padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap) 0;
 }
 
+// Beside the part, as tall as it, with the window's gap at its foot and right. Its own left edge is
+// the gap between it and the part, so the part's right padding goes.
+.assistant-panel {
+  grid-area: panel;
+  padding: 0 var(--orbit-tile-gap) var(--orbit-tile-gap) 0;
+}
+
+.shell--assistant-shown .content {
+  padding-right: 0;
+}
+
 // The sidebar toggle is the strip's first item, in the flow rather than positioned over the strip:
 // Electron leaves a positioned element inside the strip's drag region, so a click on it moved the
 // window instead. It sits as far from the macOS window buttons as they sit from each other, and at
@@ -189,7 +201,7 @@
 .shell--side-hidden {
   --orbit-side-strip-width: 0rem;
 
-  grid-template-columns: 0 1fr;
+  grid-template-columns: 0 minmax(0, 1fr) auto;
 
   .side-strip {
     display: none;
