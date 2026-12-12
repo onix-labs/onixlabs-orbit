@@ -20,4 +20,6 @@ export interface SettingsFormControls {
   readonly defaultView: FormControl<string>;
   readonly showWeekNumbers: FormControl<boolean>;
   readonly secondTimeZone: FormControl<string>;
+  readonly density: FormControl<string>;
+  readonly startHour: FormControl<string>;
 }

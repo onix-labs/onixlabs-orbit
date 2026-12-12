@@ -84,7 +84,7 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(var(--grid-zones, 1), var(--grid-hours-width)) minmax(0, 1fr);
-  height: calc(24 * 3rem);
+  height: calc(24 * var(--grid-hour-height, 3rem));
 }
 
 .grid__hours {
@@ -124,7 +124,7 @@
   display: grid;
   grid-template-columns: repeat(var(--grid-days), minmax(0, 1fr));
   background-image: linear-gradient(to bottom, var(--pebble-border) var(--pebble-border-width), transparent 0);
-  background-size: 100% 3rem;
+  background-size: 100% var(--grid-hour-height, 3rem);
   touch-action: none;
   user-select: none;
 }

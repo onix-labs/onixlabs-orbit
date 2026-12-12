@@ -9,6 +9,7 @@ import { SelectHarness } from '@pebble/components/select/testing/select-harness'
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
+import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import { Weekday } from '@shared/calendar/time/weekday';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,6 +43,34 @@ describe('SettingsDialog', (): void => {
     await selects[0]?.choose(Weekday.Sunday);
     await dialog.clickAction('Save');
     await expect(result).resolves.toEqual({ ...defaultCalendarSettings, weekStart: Weekday.Sunday });
+  });
+
+  it('keeps the hour height and the hour the day opens at', async (): Promise<void> => {
+    const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
+    const loader: HarnessLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const ref: DialogRef<CalendarSettings, SettingsDialog> = TestBed.inject(PebbleDialog).open<
+      CalendarSettings,
+      SettingsDialogData,
+      SettingsDialog
+    >(SettingsDialog, { data: { settings: defaultCalendarSettings, calendars: [] } });
+    const result: Promise<CalendarSettings | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+
+    for (const select of await dialog.getAllHarnesses(SelectHarness)) {
+      const label: string = await select.getLabel();
+      if (label.includes('Hour height')) {
+        await select.choose(TimeGridDensity.Spacious);
+      } else if (label.includes('open at')) {
+        await select.choose('7');
+      }
+    }
+    await dialog.clickAction('Save');
+
+    await expect(result).resolves.toEqual({
+      ...defaultCalendarSettings,
+      density: TimeGridDensity.Spacious,
+      startHour: 7,
+    });
   });
 
   it('turns week numbers on', async (): Promise<void> => {

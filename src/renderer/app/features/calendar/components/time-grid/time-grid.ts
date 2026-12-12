@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
@@ -47,6 +48,11 @@ import type { TimeGridSelection } from './time-grid-selection';
 
 const day: number = 1440;
 const snap: number = 15;
+const hourHeights: ReadonlyMap<TimeGridDensity, string> = new Map<TimeGridDensity, string>([
+  [TimeGridDensity.Compact, '2rem'],
+  [TimeGridDensity.Comfortable, '3rem'],
+  [TimeGridDensity.Spacious, '4.5rem'],
+]);
 const hourFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', timeZone: 'UTC' });
 
 function percent(minutes: number): string {
@@ -76,6 +82,9 @@ export class TimeGrid {
   public readonly workingHoursEnd: InputSignal<number> = input<number>(17 * 60);
   /** A zone whose hours are shown beside the user's own, or empty for none. */
   public readonly secondTimeZone: InputSignal<string> = input<string>('');
+  public readonly density: InputSignal<TimeGridDensity> = input<TimeGridDensity>(TimeGridDensity.Comfortable);
+  /** Minutes after midnight the view opens scrolled to; the start of working hours when unset. */
+  public readonly startMinute: InputSignal<number | undefined> = input<number | undefined>(undefined);
   public readonly create: OutputEmitterRef<TimeGridSelection> = output<TimeGridSelection>();
   public readonly move: OutputEmitterRef<TimeGridMove> = output<TimeGridMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
@@ -93,6 +102,9 @@ export class TimeGrid {
       label: hour === 0 ? '' : hourFormat.format(Date.UTC(2026, 0, 1, hour)),
       top: percent(hour * 60),
     }),
+  );
+  protected readonly hourHeight: Signal<string> = computed<string>(
+    (): string => hourHeights.get(this.density()) ?? '3rem',
   );
   protected readonly zoneCount: Signal<number> = computed<number>((): number => (this.secondTimeZone() === '' ? 1 : 2));
   protected readonly secondHours: Signal<ReadonlyArray<HourLabel>> = computed<ReadonlyArray<HourLabel>>(
@@ -167,10 +179,11 @@ export class TimeGrid {
   private readonly scroller: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly surface: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>('surface');
   public constructor() {
-    // Open on the working day rather than at midnight.
+    // Open at the hour the user chose, or on the working day, rather than at midnight.
     afterNextRender((): void => {
       const element: HTMLElement = this.scroller().nativeElement;
-      element.scrollTop = Math.max(0, (this.workingHoursStart() / day) * element.scrollHeight - 24);
+      const start: number = this.startMinute() ?? this.workingHoursStart();
+      element.scrollTop = Math.max(0, (start / day) * element.scrollHeight - 24);
     });
   }
 

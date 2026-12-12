@@ -122,6 +122,7 @@ export class CalendarPage implements OnInit {
   protected readonly settings: Signal<CalendarSettings>;
   protected readonly error: Signal<string | undefined>;
   protected readonly weekStart: Signal<Weekday>;
+  protected readonly startMinute: Signal<number | undefined>;
   protected readonly isSyncing: Signal<boolean>;
   protected readonly statusLine: Signal<string>;
   protected readonly accountsNotice: Signal<string>;
@@ -155,6 +156,10 @@ export class CalendarPage implements OnInit {
     this.isLoadingRange = store.isLoadingRange;
     this.reminders = store.reminders;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
+    this.startMinute = computed<number | undefined>((): number | undefined => {
+      const hour: number | undefined = store.settings().startHour;
+      return hour === undefined ? undefined : hour * 60;
+    });
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
       const status: CalendarSyncStatus | undefined = store.status();

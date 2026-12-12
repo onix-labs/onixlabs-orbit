@@ -122,6 +122,8 @@
             [workingHoursStart]="settings().workingHoursStart"
             [workingHoursEnd]="settings().workingHoursEnd"
             [secondTimeZone]="settings().secondTimeZone"
+            [density]="settings().density"
+            [startMinute]="startMinute()"
             (create)="newEvent($event)"
             (move)="moved($event)"
             (open)="openOccurrence($event)"

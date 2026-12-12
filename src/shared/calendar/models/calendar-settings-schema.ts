@@ -5,6 +5,7 @@ import { Weekday } from '../time/weekday';
 import { calendarIdSchema } from './calendar-id-schema';
 import type { CalendarSettings } from './calendar-settings';
 import { CalendarViewKind } from './calendar-view-kind';
+import { TimeGridDensity } from './time-grid-density';
 
 /**
  * Checks {@link CalendarSettings}.
@@ -27,6 +28,8 @@ export const calendarSettingsSchema: ZodType<CalendarSettings> = z
       .string()
       .max(64)
       .refine((zone: string): boolean => zone === '' || isTimeZone(zone), { message: 'Not a time zone.' }),
+    density: z.enum(TimeGridDensity),
+    startHour: z.int().min(0).max(23).optional(),
   })
   .refine((settings: CalendarSettings): boolean => settings.workingHoursEnd > settings.workingHoursStart, {
     message: 'Working hours must end after they start.',

@@ -27,6 +27,10 @@
       <pebble-text-field label="Working hours start" [type]="timeType" formControlName="workStart" />
       <pebble-text-field label="Working hours end" [type]="timeType" formControlName="workEnd" />
     </div>
+    <div class="settings__grid">
+      <pebble-select label="Hour height" [options]="densities" formControlName="density" />
+      <pebble-select label="Day and week views open at" [options]="startHours" formControlName="startHour" />
+    </div>
     <pebble-select label="New events go in" [options]="calendarOptions" formControlName="defaultCalendarId" />
     <div class="settings__grid">
       <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />

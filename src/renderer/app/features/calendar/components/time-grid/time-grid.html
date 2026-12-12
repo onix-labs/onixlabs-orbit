@@ -1,6 +1,12 @@
 @let ghostNow = ghost();
 @let line = nowLine();
-<div class="grid" [style.--grid-days]="columnCount()" [style.--grid-zones]="zoneCount()" data-testid="time-grid">
+<div
+  class="grid"
+  [style.--grid-days]="columnCount()"
+  [style.--grid-zones]="zoneCount()"
+  [style.--grid-hour-height]="hourHeight()"
+  data-testid="time-grid"
+>
   <div class="grid__head">
     <div class="grid__gutter grid__zones">
       @if (secondZoneName()) {

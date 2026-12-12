@@ -16,6 +16,7 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
+import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 import { Weekday } from '@shared/calendar/time/weekday';
 
@@ -47,8 +48,8 @@ function minutesOf(text: string): number | undefined {
 
 /**
  * The calendar's settings: when weeks start, working days and hours, where new events go, the
- * time zone and a second one, the default reminder, the view the calendar opens on and whether
- * weeks are numbered.
+ * time zone and a second one, the default reminder, the view the calendar opens on, whether weeks
+ * are numbered, and how tall an hour is and where the day opens in the day and week views.
  */
 @Component({
   selector: 'app-settings-dialog',
@@ -70,6 +71,18 @@ export class SettingsDialog {
   ];
   protected readonly zones: ReadonlyArray<SelectOption>;
   protected readonly secondZones: ReadonlyArray<SelectOption>;
+  protected readonly densities: ReadonlyArray<SelectOption> = [
+    { value: TimeGridDensity.Compact, label: 'Compact' },
+    { value: TimeGridDensity.Comfortable, label: 'Comfortable' },
+    { value: TimeGridDensity.Spacious, label: 'Spacious' },
+  ];
+  protected readonly startHours: ReadonlyArray<SelectOption> = [
+    { value: '', label: 'Start of working hours' },
+    ...Array.from({ length: 24 }, (_value: unknown, hour: number): SelectOption => ({
+      value: String(hour),
+      label: clock(hour * 60),
+    })),
+  ];
   protected readonly reminders: ReadonlyArray<SelectOption> = reminderOptions;
   protected readonly views: ReadonlyArray<SelectOption> = viewOptions;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
@@ -122,6 +135,8 @@ export class SettingsDialog {
       defaultView: formBuilder.control<string>(settings.defaultView),
       showWeekNumbers: formBuilder.control<boolean>(settings.showWeekNumbers),
       secondTimeZone: formBuilder.control<string>(settings.secondTimeZone),
+      density: formBuilder.control<string>(settings.density),
+      startHour: formBuilder.control<string>(settings.startHour === undefined ? '' : String(settings.startHour)),
     });
   }
 
@@ -154,6 +169,8 @@ export class SettingsDialog {
       defaultView: view,
       showWeekNumbers: value.showWeekNumbers,
       secondTimeZone: value.secondTimeZone,
+      density: enumMemberOf(Object.values(TimeGridDensity), value.density) ?? TimeGridDensity.Comfortable,
+      startHour: value.startHour === '' ? undefined : Number(value.startHour),
     });
   }
 }
