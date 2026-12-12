@@ -602,7 +602,8 @@ Settings › Browser.)
 9. **Connect an AI.** Assistant › Connections: add Claude (Anthropic key), ChatGPT (OpenAI key) or
    Ollama (install it there, then pull a model); test the connection, then Assistant › Agents to
    switch an agent on and give it the connection. Ask the Mail agent (the Ask button in Mail's
-   header) to summarise the inbox; ask it to send something and approve or refuse it in the title
+   header opens it in a panel beside the email; View › Show Assistant Panel, ⌥⌘A, from anywhere) to
+   summarise the inbox; ask it to send something and approve or refuse it in the title
    strip's approval tray. Check Rules, Activity and Usage.
 10. **Menus.** Go › Browser…Assistant (⌃1–⌃6), Downloads (⌥⌘L), Settings… (⌘,).
 11. **End-to-end tests.** `npm run test:e2e` builds and drives the real app in a Linux container
