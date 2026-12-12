@@ -35,6 +35,8 @@ export enum PageChannel {
   Readerable = 'page:readerable',
   /** Page to main process: the mouse's back or forward button was pressed in the page. */
   HistoryButton = 'page:history-button',
+  /** Main process to page: play, pause, mute or loop the video or sound last right-clicked. */
+  MediaAction = 'page:media-action',
   /** Docked app's page to main process: the site showed a notification. */
   DockPageNotification = 'dock-page:notification',
   /** Docked app's page to main process: the site set or cleared its app badge. */

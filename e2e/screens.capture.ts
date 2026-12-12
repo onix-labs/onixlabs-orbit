@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 import { TestSite } from './test-site';
 import { chooseFromSidebarMenu } from './sidebar-menu';
@@ -79,7 +80,7 @@ for (const scheme of ['light', 'dark']) {
 
       await go(orbit.window, 'notes');
       await orbit.window.getByTestId('new-note').click();
-      await orbit.window.getByTestId('note-body').fill('# Groceries\n\n- [ ] Milk\n- [ ] Eggs');
+      await fillNoteBody(orbit.window, '# Groceries\n\n- [ ] Milk\n- [ ] Eggs');
       await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
       await shot('notes-open');
 

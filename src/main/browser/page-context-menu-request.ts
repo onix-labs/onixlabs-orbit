@@ -1,3 +1,5 @@
+import type { MediaMenuState } from './media-menu-state';
+
 /**
  * Where a page was right-clicked and what was under the pointer, as Chromium reports it.
  */
@@ -28,6 +30,8 @@ export interface PageContextMenuRequest {
   /** The video or sound under the pointer, or empty. */
   readonly mediaUrl?: string | undefined;
   readonly mediaKind?: 'video' | 'audio' | undefined;
+  /** Whether the video or sound is playing, muted, looping…, for the items that change it. */
+  readonly media?: MediaMenuState | undefined;
   /** Whether the pointer was in a frame inside the page, rather than the page itself. */
   readonly isInFrame?: boolean | undefined;
 }

@@ -101,14 +101,6 @@
   flex: 1;
   width: 100%;
   min-height: 0;
-  padding: var(--pebble-space-3) var(--pebble-space-4);
-  border: none;
-  color: var(--pebble-text);
-  font-family: var(--pebble-font-mono);
-  font-size: var(--pebble-text-sm);
-  line-height: 1.7;
-  resize: none;
-  tab-size: 2;
 }
 
 .editor__preview {
@@ -118,8 +110,8 @@
 }
 
 .editor--focused .editor__textarea {
-  font-family: var(--pebble-font);
-  font-size: var(--pebble-text-md);
+  --note-source-font: var(--pebble-font);
+  --note-source-size: var(--pebble-text-md);
 }
 
 .editor__status {

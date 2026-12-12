@@ -5,6 +5,7 @@ import { defaultBrowserPreferences } from '@shared/browser/default-browser-prefe
 import type { AppLogger } from '../../logging/app-logger';
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';
+import type { BrowserPreferencesChangedListener } from './browser-preferences-changed-listener';
 import { textOf } from '../storage/text-of';
 
 /**
@@ -14,6 +15,7 @@ import { textOf } from '../storage/text-of';
  */
 export class BrowserPreferencesStore {
   private current: BrowserPreferences = defaultBrowserPreferences;
+  private readonly listeners: Array<BrowserPreferencesChangedListener> = [];
 
   public constructor(
     private readonly database: Database,
@@ -22,6 +24,14 @@ export class BrowserPreferencesStore {
 
   public get preferences(): BrowserPreferences {
     return this.current;
+  }
+
+  /**
+   * Hears each change kept, after it is kept.
+   * @param listener Hears it.
+   */
+  public onChanged(listener: BrowserPreferencesChangedListener): void {
+    this.listeners.push(listener);
   }
 
   public async load(): Promise<void> {
@@ -58,6 +68,9 @@ export class BrowserPreferencesStore {
       },
     ]);
     this.current = checked;
+    for (const listener of this.listeners) {
+      listener(checked);
+    }
     return checked;
   }
 }

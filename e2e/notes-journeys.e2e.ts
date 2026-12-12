@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { expect, type Locator, test } from '@playwright/test';
 
+import { expectNoteBody, fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
@@ -19,8 +20,8 @@ test('writes Markdown in a new notebook, kept across a restart', async (): Promi
   await first.window.getByTestId('notebook-Work').click();
 
   await first.window.getByTestId('new-note').click();
-  const body: Locator = first.window.getByTestId('note-body');
-  await body.fill(
+  await fillNoteBody(
+    first.window,
     '# Standup\n\nShip **the release** and *rest*.\n\n- Notes\n- Calendar\n\n[Orbit](https://orbit.example)',
   );
   await expect(first.window.getByTestId('save-state')).toHaveText('Saved');
@@ -37,7 +38,7 @@ test('writes Markdown in a new notebook, kept across a restart', async (): Promi
     await second.window.getByTestId('part-notes').click();
     await second.window.getByTestId('notebook-Work').click();
     await second.window.getByTestId('note-Standup').click();
-    await expect(second.window.getByTestId('note-body')).toHaveValue(/Ship \*\*the release\*\*/);
+    await expectNoteBody(second.window, /Ship \*\*the release\*\*/);
     await expect(second.window.getByTestId('note-preview').locator('strong')).toHaveText('the release');
   } finally {
     await second.dispose();
@@ -59,9 +60,9 @@ test('imports a folder of Markdown files, keeping their links', async (): Promis
     await orbit.window.getByTestId('scope-all').click();
     await expect(orbit.window.getByTestId('note-Pancakes')).toBeVisible();
     await orbit.window.getByTestId('note-Shopping').click();
-    await expect(orbit.window.getByTestId('note-body')).toHaveValue(/Everything for \[\[Pancakes\]\]/);
+    await expectNoteBody(orbit.window, /Everything for \[\[Pancakes\]\]/);
     await orbit.window.getByTestId('note-preview').getByText('Pancakes').click();
-    await expect(orbit.window.getByTestId('note-body')).toHaveValue(/Flour, eggs, milk/);
+    await expectNoteBody(orbit.window, /Flour, eggs, milk/);
     await expect(orbit.window.getByTestId('backlinks')).toContainText('Shopping');
     // Search finds the imported text.
     await orbit.window.getByTestId('note-search').locator('input').fill('flour');
@@ -78,22 +79,22 @@ test('renaming a note brings the links to it up to date, with an Undo', async ()
   try {
     await orbit.window.getByTestId('part-notes').click();
     await orbit.window.getByTestId('new-note').click();
-    await orbit.window.getByTestId('note-body').fill('# Project plan\n\nShip it.');
+    await fillNoteBody(orbit.window, '# Project plan\n\nShip it.');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
     await orbit.window.getByTestId('new-note').click();
-    await orbit.window.getByTestId('note-body').fill('# Monday\n\nRead [[Project plan]] first.');
+    await fillNoteBody(orbit.window, '# Monday\n\nRead [[Project plan]] first.');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
 
     await orbit.window.getByTestId('note-Project plan').click();
-    await orbit.window.getByTestId('note-body').fill('# Roadmap\n\nShip it.');
+    await fillNoteBody(orbit.window, '# Roadmap\n\nShip it.');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
     // Leaving the note is when the links follow the new title.
     await orbit.window.getByTestId('note-Monday').click();
     await expect(orbit.window.getByText('Updated the links to “Roadmap” in 1 note.')).toBeVisible();
-    await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Monday\n\nRead [[Roadmap]] first.');
+    await expectNoteBody(orbit.window, '# Monday\n\nRead [[Roadmap]] first.');
 
     await orbit.window.getByRole('button', { name: 'Undo' }).click();
-    await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Monday\n\nRead [[Project plan]] first.');
+    await expectNoteBody(orbit.window, '# Monday\n\nRead [[Project plan]] first.');
     await expect(orbit.window.getByTestId('note-Project plan')).toBeVisible();
   } finally {
     await orbit.dispose();

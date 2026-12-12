@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 
+import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 
 // A PDF dropped on a note: kept, shown as a chip with its size, and previewed in a window of its own.
@@ -9,10 +10,10 @@ test('keeps a PDF dropped on a note, shows it as a chip, and previews it', async
   try {
     await orbit.window.getByTestId('part-notes').click();
     await orbit.window.getByTestId('new-note').click();
-    const body: Locator = orbit.window.getByTestId('note-body');
-    await body.fill('# Plans\n\n');
-    await body.evaluate((area: HTMLTextAreaElement): void => {
-      area.setSelectionRange(area.value.length, area.value.length);
+    const body: Locator = noteBody(orbit.window);
+    // Pasting leaves the caret at the end, where the file is then dropped.
+    await fillNoteBody(orbit.window, '# Plans\n\n');
+    await body.evaluate((area: Element): void => {
       const pdf: string =
         '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
         '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n' +
@@ -23,7 +24,7 @@ test('keeps a PDF dropped on a note, shows it as a chip, and previews it', async
       area.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
     });
 
-    await expect(body).toHaveValue(/^# Plans\n\n\[Plan\.pdf\]\(attachment:[0-9a-f]{64}\.pdf\)$/);
+    await expectNoteBody(orbit.window, /^# Plans\n\n\[Plan\.pdf\]\(attachment:[0-9a-f]{64}\.pdf\)$/);
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
     const chip: Locator = orbit.window.getByTestId('note-preview').locator('a.attachment-chip');
     await expect(chip).toContainText('Plan.pdf');

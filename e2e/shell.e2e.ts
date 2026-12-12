@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 
+import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 import { chooseFromSidebarMenu } from './sidebar-menu';
@@ -91,7 +92,7 @@ test('makes File › New (⌘N) something new in the part showing, and a window 
     await expect(notes).toHaveCount(1);
     await expect(orbit.window).toHaveURL(/\/notes$/);
     // Again, from the same part: the query was cleared, so the item works every time.
-    await orbit.window.getByTestId('note-body').fill('# First');
+    await fillNoteBody(orbit.window, '# First');
     await ui.chooseMenuItem('File', 'New');
     await expect(notes).toHaveCount(2);
 

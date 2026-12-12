@@ -39,6 +39,7 @@ import { QuickAddShortcutSettings } from '../../components/quick-add-shortcut-se
 import { TodoSettings } from '../../components/todo-settings/todo-settings';
 import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
+import { SpellingSettings } from '../../components/spelling-settings/spelling-settings';
 import { PasswordSettings } from '../../components/password-settings/password-settings';
 import { OtherBrowserImport } from '../../components/other-browser-import/other-browser-import';
 import { ShortcutSettings } from '../../components/shortcut-settings/shortcut-settings';
@@ -78,6 +79,7 @@ import { SettingsSection } from './settings-section';
     QuickAddShortcutSettings,
     SleepSettings,
     PrivacySettings,
+    SpellingSettings,
     PasswordSettings,
     OtherBrowserImport,
     ShortcutSettings,

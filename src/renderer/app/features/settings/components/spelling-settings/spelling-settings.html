@@ -1,0 +1,34 @@
+<pebble-card>
+  <h2 class="spelling__heading">Spelling</h2>
+  @let current = options();
+  @if (current === undefined) {
+    <p class="spelling__muted">Loading…</p>
+  } @else if (current.usesSystemChecker) {
+    <p class="spelling__muted" data-testid="spelling-system-checker">
+      Orbit checks spelling in the languages your Mac uses. Choose them in System Settings › Keyboard › Text Input ›
+      Edit, under Spelling.
+    </p>
+  } @else {
+    <pebble-switch data-testid="spelling-use-system" [value]="usesSystem()" (valueChange)="setUsesSystem($event)">
+      Check spelling in this computer’s languages
+      <span class="spelling__muted">({{ systemNames() }})</span>
+    </pebble-switch>
+    @if (!usesSystem()) {
+      <p class="spelling__muted">Check spelling in up to four of these:</p>
+      <ul class="spelling__languages" data-testid="spelling-languages">
+        @for (choice of choices(); track choice.language) {
+          <li>
+            <pebble-checkbox
+              [value]="choice.isChosen"
+              [disabled]="choice.isDisabled"
+              [attr.data-testid]="'spelling-language-' + choice.language"
+              (valueChange)="setChosen(choice.language, $event)"
+            >
+              {{ choice.name }} <span class="spelling__muted">{{ choice.language }}</span>
+            </pebble-checkbox>
+          </li>
+        }
+      </ul>
+    }
+  }
+</pebble-card>

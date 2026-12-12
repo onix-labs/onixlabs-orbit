@@ -400,16 +400,39 @@ window reports.
   makes up moves nothing. Private windows' tabs never move into another window (each private window
   has its own session); Move Tab to New Window there reopens the address in a new private window.
 - **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
-  Copy Address; Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
+  Copy Address, and Play/Pause, Mute, Loop, Show Controls and Picture in Picture, from the state
+  Chromium reports (`mediaFlags`). The page preload in the frame right-clicked remembers the element
+  from the real `contextmenu` event and does the chosen thing to it in its isolated world
+  (`answer-media-actions.ts`, `page:media-action`), with no `executeJavaScript`; picture-in-picture
+  works because the right-click is itself the user's press. Look Up (Mac); Reload Frame; Save Page As (with pictures and styles), Save as PDF
   and Print. The mouse's back and forward buttons go back and forward (the page preload reports a
   real press; Windows and Linux send `app-command`), as does the Mac's three-finger swipe (Electron
   hears no two-finger swipe). A web link dropped on the tab strip opens in a new tab (never a file).
   The new tab page lists the eight pages visited most (none in a private window). Settings ›
   Browser › Privacy can offer Inspect in a packaged Orbit, and says Orbit follows the system's
   proxy. A site asking for a client certificate gets one only after the user picks it (Electron
-  would send the first), remembered per site until Orbit quits. Not built: playing, muting, looping
-  and picture-in-picture from the menu (they need script in the page), opening `file://` pages, and
-  a spell-check language picker (macOS uses its own checker and languages).
+  would send the first), remembered per site until Orbit quits. Settings › Browser › Spelling
+  chooses up to four spell-check languages from those Electron has, or the system's (the default,
+  `app.getPreferredSystemLanguages()` matched to them); `SpellCheckLanguages` sets them on every
+  session (Orbit's own, the browser's, private windows', docked apps') and again when they change.
+  On macOS the system's checker is used and Electron ignores the languages set, so the card says
+  where to choose them in System Settings instead.
+- **What a local page may do** (#25, `local-files/`): an `.html` file opened from Finder, the Dock
+  or the command line (#12, `IncomingFiles`, `toLocalPageUrl`) goes through
+  `BrowserWindows.openLocalFile`, which grants it (`LocalFileAccess`, until Orbit quits) before its
+  tab opens; a link, a bookmark, an agent, the address bar or a web page never grants one
+  (`isTabUrl` stays web-only), and a page view loads a local page (`isLocalPageUrl`) only when granted.
+  Every browser session's `file` scheme is Orbit's own handler (`LocalFileServer`), so Chromium's
+  file loading is never used there: it serves only an opened file and the files in its folder and
+  below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
+  never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
+  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
+  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
+  (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
+  pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
+  pages (`app:`) have no handler in a browser session, so a file page can't reach them. File tabs
+  aren't recorded in history and aren't kept for the next start.
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
   the one list of commands and their shortcuts. ⌘S is Save Page As while the browser shows (the
   side panel folds with ⌃⌘S); ⌘N is New in the part showing and a new window in the browser; ⇧⌘N a

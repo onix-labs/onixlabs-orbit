@@ -1,6 +1,7 @@
 import type { AppLinkHandler } from './app-links/app-link-handler';
 import type { CertificateGate } from './certificates/certificate-gate';
 import type { PopupBlocker } from './popup-blocking/popup-blocker';
+import type { LocalFileAccess } from './local-files/local-file-access';
 import type { PagePromptHandler } from './page-prompts/page-prompt-handler';
 
 /**
@@ -15,6 +16,8 @@ export interface PageDelegates {
    * certificate is refused.
    */
   readonly certificates?: CertificateGate | undefined;
+  /** The local files the user opened, which the page may show. Without it, no local file loads. */
+  readonly localFiles?: LocalFileAccess | undefined;
   /** Blocks the pop-ups a page opens without a click. Without it (docked apps), pop-ups aren't blocked. */
   readonly popups?: PopupBlocker | undefined;
 }

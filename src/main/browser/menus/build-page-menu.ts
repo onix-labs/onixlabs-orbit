@@ -1,6 +1,7 @@
 import type { MenuEntry } from '@shared/popups/menu-entry';
 
 import { isWebUrl } from '../is-web-url';
+import type { MediaMenuState } from '../media-menu-state';
 import type { PageContextMenuRequest } from '../page-context-menu-request';
 import { formatShortcut } from './format-shortcut';
 import { MenuEntries } from './menu-entries';
@@ -58,6 +59,10 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       .separator();
   }
   const media: string = request.mediaUrl ?? '';
+  // A stream has no address to open or save, but can still be played, muted and so on.
+  if (request.media !== undefined && !request.media.isInError) {
+    addMediaControls(menu, request.media, request.mediaKind === 'video');
+  }
   if (media !== '') {
     const noun: string = request.mediaKind === 'audio' ? 'Audio' : 'Video';
     const isWeb: boolean = isWebUrl(media);
@@ -115,6 +120,33 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
     menu.separator().item(PageMenuCommand.Inspect, 'Inspect', { icon: 'code' });
   }
   return menu.build();
+}
+
+// Play or pause, mute, loop, the controls and picture-in-picture, as Chrome's menu has them.
+function addMediaControls(menu: MenuEntries, media: MediaMenuState, isVideo: boolean): void {
+  menu
+    .item(media.isPaused ? PageMenuCommand.PlayMedia : PageMenuCommand.PauseMedia, media.isPaused ? 'Play' : 'Pause', {
+      icon: media.isPaused ? 'player-play' : 'player-pause',
+    })
+    .item(media.isMuted ? PageMenuCommand.UnmuteMedia : PageMenuCommand.MuteMedia, media.isMuted ? 'Unmute' : 'Mute', {
+      icon: media.isMuted ? 'volume' : 'volume-off',
+      disabled: isVideo && !media.hasAudio,
+    })
+    .item(PageMenuCommand.LoopMedia, 'Loop', { icon: 'repeat', checked: media.isLooping, disabled: !media.canLoop });
+  if (media.canToggleControls) {
+    menu.item(PageMenuCommand.ShowMediaControls, 'Show Controls', {
+      icon: 'sliders-horizontal',
+      checked: media.isControlsVisible,
+    });
+  }
+  if (isVideo) {
+    menu.item(PageMenuCommand.PictureInPicture, 'Picture in Picture', {
+      icon: 'picture-in-picture',
+      checked: media.isShowingPictureInPicture,
+      disabled: !media.canShowPictureInPicture,
+    });
+  }
+  menu.separator();
 }
 
 function addSpelling(menu: MenuEntries, request: PageContextMenuRequest): void {

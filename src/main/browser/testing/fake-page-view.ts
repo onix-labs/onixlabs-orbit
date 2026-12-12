@@ -1,3 +1,5 @@
+import type { MediaAction } from '@shared/browser/media-action';
+
 import { PageView } from '../page-view';
 import type { PageViewObserver } from '../page-view-observer';
 import type { PageViewState } from '../page-view-state';
@@ -156,6 +158,10 @@ export class FakePageView extends PageView {
 
   public override lookUpSelection(): void {
     this.commands.push('look-up');
+  }
+
+  public override runMediaAction(action: MediaAction): void {
+    this.commands.push(`media:${action}`);
   }
 
   public override reloadMenuFrame(): void {

@@ -102,6 +102,12 @@ import { pagePromptContract } from '@shared/ipc/contracts/page-prompt-contract';
 import { pageTypedContract } from '@shared/ipc/contracts/page-typed-contract';
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
 import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
+import { getSpellCheckOptionsContract } from '@shared/ipc/contracts/get-spell-check-options-contract';
+import type { SpellCheckOptions } from '@shared/browser/spell-check-options';
+import { SpellCheckLanguages } from './spelling/spell-check-languages';
+import { LocalFileAccess } from './local-files/local-file-access';
+import { LocalFileServer } from './local-files/local-file-server';
+import { DiskLocalFileReader } from './local-files/disk-local-file-reader';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
 import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
 import { localPageExtensions } from './local-page-extensions';
@@ -301,6 +307,8 @@ export class BrowserModule extends FeatureModule {
         await preferences.update({ ...preferences.preferences, locationExplained: true });
       },
     );
+    // The local files the user opened (from Finder), which tabs may show; nothing else grants one.
+    const localFiles: LocalFileAccess = new LocalFileAccess();
     const sessionSetup: BrowserSessionSetup = new BrowserSessionSetup(
       userAgents,
       { page: join(__dirname, 'page-preload.js'), passkeyGuard: join(__dirname, 'passkey-guard-preload.js') },
@@ -328,6 +336,7 @@ export class BrowserModule extends FeatureModule {
         (host: string): boolean => cookieExceptions.has(host),
       ),
       location,
+      new LocalFileServer(localFiles, new DiskLocalFileReader()),
     );
     const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
     const gate: PermissionGate = new PermissionGate(permissions, prompter);
@@ -434,6 +443,24 @@ export class BrowserModule extends FeatureModule {
         );
       }
     });
+    // Spell-check languages, in every page Orbit shows: its own (a message being written), the
+    // browser's, private windows' and docked apps'.
+    const spelling: SpellCheckLanguages = new SpellCheckLanguages(
+      (): ReadonlyArray<string> => preferences.preferences.spellCheckLanguages,
+      (): ReadonlyArray<string> => [...app.getPreferredSystemLanguages(), app.getLocale()],
+      process.platform === 'darwin',
+      context.logger,
+    );
+    spelling.add(sessions.defaultSession);
+    context.webSessions.onRegistered((entry: WebSessionEntry): void => {
+      spelling.add(entry.session);
+    });
+    preferences.onChanged((): void => {
+      spelling.apply();
+    });
+    context.ipc.handle(getSpellCheckOptionsContract, async (): Promise<SpellCheckOptions> =>
+      Promise.resolve(spelling.options(browserSession)),
+    );
     this.sharedSignInWindows.provide(signInWindows);
 
     const popupHosts: PopupHosts = new PopupHosts();
@@ -467,6 +494,7 @@ export class BrowserModule extends FeatureModule {
           cookieExceptions,
           !isPrivate,
         ),
+      localFiles,
       popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
       privatePopups: (): PopupBlocker =>
         new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
@@ -527,7 +555,8 @@ export class BrowserModule extends FeatureModule {
         context.logger.warn('browser', 'Could not open a link from outside Orbit.', error);
       });
     });
-    // Web pages on the Mac's disk the user opened with Orbit, from Finder or the Dock.
+    // Web pages on the Mac's disk the user opened with Orbit, from Finder or the Dock. Opening one
+    // grants it, and the files beside it, to tabs (see `LocalFileAccess`).
     context.incomingFiles.handle(localPageExtensions, (path: string): void => {
       void this.openLocalPage(windows, path, context.logger);
     });
@@ -779,7 +808,8 @@ export class BrowserModule extends FeatureModule {
     await this.windows?.quit();
   }
 
-  // A page file the user opened opens as a link from another app does, once it proves to be one.
+  // A page file the user opened opens as a link from another app does, once it proves to be one,
+  // and is granted to tabs with the files beside it.
   private async openLocalPage(windows: BrowserWindows, path: string, logger: AppLogger): Promise<void> {
     try {
       const url: string | undefined = await toLocalPageUrl(path);
@@ -787,7 +817,7 @@ export class BrowserModule extends FeatureModule {
         logger.warn('browser', `Refused a file from outside Orbit: ${path.slice(0, 200)}`);
         return;
       }
-      await windows.openIncomingLink(url);
+      await windows.openLocalFile(url);
     } catch (error: unknown) {
       logger.warn('browser', 'Could not open a file from outside Orbit.', error);
     }

@@ -48,6 +48,23 @@ describe('CalendarViewStore', (): void => {
     ).toBe(false);
   });
 
+  it('keeps a view chosen while the settings are still loading', async (): Promise<void> => {
+    const store: CalendarViewStore = new CalendarViewStore(new CheckedPreviewOrbitBridge());
+    const starting: Promise<void> = store.start();
+    store.setView(CalendarViewKind.Agenda);
+    await starting;
+    expect(store.view()).toBe(CalendarViewKind.Agenda);
+  });
+
+  it('keeps a day moved to while the settings are still loading', async (): Promise<void> => {
+    const store: CalendarViewStore = new CalendarViewStore(new CheckedPreviewOrbitBridge());
+    const starting: Promise<void> = store.start();
+    store.step(1);
+    const moved: string = store.title();
+    await starting;
+    expect(store.title()).toBe(moved);
+  });
+
   it('moves by a view at a time', async (): Promise<void> => {
     const store: CalendarViewStore = await started();
     const before: string = store.title();
