@@ -104,6 +104,9 @@ import type { DefaultBrowserState } from '@shared/browser/default-browser-state'
 import { getDefaultBrowserContract } from '@shared/ipc/contracts/get-default-browser-contract';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
 import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
+import { localPageExtensions } from './local-page-extensions';
+import { toLocalPageUrl } from './to-local-page-url';
+import type { AppLogger } from '../logging/app-logger';
 import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
 import { PagePromptGuard } from './page-prompts/page-prompt-guard';
 import { PagePrompts } from './page-prompts/page-prompts';
@@ -524,6 +527,10 @@ export class BrowserModule extends FeatureModule {
         context.logger.warn('browser', 'Could not open a link from outside Orbit.', error);
       });
     });
+    // Web pages on the Mac's disk the user opened with Orbit, from Finder or the Dock.
+    context.incomingFiles.handle(localPageExtensions, (path: string): void => {
+      void this.openLocalPage(windows, path, context.logger);
+    });
     const defaultBrowserState: () => DefaultBrowserState = (): DefaultBrowserState => ({
       isDefault: context.defaultApps.isDefaultFor('https') && context.defaultApps.isDefaultFor('http'),
       canChange: context.appInfo.isPackaged,
@@ -770,6 +777,20 @@ export class BrowserModule extends FeatureModule {
   public override async stop(): Promise<void> {
     this.filterLists?.stop();
     await this.windows?.quit();
+  }
+
+  // A page file the user opened opens as a link from another app does, once it proves to be one.
+  private async openLocalPage(windows: BrowserWindows, path: string, logger: AppLogger): Promise<void> {
+    try {
+      const url: string | undefined = await toLocalPageUrl(path);
+      if (url === undefined) {
+        logger.warn('browser', `Refused a file from outside Orbit: ${path.slice(0, 200)}`);
+        return;
+      }
+      await windows.openIncomingLink(url);
+    } catch (error: unknown) {
+      logger.warn('browser', 'Could not open a file from outside Orbit.', error);
+    }
   }
 
   // The browser window a page is in: one of its tabs, a sign-in window it opened, or (for a docked
