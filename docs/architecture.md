@@ -184,7 +184,10 @@ The cross-part flows:
 In the windows, features don't import each other either. The shell (`app.ts`) places the
 browser's tabs (through `TitleStripSlot`), the approval tray, the downloads button and the dock
 strip; anything two parts use lives in `app/shared/` (the assistant's Ask button,
-`AssistantLauncher`, is there and sits in every part's header).
+`AssistantLauncher`, is there and sits in every part's header). `AssistantHandoff` carries what a
+part hands the assistant (the open item, and sometimes a written question and the agent to ask): an
+assistant view that is open counts itself a receiver and takes a request as it is offered;
+otherwise the part opens the assistant's page, which takes it as it starts.
 
 ## The shell
 
@@ -357,9 +360,16 @@ window reports.
   styles leave the page (saving it to notes alone asks for its pictures' addresses too), and Orbit's window shows the blocks as text in the page's place, in the
   font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
   `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
-  article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
-  it would go through the assistant (the page read by its `browser.read-page` tool, which marks the
-  text untrusted), which needs the assistant page to take a prepared question.
+  article with it. The article is the page's text, so it stays untrusted.
+- **Translate Page** (browser menu, page menu, reader view's translate button): Orbit has no
+  translator of its own, and rewriting the page in place would mean writing a model's output into a
+  live page, so the page goes to the browser agent instead. The menus send `ShellCommand.TranslatePage`
+  to the window's page, which hands the active tab (as an attached page) and a question asking for
+  it in the user's language (`translationQuestion`, from `navigator.language`) to `AssistantHandoff`.
+  The user reads both and sends, through their own AI connection; with none set up, the assistant
+  says so and links to its Connections settings. The page is read by `browser.read-page` and fenced
+  as untrusted like any attached page, so the conversation asks before anything beyond reading,
+  whatever the page says.
 - **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
   one window's tab manager to another's (`TabManager.detach`/`adopt`, the view re-parented by
   `PageViewFactory.release`/`adopt`), so a form half filled or a video playing goes with it. Move Tab

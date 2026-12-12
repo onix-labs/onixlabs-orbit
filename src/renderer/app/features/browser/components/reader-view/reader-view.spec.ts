@@ -50,4 +50,15 @@ describe('ReaderView', (): void => {
       { font: ReaderFont.Serif, size: 3, theme: ReaderTheme.Sepia },
     ]);
   });
+
+  it('asks for the article’s translation', (): void => {
+    let asked: number = 0;
+    fixture.componentInstance.translate.subscribe((): void => {
+      asked += 1;
+    });
+
+    queryByTestId(fixture, 'reader-translate')?.click();
+
+    expect(asked).toBe(1);
+  });
 });

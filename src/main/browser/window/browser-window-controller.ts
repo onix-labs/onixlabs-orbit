@@ -1274,6 +1274,10 @@ export class BrowserWindowController {
           tabs.run(active, TabCommand.Print);
         }
         return;
+      case BrowserMenuCommand.TranslatePage:
+        // The window's page hands the page to the assistant, as only it knows which view is open.
+        this.dependencies.events.command(ShellCommand.TranslatePage);
+        return;
       case BrowserMenuCommand.SavePageToNotes:
       case BrowserMenuCommand.SaveLinkToNotes:
       case BrowserMenuCommand.AddPageAsTodo:
@@ -1473,6 +1477,9 @@ export class BrowserWindowController {
         return;
       case PageMenuCommand.SaveSelectionToNotes:
         void this.keepSelection(tabId, request);
+        return;
+      case PageMenuCommand.TranslatePage:
+        this.dependencies.events.command(ShellCommand.TranslatePage);
         return;
       case PageMenuCommand.SearchSelection:
         tabs.openUrl(

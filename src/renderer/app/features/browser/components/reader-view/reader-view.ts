@@ -32,6 +32,8 @@ export class ReaderView {
   public readonly style: InputSignal<ReaderStyle> = input.required<ReaderStyle>();
   public readonly host: InputSignal<string> = input<string>('');
   public readonly styleChange: OutputEmitterRef<ReaderStyle> = output<ReaderStyle>();
+  /** Translate Page, for an article in another language. */
+  public readonly translate: OutputEmitterRef<void> = output();
   public readonly closed: OutputEmitterRef<void> = output();
 
   protected readonly kinds: typeof ArticleBlockKind = ArticleBlockKind;
