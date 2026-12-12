@@ -43,8 +43,10 @@ import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
+import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
 import { describeDue } from '../../utils/describe-due';
+import { groupOverdue } from '../../utils/group-overdue';
 import { TodoRow } from '../todo-row/todo-row';
 import type { QuickAddControls } from './quick-add-controls';
 
@@ -89,6 +91,8 @@ export class TodoListPane {
   public readonly canReorder: InputSignal<boolean> = input<boolean>(false);
   public readonly today: InputSignal<string> = input.required<string>();
   public readonly emptyText: InputSignal<string> = input<string>('Add one above.');
+  /** Today shows its overdue to-dos together at the top, under their own heading. */
+  public readonly separatesOverdue: InputSignal<boolean> = input<boolean>(false);
   public readonly added: OutputEmitterRef<string> = output<string>();
   public readonly completion: OutputEmitterRef<TodoCompletion> = output<TodoCompletion>();
   public readonly opened: OutputEmitterRef<TodoId> = output<TodoId>();
@@ -108,6 +112,10 @@ export class TodoListPane {
   protected readonly showDone: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly link: Signal<TodoListLink | undefined> = computed<TodoListLink | undefined>(
     (): TodoListLink | undefined => this.list()?.link,
+  );
+  protected readonly groups: Signal<ReadonlyArray<TodoGroup>> = computed<ReadonlyArray<TodoGroup>>(
+    (): ReadonlyArray<TodoGroup> =>
+      this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }],
   );
   /** What quick add has understood so far, shown as chips under the field. */
   protected readonly preview: Signal<ReadonlyArray<string>>;

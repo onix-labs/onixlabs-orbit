@@ -33,7 +33,10 @@ const noInput: ZodType<NoActionInput> = z.strictObject({});
 
 const queryInput: ZodType<TodoQuery> = z.strictObject({
   listId: todoListIdTextSchema.optional(),
-  smartList: z.enum(SmartListKind).optional().describe('today, upcoming, flagged, completed or all (open).'),
+  smartList: z
+    .enum(SmartListKind)
+    .optional()
+    .describe('today (overdue included), overdue, upcoming, flagged, completed or all (open).'),
   search: z.string().max(200).optional().describe('Words that must all appear in the title, notes, tags or steps.'),
   tag: todoTagSchema.optional(),
 });

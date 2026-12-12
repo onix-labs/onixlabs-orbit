@@ -93,31 +93,36 @@
         <p class="pane__hint"><pebble-kbd>N</pebble-kbd> adds a to-do, <pebble-kbd>/</pebble-kbd> searches.</p>
       </pebble-empty-state>
     } @else {
-      <div
-        class="pane__list"
-        role="list"
-        cdkDropList
-        [cdkDropListData]="todos()"
-        [cdkDropListDisabled]="!canReorder()"
-        (cdkDropListDropped)="drop($event)"
-        data-testid="todo-rows"
-      >
-        @for (todo of todos(); track todo.id) {
-          <app-todo-row
-            role="listitem"
-            cdkDrag
-            [cdkDragData]="todo"
-            [cdkDragDisabled]="!canReorder()"
-            [todo]="todo"
-            [today]="today()"
-            [isOpen]="todo.id === openTodoId()"
-            [listName]="listNameOf(todo)"
-            [isDraggable]="canReorder()"
-            (toggled)="toggle(todo, $event)"
-            (opened)="opened.emit(todo.id)"
-          />
+      @for (group of groups(); track group.key) {
+        @if (group.heading; as heading) {
+          <h2 class="pane__group-heading" [attr.data-testid]="'group-' + group.key">{{ heading }}</h2>
         }
-      </div>
+        <div
+          class="pane__list"
+          role="list"
+          cdkDropList
+          [cdkDropListData]="group.todos"
+          [cdkDropListDisabled]="!canReorder()"
+          (cdkDropListDropped)="drop($event)"
+          [attr.data-testid]="group.key === 'all' ? 'todo-rows' : 'todo-rows-' + group.key"
+        >
+          @for (todo of group.todos; track todo.id) {
+            <app-todo-row
+              role="listitem"
+              cdkDrag
+              [cdkDragData]="todo"
+              [cdkDragDisabled]="!canReorder()"
+              [todo]="todo"
+              [today]="today()"
+              [isOpen]="todo.id === openTodoId()"
+              [listName]="listNameOf(todo)"
+              [isDraggable]="canReorder()"
+              (toggled)="toggle(todo, $event)"
+              (opened)="opened.emit(todo.id)"
+            />
+          }
+        </div>
+      }
     }
 
     @if (done().length > 0) {

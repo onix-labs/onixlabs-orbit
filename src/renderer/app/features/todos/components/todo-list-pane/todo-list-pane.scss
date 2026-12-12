@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
   height: 100%;
@@ -60,6 +62,17 @@
   border-radius: var(--pebble-radius-md);
   corner-shape: var(--pebble-corner-shape);
   overflow: hidden;
+}
+
+.pane__group-heading {
+  @include pebble.label;
+
+  margin: var(--pebble-space-3) 0 var(--pebble-space-1);
+  padding: 0 var(--pebble-space-2);
+
+  &:first-child {
+    margin-top: 0;
+  }
 }
 
 .pane__done-toggle {

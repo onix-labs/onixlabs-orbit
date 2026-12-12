@@ -4,6 +4,8 @@
 export enum SmartListKind {
   /** Open to-dos due today or earlier. */
   Today = 'today',
+  /** Open to-dos due before today. */
+  Overdue = 'overdue',
   /** Open to-dos due after today. */
   Upcoming = 'upcoming',
   /** Open to-dos that are flagged. */

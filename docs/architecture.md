@@ -541,6 +541,8 @@ Orbit wasn't running or the Mac slept come as one summary (more than one), check
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's.
+The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
+Upcoming, Flagged, All and Completed (⌘1–⌘6).
 
 ## Notes
 

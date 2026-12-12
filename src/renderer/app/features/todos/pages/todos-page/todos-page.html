@@ -31,6 +31,7 @@
       [canReorder]="canReorder()"
       [today]="today()"
       [emptyText]="emptyText()"
+      [separatesOverdue]="isToday()"
       (added)="add($event)"
       (completion)="complete($event)"
       (opened)="open($event)"

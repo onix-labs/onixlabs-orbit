@@ -13,6 +13,8 @@ export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string)
   switch (kind) {
     case SmartListKind.Today:
       return isTodoOpen(todo) && todo.due !== undefined && todo.due.date <= today;
+    case SmartListKind.Overdue:
+      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date < today;
     case SmartListKind.Upcoming:
       return isTodoOpen(todo) && todo.due !== undefined && todo.due.date > today;
     case SmartListKind.Flagged:

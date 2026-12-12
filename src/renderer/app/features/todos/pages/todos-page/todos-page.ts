@@ -24,6 +24,7 @@ import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
 import type { SmartListCounts } from '@shared/todos/smart-list-counts';
+import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoChanges } from '@shared/todos/todo-changes';
 import type { TodoFileFormat } from '@shared/todos/todo-file-format';
@@ -51,7 +52,7 @@ import { TodosStore } from '../../services/todos-store';
 /**
  * The to-dos part: lists on the left, the to-dos showing in the middle, the open to-do on the
  * right. Keyboard: N adds, / searches, ↑↓ (or J K) move, Space completes, ⌥↑↓ reorders, Delete
- * deletes, Esc closes, ⌘1–⌘5 pick the smart lists.
+ * deletes, Esc closes, ⌘1–⌘6 pick the smart lists.
  */
 /** How long the Undo for a deletion is offered before the to-do is deleted. */
 const undoDelay: number = 8000;
@@ -82,6 +83,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly heading: Signal<string>;
   protected readonly icon: Signal<string>;
   protected readonly emptyText: Signal<string>;
+  protected readonly isToday: Signal<boolean>;
 
   private readonly listPane: Signal<TodoListPane> = viewChild.required(TodoListPane);
   private readonly detail: Signal<TodoDetail | undefined> = viewChild(TodoDetail);
@@ -109,6 +111,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       (): string => store.currentList()?.name ?? store.currentSmartList()?.label ?? 'Search',
     );
     this.icon = computed<string>((): string => store.currentList()?.icon ?? store.currentSmartList()?.icon ?? 'search');
+    this.isToday = computed<boolean>((): boolean => store.selection().smartList === SmartListKind.Today);
     this.emptyText = computed<string>((): string => {
       if (store.search().trim() !== '') {
         return 'No to-do matches the search.';
@@ -336,7 +339,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       this.handled(event, (): void => {
         this.listPane().focusSearch();
       });
-    } else if (/^[1-5]$/.test(key)) {
+    } else if (/^[1-6]$/.test(key)) {
       const entry: SmartListEntry | undefined = smartListEntries[Number(key) - 1];
       if (entry !== undefined) {
         this.handled(event, (): void => {

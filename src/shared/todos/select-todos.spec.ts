@@ -45,11 +45,19 @@ describe('selectTodos', (): void => {
   it('picks the smart lists', (): void => {
     const today: string = '2026-11-20';
     expect(titles(selectTodos(todos, { smartList: SmartListKind.Today }, today))).toEqual(['Overdue', 'Today']);
+    expect(titles(selectTodos(todos, { smartList: SmartListKind.Overdue }, today))).toEqual(['Overdue']);
     expect(titles(selectTodos(todos, { smartList: SmartListKind.Upcoming }, today))).toEqual(['Later']);
     expect(titles(selectTodos(todos, { smartList: SmartListKind.Flagged }, today))).toEqual(['Later']);
     expect(titles(selectTodos(todos, { smartList: SmartListKind.Completed }, today))).toEqual(['Done', 'Gone']);
     expect(titles(selectTodos(todos, { smartList: SmartListKind.All }, today))).toEqual(['Overdue', 'Today', 'Later']);
-    expect(countSmartLists(todos, today)).toEqual({ today: 2, upcoming: 1, flagged: 1, completed: 2, all: 3 });
+    expect(countSmartLists(todos, today)).toEqual({
+      today: 2,
+      overdue: 1,
+      upcoming: 1,
+      flagged: 1,
+      completed: 2,
+      all: 3,
+    });
   });
 
   it('orders a list by place, and searches title, notes and tags', (): void => {

@@ -50,10 +50,12 @@ describe('TodoService', (): void => {
     const done: Todo = await bed.service.createTodo(list.id, { title: 'Done' });
     await bed.service.completeTodo(done.id, true);
     const overview: TodosOverview = await bed.service.overview();
-    expect(overview.counts).toEqual({ today: 1, upcoming: 1, flagged: 1, completed: 1, all: 2 });
+    expect(overview.counts).toEqual({ today: 1, overdue: 1, upcoming: 1, flagged: 1, completed: 1, all: 2 });
     expect(overview.lists.map((item: TodoListSummary): number => item.openCount)).toEqual([2]);
     const today: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Today });
     expect(today.map((item: Todo): string => item.title)).toEqual(['Overdue']);
+    const overdue: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Overdue });
+    expect(overdue.map((item: Todo): string => item.title)).toEqual(['Overdue']);
   });
 
   it('updates fields, clears them with null, and moves a to-do between lists', async (): Promise<void> => {

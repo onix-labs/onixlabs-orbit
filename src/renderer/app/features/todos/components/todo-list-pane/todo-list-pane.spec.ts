@@ -84,4 +84,26 @@ describe('TodoListPane', (): void => {
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'todos-empty')?.textContent).toContain('Nothing is due today.');
   });
+
+  it('groups the overdue to-dos at the top of Today, under their own heading', async (): Promise<void> => {
+    const preview: PreviewTodos = new PreviewTodos();
+    const today: string = '2026-11-20';
+    const todayTodos: ReadonlyArray<Todo> = [
+      ...(await preview.listTodos({ search: 'council' })).map((todo: Todo): Todo => ({
+        ...todo,
+        due: { date: '2026-11-19' },
+      })),
+      ...(await preview.listTodos({ search: 'dentist' })).map((todo: Todo): Todo => ({
+        ...todo,
+        due: { date: today },
+      })),
+    ];
+    fixture.componentRef.setInput('todos', todayTodos);
+    fixture.componentRef.setInput('separatesOverdue', true);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'group-overdue')?.textContent).toContain('Overdue');
+    expect(queryByTestId(fixture, 'todo-rows-overdue')?.textContent).toContain('Pay council tax');
+    expect(queryByTestId(fixture, 'todo-rows-today')?.textContent).toContain('Call the dentist');
+  });
 });

@@ -16,7 +16,7 @@ describe('TodoSidebar', (): void => {
     lists = (await new PreviewTodos().getOverview()).lists;
     fixture = TestBed.createComponent(TodoSidebar);
     fixture.componentRef.setInput('lists', lists);
-    fixture.componentRef.setInput('counts', { today: 2, upcoming: 3, flagged: 2, completed: 1, all: 8 });
+    fixture.componentRef.setInput('counts', { today: 2, overdue: 1, upcoming: 3, flagged: 2, completed: 1, all: 8 });
     fixture.componentRef.setInput('selection', { smartList: SmartListKind.Today });
     await fixture.whenStable();
   });
@@ -24,6 +24,7 @@ describe('TodoSidebar', (): void => {
   it('shows the smart lists with counts and the lists, marking the one showing', (): void => {
     expect(queryByTestId(fixture, 'smart-today')?.getAttribute('aria-current')).toBe('page');
     expect(queryByTestId(fixture, 'smart-upcoming')?.textContent).toContain('3');
+    expect(queryByTestId(fixture, 'smart-overdue')?.textContent).toContain('Overdue');
     expect(queryByTestId(fixture, 'list-Shopping')?.textContent).toContain('Shopping');
     expect(queryByTestId(fixture, 'list-Shopping')?.querySelector('pebble-icon[name="cloud"]')).not.toBeNull();
   });
