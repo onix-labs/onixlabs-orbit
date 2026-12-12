@@ -49,6 +49,8 @@
       [title]="title()"
       [view]="view()"
       [isSyncing]="isSyncing()"
+      [query]="searchQuery()"
+      (queryChange)="search($event)"
       (today)="goToday()"
       (previous)="step(-1)"
       (next)="step(1)"
@@ -67,7 +69,18 @@
     @if (unsent().length > 0) {
       <app-unsent-changes [changes]="unsent()" [timeZone]="timeZone()" (resolve)="resolveUnsent($event)" />
     }
-    <div class="calendar__view">
+    @if (isSearchActive()) {
+      <div class="calendar__view">
+        <app-search-results
+          [result]="searchResult()"
+          [timeZone]="timeZone()"
+          [isSearching]="isSearching()"
+          [error]="searchError()"
+          (open)="openSearchResult($event)"
+        />
+      </div>
+    }
+    <div class="calendar__view" [hidden]="isSearchActive()">
       @switch (view()) {
         @case (views.Month) {
           <app-month-grid

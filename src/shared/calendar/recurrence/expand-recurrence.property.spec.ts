@@ -227,4 +227,46 @@ describe('expandRecurrence against a reference implementation', (): void => {
     // Most patterns are compared, not skipped.
     expect(compared).toBeGreaterThan(patterns * 0.8);
   }, 60_000);
+
+  it('gives the same dates in a window years after the start as from the start', (): void => {
+    const random: Random = new Random(20_261_212);
+    const day: number = 86_400_000;
+    for (let index: number = 0; index < patterns; index++) {
+      // Without a COUNT, an expansion skips the periods before its window.
+      const text: string = randomRule(random).replace(/;?COUNT=\d+/, '');
+      const zone: string = random.pick(zones);
+      const first: CivilDateTime = {
+        year: random.integer(2000, 2020),
+        month: random.integer(1, 12),
+        day: random.integer(1, 28),
+        hour: random.integer(8, 20),
+        minute: 0,
+        second: 0,
+      };
+      const rule: RecurrenceRule | undefined = parseRecurrenceRule(text, false, zone);
+      if (rule === undefined) {
+        continue;
+      }
+      const length: number = random.pick([3_600_000, 3 * day + 3_600_000]);
+      const windowStart: number = Date.UTC(first.year, first.month - 1, first.day) + random.integer(0, 20 * 366) * day;
+      const windowEnd: number = windowStart + random.integer(1, 400) * day;
+      const expand: (from: number) => ReadonlyArray<string> = (from: number): ReadonlyArray<string> =>
+        expandRecurrence({
+          rule,
+          firstStart: first,
+          isAllDay: false,
+          timeZone: zone,
+          exceptionDates: [],
+          windowStart: from,
+          windowEnd,
+          length,
+          viewTimeZone: zone,
+        });
+      const fromTheStart: ReadonlyArray<string> = expand(Date.UTC(first.year - 1, 0, 1)).filter(
+        (start: string): boolean => Date.parse(start) + length > windowStart,
+      );
+
+      expect(expand(windowStart), `${text} from ${wallText(first)} in ${zone}`).toEqual(fromTheStart);
+    }
+  }, 60_000);
 });

@@ -8,6 +8,7 @@ import {
   Inject,
   type OnInit,
   type Signal,
+  viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
@@ -37,6 +38,7 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import { addDays } from '@shared/calendar/time/add-days';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
@@ -66,6 +68,9 @@ import { SettingsDialog } from '../../components/settings-dialog/settings-dialog
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
 import { ReminderList } from '../../components/reminder-list/reminder-list';
+import { SearchResults } from '../../components/search-results/search-results';
+import { occurrenceDay } from '../../layout/occurrence-day';
+import { CalendarSearch } from '../../services/calendar-search';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
@@ -79,7 +84,7 @@ const tick: number = 30_000;
 /**
  * The calendar: a mini month, the calendar list and invitations beside the chosen view (day, work
  * week, week, month or agenda), with keyboard shortcuts (T for today, arrows to move, D, X, W, M
- * and A for the views, N for a new event).
+ * and A for the views, N for a new event, / to search).
  */
 @Component({
   selector: 'app-calendar-page',
@@ -96,6 +101,7 @@ const tick: number = 30_000;
     TimeGrid,
     UnsentChanges,
     ReminderList,
+    SearchResults,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -126,9 +132,17 @@ export class CalendarPage implements OnInit {
   protected readonly unsent: Signal<ReadonlyArray<UnsentChange>>;
   protected readonly isLoadingRange: Signal<boolean>;
   protected readonly reminders: Signal<ReadonlyArray<ReminderItem>>;
+  protected readonly searchQuery: Signal<string>;
+  protected readonly searchResult: Signal<SearchEventsResult>;
+  protected readonly isSearching: Signal<boolean>;
+  protected readonly isSearchActive: Signal<boolean>;
+  protected readonly searchError: Signal<string | undefined>;
+
+  private readonly toolbar: Signal<CalendarToolbar> = viewChild.required(CalendarToolbar);
 
   public constructor(
     private readonly store: CalendarViewStore,
+    private readonly searcher: CalendarSearch,
     private readonly dialogs: PebbleDialog,
     private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
@@ -152,6 +166,11 @@ export class CalendarPage implements OnInit {
     this.unsent = store.unsent;
     this.isLoadingRange = store.isLoadingRange;
     this.reminders = store.reminders;
+    this.searchQuery = searcher.query;
+    this.searchResult = searcher.result;
+    this.isSearching = searcher.isSearching;
+    this.isSearchActive = searcher.isActive;
+    this.searchError = searcher.error;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.isSyncing = computed<boolean>((): boolean => store.status()?.isSyncing === true);
     this.statusLine = computed<string>((): string => {
@@ -195,7 +214,9 @@ export class CalendarPage implements OnInit {
     }
     const key: string = event.key.toLowerCase();
     const view: CalendarViewKind | undefined = viewShortcuts.get(key);
-    if (view !== undefined) {
+    if (key === '/') {
+      this.toolbar().focusSearch();
+    } else if (view !== undefined) {
       this.store.setView(view);
     } else if (key === 't') {
       this.store.goToday();
@@ -209,6 +230,18 @@ export class CalendarPage implements OnInit {
       return;
     }
     event.preventDefault();
+  }
+
+  protected search(text: string): void {
+    this.searcher.search(text);
+  }
+
+  /** Goes to the result's day and opens it; the search steps aside so the day shows. */
+  protected async openSearchResult(occurrence: CalendarOccurrence): Promise<void> {
+    this.searcher.clear();
+    this.store.goTo(occurrenceDay(occurrence.start, this.timeZone()));
+    this.store.setView(CalendarViewKind.Day);
+    await this.openOccurrence(occurrence);
   }
 
   protected setView(view: CalendarViewKind): void {

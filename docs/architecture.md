@@ -516,7 +516,12 @@ windows close is the app shell's decision, not the calendar's. Calendars are che
 (at most every two minutes). A range query reads only the series that may reach it: each row keeps
 when its series ends at the latest and which occurrence a changed one replaces (migration 302).
 Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and
-recolours any calendar (Orbit's own name and colour; the account keeps its own).
+recolours any calendar (Orbit's own name and colour; the account keeps its own). Search (the
+header's field, or /) is FTS5 over each event's title, location, notes and people
+(`calendar_events_fts`, migration 305, kept in step by triggers on `calendar_events`), in the
+calendars that are switched on: each event or series once, at its next occurrence or else its
+last, those to come apart from those that have been, nearest first (`calendar:search-events`). It
+covers only the events kept on this computer.
 
 Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
 repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.
