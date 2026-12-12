@@ -54,6 +54,8 @@ export interface TodosApi {
   deleteTodo(request: TodoRequest): Promise<TodosOverview>;
   /** Puts a list’s to-dos in a new order. */
   reorderTodos(request: ReorderTodosRequest): Promise<TodosOverview>;
+  /** Opens the email or web page a to-do was made from; answers whether it could. */
+  openSource(request: TodoRequest): Promise<boolean>;
   /** Lists the services a list can be linked to, and whether each can be used now. */
   getLinkServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>>;
   /** Lists the lists a service has, to link to or import. */

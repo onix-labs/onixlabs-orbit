@@ -1,6 +1,7 @@
 import type { RepeatRule } from './repeat-rule';
 import type { TodoDue } from './todo-due';
 import type { TodoPriority } from './todo-priority';
+import type { TodoSource } from './todo-source';
 import type { TodoStepDraft } from './todo-step-draft';
 
 /**
@@ -18,4 +19,6 @@ export interface TodoDraft {
   readonly completedAt?: string | undefined;
   readonly tags?: ReadonlyArray<string> | undefined;
   readonly steps?: ReadonlyArray<TodoStepDraft> | undefined;
+  /** The email or web page it is made from. */
+  readonly source?: TodoSource | undefined;
 }

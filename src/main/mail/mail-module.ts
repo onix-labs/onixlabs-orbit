@@ -73,6 +73,7 @@ import { ShellExternalOpener } from '../security/shell-external-opener';
 import type { Migration } from '../storage/migration';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
 import { registerMailActions } from './actions/register-mail-actions';
+import { registerShowMessageAction } from './actions/register-show-message-action';
 import { FolderAttachmentSaver } from './attachments/folder-attachment-saver';
 import { MailCacheStore } from './cache/mail-cache-store';
 import { MailContactStore } from './contacts/mail-contact-store';
@@ -83,6 +84,7 @@ import { LocalDraftStore } from './compose/local-draft-store';
 import { MailSignatureHandlers } from './compose/mail-signature-handlers';
 import { MailSignatureStore } from './compose/mail-signature-store';
 import { MailCopies } from './cross-part/mail-copies';
+import { MessageLocator } from './cross-part/message-locator';
 import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
@@ -213,10 +215,11 @@ export class MailModule extends FeatureModule {
     connection.onChange((): void => {
       void publishChange(undefined);
     });
+    const mailOpener: ElectronMailOpener = new ElectronMailOpener(context.windows, context.events, context.logger);
     const notifications: NewMailNotifications = new NewMailNotifications(
       async (): Promise<MailNotificationSettings> => notificationSettings.read(),
       new ElectronMailNotifier(),
-      new ElectronMailOpener(context.windows, context.events, context.logger),
+      mailOpener,
       context.logger,
     );
     const synchronizer: MailSynchronizer = new MailSynchronizer(
@@ -389,6 +392,7 @@ export class MailModule extends FeatureModule {
       new MailCopies(service, context.actions),
     ).register(context.ipc);
     registerMailActions(context.actions, service);
+    registerShowMessageAction(context.actions, new MessageLocator(cache, service), mailOpener);
     // File › New (⌘N) starts a message while mail shows; this item does from anywhere.
     context.menu.add({
       section: AppMenuSection.File,

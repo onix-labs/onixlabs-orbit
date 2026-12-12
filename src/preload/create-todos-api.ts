@@ -12,6 +12,7 @@ import { createTodoTodosContract } from '@shared/ipc/contracts/create-todo-todos
 import { updateTodoTodosContract } from '@shared/ipc/contracts/update-todo-todos-contract';
 import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
 import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos-contract';
+import { openSourceTodosContract } from '@shared/ipc/contracts/open-source-todos-contract';
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
 import { getLinkServicesTodosContract } from '@shared/ipc/contracts/get-link-services-todos-contract';
 import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
@@ -82,6 +83,7 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     completeTodoTodosContract,
   );
   const deleteTodoInvoker: Invoker<TodoRequest, TodosOverview> = createInvoker(port, deleteTodoTodosContract);
+  const openSourceInvoker: Invoker<TodoRequest, boolean> = createInvoker(port, openSourceTodosContract);
   const reorderTodosInvoker: Invoker<ReorderTodosRequest, TodosOverview> = createInvoker(
     port,
     reorderTodosTodosContract,
@@ -124,6 +126,7 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     updateTodo: async (request: UpdateTodoRequest): Promise<Todo> => updateTodoInvoker(request),
     completeTodo: async (request: CompleteTodoRequest): Promise<CompleteTodoResult> => completeTodoInvoker(request),
     deleteTodo: async (request: TodoRequest): Promise<TodosOverview> => deleteTodoInvoker(request),
+    openSource: async (request: TodoRequest): Promise<boolean> => openSourceInvoker(request),
     reorderTodos: async (request: ReorderTodosRequest): Promise<TodosOverview> => reorderTodosInvoker(request),
     getLinkServices: async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> => getLinkServicesInvoker(undefined),
     listRemoteLists: async (request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>> =>

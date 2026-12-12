@@ -8,6 +8,8 @@ import type { MailFolder } from '@shared/mail/mail-folder';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import type { MessageRef } from '@shared/mail/message-ref';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
+import { todoSourceSchema } from '@shared/todos/todo-source-schema';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -28,7 +30,7 @@ interface RespondInput {
 }
 
 interface TodoInput {
-  readonly todo: { readonly title: string; readonly notes?: string | undefined };
+  readonly todo: { readonly title: string; readonly notes?: string | undefined; readonly source?: unknown };
 }
 
 interface NoteInput {
@@ -92,7 +94,9 @@ class FakeParts {
       title: 'Create to-do',
       description: 'Create.',
       effect: ActionEffect.Change,
-      input: z.object({ todo: z.object({ title: z.string(), notes: z.string().optional() }) }),
+      input: z.object({
+        todo: z.object({ title: z.string(), notes: z.string().optional(), source: z.unknown().optional() }),
+      }),
       run: async (input: TodoInput): Promise<unknown> => {
         this.todos.push(input);
         return Promise.resolve({ id: 'todo-1', title: input.todo.title });
@@ -193,6 +197,12 @@ describe('mail handing messages to other parts', (): void => {
     const todo: CopiedMessage = await copies.createTodo(ref);
     expect(todo.title).toContain('Dinner');
     expect(parts.todos[0]?.todo.notes).toMatch(/^From /);
+    expect(parts.todos[0]?.todo.source).toMatchObject({
+      kind: TodoSourceKind.Mail,
+      accountId: ref.accountId,
+      messageId: ref.messageId,
+    });
+    expect(todoSourceSchema.parse(parts.todos[0]?.todo.source)).toMatchObject({ subject: todo.title });
 
     const note: CopiedMessage = await copies.saveToNotes(ref);
     expect(note.title).toContain('Dinner');

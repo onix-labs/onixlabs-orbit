@@ -105,3 +105,54 @@ test('adds a list and shows the services it can be linked to', async (): Promise
     await orbit.dispose();
   }
 });
+
+test('chooses the list with /list in quick add, offered as it is typed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('new-list').click();
+    const name: Locator = orbit.window.getByTestId('new-list-name').locator('input');
+    await name.fill('Holiday');
+    await name.press('Enter');
+    await orbit.window.getByTestId('list-To-dos').click();
+
+    const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
+    await quickAdd.fill('Book the ferry /hol');
+    await expect(orbit.window.getByTestId('list-suggestion-Holiday')).toBeVisible();
+    await quickAdd.press('Tab');
+    await expect(quickAdd).toHaveValue('Book the ferry /Holiday ');
+    await expect(orbit.window.getByTestId('quick-add-preview')).toContainText('In Holiday');
+    await quickAdd.press('Enter');
+
+    await expect(orbit.window.getByTestId('todo-Book the ferry')).toHaveCount(0);
+    await orbit.window.getByTestId('list-Holiday').click();
+    await expect(orbit.window.getByTestId('todo-Book the ferry')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('opens the email a to-do was made from, after the email has been archived', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-mail').click();
+    const dinner: Locator = orbit.window.getByTestId('message-row').filter({ hasText: 'Dinner on Saturday?' });
+    await dinner.click();
+    await orbit.window.getByTestId('create-todo').click();
+    await expect(orbit.window.getByText('Added the to-do “Dinner on Saturday?”')).toBeVisible();
+    await dinner.click({ modifiers: ['ControlOrMeta'] });
+    await orbit.window.getByTestId('bulk-archive').click();
+    await expect(dinner).toHaveCount(0);
+
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    await orbit.window.getByTestId('open-Dinner on Saturday?').click();
+    const link: Locator = orbit.window.getByTestId('todo-source');
+    await expect(link).toContainText('Dinner on Saturday?');
+    await link.click();
+
+    await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Dinner on Saturday?');
+  } finally {
+    await orbit.dispose();
+  }
+});

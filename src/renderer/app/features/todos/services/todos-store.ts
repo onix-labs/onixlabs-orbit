@@ -265,6 +265,11 @@ export class TodosStore {
     return todo;
   }
 
+  /** Opens the email or web page a to-do was made from; answers whether it could. */
+  public async openSource(todoId: TodoId): Promise<boolean> {
+    return this.bridge.todos.openSource({ todoId });
+  }
+
   public async setCompleted(todoId: TodoId, isCompleted: boolean): Promise<CompleteTodoResult> {
     const result: CompleteTodoResult = await this.bridge.todos.completeTodo({ todoId, isCompleted });
     await this.refresh();

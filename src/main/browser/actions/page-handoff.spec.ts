@@ -1,6 +1,7 @@
 import { ActionEffect } from '@shared/actions/action-effect';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { ArticleBlockKind, type PageArticle } from '@shared/web/page-article';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -177,7 +178,11 @@ describe('PageHandoff', (): void => {
       },
       {
         action: 'todos.create-todo',
-        todo: { title: 'https://example.com/', notes: 'https://example.com/', tags: ['web'] },
+        todo: {
+          title: 'https://example.com/',
+          tags: ['web'],
+          source: { kind: TodoSourceKind.Web, url: 'https://example.com/', title: 'https://example.com/' },
+        },
       },
     ]);
   });

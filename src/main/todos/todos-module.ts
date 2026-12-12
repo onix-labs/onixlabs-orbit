@@ -24,6 +24,7 @@ import { TodoAccounts } from './todo-accounts';
 import { TodoService } from './todo-service';
 import { TodoSettingsHandlers } from './todo-settings-handlers';
 import { TodoSettingsStore } from './todo-settings-store';
+import { TodoSourceOpener } from './todo-source-opener';
 import { TodoStore } from './todo-store';
 import { todosMigrations } from './todos-migrations';
 import { TodosHandlers } from './todos-handlers';
@@ -69,7 +70,12 @@ export class TodosModule extends FeatureModule {
     this.syncs = new TodoSyncScheduler(engine, store, clock, (error: unknown): void => {
       context.logger.warn('todos', 'A linked to-do list did not sync.', error);
     });
-    new TodosHandlers(service, engine, new TodoTransfer(service, new ElectronTodoFiles(), clock)).register(context.ipc);
+    new TodosHandlers(
+      service,
+      engine,
+      new TodoTransfer(service, new ElectronTodoFiles(), clock),
+      new TodoSourceOpener(context.actions, context.logger),
+    ).register(context.ipc);
     new TodosActions(service).register(context.actions);
     new TodoSettingsHandlers(settings).register(context.ipc);
     await this.ensureFirstList(store, service);

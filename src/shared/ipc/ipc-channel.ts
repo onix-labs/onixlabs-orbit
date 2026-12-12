@@ -110,6 +110,7 @@ export enum IpcChannel {
   TodosChanged = 'todos:changed',
   TodosGetReminderSettings = 'todos:get-reminder-settings',
   TodosUpdateReminderSettings = 'todos:update-reminder-settings',
+  TodosOpenSource = 'todos:open-source',
   AiListConnections = 'ai:list-connections',
   AiAddConnection = 'ai:add-connection',
   AiUpdateConnection = 'ai:update-connection',

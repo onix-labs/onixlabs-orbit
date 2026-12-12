@@ -108,7 +108,7 @@ The actions, as registered at start:
 | Part | Actions |
 |---|---|
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
-| mail | `list-messages`, `search-mail`, `read-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
 | notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
@@ -126,7 +126,9 @@ The cross-part flows:
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
-- **Browser → notes and to-dos.** "Add Page as To-do" sends the page's title and address. To notes
+  The to-do keeps the email as its `source` (account, message id, sender, subject, arrival).
+- **Browser → notes and to-dos.** "Add Page as To-do" sends the page's title and address, which the
+  to-do keeps as its `source`, not as text in its notes. To notes
   (`PageHandoff`), the browser menu's "Save Page to Notes" sends the whole article: the page's
   preload pulls it out with Readability (as for reader view, but with its pictures' `http(s)`
   addresses; tiny ones, tracking pixels, left out), the browser turns it into Markdown with every
@@ -136,6 +138,13 @@ The cross-part flows:
   nothing in it loads from the web. A page without an article keeps its link. "Save Link Only to
   Notes" keeps the link, and the page menu's "Save Selection to Notes" the selected text as a
   quote. Each note starts with the address and the date it was saved.
+- **To-dos → mail and browser.** A to-do's source shows as a link in its details. A click sends
+  only the to-do's id (`todos:open-source`); the main process reads the source from its own copy,
+  checks it again (`todoSourceSchema`: an email of an account, or an `http`/`https` address; a
+  stored source that fails is dropped on reading) and runs `mail.show-message` or
+  `browser.open-tab`. Outlook and mail servers give a message a new id when it is moved, so
+  `MessageLocator` finds it again by sender and arrival: among the mail kept, then with the
+  account's own search.
 - **Downloads ← every session.** Downloads attach to each registered session; when a private
   window's session is unregistered its downloads leave the list (running ones are cancelled).
 - **Calendar and to-dos ← accounts.** Both read mail's directory; without it the calendar offers
