@@ -89,6 +89,17 @@
             (create)="newEventOn($event)"
           />
         }
+        @case (views.Year) {
+          <app-year-grid
+            [days]="days()"
+            [today]="today()"
+            [weekStart]="weekStart()"
+            [occurrences]="occurrences()"
+            [timeZone]="timeZone()"
+            (pickDay)="openDay($event)"
+            (pickMonth)="openMonth($event)"
+          />
+        }
         @case (views.Agenda) {
           <app-agenda-list
             [days]="days()"

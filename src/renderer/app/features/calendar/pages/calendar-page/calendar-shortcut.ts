@@ -9,4 +9,5 @@ export const viewShortcuts: ReadonlyMap<string, CalendarViewKind> = new Map<stri
   ['w', CalendarViewKind.Week],
   ['m', CalendarViewKind.Month],
   ['a', CalendarViewKind.Agenda],
+  ['y', CalendarViewKind.Year],
 ]);

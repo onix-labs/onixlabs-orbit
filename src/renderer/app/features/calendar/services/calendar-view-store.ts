@@ -176,6 +176,9 @@ export class CalendarViewStore {
       case CalendarViewKind.Agenda:
         this.goTo(addDays(focus, agendaLength * direction));
         return;
+      case CalendarViewKind.Year:
+        this.goTo(addMonths(focus, 12 * direction));
+        return;
     }
   }
 

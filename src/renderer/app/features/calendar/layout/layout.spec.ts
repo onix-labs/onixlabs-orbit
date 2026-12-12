@@ -66,6 +66,12 @@ describe('calendar layout', (): void => {
     ]);
     expect(keys(CalendarViewKind.Month)).toHaveLength(42);
     expect(keys(CalendarViewKind.Month)[0]).toBe('2026-10-26');
+    expect(keys(CalendarViewKind.Year)).toHaveLength(365);
+    expect(keys(CalendarViewKind.Year)[0]).toBe('2026-01-01');
+    expect(keys(CalendarViewKind.Year).at(-1)).toBe('2026-12-31');
+    expect(viewDays(CalendarViewKind.Year, { year: 2028, month: 2, day: 29 }, defaultCalendarSettings)).toHaveLength(
+      366,
+    );
     expect(
       viewDays(CalendarViewKind.Week, friday, { ...defaultCalendarSettings, weekStart: Weekday.Sunday })[0],
     ).toEqual({

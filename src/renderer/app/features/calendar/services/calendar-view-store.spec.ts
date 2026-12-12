@@ -58,6 +58,18 @@ describe('CalendarViewStore', (): void => {
     expect(store.focus()).toEqual(store.today());
   });
 
+  it('moves the year view a year at a time', async (): Promise<void> => {
+    const store: CalendarViewStore = await started();
+    store.setView(CalendarViewKind.Year);
+    const year: number = store.focus().year;
+
+    store.step(1);
+
+    expect(store.focus().year).toBe(year + 1);
+    expect(store.title()).toBe(String(year + 1));
+    expect(store.days()[0]).toEqual({ year: year + 1, month: 1, day: 1 });
+  });
+
   it('saves, answers and deletes through the bridge', async (): Promise<void> => {
     const store: CalendarViewStore = await started();
     const calendar: CalendarSummary | undefined = store.writableCalendars()[0];

@@ -67,6 +67,7 @@ import type { SettingsDialogData } from '../../components/settings-dialog/settin
 import { TimeGrid } from '../../components/time-grid/time-grid';
 import { ReminderList } from '../../components/reminder-list/reminder-list';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
+import { YearGrid } from '../../components/year-grid/year-grid';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
@@ -78,8 +79,8 @@ const tick: number = 30_000;
 
 /**
  * The calendar: a mini month, the calendar list and invitations beside the chosen view (day, work
- * week, week, month or agenda), with keyboard shortcuts (T for today, arrows to move, D, X, W, M
- * and A for the views, N for a new event).
+ * week, week, month, agenda or year), with keyboard shortcuts (T for today, arrows to move, D, X,
+ * W, M, A and Y for the views, N for a new event).
  */
 @Component({
   selector: 'app-calendar-page',
@@ -96,6 +97,7 @@ const tick: number = 30_000;
     TimeGrid,
     UnsentChanges,
     ReminderList,
+    YearGrid,
   ],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
@@ -230,6 +232,11 @@ export class CalendarPage implements OnInit {
   protected openDay(date: CivilDate): void {
     this.store.goTo(date);
     this.store.setView(CalendarViewKind.Day);
+  }
+
+  protected openMonth(date: CivilDate): void {
+    this.store.goTo(date);
+    this.store.setView(CalendarViewKind.Month);
   }
 
   protected async syncNow(): Promise<void> {
