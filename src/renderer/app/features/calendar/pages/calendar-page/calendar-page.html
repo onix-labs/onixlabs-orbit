@@ -10,6 +10,7 @@
     >
       <pebble-icon name="plus" /> New event
     </button>
+    <app-quick-add (added)="quickAdd($event)" />
     <app-mini-month [focus]="focus()" [today]="today()" [weekStart]="weekStart()" (pick)="goTo($event)" />
     @if (reminders().length > 0) {
       <app-reminder-list

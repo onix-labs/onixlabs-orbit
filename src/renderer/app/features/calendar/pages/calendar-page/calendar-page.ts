@@ -80,6 +80,8 @@ import { describeOccurrence } from '../../editing/describe-occurrence';
 import { draftOfEvent } from '../../editing/draft-of-event';
 import { EventMenuItem } from '../../editing/event-menu-item';
 import { isSingleEvent } from '../../editing/is-single-event';
+import { quickAddDraft } from '../../editing/quick-add-draft';
+import { QuickAdd } from '../../components/quick-add/quick-add';
 import { occurrenceKey } from '../../editing/occurrence-key';
 import type { OccurrenceMenuRequest } from '../../editing/occurrence-menu-request';
 import { viewShortcuts } from './calendar-shortcut';
@@ -105,6 +107,7 @@ const tick: number = 30_000;
     MiniMonth,
     MonthGrid,
     Notice,
+    QuickAdd,
     TimeGrid,
     UnsentChanges,
     ReminderList,
@@ -361,6 +364,35 @@ export class CalendarPage implements OnInit {
     if (saved !== undefined) {
       this.showUndoable(`Moved ${event.title}`, Intent.Success);
     }
+  }
+
+  /** Adds the event a quick-add line describes, and shows its day. */
+  protected async quickAdd(text: string): Promise<void> {
+    const calendarId: CalendarId | undefined = this.defaultCalendarId();
+    if (calendarId === undefined) {
+      this.toasts.show('Add a calendar first.', Intent.Warning);
+      return;
+    }
+    const draft: EventDraft | undefined = quickAddDraft(text, {
+      now: new Date(this.now()),
+      calendarId,
+      timeZone: this.timeZone(),
+      weekStart: this.weekStart(),
+      reminderMinutes: this.settings().defaultReminderMinutes,
+    });
+    if (draft === undefined) {
+      return;
+    }
+    if ((await this.store.createEvent({ scope: EditScope.Series, draft }, `Add ${draft.title}`)) === undefined) {
+      return;
+    }
+    const day: CivilDate | undefined = draft.isAllDay
+      ? parseCivilDate(draft.start)
+      : civilDateOf(Date.parse(draft.start), this.timeZone());
+    if (day !== undefined) {
+      this.store.goTo(day);
+    }
+    this.showUndoable(`Added ${draft.title}`, Intent.Success);
   }
 
   protected async undo(): Promise<void> {

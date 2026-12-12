@@ -1,0 +1,11 @@
+<form class="quick-add" [formGroup]="form">
+  <pebble-text-field
+    label="Quick add"
+    hideLabel
+    icon="plus"
+    placeholder="Quick add: “Lunch Friday 1pm”"
+    formControlName="text"
+    data-testid="calendar-quick-add"
+    (keydown.enter)="add($event)"
+  />
+</form>
