@@ -56,6 +56,9 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
           this.onInboxChanged,
         );
       }
+      case AccountProvider.CalDav:
+        // A calendar-only account; mail never lists it.
+        throw new MailUnsupportedError('This account has calendars only, no mail.');
     }
   }
 }

@@ -21,6 +21,7 @@ export function attachmentLimitFor(provider: AccountProvider): number {
       return gmailLimit;
     case AccountProvider.ICloud:
     case AccountProvider.Imap:
+    case AccountProvider.CalDav:
       return iCloudLimit;
   }
 }

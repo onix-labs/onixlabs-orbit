@@ -451,6 +451,15 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
   iCloud marks the account as needing sign-in (`reportPasswordRefused`), so it is not sent again
   until the user enters a new one. Passwords go only over HTTPS to `*.icloud.com`
   (`mayReceiveICloudPassword`), redirects included.
+- **Other calendar accounts** (`AccountProvider.CalDav`, calendar only) sign in the same way
+  (`connect-caldav`, `CalDavAccounts`): the server address typed, or worked out from the email
+  (`CalDavAddressFinder`: known providers, the `_caldavs._tcp` SRV and TXT records, then the domain
+  for `/.well-known/caldav`). `LiveCalDavServerCheck` runs the calendar's own discovery before
+  anything is kept; the server's settings go in `caldav_servers` (211), the password in `secrets`.
+  `http:` is refused unless the user insisted. The password goes only to the origin given and those
+  the user confirmed (`mayReceiveCalDavPassword`); a redirect anywhere else stops before sending
+  (`CalDavUntrustedAddressError`) and is offered for confirmation, unless it leads from a public
+  host to a private or loopback one (`isPrivateHost`), which is refused outright.
 - **Accounts changing**: the directory tells parts when accounts change (`onAccountsChanged`: the
   calendar syncs soon, so a new account's calendars show without a restart) and when one is removed
   (`onAccountRemoved`: the calendar deletes its calendars and events).
@@ -479,8 +488,10 @@ used only by the tests). A series written in UTC repeats at the same UTC time; a
 Orbit can't follow (BYHOUR, an hourly repeat) is kept as written and marked "Repeat may be shown
 wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
-sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
-only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
+sync-token changes between, ETag `If-Match` writes), CalDAV for iCloud (an app-specific password,
+sent only to iCloud's hosts) and any other server (`CalDavServerSource` says where each account's
+server is and where its password may go), and read-only webcal subscriptions. Answers are read no
+further than 20 MB, and a certificate that doesn't match stops a request before it is sent. A provider may answer a fetch with
 only what changed (`isIncremental`), which the sync applies without dropping anything else:
 Microsoft through Graph's calendarView delta (the window whole once a day, a delta link between),
 Google through its sync token, and iCloud through RFC 6578 sync-collection and calendar-multiget

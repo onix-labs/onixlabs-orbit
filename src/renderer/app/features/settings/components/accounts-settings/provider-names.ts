@@ -8,5 +8,6 @@ export const providerNames: ReadonlyMap<AccountProvider, string> = new Map<Accou
   [AccountProvider.Google, 'Google'],
   [AccountProvider.ICloud, 'iCloud'],
   [AccountProvider.Imap, 'Mail server'],
+  [AccountProvider.CalDav, 'Calendar server'],
   [AccountProvider.Pretend, 'Pretend'],
 ]);
