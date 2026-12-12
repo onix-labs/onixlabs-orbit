@@ -1,6 +1,7 @@
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import { ShowAs } from '@shared/calendar/models/show-as';
+import { withJoinLink } from '@shared/calendar/text/with-join-link';
 import { formatIcsDateTime } from '@shared/calendar/ical/format-ics-date-time';
 import type { CivilDateTime } from '@shared/calendar/time/civil-date-time';
 import { parseInstant } from '@shared/calendar/time/parse-instant';
@@ -37,7 +38,10 @@ export function graphEventBody(event: CalendarEvent, repeat: RepeatChange | unde
       : event.notes;
   const body: Record<string, unknown> = {
     subject: event.title,
-    body: { contentType: 'text', content: notes },
+    body:
+      event.notesHtml === undefined
+        ? { contentType: 'text', content: notes }
+        : { contentType: 'html', content: withJoinLink(event.notesHtml, event.onlineMeetingUrl) },
     start: { dateTime: wallTime(event.start, event.timeZone, event.isAllDay), timeZone: zone },
     end: {
       dateTime: wallTime(event.end, endZone, event.isAllDay),

@@ -21,7 +21,12 @@ export function changedFieldsOf(before: CalendarEvent, after: CalendarEvent): Re
   const changes: ReadonlyArray<readonly [EventField, boolean]> = [
     [EventField.Title, before.title !== after.title],
     [EventField.Location, before.location !== after.location],
-    [EventField.Notes, before.notes !== after.notes || before.onlineMeetingUrl !== after.onlineMeetingUrl],
+    [
+      EventField.Notes,
+      before.notes !== after.notes ||
+        (before.notesHtml ?? '') !== (after.notesHtml ?? '') ||
+        before.onlineMeetingUrl !== after.onlineMeetingUrl,
+    ],
     [
       EventField.Times,
       before.start !== after.start ||

@@ -28,6 +28,7 @@ export function toEventRecord(
     title: data.title,
     location: data.location,
     notes: data.notes,
+    notesHtml: data.notesHtml,
     onlineMeetingUrl: data.onlineMeetingUrl,
     isAllDay: data.isAllDay,
     start: data.start,

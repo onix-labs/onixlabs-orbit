@@ -20,6 +20,8 @@ export interface CalendarEvent {
   readonly title: string;
   readonly location: string;
   readonly notes: string;
+  /** The notes formatted (links, emphasis, lists), as HTML; `undefined` when they are plain text. Never shown unsanitised. */
+  readonly notesHtml?: string | undefined;
   /** A Teams, Zoom, Meet or other link; empty when there is none. */
   readonly onlineMeetingUrl: string;
   readonly isAllDay: boolean;

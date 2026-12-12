@@ -484,4 +484,36 @@ describe('CalendarSync with Outlook', (): void => {
       end: { dateTime: '2026-11-26T14:00:00', timeZone: 'Eastern Standard Time' },
     });
   });
+  it('reads formatted notes as HTML, and writes formatted notes as HTML', async (): Promise<void> => {
+    server.add({
+      subject: 'Board meeting',
+      body: { contentType: 'html', content: '<html><body><p><b>Agenda</b></p></body></html>' },
+      start: { dateTime: '2026-11-25T14:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-25T15:00:00.0000000', timeZone: 'UTC' },
+    });
+    server.add({
+      subject: 'Lunch',
+      body: { contentType: 'html', content: '<html><body><p>Just lunch</p></body></html>' },
+      start: { dateTime: '2026-11-26T12:00:00.0000000', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-26T13:00:00.0000000', timeZone: 'UTC' },
+    });
+    await sync.syncNow();
+    const [board, lunch] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(board?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ notes: 'Agenda', notesHtml: '<html><body><p><b>Agenda</b></p></body></html>' });
+    const plain: CalendarEvent = await bed.service.getEvent(lunch?.eventId ?? bed.ids.eventId());
+    expect(plain.notes).toBe('Just lunch');
+    expect(plain.notesHtml).toBeUndefined();
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda and minutes', notesHtml: '<p><b>Agenda</b> and minutes</p>' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({
+      body: { contentType: 'html', content: '<p><b>Agenda</b> and minutes</p>' },
+    });
+  });
 });

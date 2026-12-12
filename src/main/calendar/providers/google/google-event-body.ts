@@ -3,6 +3,7 @@ import { allReminderMinutes } from '@shared/calendar/models/all-reminder-minutes
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import { ShowAs } from '@shared/calendar/models/show-as';
 import { formatRecurrenceRule } from '@shared/calendar/recurrence/format-recurrence-rule';
+import { withJoinLink } from '@shared/calendar/text/with-join-link';
 
 import type { RepeatChange } from '../../storage/repeat-change';
 import type { GoogleAttendeeDto } from './google-attendee-dto';
@@ -55,7 +56,7 @@ export function googleEventBody(
   ];
   const body: Record<string, unknown> = {
     summary: event.title,
-    description: notes,
+    description: event.notesHtml === undefined ? notes : withJoinLink(event.notesHtml, event.onlineMeetingUrl),
     location: event.location,
     start: timeOf(event.start, event, event.timeZone),
     end: timeOf(event.end, event, event.endTimeZone ?? event.timeZone),

@@ -16,6 +16,7 @@ export function draftOfEvent(event: CalendarEvent, changes: Partial<EventDraft> 
     title: event.title,
     location: event.location,
     notes: event.notes,
+    notesHtml: event.notesHtml,
     onlineMeetingUrl: event.onlineMeetingUrl,
     isAllDay: event.isAllDay,
     start: event.start,

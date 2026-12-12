@@ -13,6 +13,8 @@ export interface IcsEventData {
   readonly title: string;
   readonly location: string;
   readonly notes: string;
+  /** The notes formatted (links, emphasis, lists), as HTML; `undefined` when they are plain text. Never shown unsanitised. */
+  readonly notesHtml?: string | undefined;
   readonly onlineMeetingUrl: string;
   readonly isAllDay: boolean;
   readonly start: string;

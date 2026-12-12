@@ -430,4 +430,29 @@ describe('CalendarSync with Google', (): void => {
       end: { dateTime: '2026-11-26T18:00:00.000Z', timeZone: 'America/Chicago' },
     });
   });
+  it('reads formatted notes and sends the formatted notes the user writes', async (): Promise<void> => {
+    server.add({
+      summary: 'Planning',
+      description: '<b>Agenda</b>: see <a href="https://example.com/plan">the plan</a>',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({
+      notes: 'Agenda: see the plan (https://example.com/plan)',
+      notesHtml: '<b>Agenda</b>: see <a href="https://example.com/plan">the plan</a>',
+    });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda', notesHtml: '<p><i>Agenda</i></p>' }),
+    });
+    await sync.syncNow();
+
+    expect(bodyOf(server.sent('PATCH')[0])).toEqual({ description: '<p><i>Agenda</i></p>' });
+  });
 });

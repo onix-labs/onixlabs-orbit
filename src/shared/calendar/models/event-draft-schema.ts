@@ -21,6 +21,7 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     title: z.string().trim().max(1024),
     location: z.string().max(2048),
     notes: z.string().max(100_000),
+    notesHtml: z.string().max(200_000).optional(),
     onlineMeetingUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(4096)]),
     isAllDay: z.boolean(),
     start: eventTimeSchema,

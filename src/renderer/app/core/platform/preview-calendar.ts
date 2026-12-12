@@ -634,6 +634,7 @@ export class PreviewCalendar implements CalendarApi {
       title: draft.title === '' ? 'New event' : draft.title,
       location: draft.location,
       notes: draft.notes,
+      notesHtml: draft.notesHtml,
       onlineMeetingUrl: draft.onlineMeetingUrl,
       isAllDay: draft.isAllDay,
       start: draft.start,

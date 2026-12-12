@@ -267,4 +267,32 @@ describe('CalendarSync with iCloud', (): void => {
     expect(written).toContain('COLOR:lightseagreen');
     expect(written).not.toContain('tomato');
   });
+  it('reads formatted notes from X-ALT-DESC and writes them back beside the text', async (): Promise<void> => {
+    server.put(
+      'plan.ics',
+      object('plan@icloud.com', 'Plan', '20261126', [
+        'DESCRIPTION:Agenda',
+        'X-ALT-DESC;FMTTYPE=text/html:<p><b>Agenda</b></p>',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ notes: 'Agenda', notesHtml: '<p><b>Agenda</b></p>' });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { notes: 'Agenda, minutes', notesHtml: '<p><b>Agenda</b>, minutes</p>' }),
+    });
+    await sync.syncNow();
+
+    const written: string = (server.object('plan.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written).toContain('DESCRIPTION:Agenda\\, minutes');
+    expect(written).toContain('X-ALT-DESC;FMTTYPE=text/html:<p><b>Agenda</b>\\, minutes</p>');
+    expect(written.match(/X-ALT-DESC/g)).toHaveLength(1);
+  });
 });

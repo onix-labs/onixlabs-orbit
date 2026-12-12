@@ -3,6 +3,8 @@ import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
+import { formattedNotesOf } from '@shared/calendar/text/formatted-notes-of';
+import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
 
 import type { RemoteEvent } from '../remote-event';
@@ -46,7 +48,10 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
   const attendees: ReadonlyArray<CalendarAttendee> = (dto.attendees ?? [])
     .filter((attendee: GraphAttendeeDto): boolean => attendee.type !== 'resource')
     .map(attendeeOf);
-  const notes: string = dto.body?.content ?? dto.bodyPreview ?? '';
+  // Notes come as HTML (asked for in the Prefer header), kept beside their text when formatted.
+  const isHtml: boolean = dto.body?.contentType?.toLowerCase() === 'html';
+  const content: string = dto.body?.content ?? dto.bodyPreview ?? '';
+  const notes: string = isHtml ? plainTextOfHtml(content) : content;
   const location: string = dto.location?.displayName ?? '';
   const joinUrl: string =
     dto.onlineMeeting?.joinUrl ?? dto.onlineMeetingUrl ?? findMeetingLink(`${location}\n${notes}`) ?? '';
@@ -58,6 +63,7 @@ export function mapGraphEvent(dto: GraphEventDto, fallbackTimeZone: string): Rem
     title: dto.subject ?? '',
     location,
     notes: notes.trim(),
+    notesHtml: isHtml ? formattedNotesOf(content) : undefined,
     onlineMeetingUrl: joinUrl,
     isAllDay,
     start: isAllDay ? dto.start.dateTime.slice(0, 10) : instantOf(dto.start),

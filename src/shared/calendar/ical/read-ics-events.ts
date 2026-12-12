@@ -11,6 +11,7 @@ import { formatCivilDate } from '../time/format-civil-date';
 import { formatInstant } from '../time/format-instant';
 import { ianaTimeZoneFor } from '../time/iana-time-zone-for';
 import { alarmMinutes } from './alarm-minutes';
+import { formattedNotesOf } from '../text/formatted-notes-of';
 import { findMeetingLink } from './find-meeting-link';
 import { calendarColorOfIcs } from './ics-event-colors';
 import type { IcsComponent } from './ics-component';
@@ -19,6 +20,7 @@ import type { IcsEventData } from './ics-event-data';
 import type { IcsProperty } from './ics-property';
 import type { IcsReadOptions } from './ics-read-options';
 import type { IcsReadResult } from './ics-read-result';
+import { isHtmlNotes } from './is-html-notes';
 import { instantOfIcsDate } from './instant-of-ics-date';
 import { parseIcs } from './parse-ics';
 import { parseIcsDateValue } from './parse-ics-date-value';
@@ -49,6 +51,14 @@ function categoriesOf(component: IcsComponent): ReadonlyArray<string> | undefine
     .map((name: string): string => unescapeIcsText(name).trim())
     .filter((name: string): boolean => name !== '');
   return names.length === 0 ? undefined : [...new Set<string>(names)];
+}
+
+/** The formatted notes Outlook (X-ALT-DESC) or RFC 9073 (STYLED-DESCRIPTION) keep beside the text. */
+function notesHtmlOf(component: IcsComponent): string | undefined {
+  const property: IcsProperty | undefined = component.properties.find((candidate: IcsProperty): boolean =>
+    isHtmlNotes(candidate),
+  );
+  return property === undefined ? undefined : formattedNotesOf(unescapeIcsText(property.value));
 }
 
 function emailOf(value: string): string {
@@ -181,6 +191,7 @@ function readEvent(
   const isInvitation: boolean =
     isOrganizedByOther && (mine !== undefined || (own.size === 0 && (method ?? '').toUpperCase() === 'REQUEST'));
   const notes: string = text(component, 'DESCRIPTION');
+  const notesHtml: string | undefined = notesHtmlOf(component);
   const location: string = text(component, 'LOCATION');
   const url: string = text(component, 'URL');
   const teams: string = text(component, 'X-MICROSOFT-SKYPETEAMSMEETINGURL');
@@ -201,6 +212,7 @@ function readEvent(
     title: text(component, 'SUMMARY'),
     location,
     notes,
+    notesHtml,
     onlineMeetingUrl,
     isAllDay: start.isDate,
     start: startText,

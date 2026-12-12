@@ -527,7 +527,7 @@ export class GraphCalendarProvider extends CalendarProvider {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       Accept: 'application/json',
-      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text", odata.maxpagesize=250',
+      Prefer: 'outlook.timezone="UTC", outlook.body-content-type="html", odata.maxpagesize=250',
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';

@@ -1259,6 +1259,7 @@ export class CalendarService {
     | 'title'
     | 'location'
     | 'notes'
+    | 'notesHtml'
     | 'onlineMeetingUrl'
     | 'isAllDay'
     | 'start'
@@ -1277,6 +1278,7 @@ export class CalendarService {
       title: draft.title.trim() === '' ? 'New event' : draft.title.trim(),
       location: draft.location.trim(),
       notes: draft.notes,
+      notesHtml: draft.notesHtml,
       onlineMeetingUrl: draft.onlineMeetingUrl,
       isAllDay: draft.isAllDay,
       start: draft.start,
@@ -1308,6 +1310,7 @@ export class CalendarService {
       title: data.title,
       location: data.location,
       notes: data.notes,
+      notesHtml: data.notesHtml,
       onlineMeetingUrl: data.onlineMeetingUrl,
       isAllDay: data.isAllDay,
       start: data.start,

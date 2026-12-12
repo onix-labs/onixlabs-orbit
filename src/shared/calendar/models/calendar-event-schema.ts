@@ -23,6 +23,7 @@ export const calendarEventSchema: ZodType<CalendarEvent> = z.strictObject({
   title: z.string().max(1024),
   location: z.string().max(2048),
   notes: z.string().max(100_000),
+  notesHtml: z.string().max(200_000).optional(),
   onlineMeetingUrl: z.string().max(4096),
   isAllDay: z.boolean(),
   start: eventTimeSchema,

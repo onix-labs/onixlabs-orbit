@@ -13,6 +13,7 @@ export function toIcsEventData(event: CalendarEvent, sequence: number): IcsEvent
     title: event.title,
     location: event.location,
     notes: event.notes,
+    notesHtml: event.notesHtml,
     onlineMeetingUrl: event.onlineMeetingUrl,
     isAllDay: event.isAllDay,
     start: event.start,

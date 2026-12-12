@@ -10,6 +10,7 @@ import { zonedParts } from '../time/zoned-parts';
 import { buildVTimeZone } from './build-vtimezone';
 import { escapeIcsText } from './escape-ics-text';
 import { calendarColorOfIcs, icsColorOf } from './ics-event-colors';
+import { isHtmlNotes } from './is-html-notes';
 import { formatIcsDate } from './format-ics-date';
 import { formatIcsDateTime } from './format-ics-date-time';
 import { formatIcsDuration } from './format-ics-duration';
@@ -97,6 +98,13 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
   properties.push(...textProperty('SUMMARY', event.title));
   properties.push(...textProperty('LOCATION', event.location));
   properties.push(...textProperty('DESCRIPTION', event.notes));
+  if (event.notesHtml !== undefined) {
+    properties.push({
+      name: 'X-ALT-DESC',
+      parameters: { FMTTYPE: 'text/html' },
+      value: escapeIcsText(event.notesHtml),
+    });
+  }
   if (event.onlineMeetingUrl !== '') {
     properties.push({ name: 'URL', parameters: {}, value: event.onlineMeetingUrl });
   }
@@ -144,7 +152,11 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
     });
   }
   for (const property of write.preserved ?? []) {
-    if (!managedIcsProperties.has(property.name) && (property.name !== 'COLOR' || keepsColor(property, event))) {
+    if (
+      !managedIcsProperties.has(property.name) &&
+      !isHtmlNotes(property) &&
+      (property.name !== 'COLOR' || keepsColor(property, event))
+    ) {
       properties.push(property);
     }
   }

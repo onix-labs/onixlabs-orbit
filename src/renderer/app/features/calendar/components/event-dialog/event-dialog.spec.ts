@@ -220,6 +220,45 @@ describe('EventDialog', (): void => {
     expect(ats).toEqual(['10:00', '13:00']);
   });
 
+  it('shows formatted notes safely and saves them formatted', async (): Promise<void> => {
+    const event: CalendarEvent = await preview.getEvent({
+      eventId:
+        (await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-30T00:00:00Z' }))[0]?.eventId ??
+        missing(),
+    });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      event: {
+        ...event,
+        isReadOnly: false,
+        isInvitation: false,
+        notes: 'Agenda',
+        notesHtml: '<p><b>Agenda</b><img src="https://tracker.example/x.gif"><script>alert(1)</script></p>',
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    await flushAsync();
+    const notes: HTMLElement | null = document.querySelector('[data-testid="event-notes-formatted"]');
+    expect(notes?.innerHTML).toBe('<p><b>Agenda</b></p>');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { notes: 'Agenda', notesHtml: '<p><b>Agenda</b></p>' } },
+    });
+  });
+
+  it('starts formatting plain notes, a paragraph a line', async (): Promise<void> => {
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="event-format-notes"]')?.click();
+    await flushAsync();
+    expect(document.querySelector('[data-testid="event-notes-formatted"]')).not.toBeNull();
+    await dialog.clickAction('Save');
+    const saved: EventDialogResult | undefined = await result;
+    // Paragraphs alone aren't formatting, so nothing formatted is kept.
+    expect(saved?.save?.draft.notesHtml).toBeUndefined();
+  });
+
   it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
     const notes: string = `From an email from Sam.\nOpen it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`;
     const ref: DialogRef<EventDialogResult, EventDialog> = open({

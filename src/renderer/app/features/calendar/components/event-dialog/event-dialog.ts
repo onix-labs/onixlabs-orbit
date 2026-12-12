@@ -44,6 +44,8 @@ import { ResponseStatus } from '@shared/calendar/models/response-status';
 import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
 import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
 import { ShowAs } from '@shared/calendar/models/show-as';
+import { formattedNotesOf } from '@shared/calendar/text/formatted-notes-of';
+import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
 import { addDays } from '@shared/calendar/time/add-days';
@@ -76,7 +78,9 @@ import type { EventDialogData } from './event-dialog-data';
 import type { EventDialogResult } from './event-dialog-result';
 import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
+import { EventNotesHtml } from '../../services/event-notes-html';
 import { EventLabels } from '../event-labels/event-labels';
+import { NotesEditor } from '../notes-editor/notes-editor';
 import { eventColorsFor, keepsCategories } from '../event-labels/label-support';
 import { moreReminderLimit } from '../more-reminders/more-reminder-limit';
 import { MoreReminders } from '../more-reminders/more-reminders';
@@ -139,6 +143,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     SchedulingView,
     MoreReminders,
     EventLabels,
+    NotesEditor,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -184,6 +189,8 @@ export class EventDialog {
   protected readonly moreReminderLimit: Signal<number>;
   /** Whether a first reminder is chosen, for further ones to be offered. */
   protected readonly hasReminder: Signal<boolean>;
+  /** The notes formatted, as safe HTML; `undefined` while they are plain text. */
+  protected readonly notesHtml: WritableSignal<string | undefined>;
   /** The user's own labels for the event. */
   protected readonly categories: WritableSignal<ReadonlyArray<string>>;
   /** The event's own colour; `undefined` for its calendar's. */
@@ -244,6 +251,7 @@ export class EventDialog {
     private readonly dialogRef: DialogRef<EventDialogResult>,
     private readonly bridge: OrbitBridge,
     private readonly router: Router,
+    private readonly notesSafety: EventNotesHtml,
     @Inject(DIALOG_DATA) private readonly data: EventDialogData,
   ) {
     const { event, occurrence, timeZone } = data;
@@ -426,6 +434,9 @@ export class EventDialog {
         : all;
     });
     this.moreReminders = signal<ReadonlyArray<number>>(event?.moreReminderMinutes ?? []);
+    this.notesHtml = signal<string | undefined>(
+      event?.notesHtml === undefined ? undefined : this.notesSafety.sanitize(event.notesHtml),
+    );
     this.categories = signal<ReadonlyArray<string>>(event?.categories ?? []);
     this.eventColor = signal<CalendarColor | undefined>(event?.color);
     const chosenSource: Signal<CalendarSourceKind | undefined> = computed<CalendarSourceKind | undefined>(
@@ -690,6 +701,7 @@ export class EventDialog {
         : undefined,
       attendees: this.attendees(),
       ...this.reminderLeads(value.reminder),
+      notesHtml: formattedNotesOf(this.notesHtml()),
       categories: this.categories().length === 0 ? undefined : this.categories(),
       color: this.eventColor(),
       showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
@@ -711,6 +723,23 @@ export class EventDialog {
       ...(wantsCall ? { addVideoCall: true } : {}),
       ...(sendsOwn ? { organizerAccountId: sender } : {}),
     };
+  }
+
+  /** Starts formatting plain notes: each line a paragraph. */
+  protected formatNotes(): void {
+    this.notesHtml.set(this.notesSafety.fromText(this.form.controls.notes.value));
+  }
+
+  /** Drops the formatting, keeping the words and the addresses of links. */
+  protected plainNotes(): void {
+    this.form.controls.notes.setValue(plainTextOfHtml(this.notesHtml() ?? ''));
+    this.notesHtml.set(undefined);
+  }
+
+  /** Keeps the formatted notes, and their text for search and the email link. */
+  protected notesChanged(html: string): void {
+    this.notesHtml.set(html);
+    this.form.controls.notes.setValue(plainTextOfHtml(html));
   }
 
   /** The first reminder and those beyond it that the chosen calendar keeps. */

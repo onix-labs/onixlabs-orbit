@@ -263,6 +263,8 @@ export class CalendarActions {
       title: input.title ?? event.title,
       location: input.location ?? event.location,
       notes: input.notes ?? event.notes,
+      // Notes an agent rewrites are text; the formatting goes with the old ones.
+      notesHtml: input.notes === undefined ? event.notesHtml : undefined,
       onlineMeetingUrl: event.onlineMeetingUrl,
       isAllDay: event.isAllDay,
       start: input.start === undefined ? event.start : this.normalized(input.start),

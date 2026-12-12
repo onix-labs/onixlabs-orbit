@@ -24,7 +24,7 @@ export const graphEventDtoSchema: ZodType<GraphEventDto> = z.object({
   iCalUId: z.string().nullish(),
   subject: z.string().nullish(),
   bodyPreview: z.string().nullish(),
-  body: z.object({ content: z.string().nullish() }).nullish(),
+  body: z.object({ contentType: z.string().max(16).nullish(), content: z.string().nullish() }).nullish(),
   start: dateTime,
   end: dateTime,
   isAllDay: z.boolean().nullish(),

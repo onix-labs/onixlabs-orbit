@@ -108,7 +108,41 @@
         }
       }
     </div>
-    <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
+    @if (notesHtml() === undefined) {
+      <pebble-text-area label="Notes" autoGrow [rows]="3" formControlName="notes" />
+      @if (!isReadOnly && !isInvitation) {
+        <button
+          type="button"
+          pebble-button
+          class="event-form__open-email"
+          [size]="small"
+          [variant]="ghost"
+          data-testid="event-format-notes"
+          (click)="formatNotes()"
+        >
+          Format the notes
+        </button>
+      }
+    } @else {
+      <app-notes-editor
+        [html]="notesHtml() ?? ''"
+        [disabled]="isReadOnly || isInvitation"
+        (htmlChange)="notesChanged($event)"
+      />
+      @if (!isReadOnly && !isInvitation) {
+        <button
+          type="button"
+          pebble-button
+          class="event-form__open-email"
+          [size]="small"
+          [variant]="ghost"
+          data-testid="event-plain-notes"
+          (click)="plainNotes()"
+        >
+          Plain text only
+        </button>
+      }
+    }
     @if (mailLink()) {
       <button
         type="button"

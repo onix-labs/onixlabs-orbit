@@ -5,6 +5,7 @@ import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
 import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
+import { formattedNotesOf } from '@shared/calendar/text/formatted-notes-of';
 import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
 import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 
@@ -57,8 +58,9 @@ export function mapGoogleEvent(
   // Someone else's event on a calendar shared with the user is not an invitation; one with the
   // user among its guests is.
   const isInvitation: boolean = !isOrganizer && self !== undefined;
-  // Google keeps notes as HTML; Orbit shows and edits them as text.
+  // Google keeps notes as HTML: Orbit keeps their text, and the HTML too when it is formatted.
   const notes: string = plainTextOfHtml(dto.description ?? '').trim();
+  const notesHtml: string | undefined = formattedNotesOf(dto.description);
   const location: string = dto.location ?? '';
   const zone: string | undefined =
     [dto.start?.timeZone, calendar.timeZone].find(
@@ -72,6 +74,7 @@ export function mapGoogleEvent(
     title: dto.summary ?? '',
     location,
     notes,
+    notesHtml,
     onlineMeetingUrl: googleJoinUrlOf(dto) ?? findMeetingLink(`${location}\n${notes}`) ?? '',
     isAllDay: typeof dto.start?.date === 'string',
     start: googleTimeOf(dto.start),
