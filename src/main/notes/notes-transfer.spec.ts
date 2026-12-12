@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EventPublisher } from '../ipc/event-publisher';
 import { OrbitEvents } from '../events/orbit-events';
 import { NoteExporter } from './export/note-exporter';
+import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { NotesNotifier } from './notes-notifier';
@@ -71,6 +72,7 @@ describe('NotesTransfer', (): void => {
       dialogs,
       bed.files,
       new NoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
+      new EvernoteImporter(bed.files, bed.notes, bed.notebooks, bed.attachments, bed.clock),
       new NoteExporter(bed.files, bed.notes, bed.notebooks, bed.attachments, new NoteMarkdown(), printer),
       new ZipArchive(bed.files),
       bed.service,

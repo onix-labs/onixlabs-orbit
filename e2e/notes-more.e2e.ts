@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,7 +7,8 @@ import { expect, test } from '@playwright/test';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
-// Notes beyond writing (#72): a note saved as a PDF, templates, and the daily note.
+// Notes beyond writing (#72): a note saved as a PDF, templates, the daily note, and an Evernote
+// export brought in.
 
 test('saves a note as a PDF', async (): Promise<void> => {
   const folder: string = await mkdtemp(join(tmpdir(), 'orbit-notes-pdf-'));
@@ -69,5 +70,33 @@ test('opens today’s note from the menu, made once from the daily log', async (
     await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Today\n\nWrote the release notes');
   } finally {
     await orbit.dispose();
+  }
+});
+
+test('imports an Evernote export as a notebook', async (): Promise<void> => {
+  const folder: string = await mkdtemp(join(tmpdir(), 'orbit-notes-enex-'));
+  const file: string = join(folder, 'Recipes.enex');
+  await writeFile(
+    file,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">
+<en-export><note><title>Pancakes</title><created>20250301T081500Z</created><tag>breakfast</tag>
+<content><![CDATA[<?xml version="1.0" encoding="UTF-8"?><en-note><div>Flour, eggs, milk.</div>
+<div><en-todo checked="true"/>Buy eggs</div></en-note>]]></content></note></en-export>`,
+  );
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-notes').click();
+    await new OrbitUi(orbit).chooseInFileDialogs(file);
+    await orbit.window.getByTestId('notes-transfer').click();
+    await orbit.window.getByRole('menuitem', { name: 'Import from Evernote…' }).click();
+    await expect(orbit.window.getByText('Imported 1 notes into 1 notebooks.')).toBeVisible();
+    await orbit.window.getByTestId('notebook-Recipes').click();
+    await orbit.window.getByTestId('note-Pancakes').click();
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue('Flour, eggs, milk.\n\n- [x] Buy eggs\n');
+    await expect(orbit.window.getByTestId('tag-breakfast')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+    await rm(folder, { recursive: true, force: true });
   }
 });

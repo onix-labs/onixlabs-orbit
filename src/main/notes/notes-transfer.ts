@@ -13,6 +13,7 @@ import type { NoteExporter } from './export/note-exporter';
 import { safeFileName } from './export/safe-file-name';
 import type { FileEntry } from './files/file-entry';
 import type { NoteFiles } from './files/note-files';
+import type { EvernoteImporter } from './import/evernote/evernote-importer';
 import type { NoteImporter } from './import/note-importer';
 import type { ZipArchive } from './import/zip-archive';
 import { NotesError } from './notes-error';
@@ -29,6 +30,7 @@ export class NotesTransfer {
     private readonly dialogs: NotesDialogs,
     private readonly files: NoteFiles,
     private readonly importer: NoteImporter,
+    private readonly evernote: EvernoteImporter,
     private readonly exporter: NoteExporter,
     private readonly archives: ZipArchive,
     private readonly service: NotesService,
@@ -37,6 +39,9 @@ export class NotesTransfer {
   ) {}
 
   public async importNotes(source: ImportSource, senderId: number): Promise<ImportResult | undefined> {
+    if (source === ImportSource.Evernote) {
+      return this.importEvernote(senderId);
+    }
     const chosen: string | undefined =
       source === ImportSource.Notion
         ? await this.dialogs.chooseNotionExport(senderId)
@@ -83,6 +88,18 @@ export class NotesTransfer {
       throw new NotesError('There is no such note.');
     }
     return note;
+  }
+
+  private async importEvernote(senderId: number): Promise<ImportResult | undefined> {
+    const chosen: ReadonlyArray<string> | undefined = await this.dialogs.chooseEvernoteExports(senderId);
+    if (chosen === undefined) {
+      return undefined;
+    }
+    const result: ImportResult = await this.service.serially(async (): Promise<ImportResult> =>
+      this.evernote.importFiles(chosen),
+    );
+    this.notifier.changed(undefined);
+    return result;
   }
 
   private async importArchive(archive: string): Promise<ImportResult> {

@@ -36,6 +36,20 @@ export class ElectronNotesDialogs extends NotesDialogs {
     });
   }
 
+  public async chooseEvernoteExports(senderId: number): Promise<ReadonlyArray<string> | undefined> {
+    const options: OpenDialogOptions = {
+      title: 'Import from Evernote',
+      buttonLabel: 'Import',
+      message: 'Choose one or more .enex files exported from Evernote. Each becomes a notebook.',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Evernote export', extensions: ['enex'] }],
+    };
+    const window: BrowserWindow | undefined = this.windowOf(senderId);
+    const result: OpenDialogReturnValue =
+      window === undefined ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(window, options);
+    return result.canceled || result.filePaths.length === 0 ? undefined : result.filePaths;
+  }
+
   public async chooseExportFolder(senderId: number): Promise<string | undefined> {
     return this.open(senderId, {
       title: 'Export notes',

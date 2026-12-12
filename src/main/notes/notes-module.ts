@@ -19,6 +19,7 @@ import { ElectronAttachmentChooser } from './attachments/electron-attachment-cho
 import { ElectronNotesDialogs } from './dialogs/electron-notes-dialogs';
 import { NoteExporter } from './export/note-exporter';
 import { NodeNoteFiles } from './files/node-note-files';
+import { EvernoteImporter } from './import/evernote/evernote-importer';
 import { NoteImporter } from './import/note-importer';
 import { ZipArchive } from './import/zip-archive';
 import { notesMigrations } from './notes-migrations';
@@ -81,6 +82,7 @@ export class NotesModule extends FeatureModule {
       dialogs,
       files,
       new NoteImporter(files, notes, notebooks, attachments, clock),
+      new EvernoteImporter(files, notes, notebooks, attachments, clock),
       new NoteExporter(
         files,
         notes,

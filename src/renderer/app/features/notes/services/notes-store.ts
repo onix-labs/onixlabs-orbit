@@ -457,7 +457,11 @@ export class NotesStore {
         return;
       }
       const skipped: string =
-        result.skipped.length === 0 ? '' : ` ${String(result.skipped.length)} files were left out.`;
+        result.skipped.length === 0
+          ? ''
+          : result.skipped.length === 1
+            ? ' 1 thing was left out.'
+            : ` ${String(result.skipped.length)} things were left out.`;
       this.toasts.show(
         `Imported ${String(result.notes)} notes into ${String(result.notebooks)} notebooks.${skipped}`,
         Intent.Success,

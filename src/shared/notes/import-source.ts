@@ -6,4 +6,6 @@ export enum ImportSource {
   Folder = 'folder',
   /** A Notion "Markdown & CSV" export: the .zip Notion sends, or the folder it unzips to. */
   Notion = 'notion',
+  /** One or more Evernote exports (`.enex` files); each becomes a notebook. */
+  Evernote = 'evernote',
 }

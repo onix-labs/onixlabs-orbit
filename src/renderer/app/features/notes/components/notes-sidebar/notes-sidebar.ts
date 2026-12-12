@@ -175,6 +175,10 @@ export class NotesSidebar implements OnInit {
     await this.store.importNotes(ImportSource.Notion);
   }
 
+  protected async importEvernote(): Promise<void> {
+    await this.store.importNotes(ImportSource.Evernote);
+  }
+
   protected isNotebook(id: NotebookId): boolean {
     return this.filter().notebookId === id;
   }

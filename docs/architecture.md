@@ -607,8 +607,9 @@ a file chooser the main process shows) is kept the same way, up to 25 MiB each, 
 chip opens a copy (in a folder of Orbit's own, marked as from the internet) in its default app, or
 a PDF in the sandboxed PDF window mail uses (`src/main/files/`); a file that could run programs, or
 whose content isn't what its name says, asks first, judged as mail's attachments and downloads are.
-The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
-folder); export notebooks, everything, or one note as Markdown, HTML or PDF, and print a note (both
+The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, a Notion export (.zip or
+folder), or Evernote exports (`.enex`, read a note at a time and parsed without expanding any entity
+the file declares; every attached file kept, encrypted text left out and listed); export notebooks, everything, or one note as Markdown, HTML or PDF, and print a note (both
 laid out from the exported HTML page in a hidden window that runs no script, `ElectronNotePrinter`).
 Templates (migration 503, `NoteTemplates`) start a note from a saved shape (meeting notes and a
 daily log come with Orbit), with `{{date}}`, `{{today}}` and `{{time}}` filled in on this computer's
