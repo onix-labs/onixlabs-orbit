@@ -9,6 +9,7 @@ import { parseInstant } from '../time/parse-instant';
 import { startOfDay } from '../time/start-of-day';
 import { civilDateOf } from '../time/civil-date-of';
 import { candidateDates } from './candidate-dates';
+import { periodsBefore } from './periods-before';
 import type { RecurrenceExpansion } from './recurrence-expansion';
 
 /** A runaway rule (every day for a thousand years) stops here. */
@@ -85,6 +86,13 @@ function ruleStarts(expansion: RecurrenceExpansion): ReadonlyArray<string> {
 
   const untilDay: CivilDate | undefined =
     untilDate ?? (untilInstant === undefined ? undefined : civilDateOf(untilInstant, timeZone));
+  // A date whose occurrence ends days before the window can be counted without placing it in a
+  // zone, which is most of the work for a long-running series; two days' margin covers any offset.
+  const spanDays: number = isAllDay ? expansion.length : Math.ceil(expansion.length / 86_400_000);
+  const earliestDay: CivilDate = addDays(
+    civilDateOf(expansion.windowStart, isAllDay ? expansion.viewTimeZone : timeZone),
+    -2,
+  );
 
   // Takes one date of the series; answers false once the series or the window has ended.
   const accept: (date: CivilDate) => boolean = (date: CivilDate): boolean => {
@@ -96,6 +104,13 @@ function ruleStarts(expansion: RecurrenceExpansion): ReadonlyArray<string> {
       return true;
     }
     seen.add(key);
+    if (compareCivilDates(addDays(date, spanDays), earliestDay) < 0) {
+      if (untilDay !== undefined && compareCivilDates(date, untilDay) > 0) {
+        return false;
+      }
+      produced++;
+      return true;
+    }
     const start: number = isAllDay
       ? startOfDay(date, expansion.viewTimeZone)
       : instantFromZoned(
@@ -125,8 +140,10 @@ function ruleStarts(expansion: RecurrenceExpansion): ReadonlyArray<string> {
   if (!accept(first)) {
     return starts;
   }
+  // Without a COUNT, the periods wholly before the window need not be visited at all.
+  const skipped: number = rule.count === undefined ? periodsBefore(rule, first, earliestDay, spanDays) : 0;
   // Periods that produce nothing (the 31st of a short month) still move the series on, up to the cap.
-  for (let index: number = 0; index < maximumPeriods; index++) {
+  for (let index: number = skipped; index < maximumPeriods; index++) {
     const dates: ReadonlyArray<CivilDate> = candidateDates(rule, first, index);
     for (const date of dates) {
       if (compareCivilDates(date, first) <= 0) {
