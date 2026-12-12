@@ -16,4 +16,5 @@ export const chatMessageSchema: ZodType<ChatMessage> = z.object({
   toolResults: z.array(chatToolResultSchema),
   replay: z.union([z.object({ kind: z.enum(AiProviderKind), content: z.string() }), z.undefined()]),
   at: z.string(),
+  incomplete: z.boolean().optional(),
 });

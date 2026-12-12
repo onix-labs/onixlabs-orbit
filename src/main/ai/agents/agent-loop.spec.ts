@@ -1,4 +1,5 @@
 import { ActivityDecision } from '@shared/ai/activity-decision';
+import type { AgentEvent } from '@shared/ai/agent-event';
 import type { ActivityEntry } from '@shared/ai/activity-entry';
 import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import { ActionPolicy } from '@shared/ai/action-policy';
@@ -13,13 +14,39 @@ import type { Suggestion } from '@shared/ai/suggestion';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { ModelProvider } from '../providers/model-provider';
 import type { ModelRequest } from '../providers/model-request';
+import type { ModelStreamEvent } from '../providers/model-stream-event';
+import { ModelStreamEventKind } from '../providers/model-stream-event-kind';
+import { ProviderError } from '../providers/provider-error';
 import type { ModelTool } from '../providers/model-tool';
 import { AiTestBed } from '../testing/ai-test-bed';
 import { ScriptedModelProvider } from '../testing/scripted-model-provider';
 import { scriptedCall } from '../testing/scripted-call';
 import { scriptedText } from '../testing/scripted-text';
 import { AgentRunMode } from './agent-run-mode';
+
+// Says something, then fails (or is stopped) before the answer is finished.
+class FailingProvider extends ModelProvider {
+  public constructor(
+    private readonly text: string,
+    private readonly error: Error,
+    private readonly controller?: AbortController,
+  ) {
+    super();
+  }
+
+  public async *stream(_request: ModelRequest, _signal: AbortSignal): AsyncGenerator<ModelStreamEvent> {
+    await Promise.resolve();
+    yield { kind: ModelStreamEventKind.Text, text: this.text };
+    this.controller?.abort();
+    throw this.error;
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve([]);
+  }
+}
 
 describe('AgentLoop', (): void => {
   let bed: AiTestBed;
@@ -252,6 +279,57 @@ describe('AgentLoop', (): void => {
     );
     await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.StepLimit);
     expect(provider.requests).toHaveLength(4);
+  });
+
+  it('picks up after the step cap when run again, and finishes', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Loop');
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([
+      ...[1, 2, 3, 4, 5].map((step: number) => scriptedCall(`call-${String(step)}`, 'mail.read-message', { id: 'm1' })),
+      scriptedText('All read.'),
+    ]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.StepLimit);
+    const finished: AgentEvent | undefined = bed.notifier.events.at(-1);
+    expect(finished).toMatchObject({ kind: AgentEventKind.RunFinished, finish: RunFinishReason.StepLimit });
+    expect((await bed.conversations.messages(id)).at(-1)?.role).toBe(ChatRole.Tool);
+
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    expect(messages.filter((message: ChatMessage): boolean => message.role === ChatRole.User)).toHaveLength(1);
+    expect(messages.at(-1)?.text).toBe('All read.');
+  });
+
+  it('keeps the part of an answer that arrived before a failure, marked as cut short', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Tell me a story');
+    const failing: FailingProvider = new FailingProvider('Once upon', new ProviderError('Boom', 500));
+    await expect(bed.run(id, failing, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Failed);
+
+    const messages: ReadonlyArray<ChatMessage> = await bed.conversations.messages(id);
+    expect(messages.at(-1)).toMatchObject({ role: ChatRole.Assistant, text: 'Once upon', incomplete: true });
+    expect(bed.notifier.events.at(-1)).toMatchObject({
+      kind: AgentEventKind.RunFinished,
+      finish: RunFinishReason.Failed,
+      text: 'The AI service is having trouble. Try again in a moment.',
+    });
+  });
+
+  it('keeps a stopped answer, and never sends a cut-short answer back to the model', async (): Promise<void> => {
+    const id: ConversationId = await bed.conversation('Tell me a story');
+    const controller: AbortController = new AbortController();
+    const stopping: FailingProvider = new FailingProvider(
+      'Once upon',
+      new DOMException('The run was stopped.', 'AbortError'),
+      controller,
+    );
+    await expect(bed.run(id, stopping, AgentRunMode.Chat, controller.signal)).resolves.toBe(RunFinishReason.Stopped);
+    expect((await bed.conversations.messages(id)).at(-1)).toMatchObject({ text: 'Once upon', incomplete: true });
+
+    const provider: ScriptedModelProvider = new ScriptedModelProvider([scriptedText('Once upon a time.')]);
+    await expect(bed.run(id, provider, AgentRunMode.Chat)).resolves.toBe(RunFinishReason.Completed);
+
+    expect(provider.requests[0]?.messages.map((message: ChatMessage): string => message.text)).toEqual([
+      'Tell me a story',
+    ]);
   });
 
   it('records usage per agent and model, with an estimated cost', async (): Promise<void> => {

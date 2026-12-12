@@ -14,4 +14,9 @@ export interface ChatMessage {
   readonly toolResults: ReadonlyArray<ChatToolResult>;
   readonly replay: ChatReplay | undefined;
   readonly at: string;
+  /**
+   * Set on an answer cut short when the run failed or was stopped: what had arrived is kept for the
+   * user, but it is never sent back to the model.
+   */
+  readonly incomplete?: boolean | undefined;
 }
