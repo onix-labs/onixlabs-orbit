@@ -10,6 +10,6 @@ export const todoSyncResultSchema: ZodType<TodoSyncResult> = z.strictObject({
   listId: todoListIdSchema,
   pulled: z.int().min(0),
   pushed: z.int().min(0),
-  archived: z.int().min(0),
+  deleted: z.int().min(0),
   syncedAt: z.iso.datetime({ offset: true }),
 });

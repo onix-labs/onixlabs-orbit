@@ -31,9 +31,10 @@ import type { JxaRunner } from './jxa-runner';
 import { remindersScripts } from './reminders-scripts';
 
 /**
- * Apple Reminders on this Mac, through JavaScript for Automation. Experimental: Apple offers no
- * other way in from an app like Orbit, macOS asks the user once to allow it, and the scripting
- * dictionary has no repeats, steps or tags. Lists reach the user's iPhone through iCloud.
+ * Apple Reminders on this Mac, through JavaScript for Automation. Experimental: the scripting route
+ * needs no signed helper, but macOS asks the user once to allow it, and Reminders' scripting
+ * dictionary has no repeats, subtasks or tags (only EventKit, from a signed native helper, reaches
+ * those). Lists reach the user's iPhone through iCloud.
  */
 export class AppleRemindersProvider extends TodoSyncProvider {
   public readonly service: TodoSyncService = TodoSyncService.AppleReminders;
@@ -49,6 +50,9 @@ export class AppleRemindersProvider extends TodoSyncProvider {
     TodoField.Flagged,
     TodoField.Completed,
   ]);
+  public readonly limits: string =
+    'Repeats, steps, tags, start dates and sections stay in Orbit: Reminders can’t be given them from ' +
+    'another app this way. A repeating to-do goes to Reminders once, and Orbit makes the next one.';
   public readonly managesRepeats: boolean = false;
 
   public constructor(
@@ -65,7 +69,7 @@ export class AppleRemindersProvider extends TodoSyncProvider {
         ? {
             isAvailable: true,
             accounts: [],
-            note: 'Experimental. macOS asks once for permission to control Reminders. Repeats, steps and tags stay in Orbit.',
+            note: 'Experimental. macOS asks once for permission to control Reminders.',
           }
         : { isAvailable: false, accounts: [], note: 'Apple Reminders can only be linked on a Mac.' },
     );
@@ -89,6 +93,14 @@ export class AppleRemindersProvider extends TodoSyncProvider {
       throw new TodoSyncError('The Apple Reminders list is gone. Unlink this list, or move it to another service.');
     }
     const previous: ApplePullToken | undefined = this.readToken(token);
+    if (
+      output.reminders.length === 0 &&
+      previous !== undefined &&
+      previous.ids.length > 1 &&
+      previous.isEmptyUnconfirmed !== true
+    ) {
+      return { changed: [], deletedIds: [], nextToken: JSON.stringify({ ...previous, isEmptyUnconfirmed: true }) };
+    }
     const seen: ReadonlySet<string> = new Set<string>(previous?.ids ?? []);
     const current: ReadonlySet<string> = new Set<string>(
       output.reminders.map((reminder: AppleReminder): string => reminder.id),
@@ -105,17 +117,23 @@ export class AppleRemindersProvider extends TodoSyncProvider {
     return {
       changed,
       deletedIds: [...seen].filter((id: string): boolean => !current.has(id)),
+      presentIds: [...current],
       nextToken: JSON.stringify({ pulledAt, ids: [...current] }),
     };
   }
 
   public async create(target: RemoteListTarget, todo: Todo): Promise<string> {
-    const output: AppleWriteOutput = await this.write(target, undefined, todo);
+    const output: AppleWriteOutput = await this.write(target, undefined, todo, this.fields);
     return output.id;
   }
 
-  public async update(target: RemoteListTarget, remoteId: string, todo: Todo): Promise<void> {
-    const output: AppleWriteOutput = await this.write(target, remoteId, todo);
+  public async update(
+    target: RemoteListTarget,
+    remoteId: string,
+    todo: Todo,
+    changed: ReadonlySet<TodoField>,
+  ): Promise<void> {
+    const output: AppleWriteOutput = await this.write(target, remoteId, todo, changed);
     if (output.missing) {
       throw new RemoteTodoMissingError(remoteId);
     }
@@ -133,27 +151,47 @@ export class AppleRemindersProvider extends TodoSyncProvider {
     await this.run(remindersScripts.removeList, { listId: target.remoteListId }, appleWriteOutputSchema);
   }
 
-  private async write(target: RemoteListTarget, remoteId: string | undefined, todo: Todo): Promise<AppleWriteOutput> {
-    const timed: TodoDue | undefined = todo.due?.time === undefined ? undefined : todo.due;
+  private async write(
+    target: RemoteListTarget,
+    remoteId: string | undefined,
+    todo: Todo,
+    fields: ReadonlySet<TodoField>,
+  ): Promise<AppleWriteOutput> {
     return this.run(
       remindersScripts.write,
-      {
-        listId: target.remoteListId,
-        reminderId: remoteId ?? null,
-        fields: {
-          name: todo.title,
-          body: todo.notes,
-          priority: this.toApplePriority(todo.priority),
-          allDayDueDate: todo.due !== undefined && todo.due.time === undefined ? todo.due.date : null,
-          dueDate:
-            timed?.time === undefined ? null : zonedTimeToInstant(timed.date, timed.time, timed.timeZone).toISOString(),
-          remindMeDate: todo.reminderAt ?? null,
-          completed: todo.completedAt !== undefined,
-          flagged: todo.isFlagged,
-        },
-      },
+      { listId: target.remoteListId, reminderId: remoteId ?? null, fields: this.toAppleFields(todo, fields) },
       appleWriteOutputSchema,
     );
+  }
+
+  /** The reminder's properties for the fields asked for; the script sets only these. */
+  private toAppleFields(todo: Todo, fields: ReadonlySet<TodoField>): Readonly<Record<string, unknown>> {
+    const timed: TodoDue | undefined = todo.due?.time === undefined ? undefined : todo.due;
+    const properties: Record<string, unknown> = {};
+    if (fields.has(TodoField.Title)) {
+      properties['name'] = todo.title;
+    }
+    if (fields.has(TodoField.Notes)) {
+      properties['body'] = todo.notes;
+    }
+    if (fields.has(TodoField.Priority)) {
+      properties['priority'] = this.toApplePriority(todo.priority);
+    }
+    if (fields.has(TodoField.Due)) {
+      properties['allDayDueDate'] = todo.due !== undefined && todo.due.time === undefined ? todo.due.date : null;
+      properties['dueDate'] =
+        timed?.time === undefined ? null : zonedTimeToInstant(timed.date, timed.time, timed.timeZone).toISOString();
+    }
+    if (fields.has(TodoField.Reminder)) {
+      properties['remindMeDate'] = todo.reminderAt ?? null;
+    }
+    if (fields.has(TodoField.Completed)) {
+      properties['completed'] = todo.completedAt !== undefined;
+    }
+    if (fields.has(TodoField.Flagged)) {
+      properties['flagged'] = todo.isFlagged;
+    }
+    return properties;
   }
 
   private toRemote(reminder: AppleReminder, pulledAt: string): RemoteTodo {

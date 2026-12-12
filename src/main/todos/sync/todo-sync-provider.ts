@@ -20,6 +20,8 @@ export abstract class TodoSyncProvider {
   public abstract readonly needsAccount: boolean;
   /** The fields the service keeps; the rest stay Orbit's alone. */
   public abstract readonly fields: ReadonlySet<TodoField>;
+  /** What stays in Orbit alone, and why, in words the list's settings show. */
+  public abstract readonly limits: string;
   /**
    * Whether the service makes the next occurrence of a repeating to-do itself when one is
    * completed, so Orbit must not make another.
@@ -42,8 +44,18 @@ export abstract class TodoSyncProvider {
   /** @returns Returns the service's id for the new to-do. */
   public abstract create(target: RemoteListTarget, todo: Todo): Promise<string>;
 
-  /** @throws RemoteTodoMissingError when the service no longer has it. */
-  public abstract update(target: RemoteListTarget, remoteId: string, todo: Todo): Promise<void>;
+  /**
+   * Sends the fields Orbit changed, and only those, so nothing else the service holds (formatting
+   * Orbit can't read, a repeat it reads only in part) is written over.
+   * @param changed The fields that differ from what both sides last agreed; never empty.
+   * @throws RemoteTodoMissingError when the service no longer has it.
+   */
+  public abstract update(
+    target: RemoteListTarget,
+    remoteId: string,
+    todo: Todo,
+    changed: ReadonlySet<TodoField>,
+  ): Promise<void>;
 
   /** Deletes the service's copy; one that is already gone is not an error. */
   public abstract delete(target: RemoteListTarget, remoteId: string): Promise<void>;

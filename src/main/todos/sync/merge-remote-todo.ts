@@ -29,7 +29,9 @@ export function mergeRemoteTodo(
   const times: Partial<Record<TodoField, string>> = { ...fieldTimes };
   let isChanged: boolean = false;
   for (const field of fields) {
-    const localTime: string = fieldTimes[field] ?? '';
+    // A field Orbit has no time for (one a newer Orbit started syncing) last changed no later than
+    // the to-do itself did.
+    const localTime: string = fieldTimes[field] ?? local.updatedAt;
     if (remote.updatedAt <= localTime) {
       continue;
     }

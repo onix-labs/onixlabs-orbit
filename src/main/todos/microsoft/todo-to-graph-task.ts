@@ -3,24 +3,51 @@ import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import type { Todo } from '@shared/todos/todo';
 import { weekdayOf } from '@shared/todos/weekday-of';
 
+import { TodoField } from '../todo-field';
+
+const everyField: ReadonlySet<TodoField> = new Set<TodoField>(Object.values(TodoField));
+
 /**
- * Writes an Orbit to-do as the body of a Graph task request. Only the fields To Do keeps are sent;
- * Orbit's flag becomes To Do's "Important".
+ * Writes an Orbit to-do as the body of a Graph task request. Only the fields To Do keeps are sent,
+ * and of those only the ones asked for, so a change to one never writes over another (To Do's own
+ * formatting of the notes, say). Orbit's flag becomes To Do's "Important"; steps go on their own,
+ * as checklist items.
  * @param todo The to-do.
+ * @param fields The fields to send; every one for a new task.
  * @returns Returns the request body.
  */
-export function todoToGraphTask(todo: Todo): Readonly<Record<string, unknown>> {
-  return {
-    title: todo.title,
-    body: { content: todo.notes, contentType: 'text' },
-    importance: todo.isFlagged ? 'high' : 'normal',
-    status: todo.completedAt === undefined ? 'notStarted' : 'completed',
-    dueDateTime: todo.due === undefined ? null : { dateTime: `${todo.due.date}T00:00:00.0000000`, timeZone: 'UTC' },
-    isReminderOn: todo.reminderAt !== undefined,
-    reminderDateTime: todo.reminderAt === undefined ? null : { dateTime: utc(todo.reminderAt), timeZone: 'UTC' },
-    recurrence: recurrenceOf(todo),
-    categories: todo.tags,
-  };
+export function todoToGraphTask(
+  todo: Todo,
+  fields: ReadonlySet<TodoField> = everyField,
+): Readonly<Record<string, unknown>> {
+  const body: Record<string, unknown> = {};
+  if (fields.has(TodoField.Title)) {
+    body['title'] = todo.title;
+  }
+  if (fields.has(TodoField.Notes)) {
+    body['body'] = { content: todo.notes, contentType: 'text' };
+  }
+  if (fields.has(TodoField.Flagged)) {
+    body['importance'] = todo.isFlagged ? 'high' : 'normal';
+  }
+  if (fields.has(TodoField.Completed)) {
+    body['status'] = todo.completedAt === undefined ? 'notStarted' : 'completed';
+  }
+  // A repeat hangs off the due day, so either one changing sends both.
+  if (fields.has(TodoField.Due) || fields.has(TodoField.Repeat)) {
+    body['dueDateTime'] =
+      todo.due === undefined ? null : { dateTime: `${todo.due.date}T00:00:00.0000000`, timeZone: 'UTC' };
+    body['recurrence'] = recurrenceOf(todo);
+  }
+  if (fields.has(TodoField.Reminder)) {
+    body['isReminderOn'] = todo.reminderAt !== undefined;
+    body['reminderDateTime'] =
+      todo.reminderAt === undefined ? null : { dateTime: utc(todo.reminderAt), timeZone: 'UTC' };
+  }
+  if (fields.has(TodoField.Tags)) {
+    body['categories'] = todo.tags;
+  }
+  return body;
 }
 
 function utc(instant: string): string {
