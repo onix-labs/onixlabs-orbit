@@ -1,6 +1,7 @@
 import { addDays } from './add-days';
 import { addMonths } from './add-months';
 import { localDateOf } from './local-date-of';
+import { normaliseListName } from './normalise-list-name';
 import type { QuickAddReminder } from './quick-add-reminder';
 import { QuickAddReminderKind } from './quick-add-reminder-kind';
 import type { QuickAddResult } from './quick-add-result';
@@ -115,14 +116,16 @@ const weekdaysMondayToFriday: ReadonlyArray<Weekday> = [
  * Reads a quick-add line such as "Call mum tomorrow 5pm !high #family" or "Bins out every monday":
  * the words it understands become the due day and time, the repeat, the priority (`!high`,
  * `!medium`, `!low`), the flag (`!flag`), tags (`#tag`) and a reminder ("remind me at 4", "remind me
- * 1 hour before", "remind me in 20 minutes", "no reminder"); the rest is the title. Days are read the
- * British way (25/12 is Christmas).
+ * 1 hour before", "remind me in 20 minutes", "no reminder") and the list (`/Work`, or
+ * `/Shopping list` for a name of more than one word); the rest is the title. A slash naming no list
+ * stays in the title. Days are read the British way (25/12 is Christmas).
  * @param text What the user typed.
  * @param now The current instant, for "today" and "tomorrow".
+ * @param listNames Every list's name, for the `/list` token.
  * @returns Returns what it understood.
  */
-export function parseQuickAdd(text: string, now: Date): QuickAddResult {
-  return new QuickAddParser(text, now).parse();
+export function parseQuickAdd(text: string, now: Date, listNames: ReadonlyArray<string> = []): QuickAddResult {
+  return new QuickAddParser(text, now, listNames).parse();
 }
 
 /** One pass over the words of a line. Kept private: {@link parseQuickAdd} is the way in. */
@@ -138,10 +141,12 @@ class QuickAddParser {
   private priority: TodoPriority | undefined = undefined;
   private isFlagged: boolean = false;
   private reminder: QuickAddReminder | undefined = undefined;
+  private list: string | undefined = undefined;
 
   public constructor(
     private readonly text: string,
     private readonly now: Date,
+    private readonly listNames: ReadonlyArray<string>,
   ) {
     this.words = text.trim().split(/\s+/).filter(Boolean);
     this.lower = this.words.map((word: string): string => word.toLocaleLowerCase().replace(/[.,;]+$/, ''));
@@ -169,6 +174,7 @@ class QuickAddParser {
       isFlagged: this.isFlagged,
       tags: this.tags,
       reminder: this.reminder,
+      list: this.list,
     };
   }
 
@@ -180,6 +186,10 @@ class QuickAddParser {
         this.tags.push(tag[1]);
       }
       return 1;
+    }
+    const list: number = this.matchList(index);
+    if (list > 0) {
+      return list;
     }
     const reminder: number = this.matchReminder(index);
     if (reminder > 0) {
@@ -200,6 +210,37 @@ class QuickAddParser {
       this.dropFiller();
     }
     return consumed;
+  }
+
+  /**
+   * `/Work`, `/shopping-list`, or `/Shopping list` over two words: the most words that name a list
+   * win, so "Shopping list" beats "Shopping".
+   */
+  private matchList(index: number): number {
+    const first: string = this.words[index] ?? '';
+    if (!first.startsWith('/') || first.length < 2) {
+      return 0;
+    }
+    // Built backwards so that of two lists named alike, the first is the one meant.
+    const names: Map<string, string> = new Map<string, string>(
+      [...this.listNames].reverse().map((name: string): [string, string] => [normaliseListName(name), name]),
+    );
+    const longest: number = Math.max(0, ...[...names.keys()].map((name: string): number => name.split(' ').length));
+    for (let count: number = Math.min(longest, this.words.length - index); count >= 1; count--) {
+      const typed: string = normaliseListName(
+        this.words
+          .slice(index, index + count)
+          .join(' ')
+          .slice(1)
+          .replace(/[.,;]+$/, ''),
+      );
+      const name: string | undefined = typed === '' ? undefined : names.get(typed);
+      if (name !== undefined) {
+        this.list = name;
+        return count;
+      }
+    }
+    return 0;
   }
 
   private matchRepeat(index: number): number {

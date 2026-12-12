@@ -82,6 +82,12 @@ describe('TodosStore', (): void => {
     expect(store.openTodos().at(-1)?.title).toBe('Send slides');
   });
 
+  it('quick-adds into the list a /list token names, wherever it was typed', async (): Promise<void> => {
+    const shopping: TodoListSummary | undefined = store.lists()[1];
+    const todo: Todo | undefined = await store.quickAdd('Eggs /shopping tomorrow');
+    expect(todo).toMatchObject({ title: 'Eggs', listId: shopping?.id });
+  });
+
   it('reminds at a quick-added due time by default, or as the line says', async (): Promise<void> => {
     const timed: Todo | undefined = await store.quickAdd('Call mum tomorrow 5pm');
     expect(new Date(timed?.reminderAt ?? '').getHours()).toBe(17);

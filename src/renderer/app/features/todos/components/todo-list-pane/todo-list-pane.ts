@@ -32,6 +32,7 @@ import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { describeRepeat } from '@shared/todos/describe-repeat';
+import type { ListSuggestion } from '@shared/todos/list-suggestion';
 import { parseQuickAdd } from '@shared/todos/parse-quick-add';
 import type { QuickAddResult } from '@shared/todos/quick-add-result';
 import type { Todo } from '@shared/todos/todo';
@@ -39,6 +40,7 @@ import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import { suggestLists } from '@shared/todos/suggest-lists';
 import { TodoPriority } from '@shared/todos/todo-priority';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
@@ -111,6 +113,11 @@ export class TodoListPane {
   );
   /** What quick add has understood so far, shown as chips under the field. */
   protected readonly preview: Signal<ReadonlyArray<string>>;
+  /** The lists that could finish a `/list` being typed; Tab takes the first. */
+  protected readonly suggestions: Signal<ReadonlyArray<ListSuggestion>>;
+  private readonly listNames: Signal<ReadonlyArray<string>> = computed<ReadonlyArray<string>>(
+    (): ReadonlyArray<string> => this.lists().map((list: TodoListSummary): string => list.name),
+  );
 
   private readonly quickAddField: Signal<ElementRef<HTMLElement>> = viewChild.required('quickAdd', {
     read: ElementRef<HTMLElement>,
@@ -126,6 +133,9 @@ export class TodoListPane {
     });
     const text: Signal<string> = toSignal(this.form.controls.text.valueChanges, { initialValue: '' });
     this.preview = computed<ReadonlyArray<string>>((): ReadonlyArray<string> => this.describe(text()));
+    this.suggestions = computed<ReadonlyArray<ListSuggestion>>((): ReadonlyArray<ListSuggestion> =>
+      suggestLists(text(), this.listNames()),
+    );
   }
 
   /** Puts the cursor in quick add (N, ⌘N). */
@@ -144,6 +154,20 @@ export class TodoListPane {
       this.added.emit(text);
     }
     this.form.controls.text.setValue('');
+  }
+
+  protected suggest(suggestion: ListSuggestion): void {
+    this.form.controls.text.setValue(suggestion.text);
+    this.focusQuickAdd();
+  }
+
+  /** Tab finishes a `/list` with the first list offered, and otherwise moves on as usual. */
+  protected completeList(event: Event): void {
+    const first: ListSuggestion | undefined = this.suggestions()[0];
+    if (first !== undefined) {
+      event.preventDefault();
+      this.suggest(first);
+    }
   }
 
   protected search(): void {
@@ -174,8 +198,11 @@ export class TodoListPane {
     if (text.trim() === '') {
       return [];
     }
-    const parsed: QuickAddResult = parseQuickAdd(text, new Date());
+    const parsed: QuickAddResult = parseQuickAdd(text, new Date(), this.listNames());
     const parts: Array<string> = [];
+    if (parsed.list !== undefined) {
+      parts.push(`In ${parsed.list}`);
+    }
     if (parsed.due !== undefined) {
       parts.push(describeDue(parsed.due, this.today()));
     }

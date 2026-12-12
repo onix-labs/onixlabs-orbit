@@ -229,12 +229,19 @@ export class TodosStore {
   }
 
   /**
-   * Adds a to-do from a quick-add line. In a smart list it goes to the first list, due today in
-   * Today and flagged in Flagged, so it shows where it was typed.
+   * Adds a to-do from a quick-add line. A `/list` token chooses the list; otherwise it goes to the
+   * list showing, or in a smart list to the first list, due today in Today and flagged in Flagged,
+   * so it shows where it was typed.
    */
   public async quickAdd(text: string): Promise<Todo | undefined> {
-    const parsed: QuickAddResult = parseQuickAdd(text, new Date());
-    const listId: TodoListId | undefined = this.selectionState().listId ?? this.lists()[0]?.id;
+    const lists: ReadonlyArray<TodoListSummary> = this.lists();
+    const parsed: QuickAddResult = parseQuickAdd(
+      text,
+      new Date(),
+      lists.map((list: TodoListSummary): string => list.name),
+    );
+    const named: TodoListId | undefined = lists.find((list: TodoListSummary): boolean => list.name === parsed.list)?.id;
+    const listId: TodoListId | undefined = named ?? this.selectionState().listId ?? lists[0]?.id;
     if (parsed.title.trim() === '' || listId === undefined) {
       return undefined;
     }

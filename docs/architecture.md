@@ -560,7 +560,8 @@ import as JSON, CSV and Markdown. Alexa lists are closed to outside apps (`docs/
 A to-do given a due time reminds at it by default (Settings › To-dos: at the time, ten minutes
 before, or none; a day's to-do that morning, nine unless changed), and a default reminder follows its
 due day; quick add reads "remind me at 4", "remind me 1 hour before", "remind me in 20 minutes" and
-"no reminder". Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
+"no reminder", and `/Work` (or `/Shopping list`) chooses the list, offered as it is typed (Tab takes
+the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
