@@ -114,6 +114,7 @@ import { SiteIconStore } from './icons/site-icon-store';
 import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
 import { bookmarkUrls } from './bookmarks/bookmark-urls';
 import { BrowserActions } from './actions/browser-actions';
+import { ElectronPagePictureFetcher } from './actions/electron-page-picture-fetcher';
 import { PageHandoff } from './actions/page-handoff';
 import { WindowsActionTarget } from './actions/windows-action-target';
 import { BookmarkFiles } from './bookmarks/bookmark-files';
@@ -433,6 +434,8 @@ export class BrowserModule extends FeatureModule {
     this.sharedSignInWindows.provide(signInWindows);
 
     const popupHosts: PopupHosts = new PopupHosts();
+    // A tab's article, read by its preload: for reader view, and for saving the page to notes.
+    const articles: PageArticleReader = new PageArticleReader(new ElectronPageArticleSender());
     const windows: BrowserWindows = new BrowserWindows({
       windows: context.windows,
       dockedPages: this.dockedPages,
@@ -497,7 +500,7 @@ export class BrowserModule extends FeatureModule {
         context.logger,
       ),
       siteIcons,
-      handoff: new PageHandoff(context.actions),
+      handoff: new PageHandoff(context.actions, articles, new ElectronPagePictureFetcher()),
       homePage: (): string => context.settings.settings.homePage,
       newTabUrl: (): string | undefined =>
         context.settings.settings.newTabShows === NewTabShows.HomePage ? context.settings.settings.homePage : undefined,
@@ -662,7 +665,6 @@ export class BrowserModule extends FeatureModule {
       return Promise.resolve(undefined);
     });
     // Reader view: a tab's article, read by its preload, and whether its page looks like one.
-    const articles: PageArticleReader = new PageArticleReader(new ElectronPageArticleSender());
     context.ipc.listenToPages(pageArticleContract, (answer: PageArticleAnswer, message: PageMessage): void => {
       articles.receive(answer, message);
     });

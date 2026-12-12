@@ -75,7 +75,8 @@ test('shows a to-do due tomorrow on tomorrow, and ticking it there completes it 
     await openCalendarWithTodos(orbit);
     await orbit.window.keyboard.press('d');
     await orbit.window.keyboard.press('ArrowRight');
-    const tomorrow: Locator = orbit.window.getByTestId(`all-day-${dayFromToday(1)}`);
+    await expect(orbit.window.getByTestId(`column-${dayFromToday(1)}`)).toBeVisible();
+    const tomorrow: Locator = orbit.window.getByTestId('all-day-row');
     await expect(tomorrow).toContainText('Send invoice');
 
     await tomorrow.getByRole('checkbox', { name: 'Complete Send invoice' }).click();
@@ -113,7 +114,7 @@ test('moves a to-do to another day, or to a time, by dragging it on the calendar
     await orbit.window.keyboard.press('d');
     await orbit.window.keyboard.press('ArrowRight');
     await orbit.window.keyboard.press('ArrowRight');
-    await expect(orbit.window.getByTestId(`all-day-${dayFromToday(2)}`)).toContainText('Pay rent');
+    await expect(orbit.window.getByTestId('all-day-row')).toContainText('Pay rent');
     await dragTodo(orbit, 'Pay rent', `column-${dayFromToday(2)}`, (10.5 * 60 + 2) / 1440);
     const timed: Locator = orbit.window.getByTestId(`column-${dayFromToday(2)}`).locator('app-todo-chip');
     await expect(timed).toContainText('Pay rent');

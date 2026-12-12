@@ -94,6 +94,8 @@ describe('OpenAiResponsesProvider', (): void => {
       include: ['reasoning.encrypted_content'],
       tools: [{ type: 'function', name: 'todos__create-todo', parameters: { type: 'object' }, strict: false }],
     });
+    // The same instructions always give the same cache key, so one agent's calls share a cache.
+    expect(sent[0]?.body['prompt_cache_key']).toMatch(/^[0-9a-f]{32}$/);
     let replay: ChatReplay | undefined;
     for (const streamed of events) {
       if (streamed.kind === ModelStreamEventKind.Replay) {

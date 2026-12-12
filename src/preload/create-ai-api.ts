@@ -9,6 +9,9 @@ import type { AiConnection } from '@shared/ai/ai-connection';
 import type { ApprovalAnswer } from '@shared/ai/approval-answer';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ApprovalsChangedListener } from '@shared/ai/approvals-changed-listener';
+import type { BackgroundBudget } from '@shared/ai/background-budget';
+import type { BackgroundBudgetListener } from '@shared/ai/background-budget-listener';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
 import type { ConnectionRequest } from '@shared/ai/connection-request';
 import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { Conversation } from '@shared/ai/conversation';
@@ -36,12 +39,14 @@ import { acceptSuggestionContract } from '@shared/ipc/contracts/accept-suggestio
 import { addAiConnectionContract } from '@shared/ipc/contracts/add-ai-connection-contract';
 import { agentEventContract } from '@shared/ipc/contracts/agent-event-contract';
 import { answerApprovalContract } from '@shared/ipc/contracts/answer-approval-contract';
+import { backgroundBudgetChangedContract } from '@shared/ipc/contracts/background-budget-changed-contract';
 import { approvalsChangedContract } from '@shared/ipc/contracts/approvals-changed-contract';
 import { deleteConversationContract } from '@shared/ipc/contracts/delete-conversation-contract';
 import { deleteOllamaModelContract } from '@shared/ipc/contracts/delete-ollama-model-contract';
 import { dismissSuggestionContract } from '@shared/ipc/contracts/dismiss-suggestion-contract';
 import { exportActivityContract } from '@shared/ipc/contracts/export-activity-contract';
 import { getAiUsageContract } from '@shared/ipc/contracts/get-ai-usage-contract';
+import { getBackgroundBudgetContract } from '@shared/ipc/contracts/get-background-budget-contract';
 import { getConversationContract } from '@shared/ipc/contracts/get-conversation-contract';
 import { getOllamaStatusContract } from '@shared/ipc/contracts/get-ollama-status-contract';
 import { installOllamaContract } from '@shared/ipc/contracts/install-ollama-contract';
@@ -57,7 +62,11 @@ import { pullOllamaModelContract } from '@shared/ipc/contracts/pull-ollama-model
 import { removeAiConnectionContract } from '@shared/ipc/contracts/remove-ai-connection-contract';
 import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract';
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
+import { setBackgroundBudgetContract } from '@shared/ipc/contracts/set-background-budget-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
+import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
+import { branchConversationContract } from '@shared/ipc/contracts/branch-conversation-contract';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import { suggestionsChangedContract } from '@shared/ipc/contracts/suggestions-changed-contract';
 import { testAiConnectionContract } from '@shared/ipc/contracts/test-ai-connection-contract';
 import { updateAgentContract } from '@shared/ipc/contracts/update-agent-contract';
@@ -116,6 +125,11 @@ export function createAiApi(port: IpcRendererPort): AiApi {
   const deleteConversation: Invoker<ConversationRequest, boolean> = createInvoker(port, deleteConversationContract);
   const sendMessage: Invoker<SendMessageRequest, SendMessageResult> = createInvoker(port, sendMessageContract);
   const stopRun: Invoker<ConversationRequest, boolean> = createInvoker(port, stopRunContract);
+  const continueRun: Invoker<ConversationRequest, boolean> = createInvoker(port, continueRunContract);
+  const branchConversation: Invoker<BranchConversationRequest, SendMessageResult> = createInvoker(
+    port,
+    branchConversationContract,
+  );
   const onAgentEvent: Subscriber<AgentEvent> = createSubscriber(port, agentEventContract);
   const listApprovals: Invoker<undefined, ReadonlyArray<ApprovalRequest>> = createInvoker(port, listApprovalsContract);
   const answerApproval: Invoker<ApprovalAnswer, ReadonlyArray<ApprovalRequest>> = createInvoker(
@@ -139,6 +153,18 @@ export function createAiApi(port: IpcRendererPort): AiApi {
   const listActivity: Invoker<ActivityQuery, ReadonlyArray<ActivityEntry>> = createInvoker(port, listActivityContract);
   const exportActivity: Invoker<ExportActivityRequest, boolean> = createInvoker(port, exportActivityContract);
   const getUsage: Invoker<UsageQuery, ReadonlyArray<UsageRow>> = createInvoker(port, getAiUsageContract);
+  const getBackgroundBudget: Invoker<undefined, BackgroundBudgetStatus> = createInvoker(
+    port,
+    getBackgroundBudgetContract,
+  );
+  const setBackgroundBudget: Invoker<BackgroundBudget, BackgroundBudgetStatus> = createInvoker(
+    port,
+    setBackgroundBudgetContract,
+  );
+  const onBackgroundBudgetChanged: Subscriber<BackgroundBudgetStatus> = createSubscriber(
+    port,
+    backgroundBudgetChangedContract,
+  );
   return {
     listConnections: async (): Promise<ReadonlyArray<AiConnection>> => listConnections(undefined),
     addConnection: async (request: AddConnectionRequest): Promise<AiConnection> => addConnection(request),
@@ -161,6 +187,9 @@ export function createAiApi(port: IpcRendererPort): AiApi {
     deleteConversation: async (request: ConversationRequest): Promise<boolean> => deleteConversation(request),
     sendMessage: async (request: SendMessageRequest): Promise<SendMessageResult> => sendMessage(request),
     stopRun: async (request: ConversationRequest): Promise<boolean> => stopRun(request),
+    continueRun: async (request: ConversationRequest): Promise<boolean> => continueRun(request),
+    branchConversation: async (request: BranchConversationRequest): Promise<SendMessageResult> =>
+      branchConversation(request),
     onAgentEvent: (listener: AgentEventListener): Unsubscribe => onAgentEvent(listener),
     listApprovals: async (): Promise<ReadonlyArray<ApprovalRequest>> => listApprovals(undefined),
     answerApproval: async (answer: ApprovalAnswer): Promise<ReadonlyArray<ApprovalRequest>> => answerApproval(answer),
@@ -173,5 +202,9 @@ export function createAiApi(port: IpcRendererPort): AiApi {
     listActivity: async (query: ActivityQuery): Promise<ReadonlyArray<ActivityEntry>> => listActivity(query),
     exportActivity: async (request: ExportActivityRequest): Promise<boolean> => exportActivity(request),
     getUsage: async (query: UsageQuery): Promise<ReadonlyArray<UsageRow>> => getUsage(query),
+    getBackgroundBudget: async (): Promise<BackgroundBudgetStatus> => getBackgroundBudget(undefined),
+    setBackgroundBudget: async (budget: BackgroundBudget): Promise<BackgroundBudgetStatus> =>
+      setBackgroundBudget(budget),
+    onBackgroundBudgetChanged: (listener: BackgroundBudgetListener): Unsubscribe => onBackgroundBudgetChanged(listener),
   };
 }

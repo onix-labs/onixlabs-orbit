@@ -5,14 +5,16 @@ import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import { TimeGridDensity } from '@shared/calendar/models/time-grid-density';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { todoDragType } from '../../layout/todo-drag-type';
 import type { TodoMove } from '../../layout/todo-move';
 import { TimeGrid } from './time-grid';
-import type { TimeGridMove } from './time-grid-move';
+import type { OccurrenceMove } from '../../editing/occurrence-move';
 import type { TimeGridSelection } from './time-grid-selection';
 
 const monday: CivilDate = { year: 2026, month: 11, day: 16 };
@@ -60,8 +62,16 @@ function dropOf(id: string, x: number, y: number): MouseEvent {
   return event;
 }
 
-function pointer(type: string, x: number, y: number): PointerEvent {
-  return new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true, button: 0 });
+function pointer(type: string, x: number, y: number, altKey: boolean = false): PointerEvent {
+  return new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true, button: 0, altKey });
+}
+
+function moves(fixture: ComponentFixture<TimeGrid>): Array<OccurrenceMove> {
+  const seen: Array<OccurrenceMove> = [];
+  fixture.componentInstance.move.subscribe((moved: OccurrenceMove): void => {
+    seen.push(moved);
+  });
+  return seen;
 }
 
 describe('TimeGrid', (): void => {
@@ -90,6 +100,29 @@ describe('TimeGrid', (): void => {
     expect(block?.style.top).toBe('41.6667%');
     expect(block?.getAttribute('aria-label')).toContain('Planning');
     expect(queryByTestId(fixture, 'now-line')?.style.top).toBe('50%');
+  });
+
+  it("shows only the user's hours until a second zone is chosen", async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'second-zone-hours')).toBeUndefined();
+
+    fixture.componentRef.setInput('secondTimeZone', 'Asia/Kolkata');
+    await fixture.whenStable();
+
+    const hours: HTMLElement | undefined = queryByTestId(fixture, 'second-zone-hours');
+    expect(hours?.querySelectorAll('.grid__hour')).toHaveLength(24);
+    expect(hours?.textContent).toContain(':30');
+    expect(queryByTestId(fixture, 'second-zone-name')?.textContent.trim()).not.toBe('');
+    expect(queryByTestId(fixture, 'zone-name')?.textContent.trim()).not.toBe('');
+  });
+
+  it('makes hours shorter or taller as the user chooses', async (): Promise<void> => {
+    const grid: HTMLElement | undefined = queryByTestId(fixture, 'time-grid');
+    expect(grid?.style.getPropertyValue('--grid-hour-height')).toBe('3rem');
+
+    fixture.componentRef.setInput('density', TimeGridDensity.Compact);
+    await fixture.whenStable();
+
+    expect(grid?.style.getPropertyValue('--grid-hour-height')).toBe('2rem');
   });
 
   it('opens an event that is clicked', (): void => {
@@ -128,15 +161,15 @@ describe('TimeGrid', (): void => {
   });
 
   it('moves an event to another day and time', (): void => {
-    const seen: Array<TimeGridMove> = [];
-    fixture.componentInstance.move.subscribe((moved: TimeGridMove): void => {
+    const seen: Array<OccurrenceMove> = [];
+    fixture.componentInstance.move.subscribe((moved: OccurrenceMove): void => {
       seen.push(moved);
     });
     const block: HTMLElement | undefined = queryByTestId(fixture, 'event-event-1');
     block?.dispatchEvent(pointer('pointerdown', 50, 610));
     surface.dispatchEvent(pointer('pointermove', 150, 700));
     surface.dispatchEvent(pointer('pointerup', 150, 700));
-    expect(seen.map((moved: TimeGridMove): string => `${moved.start} ${moved.end}`)).toEqual([
+    expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
       '2026-11-17T11:30:00.000Z 2026-11-17T12:30:00.000Z',
     ]);
   });
@@ -155,33 +188,101 @@ describe('TimeGrid', (): void => {
   });
 
   it('stretches an event from its bottom edge', (): void => {
-    const seen: Array<TimeGridMove> = [];
-    fixture.componentInstance.move.subscribe((moved: TimeGridMove): void => {
+    const seen: Array<OccurrenceMove> = [];
+    fixture.componentInstance.move.subscribe((moved: OccurrenceMove): void => {
       seen.push(moved);
     });
-    const handle: Element | null | undefined = queryByTestId(fixture, 'event-event-1')?.querySelector('[data-resize]');
+    const handle: Element | null | undefined = queryByTestId(fixture, 'event-event-1')?.querySelector(
+      '[data-resize="end"]',
+    );
     handle?.dispatchEvent(pointer('pointerdown', 50, 660));
     surface.dispatchEvent(pointer('pointermove', 50, 720));
     surface.dispatchEvent(pointer('pointerup', 50, 720));
-    expect(seen.map((moved: TimeGridMove): string => `${moved.start} ${moved.end}`)).toEqual([
+    expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
       '2026-11-16T10:00:00.000Z 2026-11-16T12:00:00.000Z',
     ]);
   });
 
+  it('stretches an event from its top edge', (): void => {
+    const seen: Array<OccurrenceMove> = moves(fixture);
+    const handle: Element | null | undefined = queryByTestId(fixture, 'event-event-1')?.querySelector(
+      '[data-resize="start"]',
+    );
+    handle?.dispatchEvent(pointer('pointerdown', 50, 600));
+    surface.dispatchEvent(pointer('pointermove', 50, 540));
+    surface.dispatchEvent(pointer('pointerup', 50, 540));
+
+    expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
+      '2026-11-16T09:00:00.000Z 2026-11-16T11:00:00.000Z',
+    ]);
+  });
+
+  it('moves an event past midnight, drawing where it would go in both days', async (): Promise<void> => {
+    const seen: Array<OccurrenceMove> = moves(fixture);
+    const block: HTMLElement | undefined = queryByTestId(fixture, 'event-event-1');
+    block?.dispatchEvent(pointer('pointerdown', 50, 615));
+    surface.dispatchEvent(pointer('pointermove', 50, 1410));
+    await fixture.whenStable();
+
+    expect(hostElement(fixture).querySelectorAll<HTMLElement>('[data-testid="drag-ghost"]')).toHaveLength(2);
+    surface.dispatchEvent(pointer('pointerup', 50, 1410));
+    expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
+      '2026-11-16T23:15:00.000Z 2026-11-17T00:15:00.000Z',
+    ]);
+  });
+
+  it('drags a copy while ⌥ is held', (): void => {
+    const seen: Array<OccurrenceMove> = moves(fixture);
+    const block: HTMLElement | undefined = queryByTestId(fixture, 'event-event-1');
+    block?.dispatchEvent(pointer('pointerdown', 50, 610, true));
+    surface.dispatchEvent(pointer('pointermove', 50, 730, true));
+    surface.dispatchEvent(pointer('pointerup', 50, 730, true));
+
+    expect(seen.map((moved: OccurrenceMove): boolean => moved.isCopy)).toEqual([true]);
+  });
+
+  it('draws an all-day event over several days as one bar, and drags it along the row', async (): Promise<void> => {
+    fixture.componentRef.setInput('occurrences', [
+      { ...meeting(), isAllDay: true, start: '2026-11-16', end: '2026-11-18', title: 'Conference' },
+    ]);
+    await fixture.whenStable();
+    const row: HTMLElement | undefined = queryByTestId(fixture, 'all-day-row');
+    const bars: NodeListOf<HTMLElement> = hostElement(fixture).querySelectorAll<HTMLElement>(
+      '[data-testid="all-day-event-event-1"]',
+    );
+    expect(bars).toHaveLength(1);
+    expect(bars[0]?.style.gridColumn).toBe('1 / span 2');
+    if (row === undefined) {
+      throw new Error('No all-day row.');
+    }
+    row.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 200, 24);
+    const seen: Array<OccurrenceMove> = moves(fixture);
+    const handle: Element | null | undefined = bars[0]?.querySelector('[data-stretch="start"]');
+    handle?.dispatchEvent(pointer('pointerdown', 10, 10));
+    row.dispatchEvent(pointer('pointermove', 150, 10));
+    row.dispatchEvent(pointer('pointerup', 150, 10));
+
+    expect(seen.map((moved: OccurrenceMove): string => `${moved.start} ${moved.end}`)).toEqual([
+      '2026-11-17 2026-11-18',
+    ]);
+  });
+
   describe('with to-dos', (): void => {
-    let moves: Array<TodoMove>;
+    let todoMoves: Array<TodoMove>;
 
     beforeEach(async (): Promise<void> => {
       fixture.componentRef.setInput('todos', [invoice, rent]);
       await fixture.whenStable();
-      moves = [];
+      todoMoves = [];
       fixture.componentInstance.moveTodo.subscribe((move: TodoMove): void => {
-        moves.push(move);
+        todoMoves.push(move);
       });
     });
 
     it('puts a to-do due on a day in the all-day row, and a timed one at its time', (): void => {
-      expect(queryByTestId(fixture, 'all-day-2026-11-17')?.textContent).toContain('Pay rent');
+      const daily: HTMLElement | undefined = queryByTestId(fixture, 'todo-todo-2');
+      expect(queryByTestId(fixture, 'all-day-row')?.contains(daily ?? null)).toBe(true);
+      expect(daily?.style.gridColumn).toBe('2');
       const timed: HTMLElement | undefined = queryByTestId(fixture, 'todo-todo-1');
       expect(queryByTestId(fixture, 'column-2026-11-16')?.contains(timed ?? null)).toBe(true);
       expect(timed?.style.top).toBe('62.5%');
@@ -199,17 +300,22 @@ describe('TimeGrid', (): void => {
 
     it('makes a to-do dropped among the hours due at that time and day', (): void => {
       surface.dispatchEvent(dropOf('todo-1', 150, 9 * 60 + 35));
-      expect(moves).toEqual([{ todo: invoice, due: { date: '2026-11-17', time: '09:30', timeZone: 'UTC' } }]);
+      expect(todoMoves).toEqual([{ todo: invoice, due: { date: '2026-11-17', time: '09:30', timeZone: 'UTC' } }]);
     });
 
     it('makes a to-do dropped in the all-day row due on that day with no time', (): void => {
-      queryByTestId(fixture, 'all-day-2026-11-16')?.dispatchEvent(dropOf('todo-1', 50, 0));
-      expect(moves).toEqual([{ todo: invoice, due: { date: '2026-11-16' } }]);
+      const allDayRow: HTMLElement | undefined = queryByTestId(fixture, 'all-day-row');
+      if (allDayRow === undefined) {
+        throw new Error('No all-day row.');
+      }
+      allDayRow.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 200, 24);
+      allDayRow.dispatchEvent(dropOf('todo-1', 50, 10));
+      expect(todoMoves).toEqual([{ todo: invoice, due: { date: '2026-11-16' } }]);
     });
 
     it('moves nothing for a drop that carries no to-do of its own', (): void => {
       surface.dispatchEvent(dropOf('todo-elsewhere', 150, 600));
-      expect(moves).toEqual([]);
+      expect(todoMoves).toEqual([]);
     });
   });
 });

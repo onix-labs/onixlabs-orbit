@@ -386,6 +386,27 @@ export class MailCacheStore {
     return this.mapper.toSummaries(rows);
   }
 
+  /**
+   * The messages of an account from one sender that arrived at one moment: how a message is known
+   * again after a move gave it another id.
+   * @param accountId The account.
+   * @param fromAddress The sender's address, in any case.
+   * @param receivedAt When it arrived, as an ISO 8601 date and time.
+   * @returns Returns the messages.
+   */
+  public async findArrived(
+    accountId: AccountId,
+    fromAddress: string,
+    receivedAt: string,
+  ): Promise<ReadonlyArray<MailMessageSummary>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${messageColumns} FROM mail_messages m
+       WHERE m.received_at = ? AND m.account_id = ? AND m.from_address = ? COLLATE NOCASE`,
+      [receivedAt, accountId, fromAddress],
+    );
+    return this.mapper.toSummaries(rows);
+  }
+
   public async getSummary(accountId: AccountId, id: MailMessageId): Promise<MailMessageSummary | undefined> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT ${messageColumns} FROM mail_messages m WHERE m.account_id = ? AND m.id = ?`,

@@ -74,6 +74,20 @@ describe('NoteExporter', (): void => {
     await expect(bed.files.stat(join(bed.folder, 'My note files', image.id))).resolves.toBeDefined();
   });
 
+  it('exports an attached PDF beside the note, and with the notebook', async (): Promise<void> => {
+    const pdf: Attachment = await bed.attachments.addBytes('Plan.pdf', Buffer.from('%PDF-1.4\n'));
+    const note: Note = await bed.service.createNote({ title: 'Plan', body: `[Plan.pdf](attachment:${pdf.id})` });
+    const file: string = join(bed.folder, 'Plan.md');
+
+    const result: ExportResult = await exporter.exportNote(note, file, NoteExportFormat.Markdown);
+
+    expect(result.attachments).toBe(1);
+    await expect(bed.files.readText(file)).resolves.toContain(`[Plan.pdf](Plan%20files/${pdf.id})`);
+    await expect(bed.files.readText(join(bed.folder, 'Plan files', pdf.id))).resolves.toBe('%PDF-1.4\n');
+    const all: ExportResult = await exporter.exportNotes(join(bed.folder, 'out'), undefined);
+    await expect(bed.files.stat(join(all.path, 'attachments', pdf.id))).resolves.toBeDefined();
+  });
+
   it('round-trips through import', async (): Promise<void> => {
     const notebook: Notebook = await bed.service.createNotebook({ name: 'Trip' });
     await bed.service.createNote({ notebookId: notebook.id, title: 'Packing', body: 'Socks', tags: ['travel'] });

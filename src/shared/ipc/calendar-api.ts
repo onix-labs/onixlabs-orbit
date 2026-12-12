@@ -18,11 +18,15 @@ import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
 import type { ImportResult } from '../calendar/requests/import-result';
 import type { MoveTodoRequest } from '../calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '../calendar/requests/occurrence-range-request';
+import type { PrintCalendarRequest } from '../calendar/requests/print-calendar-request';
 import type { ReminderRequest } from '../calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '../calendar/requests/resolve-unsent-request';
 import type { RespondRequest } from '../calendar/requests/respond-request';
 import type { RespondResult } from '../calendar/requests/respond-result';
 import type { SaveEventRequest } from '../calendar/requests/save-event-request';
+import type { SearchEventsRequest } from '../calendar/requests/search-events-request';
+import type { SearchEventsResult } from '../calendar/requests/search-events-result';
+import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
 import type { SubscribeRequest } from '../calendar/requests/subscribe-request';
@@ -67,5 +71,11 @@ export interface CalendarApi {
   completeTodo(request: CalendarTodoRequest): Promise<void>;
   /** Gives a to-do dragged on the calendar its new due day and time, in To-dos. */
   moveTodo(request: MoveTodoRequest): Promise<void>;
+  /** Finds events by their title, location, notes or people, each once, nearest to now first. */
+  searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult>;
+  /** Prints a view through the system's print dialog. */
+  print(request: PrintCalendarRequest): Promise<void>;
+  /** Keeps a view as a PDF where the user chooses. */
+  savePdf(request: PrintCalendarRequest): Promise<SavedPdfResult>;
   onChanged(listener: CalendarChangeListener): Unsubscribe;
 }

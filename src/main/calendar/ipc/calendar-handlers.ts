@@ -18,6 +18,8 @@ import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-uns
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
@@ -41,6 +43,7 @@ import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
 import { calendarSyncNowContract } from '@shared/ipc/contracts/calendar-sync-now-contract';
@@ -74,6 +77,9 @@ export class CalendarHandlers {
       calendarListOccurrencesContract,
       async (request: OccurrenceRangeRequest): Promise<ReadonlyArray<CalendarOccurrence>> =>
         this.service.listOccurrences(Date.parse(request.start), Date.parse(request.end)),
+    );
+    registry.handle(calendarSearchEventsContract, async (request: SearchEventsRequest): Promise<SearchEventsResult> =>
+      this.service.searchEvents(request.text, this.clock.now()),
     );
     registry.handle(calendarListInvitationsContract, async (): Promise<ReadonlyArray<CalendarOccurrence>> =>
       this.service.pendingInvitations(this.clock.now()),

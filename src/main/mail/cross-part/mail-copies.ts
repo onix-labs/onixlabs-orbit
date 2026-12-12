@@ -4,6 +4,7 @@ import { htmlToText } from '@shared/mail/html-to-text';
 import { MailBodyKind } from '@shared/mail/mail-body-kind';
 import type { MailMessage } from '@shared/mail/mail-message';
 import type { MessageRef } from '@shared/mail/message-ref';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 
 import type { ActionRegistry } from '../../actions/action-registry';
 import type { MailService } from '../mail-service';
@@ -20,7 +21,8 @@ const titleLength: number = 200;
 /**
  * Makes a to-do or a note from a message, through the to-dos and notes parts' actions. The text
  * goes in as the user's own copy: it is only ever shown, and an agent reading the note later
- * treats it as untrusted like any note.
+ * treats it as untrusted like any note. A to-do also keeps the message as its source, which opens
+ * it again in Mail.
  */
 export class MailCopies {
   public constructor(
@@ -39,6 +41,14 @@ export class MailCopies {
             .filter((line: string): boolean => line !== '')
             .join('\n\n'),
           tags: ['email'],
+          source: {
+            kind: TodoSourceKind.Mail,
+            accountId: message.accountId,
+            messageId: message.id,
+            subject: message.subject.slice(0, 1000),
+            from: message.from.address.slice(0, 320),
+            receivedAt: message.receivedAt,
+          },
         },
       }),
     );

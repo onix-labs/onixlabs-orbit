@@ -22,4 +22,28 @@ describe('AgentsPage', (): void => {
     const agents: ReadonlyArray<AgentSummary> = await bridge.ai.listAgents();
     expect(agents.find((agent: AgentSummary): boolean => agent.part === OrbitPartName.Mail)?.enabled).toBe(false);
   });
+
+  it('picks a model for background work, only for agents that wake by themselves', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }] });
+    const fixture: ComponentFixture<AgentsPage> = TestBed.createComponent(AgentsPage);
+    await fixture.whenStable();
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'background-model-browser')).toBeUndefined();
+    const select: HTMLSelectElement | null | undefined = queryByTestId(fixture, 'background-model-mail')?.querySelector(
+      'select',
+    );
+    if (select === null || select === undefined) {
+      throw new Error('No model for background work.');
+    }
+    select.value = 'preview';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    const agents: ReadonlyArray<AgentSummary> = await bridge.ai.listAgents();
+    expect(agents.find((agent: AgentSummary): boolean => agent.part === OrbitPartName.Mail)?.backgroundModel).toBe(
+      'preview',
+    );
+  });
 });

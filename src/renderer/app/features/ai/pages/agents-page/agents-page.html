@@ -33,6 +33,16 @@
               [disabled]="agent.connectionId === undefined"
               (valueChange)="chooseModel(agent, $event)"
             />
+            @if (agent.wakesByItself) {
+              <pebble-select
+                label="Model for background work"
+                [options]="backgroundModelOptions(agent)"
+                [value]="agent.backgroundModel ?? ''"
+                [disabled]="agent.connectionId === undefined"
+                (valueChange)="chooseBackgroundModel(agent, $event)"
+                [attr.data-testid]="'background-model-' + agent.part"
+              />
+            }
           </div>
         </div>
       </pebble-card>

@@ -4,11 +4,13 @@ import type { ShownTodo } from '../../layout/shown-todo';
 import type { MonthChip } from './month-chip';
 
 /**
- * A day of the month grid as drawn.
+ * A day of the month view, with the events of that day alone (those over several days are bars).
  */
 export interface MonthDay {
   readonly key: string;
   readonly date: CivilDate;
+  /** Its column in the week, from 1. */
+  readonly column: number;
   readonly label: string;
   readonly ariaLabel: string;
   readonly isInMonth: boolean;

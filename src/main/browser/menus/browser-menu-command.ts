@@ -16,6 +16,7 @@ export enum BrowserMenuCommand {
   Find = 'find',
   Print = 'print',
   SavePageToNotes = 'save-page-to-notes',
+  SaveLinkToNotes = 'save-link-to-notes',
   AddPageAsTodo = 'add-page-as-todo',
   ClearBrowsingData = 'clear-browsing-data',
   KeepOnTop = 'keep-on-top',

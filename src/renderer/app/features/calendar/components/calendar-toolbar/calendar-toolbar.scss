@@ -9,6 +9,10 @@
   gap: var(--pebble-space-2);
 }
 
+.toolbar__search {
+  width: 14rem;
+}
+
 .toolbar__title {
   flex: 1;
   min-width: 10rem;

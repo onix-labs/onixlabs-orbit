@@ -9,4 +9,6 @@ export interface UpdateAgentRequest {
   readonly enabled: boolean;
   readonly connectionId: AiConnectionId | undefined;
   readonly model: string | undefined;
+  /** The model for work the agent does by itself, usually a cheaper one; `undefined` uses `model`. */
+  readonly backgroundModel: string | undefined;
 }

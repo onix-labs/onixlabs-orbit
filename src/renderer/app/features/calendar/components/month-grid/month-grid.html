@@ -1,53 +1,125 @@
-<div class="month" role="grid" aria-label="Month" data-testid="month-grid">
+@let dropOn = targets();
+<div
+  class="month"
+  role="grid"
+  aria-label="Month"
+  data-testid="month-grid"
+  [class.month--copying]="isCopying()"
+  [class.month--numbered]="showWeekNumbers()"
+>
   <div class="month__weekdays" role="row">
+    @if (showWeekNumbers()) {
+      <span class="month__weekday" role="columnheader" aria-label="Week number"></span>
+    }
     @for (weekday of weekdays(); track weekday.key) {
       <span class="month__weekday" role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</span>
     }
   </div>
-  @for (week of weeks(); track $index) {
-    <div class="month__week" role="row">
-      @for (day of week; track day.key) {
-        <div
-          class="month__day"
-          role="gridcell"
-          [class.month__day--outside]="!day.isInMonth"
-          [class.month__day--today]="day.isToday"
-          [attr.data-testid]="'month-day-' + day.key"
-          (dblclick)="create.emit(day.date)"
-          (dragover)="allowTodoDrop($event)"
-          (drop)="dropTodo($event, day.date)"
-        >
-          <button type="button" class="month__date" [attr.aria-label]="day.ariaLabel" (click)="pickDay.emit(day.date)">
-            {{ day.label }}
-          </button>
-          @for (chip of day.chips; track chip.key) {
+  <div
+    class="month__weeks"
+    #weekRows
+    (pointerdown)="pointerDown($event)"
+    (pointermove)="pointerMove($event)"
+    (pointerup)="pointerUp($event)"
+    (pointercancel)="cancel()"
+  >
+    @for (week of weeks(); track week.key; let row = $index) {
+      <div class="month__week" role="row" [style.grid-template-rows]="week.rows">
+        @if (showWeekNumbers()) {
+          @let weekNumber = weekNumbers()[row];
+          <span
+            class="month__week-number"
+            role="rowheader"
+            [attr.aria-label]="'Week ' + weekNumber"
+            [attr.data-testid]="'month-week-' + row"
+          >
+            {{ weekNumber }}
+          </span>
+        }
+        @for (day of week.days; track day.key) {
+          <div
+            class="month__day"
+            role="gridcell"
+            [style.grid-column]="day.column"
+            [class.month__day--outside]="!day.isInMonth"
+            [class.month__day--today]="day.isToday"
+            [class.month__day--target]="dropOn.has(day.key)"
+            [attr.data-testid]="'month-day-' + day.key"
+            (dblclick)="create.emit(day.date)"
+            (dragover)="allowTodoDrop($event)"
+            (drop)="dropTodo($event, day.date)"
+          >
             <button
               type="button"
-              class="month-chip"
-              [class]="chip.colorClass"
-              [class.month-chip--tentative]="chip.isTentative"
-              [class.month-chip--all-day]="chip.occurrence.isAllDay"
-              [class.month-chip--unsaved]="chip.occurrence.isUnsaved === true"
-              [attr.title]="
-                chip.occurrence.isUnsaved
-                  ? 'Not saved to your account'
-                  : chip.occurrence.isRepeatApproximate
-                    ? 'Repeat may be shown wrongly'
-                    : null
-              "
-              (click)="open.emit(chip.occurrence)"
+              class="month__date"
+              [attr.aria-label]="day.ariaLabel"
+              (click)="pickDay.emit(day.date)"
             >
-              {{ chip.label }}
+              {{ day.label }}
             </button>
-          }
-          @for (item of day.todos; track item.key) {
-            <app-todo-chip [todo]="item.todo" [time]="item.time" (complete)="completeTodo.emit($event)" />
-          }
-          @if (day.more) {
-            <button type="button" class="month__more" (click)="pickDay.emit(day.date)">{{ day.more }}</button>
-          }
-        </div>
-      }
-    </div>
-  }
+            <div class="month__items">
+              @for (chip of day.chips; track chip.key) {
+                <button
+                  type="button"
+                  class="month-chip"
+                  [class]="chip.colorClass"
+                  [class.month-chip--tentative]="chip.isTentative"
+                  [class.month-chip--all-day]="chip.occurrence.isAllDay"
+                  [class.month-chip--unsaved]="chip.occurrence.isUnsaved === true"
+                  [class.month-chip--fixed]="!chip.isDraggable"
+                  [attr.title]="
+                    chip.occurrence.isUnsaved
+                      ? 'Not saved to your account'
+                      : chip.occurrence.isRepeatApproximate
+                        ? 'Repeat may be shown wrongly'
+                        : null
+                  "
+                  [attr.data-occurrence]="chip.key"
+                  [attr.data-drag]="chip.key"
+                  (click)="openEvent(chip.occurrence, $event)"
+                  (contextmenu)="showMenu($event, chip.occurrence)"
+                >
+                  {{ chip.label }}
+                </button>
+              }
+              @for (item of day.todos; track item.key) {
+                <app-todo-chip [todo]="item.todo" [time]="item.time" (complete)="completeTodo.emit($event)" />
+              }
+              @if (day.more) {
+                <button type="button" class="month__more" (click)="pickDay.emit(day.date)">{{ day.more }}</button>
+              }
+            </div>
+          </div>
+        }
+        @for (bar of week.bars; track bar.key) {
+          <button
+            type="button"
+            class="month-bar"
+            [class]="bar.colorClass"
+            [class.month-bar--timed]="!bar.occurrence.isAllDay"
+            [class.month-bar--tentative]="bar.isTentative"
+            [class.month-bar--unsaved]="bar.occurrence.isUnsaved === true"
+            [class.month-bar--fixed]="!bar.isDraggable"
+            [class.month-bar--continues-before]="bar.continuesBefore"
+            [class.month-bar--continues-after]="bar.continuesAfter"
+            [style.grid-column]="bar.gridColumn"
+            [style.grid-row]="bar.gridRow"
+            [attr.data-occurrence]="bar.occurrenceKey"
+            [attr.data-drag]="bar.occurrenceKey"
+            [attr.data-testid]="'month-bar-' + bar.occurrence.eventId"
+            (click)="openEvent(bar.occurrence, $event)"
+            (contextmenu)="showMenu($event, bar.occurrence)"
+          >
+            @if (bar.canStretchStart) {
+              <span class="month-bar__stretch month-bar__stretch--start" data-stretch="start" aria-hidden="true"></span>
+            }
+            <span class="month-bar__label">{{ bar.label }}</span>
+            @if (bar.canStretchEnd) {
+              <span class="month-bar__stretch month-bar__stretch--end" data-stretch="end" aria-hidden="true"></span>
+            }
+          </button>
+        }
+      </div>
+    }
+  </div>
 </div>

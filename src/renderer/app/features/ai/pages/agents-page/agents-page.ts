@@ -10,8 +10,9 @@ import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiShell } from '../../components/ai-shell/ai-shell';
 
 /**
- * One agent per part: switch each on or off, and pick its connection and model. An agent that is
- * off never runs, not even when something happens in its part.
+ * One agent per part: switch each on or off, and pick its connection and model, and for agents that
+ * wake by themselves, a model for that background work (usually a cheaper one). An agent that is off
+ * never runs, not even when something happens in its part.
  */
 @Component({
   selector: 'app-agents-page',
@@ -51,6 +52,17 @@ export class AgentsPage implements OnInit {
     ];
   }
 
+  protected backgroundModelOptions(agent: AgentSummary): ReadonlyArray<SelectOption> {
+    const connection: AiConnection | undefined = this.connectionOf(agent);
+    if (connection === undefined) {
+      return [{ value: '', label: 'Choose a connection first' }];
+    }
+    return [
+      { value: '', label: 'The same model' },
+      ...connection.models.map((model: string): SelectOption => ({ value: model, label: model })),
+    ];
+  }
+
   protected async toggle(agent: AgentSummary, enabled: boolean): Promise<void> {
     await this.save({ ...agent, enabled });
   }
@@ -59,11 +71,15 @@ export class AgentsPage implements OnInit {
     const connection: AiConnection | undefined = this.connections().find(
       (each: AiConnection): boolean => each.id === value,
     );
-    await this.save({ ...agent, connectionId: connection?.id, model: undefined });
+    await this.save({ ...agent, connectionId: connection?.id, model: undefined, backgroundModel: undefined });
   }
 
   protected async chooseModel(agent: AgentSummary, value: string): Promise<void> {
     await this.save({ ...agent, model: value === '' ? undefined : value });
+  }
+
+  protected async chooseBackgroundModel(agent: AgentSummary, value: string): Promise<void> {
+    await this.save({ ...agent, backgroundModel: value === '' ? undefined : value });
   }
 
   private connectionOf(agent: AgentSummary): AiConnection | undefined {
@@ -76,6 +92,7 @@ export class AgentsPage implements OnInit {
       enabled: agent.enabled,
       connectionId: agent.connectionId,
       model: agent.model,
+      backgroundModel: agent.backgroundModel,
     });
     this.agents.update((agents: ReadonlyArray<AgentSummary>): ReadonlyArray<AgentSummary> =>
       agents.map((each: AgentSummary): AgentSummary => (each.part === saved.part ? saved : each)),

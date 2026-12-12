@@ -22,7 +22,29 @@ describe('parseQuickAdd', (): void => {
       isFlagged: false,
       tags: [],
       reminder: undefined,
+      list: undefined,
     });
+  });
+
+  it('reads a /list token naming one of the lists', (): void => {
+    const lists: ReadonlyArray<string> = ['Work', 'Shopping', 'Shopping list'];
+    expect(parseQuickAdd('Send slides /work tomorrow', now, lists)).toMatchObject({
+      title: 'Send slides',
+      list: 'Work',
+      due: { date: '2026-11-21' },
+    });
+    expect(parseQuickAdd('Eggs /Shopping list', now, lists)).toMatchObject({ title: 'Eggs', list: 'Shopping list' });
+    expect(parseQuickAdd('Eggs /shopping-list', now, lists)).toMatchObject({ title: 'Eggs', list: 'Shopping list' });
+    expect(parseQuickAdd('Eggs /Shopping today', now, lists)).toMatchObject({ title: 'Eggs', list: 'Shopping' });
+  });
+
+  it('leaves a slash that names no list in the title', (): void => {
+    expect(parseQuickAdd('Clean /tmp folder', now, ['Work'])).toMatchObject({
+      title: 'Clean /tmp folder',
+      list: undefined,
+    });
+    expect(parseQuickAdd('Read either/or /', now, ['Work']).title).toBe('Read either/or /');
+    expect(parseQuickAdd('Send slides /work', now).list).toBeUndefined();
   });
 
   it('reads tomorrow 5pm, a priority and tags', (): void => {

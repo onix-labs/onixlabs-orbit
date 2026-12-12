@@ -24,6 +24,8 @@ import type { SuggestionListRequest } from '@shared/ai/suggestion-list-request';
 import type { SuggestionRequest } from '@shared/ai/suggestion-request';
 import type { UpdateAgentRequest } from '@shared/ai/update-agent-request';
 import type { UpdateConnectionRequest } from '@shared/ai/update-connection-request';
+import type { BackgroundBudget } from '@shared/ai/background-budget';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
 import type { UsageQuery } from '@shared/ai/usage-query';
 import type { UsageRow } from '@shared/ai/usage-row';
 import { acceptSuggestionContract } from '@shared/ipc/contracts/accept-suggestion-contract';
@@ -34,6 +36,7 @@ import { deleteOllamaModelContract } from '@shared/ipc/contracts/delete-ollama-m
 import { dismissSuggestionContract } from '@shared/ipc/contracts/dismiss-suggestion-contract';
 import { exportActivityContract } from '@shared/ipc/contracts/export-activity-contract';
 import { getAiUsageContract } from '@shared/ipc/contracts/get-ai-usage-contract';
+import { getBackgroundBudgetContract } from '@shared/ipc/contracts/get-background-budget-contract';
 import { getConversationContract } from '@shared/ipc/contracts/get-conversation-contract';
 import { getOllamaStatusContract } from '@shared/ipc/contracts/get-ollama-status-contract';
 import { installOllamaContract } from '@shared/ipc/contracts/install-ollama-contract';
@@ -48,7 +51,11 @@ import { pullOllamaModelContract } from '@shared/ipc/contracts/pull-ollama-model
 import { removeAiConnectionContract } from '@shared/ipc/contracts/remove-ai-connection-contract';
 import { sendMessageContract } from '@shared/ipc/contracts/send-message-contract';
 import { setActionPolicyContract } from '@shared/ipc/contracts/set-action-policy-contract';
+import { setBackgroundBudgetContract } from '@shared/ipc/contracts/set-background-budget-contract';
 import { stopRunContract } from '@shared/ipc/contracts/stop-run-contract';
+import { continueRunContract } from '@shared/ipc/contracts/continue-run-contract';
+import { branchConversationContract } from '@shared/ipc/contracts/branch-conversation-contract';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import { testAiConnectionContract } from '@shared/ipc/contracts/test-ai-connection-contract';
 import { updateAgentContract } from '@shared/ipc/contracts/update-agent-contract';
 import { updateAiConnectionContract } from '@shared/ipc/contracts/update-ai-connection-contract';
@@ -62,6 +69,7 @@ import type { AssistantEngine } from '../../ai/assistant-engine';
 import type { ConnectionService } from '../../ai/connections/connection-service';
 import type { OllamaService } from '../../ai/ollama/ollama-service';
 import type { ActionPolicies } from '../../ai/policy/action-policies';
+import type { BackgroundAllowance } from '../../ai/usage/background-allowance';
 import type { UsageStore } from '../../ai/usage/usage-store';
 import type { IpcRegistry } from '../ipc-registry';
 
@@ -78,6 +86,7 @@ export class AiHandlers {
     private readonly gate: ApprovalGate,
     private readonly activity: ActivityLog,
     private readonly usage: UsageStore,
+    private readonly allowance: BackgroundAllowance,
     private readonly ollama: OllamaService,
     private readonly files: FileSaver,
   ) {}
@@ -113,6 +122,10 @@ export class AiHandlers {
     );
     registry.handle(getAiUsageContract, async (query: UsageQuery): Promise<ReadonlyArray<UsageRow>> =>
       this.usage.list(query.days),
+    );
+    registry.handle(getBackgroundBudgetContract, async (): Promise<BackgroundBudgetStatus> => this.allowance.status());
+    registry.handle(setBackgroundBudgetContract, async (budget: BackgroundBudget): Promise<BackgroundBudgetStatus> =>
+      this.allowance.setBudget(budget),
     );
   }
 
@@ -168,6 +181,16 @@ export class AiHandlers {
     }));
     registry.handle(stopRunContract, async (request: ConversationRequest): Promise<boolean> =>
       Promise.resolve(this.engine.stop(request.conversationId)),
+    );
+    registry.handle(continueRunContract, async (request: ConversationRequest): Promise<boolean> => {
+      await this.engine.resume(request.conversationId);
+      return true;
+    });
+    registry.handle(
+      branchConversationContract,
+      async (request: BranchConversationRequest): Promise<SendMessageResult> => ({
+        conversationId: await this.engine.branch(request),
+      }),
     );
   }
 

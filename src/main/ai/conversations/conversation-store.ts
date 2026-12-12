@@ -19,6 +19,7 @@ interface ConversationRow {
   readonly title: string;
   readonly origin: ConversationOrigin;
   readonly hasUntrusted: boolean;
+  readonly isShortened: boolean;
   readonly updatedAt: string;
 }
 
@@ -28,9 +29,11 @@ const rowSchema: ZodType<ConversationRow> = z.object({
   title: z.string(),
   origin: z.enum(ConversationOrigin),
   hasUntrusted: flagSchema,
+  isShortened: flagSchema,
   updatedAt: z.string(),
 });
-const columns: string = 'id, agent, title, origin, has_untrusted AS hasUntrusted, updated_at AS updatedAt';
+const columns: string =
+  'id, agent, title, origin, has_untrusted AS hasUntrusted, is_shortened AS isShortened, updated_at AS updatedAt';
 const bodySchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
 
 function toConversation(row: SqliteRow): StoredConversation {
@@ -41,6 +44,7 @@ function toConversation(row: SqliteRow): StoredConversation {
     title: parsed.title,
     origin: parsed.origin,
     hasUntrusted: parsed.hasUntrusted,
+    isShortened: parsed.isShortened,
     updatedAt: parsed.updatedAt,
   };
 }
@@ -124,6 +128,12 @@ export class ConversationStore {
   public async markUntrusted(id: ConversationId): Promise<void> {
     await this.database.transaction([
       { sql: 'UPDATE ai_conversations SET has_untrusted = 1 WHERE id = ?', parameters: [id] },
+    ]);
+  }
+
+  public async markShortened(id: ConversationId): Promise<void> {
+    await this.database.transaction([
+      { sql: 'UPDATE ai_conversations SET is_shortened = 1 WHERE id = ?', parameters: [id] },
     ]);
   }
 

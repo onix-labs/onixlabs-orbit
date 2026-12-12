@@ -33,6 +33,10 @@ export class MenuCommandRouter {
         this.newItem();
         return;
       }
+      if (request.command === MenuCommand.QuickAddTodo) {
+        void this.bridge.todos.showQuickAdd();
+        return;
+      }
       this.go(targetOfMenuCommand(request.command, request.mailto));
     });
   }

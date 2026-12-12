@@ -94,6 +94,18 @@ export class AppWindows {
     return window;
   }
 
+  /**
+   * Opens the quick-add window on Orbit's `/todos/quick-add` route. Not announced to `onOpened`
+   * listeners: it is not a window for the parts to fill.
+   * @param options Where it goes.
+   * @returns Returns the window; it shows once its page is ready.
+   */
+  public openQuickAdd(options: ChildWindowOptions): BrowserWindow {
+    const window: BrowserWindow = this.factory.createQuickAdd(options);
+    void this.loadQuietly(window, this.urlFor('todos/quick-add', {}));
+    return window;
+  }
+
   private urlFor(route: string, query: Readonly<Record<string, string>>): string {
     const url: URL = new URL(route, this.pageUrl);
     for (const [key, value] of Object.entries(query)) {

@@ -13,6 +13,8 @@ const paths: Readonly<Record<MenuCommand, string>> = {
   [MenuCommand.NewMessage]: 'mail',
   // With no window open there is no part showing, so New opens a window, as New Window would.
   [MenuCommand.NewItem]: 'browser',
+  // The window opens quick add itself; with no window open, To-dos opens instead.
+  [MenuCommand.QuickAddTodo]: 'todos',
 };
 
 /**

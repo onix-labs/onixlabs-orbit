@@ -35,6 +35,7 @@ import { BlockingSettings } from '../../components/blocking-settings/blocking-se
 import { PdfSettings } from '../../components/pdf-settings/pdf-settings';
 import { SearchShortcuts } from '../../components/search-shortcuts/search-shortcuts';
 import { SiteCompatibility } from '../../components/site-compatibility/site-compatibility';
+import { QuickAddShortcutSettings } from '../../components/quick-add-shortcut-settings/quick-add-shortcut-settings';
 import { TodoSettings } from '../../components/todo-settings/todo-settings';
 import { SleepSettings } from '../../components/sleep-settings/sleep-settings';
 import { PrivacySettings } from '../../components/privacy-settings/privacy-settings';
@@ -74,6 +75,7 @@ import { SettingsSection } from './settings-section';
     SearchShortcuts,
     SiteCompatibility,
     TodoSettings,
+    QuickAddShortcutSettings,
     SleepSettings,
     PrivacySettings,
     PasswordSettings,

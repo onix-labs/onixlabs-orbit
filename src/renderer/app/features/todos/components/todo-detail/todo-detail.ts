@@ -40,6 +40,8 @@ import type { TodoDue } from '@shared/todos/todo-due';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
+import type { TodoSource } from '@shared/todos/todo-source';
+import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import { Weekday } from '@shared/todos/weekday';
@@ -47,6 +49,7 @@ import { weekdayOf } from '@shared/todos/weekday-of';
 import { debounceTime } from 'rxjs';
 import { z, type ZodSafeParseResult } from 'zod';
 
+import { describeSource } from '../../utils/describe-source';
 import type { TodoDetailControls } from './todo-detail-controls';
 
 const weekdayLabels: ReadonlyArray<[Weekday, string]> = [
@@ -93,6 +96,8 @@ export class TodoDetail {
   public readonly completedChange: OutputEmitterRef<boolean> = output<boolean>();
   public readonly deleted: OutputEmitterRef<void> = output();
   public readonly closed: OutputEmitterRef<void> = output();
+  /** The link back to the email or page it came from was clicked. */
+  public readonly sourceOpened: OutputEmitterRef<void> = output();
 
   protected readonly dateType: TextFieldType = TextFieldType.Date;
   protected readonly timeType: TextFieldType = TextFieldType.Time;
@@ -124,6 +129,13 @@ export class TodoDetail {
       this.lists().map((list: TodoListSummary): SelectOption => ({ value: list.id, label: list.name })),
   );
   protected readonly isDone: Signal<boolean> = computed<boolean>((): boolean => !isTodoOpen(this.todo()));
+  protected readonly sourceLabel: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const source: TodoSource | undefined = this.todo().source;
+    return source === undefined ? undefined : describeSource(source);
+  });
+  protected readonly sourceIcon: Signal<string> = computed<string>((): string =>
+    this.todo().source?.kind === TodoSourceKind.Mail ? 'mail' : 'world',
+  );
   protected readonly form: FormGroup<TodoDetailControls>;
   protected readonly repeatChoice: WritableSignal<string> = signal<string>('');
 

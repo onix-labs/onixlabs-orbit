@@ -10,4 +10,6 @@ export interface TimeGridTodo {
   readonly time: string;
   /** How far down the day it sits, for a to-do due at a time. */
   readonly top: string;
+  /** Its row in the all-day row, below the bars, for a to-do due on the day. */
+  readonly row: number;
 }

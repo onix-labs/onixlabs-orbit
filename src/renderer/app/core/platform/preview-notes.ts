@@ -6,6 +6,11 @@ import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
 import type { NotesMirrorStatusListener } from '@shared/notes/notes-mirror-status-listener';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request';
+import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
+import type { AttachmentUsage } from '@shared/notes/attachment-usage';
+import { NoteAttachmentRisk } from '@shared/notes/note-attachment-risk';
+import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentData } from '@shared/notes/attachment-data';
 import type { AttachmentId } from '@shared/notes/attachment-id';
@@ -59,11 +64,17 @@ import type { UpdateNoteRequest } from '@shared/notes/update-note-request';
  */
 export class PreviewNotes implements NotesApi {
   public readonly requests: Array<string> = [];
+  /** What the file chooser "chooses", for tests. */
+  public toChoose: ReadonlyArray<AddFileAttachmentRequest> = [];
+  /** Files opened in their default app, and PDFs previewed, for tests. */
+  public readonly opened: Array<AttachmentId> = [];
+  public readonly previewed: Array<AttachmentId> = [];
 
   private readonly notes: Map<NoteId, Note> = new Map<NoteId, Note>();
   private readonly notebooks: Map<NotebookId, Notebook> = new Map<NotebookId, Notebook>();
   private readonly revisions: Array<NoteRevisionDetail> = [];
   private readonly images: Map<AttachmentId, AttachmentData> = new Map<AttachmentId, AttachmentData>();
+  private readonly files: Map<AttachmentId, Attachment> = new Map<AttachmentId, Attachment>();
   private readonly listeners: Set<NotesChangedListener> = new Set<NotesChangedListener>();
   private readonly mirrorListeners: Set<NotesMirrorStatusListener> = new Set<NotesMirrorStatusListener>();
   private readonly renameListeners: Set<LinksRenamedListener> = new Set<LinksRenamedListener>();
@@ -404,6 +415,61 @@ export class PreviewNotes implements NotesApi {
     return (): void => {
       this.renameListeners.delete(listener);
     };
+  }
+
+  public async addFileAttachment(request: AddFileAttachmentRequest): Promise<Attachment> {
+    const isPdf: boolean = request.bytes[0] === 0x25 && request.bytes[1] === 0x50;
+    const extension: string = /\.([a-z0-9]{1,10})$/i.exec(request.fileName)?.[1]?.toLowerCase() ?? 'bin';
+    const id: string = `${(this.files.size + this.images.size + 1).toString(16).padStart(64, 'f')}.${extension}`;
+    if (!isAttachmentId(id)) {
+      throw new Error('Could not make an attachment id.');
+    }
+    const attachment: Attachment = {
+      id,
+      fileName: request.fileName,
+      mediaType: isPdf ? 'application/pdf' : 'application/octet-stream',
+      size: request.bytes.byteLength,
+    };
+    this.files.set(id, attachment);
+    return Promise.resolve(attachment);
+  }
+
+  public async chooseAttachments(): Promise<ReadonlyArray<Attachment>> {
+    const kept: Array<Attachment> = [];
+    for (const file of this.toChoose) {
+      kept.push(await this.addFileAttachment(file));
+    }
+    return kept;
+  }
+
+  public async getAttachment(request: AttachmentRequest): Promise<Attachment | undefined> {
+    return Promise.resolve(this.files.get(request.id));
+  }
+
+  /** Programs ask first, as in the main process. */
+  public async openAttachment(request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult> {
+    const isProgram: boolean = /\.(exe|app|dmg|pkg|sh)$/i.test(this.files.get(request.id)?.fileName ?? '');
+    if (isProgram && !request.isConfirmed) {
+      return Promise.resolve({ isOpened: false, risk: NoteAttachmentRisk.Dangerous });
+    }
+    this.opened.push(request.id);
+    return Promise.resolve(isProgram ? { isOpened: true, risk: NoteAttachmentRisk.Dangerous } : { isOpened: true });
+  }
+
+  public async previewAttachment(request: AttachmentRequest): Promise<boolean> {
+    const isPdf: boolean = this.files.get(request.id)?.mediaType === 'application/pdf';
+    if (isPdf) {
+      this.previewed.push(request.id);
+    }
+    return Promise.resolve(isPdf);
+  }
+
+  public async getAttachmentUsage(): Promise<AttachmentUsage> {
+    const sizes: ReadonlyArray<number> = [...this.files.values()].map((file: Attachment): number => file.size);
+    return Promise.resolve({
+      files: this.files.size + this.images.size,
+      bytes: sizes.reduce((total: number, size: number): number => total + size, 0),
+    });
   }
 
   /** Acts as the main process saying a rename brought links up to date, for tests. */

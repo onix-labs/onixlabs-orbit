@@ -1,0 +1,88 @@
+<form [formGroup]="form" (ngSubmit)="submit()" data-testid="calendar-server-dialog">
+  <pebble-dialog [heading]="heading">
+    <div class="calendar-server">
+      <p class="calendar-server__text">
+        For Fastmail, Nextcloud, Synology, Zoho, a work server or any other calendar that offers CalDAV. Some providers
+        (Fastmail, Yahoo, Zoho) need an <strong>app password</strong> made in their security settings rather than your
+        own.
+      </p>
+      @if (failure(); as message) {
+        @if (redirectedHost(); as host) {
+          <pebble-notice data-testid="calendar-server-redirected" [intent]="warning">
+            {{ message }}
+            <button
+              type="button"
+              pebble-button
+              pebbleNoticeActions
+              data-testid="calendar-server-trust"
+              [size]="small"
+              [disabled]="checking()"
+              (click)="trust()"
+            >
+              Continue to {{ host }}
+            </button>
+          </pebble-notice>
+        } @else {
+          <pebble-notice data-testid="calendar-server-failure" [intent]="danger">{{ message }}</pebble-notice>
+        }
+      }
+      <pebble-text-field
+        label="Email address"
+        placeholder="you@example.com"
+        autocomplete="username"
+        data-testid="calendar-server-email"
+        formControlName="email"
+        [type]="emailType"
+      />
+      <pebble-text-field
+        label="Password"
+        autocomplete="off"
+        data-testid="calendar-server-password"
+        formControlName="password"
+        hint="Locked in this computer’s keychain, and sent only to your calendar server."
+        [type]="passwordType"
+      />
+      <pebble-text-field
+        label="Server address"
+        placeholder="caldav.example.com"
+        data-testid="calendar-server-url"
+        formControlName="serverUrl"
+        hint="Leave empty and Orbit finds it from your email address, where your provider says where it is."
+      />
+      <pebble-text-field
+        label="User name"
+        data-testid="calendar-server-username"
+        formControlName="username"
+        hint="Leave empty to sign in with your email address."
+      />
+      @if (isUnencrypted()) {
+        <pebble-notice data-testid="calendar-server-unencrypted" [intent]="danger">
+          That address starts http:, so your password and every event would cross the network where anyone on it (a
+          café’s Wi-Fi, say) can read them. Use this only for a server on your own network that offers nothing better.
+        </pebble-notice>
+        <pebble-switch data-testid="calendar-server-allow-unencrypted" formControlName="allowsUnencrypted">
+          I understand: connect without encryption
+        </pebble-switch>
+      }
+      @if (fieldError(); as message) {
+        <p class="calendar-server__error" data-testid="calendar-server-field-error" role="alert">{{ message }}</p>
+      }
+      @if (checking()) {
+        <p class="calendar-server__text calendar-server__checking">
+          <pebble-spinner label="Finding your calendars" /><span aria-hidden="true">Finding your calendars…</span>
+        </p>
+      }
+    </div>
+    <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
+    <button
+      type="submit"
+      pebble-button
+      pebbleDialogActions
+      data-testid="calendar-server-connect"
+      [variant]="primary"
+      [disabled]="checking()"
+    >
+      {{ isReconnecting ? 'Sign in' : 'Connect' }}
+    </button>
+  </pebble-dialog>
+</form>

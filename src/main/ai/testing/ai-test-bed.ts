@@ -20,6 +20,7 @@ import { AgentLoop } from '../agents/agent-loop';
 import type { AgentRunMode } from '../agents/agent-run-mode';
 import { mailAgent } from '../agents/mail-agent';
 import { ApprovalGate } from '../approvals/approval-gate';
+import { ContextLimits } from '../context/context-limits';
 import { ConversationStore } from '../conversations/conversation-store';
 import { IdSource } from '../ids/id-source';
 import { ActionPolicies } from '../policy/action-policies';
@@ -27,6 +28,8 @@ import { ActionPolicyStore } from '../policy/action-policy-store';
 import type { ModelProvider } from '../providers/model-provider';
 import { aiMigrations } from '../storage/ai-migrations';
 import { SuggestionStore } from '../suggestions/suggestion-store';
+import { BackgroundAllowance } from '../usage/background-allowance';
+import { BackgroundBudgetStore } from '../usage/background-budget-store';
 import { UsageStore } from '../usage/usage-store';
 import { ManualClock } from './manual-clock';
 import { MaskingEncryption } from './masking-encryption';
@@ -35,6 +38,12 @@ import { RecordingNotifier } from './recording-notifier';
 
 interface IdInput {
   readonly id: string;
+}
+
+interface ReadMessageInput {
+  readonly id?: string | undefined;
+  readonly accountId?: string | undefined;
+  readonly messageId?: string | undefined;
 }
 
 interface MailMessage {
@@ -47,8 +56,9 @@ interface SendInput {
   readonly body: string;
 }
 
-interface TitleInput {
+interface TodoInput {
   readonly title: string;
+  readonly due?: string | undefined;
 }
 
 interface EventInput {
@@ -69,12 +79,21 @@ export class AiTestBed {
   public readonly logger: AppLogger = new AppLogger([], LogLevel.Error);
   public readonly secrets: SecretStore = new SecretStore(this.database, new MaskingEncryption());
   public readonly ran: Array<string> = [];
+  public readonly createdTodos: Array<TodoInput> = [];
   public readonly policies: ActionPolicies = new ActionPolicies(new ActionPolicyStore(this.database), this.registry);
   public readonly gate: ApprovalGate = new ApprovalGate(this.policies, this.ids, this.clock, this.notifier, 60_000);
   public readonly conversations: ConversationStore = new ConversationStore(this.database, this.clock);
   public readonly suggestions: SuggestionStore = new SuggestionStore(this.database, this.ids, this.clock);
   public readonly activity: ActivityLog = new ActivityLog(this.database, this.clock);
   public readonly usage: UsageStore = new UsageStore(this.database, this.clock);
+  public readonly budgets: BackgroundBudgetStore = new BackgroundBudgetStore(this.database);
+  public readonly allowance: BackgroundAllowance = new BackgroundAllowance(
+    this.budgets,
+    this.usage,
+    this.clock,
+    this.notifier,
+    this.logger,
+  );
   public readonly loop: AgentLoop = new AgentLoop(
     this.registry,
     this.conversations,
@@ -86,6 +105,8 @@ export class AiTestBed {
     this.clock,
     this.ids,
     this.logger,
+    new ContextLimits(),
+    this.allowance,
     4,
   );
 
@@ -105,6 +126,7 @@ export class AiTestBed {
       title: text,
       origin: ConversationOrigin.Chat,
       hasUntrusted,
+      isShortened: false,
       updatedAt: '',
     });
     await this.conversations.append(id, {
@@ -139,13 +161,18 @@ export class AiTestBed {
   }
 
   private registerActions(): void {
-    this.registry.register<IdInput, MailMessage>({
+    this.registry.register<ReadMessageInput, MailMessage>({
       name: 'mail.read-message',
       part: OrbitPartName.Mail,
       title: 'Read message',
       description: 'Reads one email.',
       effect: ActionEffect.Read,
-      input: z.strictObject({ id: z.string() }),
+      // By `id` as the scripted agents ask, or by account and message as an attached email is read.
+      input: z.strictObject({
+        id: z.string().optional(),
+        accountId: z.string().optional(),
+        messageId: z.string().optional(),
+      }),
       run: async (): Promise<MailMessage> => {
         this.ran.push('mail.read-message');
         return Promise.resolve({ from: 'stranger@example.com', body: injectedEmail });
@@ -175,15 +202,16 @@ export class AiTestBed {
         return Promise.resolve('deleted');
       },
     });
-    this.registry.register<TitleInput, string>({
+    this.registry.register<TodoInput, string>({
       name: 'todos.create-todo',
       part: OrbitPartName.Todos,
       title: 'Create to-do',
       description: 'Adds a to-do.',
       effect: ActionEffect.Change,
-      input: z.strictObject({ title: z.string() }),
-      run: async (): Promise<string> => {
+      input: z.strictObject({ title: z.string(), due: z.string().optional() }),
+      run: async (input: TodoInput): Promise<string> => {
         this.ran.push('todos.create-todo');
+        this.createdTodos.push(input);
         return Promise.resolve('todo-1');
       },
     });

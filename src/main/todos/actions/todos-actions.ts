@@ -137,7 +137,7 @@ export class TodosActions {
       part: OrbitPartName.Todos,
       title: 'Create to-do',
       description:
-        'Adds a to-do to a list (the first list when no listId is given), with optional notes, due day and time (due.date YYYY-MM-DD, due.time HH:MM), reminder, repeat, priority, flag, tags and steps. Answers with the new to-do.',
+        'Adds a to-do to a list (the first list when no listId is given), with optional notes, due day and time (due.date YYYY-MM-DD, due.time HH:MM), reminder, repeat, priority, flag, tags, steps and source (the email or web page it was made from, which the user can open from the to-do). Answers with the new to-do.',
       effect: ActionEffect.Change,
       input: createInput,
       run: async (input: CreateTodoActionInput): Promise<Todo> =>

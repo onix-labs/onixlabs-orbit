@@ -5,9 +5,10 @@
   [variant]="ghost"
   [routerLink]="commands"
   [queryParams]="{ agent: part() }"
-  [title]="'Ask the ' + label() + ' agent'"
-  [attr.aria-label]="'Ask the ' + label() + ' agent'"
+  [title]="hint()"
+  [attr.aria-label]="hint()"
   [attr.data-testid]="'ask-' + part()"
+  (click)="handOver()"
 >
   <pebble-icon name="sparkles" />
   Ask

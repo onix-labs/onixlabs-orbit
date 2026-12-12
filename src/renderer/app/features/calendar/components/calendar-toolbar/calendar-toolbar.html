@@ -34,6 +34,19 @@
     <pebble-icon name="chevron-right" />
   </button>
   <h1 class="toolbar__title" aria-live="polite" data-testid="calendar-title">{{ title() }}</h1>
+  <pebble-text-field
+    #searchField
+    class="toolbar__search"
+    label="Search events"
+    hideLabel
+    icon="search"
+    placeholder="Search (/)"
+    data-testid="calendar-search"
+    [type]="searchType"
+    [value]="query()"
+    (valueChange)="queryChange.emit($event)"
+    (keydown.escape)="clearSearch()"
+  />
   <pebble-segmented-control label="View" [options]="options" [value]="view()" (valueChange)="choose($event)" />
   <button
     type="button"
@@ -46,6 +59,30 @@
     (click)="sync.emit()"
   >
     <pebble-icon name="refresh" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Print"
+    pebbleTooltip="Print this view"
+    data-testid="print"
+    (click)="print.emit()"
+  >
+    <pebble-icon name="printer" />
+  </button>
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    [size]="small"
+    aria-label="Save as PDF"
+    pebbleTooltip="Save this view as a PDF"
+    data-testid="save-pdf"
+    (click)="savePdf.emit()"
+  >
+    <pebble-icon name="file-pdf" />
   </button>
   <app-assistant-launcher [part]="assistantPart" />
   <button

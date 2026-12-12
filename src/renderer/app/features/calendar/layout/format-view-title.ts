@@ -4,7 +4,7 @@ import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { formatDate } from './format-date';
 
 /**
- * The heading above a view: "Friday 20 November 2026", "16 – 22 November 2026", "November 2026".
+ * The heading above a view: "Friday 20 November 2026", "16 – 22 November 2026", "November 2026", "2026".
  * @param view The view.
  * @param days The view's days.
  * @param focus The focused date.
@@ -18,6 +18,8 @@ export function formatViewTitle(view: CalendarViewKind, days: ReadonlyArray<Civi
       return formatDate(focus, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     case CalendarViewKind.Month:
       return formatDate(focus, { month: 'long', year: 'numeric' });
+    case CalendarViewKind.Year:
+      return formatDate(focus, { year: 'numeric' });
     case CalendarViewKind.Agenda:
       return `${formatDate(first, { day: 'numeric', month: 'long' })} – ${formatDate(last, { day: 'numeric', month: 'long', year: 'numeric' })}`;
     case CalendarViewKind.Week:

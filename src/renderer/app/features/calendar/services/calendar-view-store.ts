@@ -18,10 +18,12 @@ import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
+import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import { addDays } from '@shared/calendar/time/add-days';
 import { addMonths } from '@shared/calendar/time/add-months';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
@@ -31,10 +33,17 @@ import { startOfDay } from '@shared/calendar/time/start-of-day';
 import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventDraft } from '@shared/calendar/models/event-draft';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { CalendarHistory } from '../editing/calendar-history';
+import type { CalendarStep } from '../editing/calendar-step';
+import { CalendarStepKind } from '../editing/calendar-step-kind';
+import type { CalendarStepOutcome } from '../editing/calendar-step-outcome';
 import { agendaLength, viewDays } from '../layout/view-days';
 import { formatViewTitle } from '../layout/format-view-title';
+import { printDocument } from '../layout/print-document';
 
 /** The window kept on this computer around today (as the main process's sync keeps it). */
 const keptBefore: number = 60 * 86_400_000;
@@ -105,6 +114,9 @@ export class CalendarViewStore {
           !calendar.isReadOnly && calendar.source !== CalendarSourceKind.Subscribed,
       ),
   );
+
+  /** The changes ⌘Z can take back and ⇧⌘Z do again. */
+  public readonly history: CalendarHistory = new CalendarHistory();
 
   private isStarted: boolean = false;
   private request: number = 0;
@@ -182,6 +194,9 @@ export class CalendarViewStore {
       case CalendarViewKind.Agenda:
         this.goTo(addDays(focus, agendaLength * direction));
         return;
+      case CalendarViewKind.Year:
+        this.goTo(addMonths(focus, 12 * direction));
+        return;
     }
   }
 
@@ -208,6 +223,95 @@ export class CalendarViewStore {
     });
   }
 
+  /** Saves an event and answers with it as saved (a new one has its id), or `undefined` when it failed. */
+  public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent | undefined> {
+    let saved: CalendarEvent | undefined;
+    await this.attempt('Orbit could not save the event.', async (): Promise<void> => {
+      saved = await this.bridge.calendar.saveEvent(request);
+    });
+    return saved;
+  }
+
+  /** Makes an event, remembering it so ⌘Z can take it away again. */
+  public async createEvent(request: SaveEventRequest, label: string): Promise<CalendarEvent | undefined> {
+    const saved: CalendarEvent | undefined = await this.saveEvent(request);
+    if (saved !== undefined) {
+      this.history.record({
+        label,
+        undo: { kind: CalendarStepKind.Delete, eventId: saved.id, scope: EditScope.Series },
+        redo: { kind: CalendarStepKind.Create, scope: EditScope.Series, draft: request.draft },
+      });
+    }
+    return saved;
+  }
+
+  /**
+   * Changes an event. With what it was before, the change can be undone: the event (or the one
+   * occurrence) is saved back as it was, and that is sent to the account like the change itself.
+   */
+  public async changeEvent(
+    request: SaveEventRequest,
+    before: EventDraft | undefined,
+    label: string,
+  ): Promise<CalendarEvent | undefined> {
+    const saved: CalendarEvent | undefined = await this.saveEvent(request);
+    if (saved !== undefined && before !== undefined) {
+      // Changing one date of a series Orbit expands makes a changed copy of that date, which is
+      // then an event of its own; an account's own occurrence keeps naming itself by its date.
+      const scope: EditScope = saved.isSeriesInstance ? EditScope.Occurrence : EditScope.Series;
+      const occurrenceStart: string | undefined = saved.isSeriesInstance ? request.occurrenceStart : undefined;
+      // One date of a series never carries the series' repeat.
+      const isOneDate: boolean = request.scope === EditScope.Occurrence;
+      this.history.record({
+        label,
+        undo: {
+          kind: CalendarStepKind.Save,
+          eventId: saved.id,
+          scope,
+          occurrenceStart,
+          draft: isOneDate ? { ...before, recurrence: undefined } : before,
+        },
+        redo: {
+          kind: CalendarStepKind.Save,
+          eventId: saved.id,
+          scope,
+          occurrenceStart,
+          draft: isOneDate ? { ...request.draft, recurrence: undefined } : request.draft,
+        },
+      });
+    }
+    return saved;
+  }
+
+  /** Deletes an event. With what it was, the deletion can be undone by making it again. */
+  public async deleteEvent(
+    request: DeleteEventRequest,
+    before: EventDraft | undefined,
+    label: string,
+  ): Promise<boolean> {
+    const deleted: boolean = await this.remove(request);
+    if (deleted && before !== undefined) {
+      this.history.record({
+        label,
+        undo: { kind: CalendarStepKind.Create, scope: EditScope.Series, draft: before },
+        redo: { kind: CalendarStepKind.Delete, eventId: request.eventId, scope: EditScope.Series },
+      });
+    }
+    return deleted;
+  }
+
+  /** Takes back the last change; answers with what it was, or `undefined` when nothing was undone. */
+  public async undo(): Promise<string | undefined> {
+    return (await this.history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
+      ?.label;
+  }
+
+  /** Makes the last change undone again; answers with what it was. */
+  public async redo(): Promise<string | undefined> {
+    return (await this.history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
+      ?.label;
+  }
+
   public async remove(request: DeleteEventRequest): Promise<boolean> {
     return this.attempt('Orbit could not delete the event.', async (): Promise<void> => {
       await this.bridge.calendar.deleteEvent(request);
@@ -225,6 +329,20 @@ export class CalendarViewStore {
   /** Opens a meeting's link in the system's browser (HTTPS only, checked again by the main process). */
   public async openLink(url: string): Promise<void> {
     await this.bridge.app.openExternal({ url });
+  }
+
+  /** Shows a menu over the window; answers with the chosen item's id. */
+  public async showMenu(request: WindowMenuRequest): Promise<string | undefined> {
+    return this.bridge.app.showMenu(request);
+  }
+
+  /** Puts text on the system clipboard; answers whether it did. */
+  public async copyText(text: string): Promise<boolean> {
+    try {
+      return await this.bridge.app.copyText({ text });
+    } catch {
+      return false;
+    }
   }
 
   public async snoozeReminder(reminder: ReminderItem, minutes: number): Promise<boolean> {
@@ -362,6 +480,30 @@ export class CalendarViewStore {
     });
   }
 
+  /** Prints the view the user is on through the system's print dialog. */
+  public async print(): Promise<boolean> {
+    try {
+      await this.bridge.calendar.print(this.printRequest());
+      return true;
+    } catch {
+      this.error.set('Orbit could not print the calendar.');
+      return false;
+    }
+  }
+
+  /**
+   * Keeps the view the user is on as a PDF where they choose.
+   * @returns Returns the file's name, or `undefined` when the user cancelled or it failed.
+   */
+  public async savePdf(): Promise<string | undefined> {
+    try {
+      return (await this.bridge.calendar.savePdf(this.printRequest())).fileName;
+    } catch {
+      this.error.set('Orbit could not save the calendar as a PDF.');
+      return undefined;
+    }
+  }
+
   public dismissError(): void {
     this.error.set(undefined);
   }
@@ -425,6 +567,42 @@ export class CalendarViewStore {
         this.isLoadingRange.set(false);
       }
     }
+  }
+
+  private async runStep(step: CalendarStep): Promise<CalendarStepOutcome> {
+    if (step.kind === CalendarStepKind.Delete) {
+      return {
+        isDone:
+          step.eventId !== undefined &&
+          (await this.remove({ eventId: step.eventId, scope: step.scope, occurrenceStart: step.occurrenceStart })),
+      };
+    }
+    if (step.draft === undefined || (step.kind === CalendarStepKind.Save && step.eventId === undefined)) {
+      return { isDone: false };
+    }
+    const saved: CalendarEvent | undefined = await this.saveEvent({
+      eventId: step.kind === CalendarStepKind.Save ? step.eventId : undefined,
+      scope: step.scope,
+      occurrenceStart: step.occurrenceStart,
+      draft: step.draft,
+    });
+    return { isDone: saved !== undefined, eventId: saved?.id };
+  }
+
+  private printRequest(): PrintCalendarRequest {
+    const title: string = this.title();
+    return {
+      title,
+      html: printDocument({
+        view: this.view(),
+        title,
+        days: this.days(),
+        focus: this.focus(),
+        weekStart: this.settings().weekStart,
+        occurrences: this.visibleOccurrences(),
+        timeZone: this.timeZone(),
+      }),
+    };
   }
 
   private async attempt(message: string, work: () => Promise<void>): Promise<boolean> {

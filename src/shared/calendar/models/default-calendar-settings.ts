@@ -1,6 +1,7 @@
 import { Weekday } from '../time/weekday';
 import type { CalendarSettings } from './calendar-settings';
 import { CalendarViewKind } from './calendar-view-kind';
+import { TimeGridDensity } from './time-grid-density';
 
 /**
  * The calendar settings before the user changes any.
@@ -13,4 +14,7 @@ export const defaultCalendarSettings: CalendarSettings = {
   timeZone: '',
   defaultReminderMinutes: 15,
   defaultView: CalendarViewKind.Week,
+  showWeekNumbers: false,
+  secondTimeZone: '',
+  density: TimeGridDensity.Comfortable,
 };

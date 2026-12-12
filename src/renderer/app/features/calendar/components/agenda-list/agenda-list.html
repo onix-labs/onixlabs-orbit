@@ -5,7 +5,14 @@
       <ul class="agenda__list">
         @for (entry of section.entries; track entry.key) {
           <li>
-            <button type="button" class="agenda-entry" [class]="entry.colorClass" (click)="open.emit(entry.occurrence)">
+            <button
+              type="button"
+              class="agenda-entry"
+              [class]="entry.colorClass"
+              [attr.data-occurrence]="entry.key"
+              (click)="open.emit(entry.occurrence)"
+              (contextmenu)="showMenu($event, entry.occurrence)"
+            >
               <span class="agenda-entry__dot"></span>
               <span class="agenda-entry__time">{{ entry.time }}</span>
               <span class="agenda-entry__title">{{ entry.occurrence.title }}</span>

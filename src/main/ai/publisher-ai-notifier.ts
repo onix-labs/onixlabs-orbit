@@ -1,9 +1,11 @@
 import type { AgentEvent } from '@shared/ai/agent-event';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
 import type { OllamaProgress } from '@shared/ai/ollama-progress';
 import type { Suggestion } from '@shared/ai/suggestion';
 import { agentEventContract } from '@shared/ipc/contracts/agent-event-contract';
 import { approvalsChangedContract } from '@shared/ipc/contracts/approvals-changed-contract';
+import { backgroundBudgetChangedContract } from '@shared/ipc/contracts/background-budget-changed-contract';
 import { ollamaProgressContract } from '@shared/ipc/contracts/ollama-progress-contract';
 import { suggestionsChangedContract } from '@shared/ipc/contracts/suggestions-changed-contract';
 
@@ -33,5 +35,9 @@ export class PublisherAiNotifier extends AiNotifier {
 
   public ollamaProgress(progress: OllamaProgress): void {
     this.events.publish(ollamaProgressContract, progress);
+  }
+
+  public backgroundBudgetChanged(status: BackgroundBudgetStatus): void {
+    this.events.publish(backgroundBudgetChangedContract, status);
   }
 }

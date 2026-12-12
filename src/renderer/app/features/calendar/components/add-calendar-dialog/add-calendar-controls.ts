@@ -8,4 +8,5 @@ export interface AddCalendarControls {
   readonly color: FormControl<string>;
   readonly url: FormControl<string>;
   readonly calendarId: FormControl<string>;
+  readonly holiday: FormControl<string>;
 }

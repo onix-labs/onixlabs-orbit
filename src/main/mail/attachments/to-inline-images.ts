@@ -1,5 +1,5 @@
 import type { InlineImage } from '@shared/mail/inline-image';
-import { sniffImageType } from '@shared/mail/sniff-image-type';
+import { sniffImageType } from '@shared/files/sniff-image-type';
 
 import type { InlinePart } from '../providers/inline-part';
 import { inlinePictureLimits } from '../providers/inline-picture-limits';

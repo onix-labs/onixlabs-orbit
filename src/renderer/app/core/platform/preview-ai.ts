@@ -21,6 +21,12 @@ import { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalId } from '@shared/ai/approval-id';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { ApprovalsChangedListener } from '@shared/ai/approvals-changed-listener';
+import type { BackgroundBudget } from '@shared/ai/background-budget';
+import type { BackgroundBudgetListener } from '@shared/ai/background-budget-listener';
+import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
+import type { BackgroundSpend } from '@shared/ai/background-spend';
+import { BudgetUnit } from '@shared/ai/budget-unit';
+import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -33,6 +39,7 @@ import type { ConversationListRequest } from '@shared/ai/conversation-list-reque
 import { ConversationOrigin } from '@shared/ai/conversation-origin';
 import type { ConversationRequest } from '@shared/ai/conversation-request';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
+import { defaultBackgroundBudget } from '@shared/ai/default-background-budget';
 import type { ExportActivityRequest } from '@shared/ai/export-activity-request';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
 import { isAiConnectionId } from '@shared/ai/is-ai-connection-id';
@@ -45,6 +52,7 @@ import type { OllamaProgressListener } from '@shared/ai/ollama-progress-listener
 import type { OllamaStatus } from '@shared/ai/ollama-status';
 import { OllamaTask } from '@shared/ai/ollama-task';
 import { RunFinishReason } from '@shared/ai/run-finish-reason';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { SendMessageRequest } from '@shared/ai/send-message-request';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
 import type { SetPolicyRequest } from '@shared/ai/set-policy-request';
@@ -156,6 +164,8 @@ export class PreviewAi implements AiApi {
   private readonly approvalListeners: Set<ApprovalsChangedListener> = new Set<ApprovalsChangedListener>();
   private readonly suggestionListeners: Set<SuggestionsChangedListener> = new Set<SuggestionsChangedListener>();
   private readonly ollamaListeners: Set<OllamaProgressListener> = new Set<OllamaProgressListener>();
+  private readonly budgetListeners: Set<BackgroundBudgetListener> = new Set<BackgroundBudgetListener>();
+  private budget: BackgroundBudget = defaultBackgroundBudget;
   private ollamaModels: Array<string> = [];
   public exported: number = 0;
 
@@ -179,6 +189,8 @@ export class PreviewAi implements AiApi {
       enabled: true,
       connectionId: connection.id,
       model: undefined,
+      backgroundModel: undefined,
+      wakesByItself: part !== OrbitPartName.Browser,
     }));
     this.suggestions = [
       {
@@ -313,6 +325,7 @@ export class PreviewAi implements AiApi {
       enabled: request.enabled,
       connectionId: request.connectionId,
       model: request.model,
+      backgroundModel: request.backgroundModel,
     };
     this.agents = this.agents.map((agent: AgentSummary): AgentSummary =>
       agent.part === request.part ? updated : agent,
@@ -384,6 +397,7 @@ export class PreviewAi implements AiApi {
           title: request.text.slice(0, 80),
           origin: ConversationOrigin.Chat,
           updatedAt: new Date().toISOString(),
+          isShortened: false,
           isRunning: false,
         },
         messages: [],
@@ -393,7 +407,37 @@ export class PreviewAi implements AiApi {
     } else {
       conversation = this.require(request.conversationId);
     }
-    conversation.messages.push(this.message(ChatRole.User, request.text, [], []));
+    const attached: AttachedItem | undefined = request.attached;
+    conversation.messages.push({
+      ...this.message(ChatRole.User, request.text, [], []),
+      attachment: attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+    });
+    void this.run(conversation, request.text);
+    return Promise.resolve({ conversationId: conversation.summary.id });
+  }
+
+  public async continueRun(request: ConversationRequest): Promise<boolean> {
+    const conversation: PreviewConversation = this.require(request.conversationId);
+    const question: ChatMessage | undefined = conversation.messages
+      .filter((message: ChatMessage): boolean => message.role === ChatRole.User)
+      .at(-1);
+    void this.run(conversation, question?.text ?? '');
+    return Promise.resolve(true);
+  }
+
+  public async branchConversation(request: BranchConversationRequest): Promise<SendMessageResult> {
+    const source: PreviewConversation = this.require(request.conversationId);
+    const conversation: PreviewConversation = {
+      summary: {
+        ...source.summary,
+        id: brand(`conv-preview-${String(this.nextId++)}`, isConversationId),
+        updatedAt: new Date().toISOString(),
+        isRunning: false,
+      },
+      messages: [...source.messages.slice(0, request.messageIndex), this.message(ChatRole.User, request.text, [], [])],
+      stopped: false,
+    };
+    this.conversations.set(conversation.summary.id, conversation);
     void this.run(conversation, request.text);
     return Promise.resolve({ conversationId: conversation.summary.id });
   }
@@ -496,6 +540,30 @@ export class PreviewAi implements AiApi {
         costIsEstimate: false,
       },
     ]);
+  }
+
+  public async getBackgroundBudget(): Promise<BackgroundBudgetStatus> {
+    return Promise.resolve(this.budgetStatus());
+  }
+
+  public async setBackgroundBudget(budget: BackgroundBudget): Promise<BackgroundBudgetStatus> {
+    this.budget = budget;
+    const status: BackgroundBudgetStatus = this.budgetStatus();
+    for (const listener of this.budgetListeners) {
+      listener(status);
+    }
+    return Promise.resolve(status);
+  }
+
+  public onBackgroundBudgetChanged(listener: BackgroundBudgetListener): Unsubscribe {
+    return this.subscribe(this.budgetListeners, listener);
+  }
+
+  private budgetStatus(): BackgroundBudgetStatus {
+    const today: BackgroundSpend = { tokens: 14_200, cost: 0.0856, costIsEstimate: true };
+    const limit: number | undefined = this.budget.daily;
+    const spent: number = this.budget.unit === BudgetUnit.Tokens ? today.tokens : today.cost;
+    return { budget: this.budget, today, month: today, isPaused: limit !== undefined && spent >= limit };
   }
 
   private async run(conversation: PreviewConversation, text: string): Promise<void> {

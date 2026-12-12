@@ -11,5 +11,7 @@ export interface ConversationSummary {
   readonly title: string;
   readonly origin: ConversationOrigin;
   readonly updatedAt: string;
+  /** Whether the start of it has been shortened to fit the model. */
+  readonly isShortened: boolean;
   readonly isRunning: boolean;
 }

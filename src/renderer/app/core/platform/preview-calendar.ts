@@ -43,10 +43,14 @@ import type { ImportResult } from '@shared/calendar/requests/import-result';
 import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
+import type { SavedPdfResult } from '@shared/calendar/requests/saved-pdf-result';
 import type { RespondRequest } from '@shared/calendar/requests/respond-request';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import type { SaveEventRequest } from '@shared/calendar/requests/save-event-request';
+import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
+import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
@@ -94,6 +98,8 @@ export class PreviewCalendar implements CalendarApi {
   /** Changes that did not reach an account; tests put them here. */
   public unsent: Array<UnsentChange> = [];
   public readonly resolved: Array<ResolveUnsentRequest> = [];
+  /** What was printed or saved as a PDF. */
+  public readonly printed: Array<PrintCalendarRequest> = [];
 
   private calendars: Array<CalendarSummary>;
   private events: Array<CalendarEvent> = [];
@@ -388,6 +394,65 @@ export class PreviewCalendar implements CalendarApi {
     await Promise.resolve();
   }
 
+  /** Words found in the events' text, each event once at its nearest date within two years. */
+  public async searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult> {
+    const words: ReadonlyArray<string> = request.text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+    if (words.length === 0) {
+      return Promise.resolve({ upcoming: [], past: [] });
+    }
+    const visible: ReadonlySet<CalendarId> = new Set<CalendarId>(
+      this.calendars
+        .filter((calendar: CalendarSummary): boolean => calendar.isVisible)
+        .map((calendar: CalendarSummary): CalendarId => calendar.id),
+    );
+    const matching: ReadonlySet<string> = new Set<string>(
+      this.events
+        .filter(
+          (event: CalendarEvent): boolean =>
+            visible.has(event.calendarId) &&
+            words.every((word: string): boolean => this.searchTextOf(event).includes(word)),
+        )
+        .map((event: CalendarEvent): string => `${event.calendarId} ${event.uid}`),
+    );
+    const span: number = 2 * 366 * 86_400_000;
+    const found: ReadonlyArray<CalendarOccurrence> = this.occurrences(this.now - span, this.now + span)
+      .filter((occurrence: CalendarOccurrence): boolean => matching.has(`${occurrence.calendarId} ${occurrence.uid}`))
+      .sort(
+        (left: CalendarOccurrence, right: CalendarOccurrence): number =>
+          Date.parse(left.start) - Date.parse(right.start),
+      );
+    const upcoming: Map<string, CalendarOccurrence> = new Map<string, CalendarOccurrence>();
+    const past: Map<string, CalendarOccurrence> = new Map<string, CalendarOccurrence>();
+    for (const occurrence of found) {
+      const key: string = `${occurrence.calendarId} ${occurrence.uid}`;
+      if (Date.parse(occurrence.end) > this.now) {
+        if (!upcoming.has(key)) {
+          upcoming.set(key, occurrence);
+        }
+      } else {
+        past.delete(key);
+        past.set(key, occurrence);
+      }
+    }
+    return Promise.resolve({
+      upcoming: [...upcoming.values()],
+      past: [...past.entries()]
+        .filter(([key]: [string, CalendarOccurrence]): boolean => !upcoming.has(key))
+        .map(([, occurrence]: [string, CalendarOccurrence]): CalendarOccurrence => occurrence)
+        .reverse(),
+    });
+  }
+
+  public async print(request: PrintCalendarRequest): Promise<void> {
+    this.printed.push(request);
+    await Promise.resolve();
+  }
+
+  public async savePdf(request: PrintCalendarRequest): Promise<SavedPdfResult> {
+    this.printed.push(request);
+    return Promise.resolve({ fileName: `${request.title}.pdf` });
+  }
+
   public onChanged(listener: CalendarChangeListener): Unsubscribe {
     this.listeners.add(listener);
     return (): void => {
@@ -424,6 +489,20 @@ export class PreviewCalendar implements CalendarApi {
       color: colors.get(item.event.calendarId) ?? CalendarColor.Blue,
       isReadOnly: item.event.isReadOnly,
     }));
+  }
+
+  private searchTextOf(event: CalendarEvent): string {
+    return [
+      event.title,
+      event.location,
+      event.notes,
+      ...event.attendees.flatMap((attendee: CalendarAttendee): ReadonlyArray<string> => [
+        attendee.name,
+        attendee.email,
+      ]),
+    ]
+      .join(' ')
+      .toLowerCase();
   }
 
   private summary(

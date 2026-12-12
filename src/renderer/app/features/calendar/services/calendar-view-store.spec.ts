@@ -4,6 +4,7 @@ import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
 import { describe, expect, it } from 'vitest';
 
 import { CheckedPreviewOrbitBridge } from '../../../../../testing/checked-preview-orbit-bridge';
@@ -56,6 +57,35 @@ describe('CalendarViewStore', (): void => {
     expect(store.days()).toHaveLength(42);
     store.goToday();
     expect(store.focus()).toEqual(store.today());
+  });
+
+  it('prints and saves the view the user is on', async (): Promise<void> => {
+    const bridge: CheckedPreviewOrbitBridge = new CheckedPreviewOrbitBridge();
+    const store: CalendarViewStore = new CalendarViewStore(bridge);
+    await store.start();
+    store.setView(CalendarViewKind.Month);
+
+    expect(await store.print()).toBe(true);
+    const fileName: string | undefined = await store.savePdf();
+
+    expect(fileName).toBe(`${store.title()}.pdf`);
+    expect(bridge.calendar.printed.map((request: PrintCalendarRequest): string => request.title)).toEqual([
+      store.title(),
+      store.title(),
+    ]);
+    expect(bridge.calendar.printed[0]?.html).toContain('<table>');
+  });
+
+  it('moves the year view a year at a time', async (): Promise<void> => {
+    const store: CalendarViewStore = await started();
+    store.setView(CalendarViewKind.Year);
+    const year: number = store.focus().year;
+
+    store.step(1);
+
+    expect(store.focus().year).toBe(year + 1);
+    expect(store.title()).toBe(String(year + 1));
+    expect(store.days()[0]).toEqual({ year: year + 1, month: 1, day: 1 });
   });
 
   it('saves, answers and deletes through the bridge', async (): Promise<void> => {

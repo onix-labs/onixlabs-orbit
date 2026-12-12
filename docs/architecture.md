@@ -108,10 +108,10 @@ The actions, as registered at start:
 | Part | Actions |
 |---|---|
 | browser | `open-tab`, `list-tabs`, `read-page`, `search-web`, `close-tab`, `add-bookmark`, `list-dock-apps`, `open-dock-app` |
-| mail | `list-messages`, `search-mail`, `read-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
+| mail | `list-messages`, `search-mail`, `read-message`, `show-message`, `draft-reply`, `send-message`, `move-message`, `mark-read`, `flag-message`, `delete-message` |
 | calendar | `list-events`, `find-free-time`, `add-event`, `book-meeting`, `update-event`, `respond-to-invitation`, `delete-event`, `import-invitation` |
 | to-dos | `list-lists`, `list-todos`, `list-due-todos`, `create-todo`, `update-todo`, `complete-todo`, `delete-todo` |
-| notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `update-note`, `delete-note` |
+| notes | `list-notebooks`, `search-notes`, `read-note`, `create-note`, `create-note-with-pictures`, `update-note`, `delete-note` |
 
 The cross-part flows:
 
@@ -137,6 +137,7 @@ The cross-part flows:
   (`assistant-engine.spec.ts` drives this with a message hiding instructions).
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
+  The to-do keeps the email as its `source` (account, message id, sender, subject, arrival).
 - **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's
   settings, off at first), the open to-dos due on the days shown appear among the events: in the
   all-day row, or at their time (moved to the calendar's zone), in the month and agenda too. The
@@ -146,8 +147,24 @@ The cross-part flows:
   the all-day row it becomes due on the day with no time; among the hours it is due then, written on
   its own zone's clock. Only drags carrying Orbit's to-do type move anything. It reads
   them again whenever the calendar is shown, as To-dos doesn't tell it of changes.
-- **Browser → notes and to-dos.** The browser menu's "Save Page to Notes" and "Add Page as To-do"
-  send the page's title and address, never its text (`PageHandoff`).
+- **Browser → notes and to-dos.** "Add Page as To-do" sends the page's title and address, which the
+  to-do keeps as its `source`, not as text in its notes. To notes
+  (`PageHandoff`), the browser menu's "Save Page to Notes" sends the whole article: the page's
+  preload pulls it out with Readability (as for reader view, but with its pictures' `http(s)`
+  addresses; tiny ones, tracking pixels, left out), the browser turns it into Markdown with every
+  mark escaped, so the page's text stays text, and fetches the pictures itself through the tab's
+  own session (only real PNG, JPEG, GIF or WebP, never SVG; 10 MB each, 50 MB in all) for
+  `notes.create-note-with-pictures` to keep as attachments. The note reads the same offline and
+  nothing in it loads from the web. A page without an article keeps its link. "Save Link Only to
+  Notes" keeps the link, and the page menu's "Save Selection to Notes" the selected text as a
+  quote. Each note starts with the address and the date it was saved.
+- **To-dos → mail and browser.** A to-do's source shows as a link in its details. A click sends
+  only the to-do's id (`todos:open-source`); the main process reads the source from its own copy,
+  checks it again (`todoSourceSchema`: an email of an account, or an `http`/`https` address; a
+  stored source that fails is dropped on reading) and runs `mail.show-message` or
+  `browser.open-tab`. Outlook and mail servers give a message a new id when it is moved, so
+  `MessageLocator` finds it again by sender and arrival: among the mail kept, then with the
+  account's own search.
 - **Downloads ← every session.** Downloads attach to each registered session; when a private
   window's session is unregistered its downloads leave the list (running ones are cancelled).
 - **Calendar and to-dos ← accounts.** Both read mail's directory; without it the calendar offers
@@ -337,7 +354,7 @@ window reports.
   like an article, and the button shows if so. Opening it asks the preload (token-checked, top
   document only, like page text) to pull the article out of a copy of the document and turn it into
   plain-text blocks (headings, paragraphs, quotes, list items, code); no HTML, links, pictures or
-  styles leave the page, and Orbit's window shows the blocks as text in the page's place, in the
+  styles leave the page (saving it to notes alone asks for its pictures' addresses too), and Orbit's window shows the blocks as text in the page's place, in the
   font, size and colours chosen (kept with the browser's preferences). `PageArticleReader` in
   `src/main/web/page-article/` is neutral: any part (Notes clipping a page, say) can read a tab's
   article with it. The article is the page's text, so it stays untrusted. Translation isn't built:
@@ -471,6 +488,15 @@ Mail owns sign-in (`src/main/accounts/`) and provides the `AccountDirectory`.
   iCloud marks the account as needing sign-in (`reportPasswordRefused`), so it is not sent again
   until the user enters a new one. Passwords go only over HTTPS to `*.icloud.com`
   (`mayReceiveICloudPassword`), redirects included.
+- **Other calendar accounts** (`AccountProvider.CalDav`, calendar only) sign in the same way
+  (`connect-caldav`, `CalDavAccounts`): the server address typed, or worked out from the email
+  (`CalDavAddressFinder`: known providers, the `_caldavs._tcp` SRV and TXT records, then the domain
+  for `/.well-known/caldav`). `LiveCalDavServerCheck` runs the calendar's own discovery before
+  anything is kept; the server's settings go in `caldav_servers` (211), the password in `secrets`.
+  `http:` is refused unless the user insisted. The password goes only to the origin given and those
+  the user confirmed (`mayReceiveCalDavPassword`); a redirect anywhere else stops before sending
+  (`CalDavUntrustedAddressError`) and is offered for confirmation, unless it leads from a public
+  host to a private or loopback one (`isPrivateHost`), which is refused outright.
 - **Accounts changing**: the directory tells parts when accounts change (`onAccountsChanged`: the
   calendar syncs soon, so a new account's calendars show without a restart) and when one is removed
   (`onAccountRemoved`: the calendar deletes its calendars and events).
@@ -499,8 +525,10 @@ used only by the tests). A series written in UTC repeats at the same UTC time; a
 Orbit can't follow (BYHOUR, an hourly repeat) is kept as written and marked "Repeat may be shown
 wrongly". Providers: Microsoft Graph,
 Google Calendar API v3 (occurrences expanded by Google, a full fetch of the window daily and
-sync-token changes between, ETag `If-Match` writes), iCloud CalDAV (an app-specific password, sent
-only to iCloud's hosts) and read-only webcal subscriptions. A provider may answer a fetch with
+sync-token changes between, ETag `If-Match` writes), CalDAV for iCloud (an app-specific password,
+sent only to iCloud's hosts) and any other server (`CalDavServerSource` says where each account's
+server is and where its password may go), and read-only webcal subscriptions. Answers are read no
+further than 20 MB, and a certificate that doesn't match stops a request before it is sent. A provider may answer a fetch with
 only what changed (`isIncremental`), which the sync applies without dropping anything else:
 Microsoft through Graph's calendarView delta (the window whole once a day, a delta link between),
 Google through its sync token, and iCloud through RFC 6578 sync-collection and calendar-multiget
@@ -525,7 +553,12 @@ windows close is the app shell's decision, not the calendar's. Calendars are che
 (at most every two minutes). A range query reads only the series that may reach it: each row keeps
 when its series ends at the latest and which occurrence a changed one replaces (migration 302).
 Google's HTML notes are read as plain text (`plainTextOfHtml`). The calendar list renames and
-recolours any calendar (Orbit's own name and colour; the account keeps its own).
+recolours any calendar (Orbit's own name and colour; the account keeps its own). Search (the
+header's field, or /) is FTS5 over each event's title, location, notes and people
+(`calendar_events_fts`, migration 305, kept in step by triggers on `calendar_events`), in the
+calendars that are switched on: each event or series once, at its next occurrence or else its
+last, those to come apart from those that have been, nearest first (`calendar:search-events`). It
+covers only the events kept on this computer.
 
 Repeating events follow a few rules (`calendar-service.ts`). A change to "all events" sends the
 repeat to a server only when the user changed it, so Outlook and Google keep a series' pattern.
@@ -546,6 +579,27 @@ repeat (`calendar:get-series-rule`, `fetchSeriesRule`), so it can be shown and c
 Orbit's own calendar, and importing an `.ics` file into an account calendar drops its attendees, so
 nobody is invited again.
 
+The views are day, work week, week, month, agenda and year (twelve small months, each day shaded
+by how many events it has). The calendar's settings add ISO week numbers to the month view and the
+mini month, a second time zone's hours beside the day and week views (labelled with the offset on
+the view's first day), the hour height (compact, comfortable, spacious) and the hour those views
+open at. Print and Save as PDF build a script-free document of the view in the window
+(`printDocument`) and lay it out in a hidden window in the main process (`ElectronCalendarPrinter`,
+as mail's printer does). Add a calendar › Holidays subscribes to a country's public holidays from
+a fixed list of published addresses (Google's public holiday calendars, and GOV.UK's bank
+holidays for the UK's nations); Orbit carries no holiday data of its own.
+
+Editing in place lives in the window (`features/calendar/editing/`). Events over several days are one
+bar across them (`layoutBars`) in the month view and the week's all-day row; drags move by whole days
+there and by the wall clock in the day and week views (`shiftInstant`), so a drag across midnight or
+a clock change lands where it was dropped; ⌥ drops a copy. Undo and redo (`CalendarHistory`, ⌘Z and
+⇧⌘Z) keep each change's before and after and send them as ordinary saves and deletes, so an undo
+reaches the account too; a deleted event is made again under a new id, which later steps follow.
+"This and following" changes, whole Outlook or Google series and deleted single occurrences are not
+offered for undo. The right-click menu's Copy writes the event as text through `app:copy-text`,
+since Orbit's pages may not write to the clipboard. Quick add reads a line with the to-dos'
+`parseQuickAdd`.
+
 ## To-dos
 
 `src/main/todos/` (400+): Orbit's own lists in SQLite, working offline, with due days and times in
@@ -556,11 +610,21 @@ import as JSON, CSV and Markdown. Alexa lists are closed to outside apps (`docs/
 A to-do given a due time reminds at it by default (Settings › To-dos: at the time, ten minutes
 before, or none; a day's to-do that morning, nine unless changed), and a default reminder follows its
 due day; quick add reads "remind me at 4", "remind me 1 hour before", "remind me in 20 minutes" and
-"no reminder". Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
+"no reminder", and `/Work` (or `/Shopping list`) chooses the list, offered as it is typed (Tab takes
+the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Reminders missed while
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's.
+
+**Quick add from anywhere.** A shortcut registered with the system (`globalShortcut`; ⌃⌥Space unless
+changed or turned off in Settings › To-dos, which says when another app has it) and File › Quick Add
+To-do both open a small window on `/todos/quick-add` (`ElectronQuickAddWindow`, made by
+`WindowFactory.createQuickAdd`) over whatever is in front, reading the line as quick add does
+(`buildQuickAddRequest`, `QuickAddBox`). On macOS it is a panel, which takes the keyboard without
+bringing Orbit forward, so when it closes (Enter, Esc or a click elsewhere) the app the user was in
+still has the keyboard. It is made when wanted and closed after, so nothing looking for "an Orbit
+window" finds it hidden, and it is never announced to `onOpened` listeners.
 
 ## Notes
 
@@ -568,7 +632,13 @@ this computer's clock with the service's.
 runs every change one at a time. Search is FTS5 with a `LIKE` fallback; `[[Title]]` links and
 backlinks; revisions before each stretch of typing and each agent edit (newest 50); a 30-day trash;
 images as files named by their SHA-256, reaching the editor as `data:` addresses; rendering with
-`marked` and DOMPurify. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
+`marked` and DOMPurify. Any other file (dropped on the editor as bytes the window read, or chosen in
+a file chooser the main process shows) is kept the same way, up to 25 MiB each, and shows as a chip
+(`[name](attachment:<id>)`) with its name and size; only pictures ever reach the window as bytes. A
+chip opens a copy (in a folder of Orbit's own, marked as from the internet) in its default app, or
+a PDF in the sandboxed PDF window mail uses (`src/main/files/`); a file that could run programs, or
+whose content isn't what its name says, asks first, judged as mail's attachments and downloads are.
+The sidebar shows how many files are kept and the room they take. Import a folder of Markdown, text or HTML, or a Notion export (.zip or
 folder); export notebooks, everything, or one note as Markdown or HTML. Explicit saves post
 `notes.note-saved`.
 
@@ -605,17 +675,34 @@ it, so a damaged database never loses the way to its backups).
   a pinned, SHA-256-checked Ollama.
 - **The agent loop** offers every registered action as a tool at each run, so agents see every
   part's actions; runs each call through the approval gate, and stops at the step cap or when asked.
+  Each user message reaches the model starting with a `[Sent …]` line (weekday, date, time, time
+  zone) written from its own stored time, so the system prompt stays fixed and cacheable while the
+  newest line tells the model what day it is.
+  Before each call it estimates the conversation against the model's window (`ContextLimits`) and
+  `shortenConversation` trims what is sent: old action results first, then old turns folded into
+  a summary of excerpts (never across an untrusted fence), then the newest results cut short. The
+  stored conversation keeps everything; the chat says when its start is being shortened.
 - **The approval gate**: per-action rules; reads default to allow, everything else to ask; anything
   that sends, deletes, books, pays or shares always asks and can't be allowed for good.
 - **Untrusted content**: results of reads from mail, the browser and the calendar (invitation
   titles and notes are other people's text), and of `notes.read-note` and `notes.search-notes`
   (notes can be imported, or saved from mail and pages), are fenced with random markers. After such
   content, nothing but an allowed read runs without the user. Wake messages are fenced too.
+- **Attached items**: a question may carry what the user is looking at (the open email, the page
+  on screen, the open note). The window only names it; `AttachmentReader` reads it through that
+  part's own read action, fenced the same way, keeps it with the message, and marks the
+  conversation untrusted from that message on.
 - **Agents**, one per part. `AgentWaker` wakes each only on its own part's events: mail on
   `mail.message-received`, calendar on `calendar.invitation-received`, to-dos on `todos.todo-due`,
   notes on `notes.note-saved` (to offer the to-dos and events a note lists). The browser agent has
   no wake events on purpose: pages load all the time, so it works only when asked. Events are
-  batched (30 s), wakes spaced (2 min), and a woken agent may only read and suggest.
+  batched (30 s), wakes spaced (2 min), and a woken agent may only read and suggest. Each agent
+  may have a cheaper model for this background work.
+- **The background budget** (`BackgroundAllowance`, Assistant › Usage): a daily and monthly limit in
+  dollars or tokens on what agents spend by themselves (default $1 a day, $20 a month; Ollama is
+  free, unpriced models count at the dearest rate). Once reached, agents don't wake and a woken run
+  stops before its next call; chat is never blocked, only told. Today's spend shows beneath the
+  assistant's navigation.
 - **Suggestions** are unique per `subjectKey`; **activity** and **usage** are logged per agent.
 - **The approval tray** in the title strip shows waiting approvals from any part; its panel is
   covered by a web page on the browser part.
@@ -645,6 +732,7 @@ and Linux).
 | ⌘, | Settings |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
+| ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |
 | ⇧⌘M | Switch between the browser and the docked apps |
 | ⌥⌘I, ⌥⇧⌘I | Developer tools for the page, for Orbit (unpackaged only) |
 

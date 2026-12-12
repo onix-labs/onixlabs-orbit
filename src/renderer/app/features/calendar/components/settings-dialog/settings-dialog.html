@@ -10,6 +10,9 @@
       <pebble-select label="Weeks start on" [options]="weekStarts" formControlName="weekStart" />
       <pebble-select label="Open on" [options]="views" formControlName="defaultView" />
     </div>
+    <pebble-checkbox formControlName="showWeekNumbers" data-testid="show-week-numbers"
+      >Show week numbers</pebble-checkbox
+    >
     <fieldset class="settings__days">
       <legend class="settings__legend">Working days</legend>
       <pebble-checkbox formControlName="monday">Mon</pebble-checkbox>
@@ -24,8 +27,15 @@
       <pebble-text-field label="Working hours start" [type]="timeType" formControlName="workStart" />
       <pebble-text-field label="Working hours end" [type]="timeType" formControlName="workEnd" />
     </div>
+    <div class="settings__grid">
+      <pebble-select label="Hour height" [options]="densities" formControlName="density" />
+      <pebble-select label="Day and week views open at" [options]="startHours" formControlName="startHour" />
+    </div>
     <pebble-select label="New events go in" [options]="calendarOptions" formControlName="defaultCalendarId" />
-    <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+    <div class="settings__grid">
+      <pebble-select label="Time zone" [options]="zones" formControlName="timeZone" />
+      <pebble-select label="Second time zone" [options]="secondZones" formControlName="secondTimeZone" />
+    </div>
     <pebble-select label="Default reminder" [options]="reminders" formControlName="reminder" />
     <button type="button" pebble-button pebbleDialogActions (click)="cancel()">Cancel</button>
     <button type="submit" pebble-button pebbleDialogActions [variant]="primary">Save</button>

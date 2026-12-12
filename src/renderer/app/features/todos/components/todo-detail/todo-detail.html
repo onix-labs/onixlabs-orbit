@@ -19,6 +19,23 @@
     </p>
   }
 
+  @if (sourceLabel(); as label) {
+    <button
+      type="button"
+      pebble-button
+      class="detail__source"
+      [variant]="ghost"
+      [size]="small"
+      [attr.title]="'Open ' + label"
+      data-testid="todo-source"
+      (click)="sourceOpened.emit()"
+    >
+      <pebble-icon [name]="sourceIcon()" />
+      <span class="detail__source-label">{{ label }}</span>
+      <pebble-icon name="external-link" />
+    </button>
+  }
+
   <form class="detail__form" [formGroup]="form">
     <pebble-text-field label="Title" formControlName="title" data-testid="detail-title" />
     <pebble-text-area label="Notes" [rows]="4" autoGrow formControlName="notes" data-testid="detail-notes" />

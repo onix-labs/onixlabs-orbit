@@ -89,4 +89,9 @@ export const todosMigrations: ReadonlyArray<Migration> = [
     description: 'To-dos: what each linked to-do held when Orbit and its service last agreed',
     statements: ['ALTER TABLE todo_remote_items ADD COLUMN base TEXT'],
   },
+  {
+    version: 403,
+    description: 'To-dos: the email or web page each was made from',
+    statements: ['ALTER TABLE todos ADD COLUMN source TEXT'],
+  },
 ];
