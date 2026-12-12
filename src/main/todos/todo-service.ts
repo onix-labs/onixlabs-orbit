@@ -1,4 +1,6 @@
+import { addDays } from '@shared/todos/add-days';
 import { countSmartLists } from '@shared/todos/count-smart-lists';
+import { daysBetween } from '@shared/todos/days-between';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import { createTodoId } from '@shared/todos/create-todo-id';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
@@ -168,6 +170,7 @@ export class TodoService {
       title: changes.title?.trim() ?? todo.title,
       notes: changes.notes ?? todo.notes,
       due: changes.due === undefined ? todo.due : (changes.due ?? undefined),
+      startDate: changes.startDate === undefined ? todo.startDate : (changes.startDate ?? undefined),
       reminderAt: this.reminderAfter(todo, changes),
       repeat: changes.repeat === undefined ? todo.repeat : (changes.repeat ?? undefined),
       priority: changes.priority ?? todo.priority,
@@ -320,6 +323,9 @@ export class TodoService {
       ...todo,
       id: createTodoId(),
       due: nextDue,
+      // The next one waits the same number of days before its due day as this one did.
+      startDate:
+        todo.startDate === undefined ? undefined : addDays(todo.startDate, daysBetween(due.date, nextDue.date)),
       reminderAt:
         todo.reminderAt === undefined ? undefined : new Date(Date.parse(todo.reminderAt) + shift).toISOString(),
       completedAt: undefined,
@@ -381,6 +387,7 @@ export class TodoService {
       title: draft.title.trim(),
       notes: draft.notes ?? '',
       due: draft.due,
+      startDate: draft.startDate,
       reminderAt: draft.reminderAt ?? undefined,
       repeat: draft.repeat,
       priority: draft.priority ?? TodoPriority.None,

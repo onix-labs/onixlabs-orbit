@@ -55,7 +55,7 @@ import { TodosStore } from '../../services/todos-store';
 /**
  * The to-dos part: lists on the left, the to-dos showing in the middle, the open to-do on the
  * right. Keyboard: N adds, / searches, ↑↓ (or J K) move, Space completes, ⌥↑↓ reorders, Delete
- * deletes, Esc closes, ⌘1–⌘6 pick the smart lists.
+ * deletes, Esc closes, ⌘1–⌘7 pick the smart lists.
  */
 /** How long the Undo for a deletion is offered before the to-do is deleted. */
 const undoDelay: number = 8000;
@@ -385,7 +385,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       this.handled(event, (): void => {
         this.listPane().focusSearch();
       });
-    } else if (/^[1-6]$/.test(key)) {
+    } else if (/^[1-7]$/.test(key)) {
       const entry: SmartListEntry | undefined = smartListEntries[Number(key) - 1];
       if (entry !== undefined) {
         this.handled(event, (): void => {

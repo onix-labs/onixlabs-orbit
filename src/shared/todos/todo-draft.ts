@@ -10,6 +10,8 @@ export interface TodoDraft {
   readonly title: string;
   readonly notes?: string | undefined;
   readonly due?: TodoDue | undefined;
+  /** The day it becomes relevant, as `YYYY-MM-DD`. */
+  readonly startDate?: string | undefined;
   /** When to remind; none given means the default reminder for its due day, `null` means none. */
   readonly reminderAt?: string | null | undefined;
   readonly repeat?: RepeatRule | undefined;

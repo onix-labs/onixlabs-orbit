@@ -50,12 +50,40 @@ describe('TodoService', (): void => {
     const done: Todo = await bed.service.createTodo(list.id, { title: 'Done' });
     await bed.service.completeTodo(done.id, true);
     const overview: TodosOverview = await bed.service.overview();
-    expect(overview.counts).toEqual({ today: 1, overdue: 1, upcoming: 1, flagged: 1, completed: 1, all: 2 });
+    expect(overview.counts).toEqual({
+      today: 1,
+      overdue: 1,
+      upcoming: 1,
+      flagged: 1,
+      completed: 1,
+      anytime: 0,
+      all: 2,
+    });
     expect(overview.lists.map((item: TodoListSummary): number => item.openCount)).toEqual([2]);
     const today: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Today });
     expect(today.map((item: Todo): string => item.title)).toEqual(['Overdue']);
     const overdue: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Overdue });
     expect(overdue.map((item: Todo): string => item.title)).toEqual(['Overdue']);
+  });
+
+  it('keeps a start date, clears it with null, and moves it on with a repeat', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'File the return',
+      due: { date: '2026-11-30' },
+      startDate: '2026-11-25',
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [] },
+    });
+    expect((await bed.store.getTodo(todo.id))?.startDate).toBe('2026-11-25');
+    expect(await bed.service.listTodos({ smartList: SmartListKind.Upcoming })).toEqual([]);
+    expect(
+      (await bed.service.listTodos({ smartList: SmartListKind.Anytime })).map((item: Todo): string => item.id),
+    ).toEqual([todo.id]);
+
+    const result: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    expect(result.next).toMatchObject({ due: { date: '2026-12-30' }, startDate: '2026-12-25' });
+
+    const cleared: Todo = await bed.service.updateTodo(todo.id, { startDate: null });
+    expect(cleared.startDate).toBeUndefined();
   });
 
   it('renames a tag on every to-do in every list, merging with a tag already in use', async (): Promise<void> => {

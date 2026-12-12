@@ -15,6 +15,11 @@ export interface Todo {
   readonly title: string;
   readonly notes: string;
   readonly due?: TodoDue | undefined;
+  /**
+   * The day it becomes relevant, as `YYYY-MM-DD`. Until then it stays out of Today, Overdue and
+   * Upcoming, and waits in Anytime.
+   */
+  readonly startDate?: string | undefined;
   /** When to remind, as an ISO 8601 instant. */
   readonly reminderAt?: string | undefined;
   readonly repeat?: RepeatRule | undefined;

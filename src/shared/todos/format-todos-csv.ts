@@ -21,6 +21,7 @@ export function formatTodosCsv(lists: ReadonlyArray<ExportedTodoList>): string {
         todo.due?.date ?? '',
         todo.due?.time ?? '',
         todo.due?.timeZone ?? '',
+        todo.startDate ?? '',
         todo.reminderAt ?? '',
         todo.repeat === undefined ? '' : formatRepeatCode(todo.repeat),
         todo.priority,

@@ -1,3 +1,4 @@
+import { hasTodoStarted } from './has-todo-started';
 import { isTodoOpen } from './is-todo-open';
 import { SmartListKind } from './smart-list-kind';
 import type { Todo } from './todo';
@@ -10,13 +11,16 @@ import type { Todo } from './todo';
  * @returns Returns `true` when it does.
  */
 export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string): boolean {
+  const isDated: boolean = isTodoOpen(todo) && hasTodoStarted(todo, today) && todo.due !== undefined;
   switch (kind) {
     case SmartListKind.Today:
-      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date <= today;
+      return isDated && todo.due !== undefined && todo.due.date <= today;
     case SmartListKind.Overdue:
-      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date < today;
+      return isDated && todo.due !== undefined && todo.due.date < today;
     case SmartListKind.Upcoming:
-      return isTodoOpen(todo) && todo.due !== undefined && todo.due.date > today;
+      return isDated && todo.due !== undefined && todo.due.date > today;
+    case SmartListKind.Anytime:
+      return isTodoOpen(todo) && !isDated;
     case SmartListKind.Flagged:
       return isTodoOpen(todo) && todo.isFlagged;
     case SmartListKind.Completed:

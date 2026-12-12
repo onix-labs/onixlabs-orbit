@@ -25,6 +25,9 @@
           ><pebble-icon name="calendar" />{{ when }}</span
         >
       }
+      @if (starts(); as start) {
+        <span class="row__fact" data-testid="row-starts"><pebble-icon name="hourglass" />{{ start }}</span>
+      }
       @if (repeat(); as every) {
         <span class="row__fact"><pebble-icon name="repeat" [label]="every" /></span>
       }

@@ -32,7 +32,7 @@ import type { ReorderMove } from '../models/reorder-move';
 import { smartListEntries } from '../models/smart-list-entries';
 import type { SmartListEntry } from '../models/smart-list-entry';
 
-const noCounts: SmartListCounts = { today: 0, overdue: 0, upcoming: 0, flagged: 0, completed: 0, all: 0 };
+const noCounts: SmartListCounts = { today: 0, overdue: 0, upcoming: 0, flagged: 0, completed: 0, anytime: 0, all: 0 };
 
 /**
  * The to-dos part's state for one window: the sidebar, the list showing, the open to-do and the

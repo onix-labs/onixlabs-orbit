@@ -56,8 +56,28 @@ describe('selectTodos', (): void => {
       upcoming: 1,
       flagged: 1,
       completed: 2,
+      anytime: 0,
       all: 3,
     });
+  });
+
+  it('keeps a to-do out of the dated lists until its start date, in Anytime meanwhile', (): void => {
+    const today: string = '2026-11-20';
+    const waiting: ReadonlyArray<Todo> = [
+      todo('Starts later, due today', { due: { date: today }, startDate: '2026-11-22' }),
+      todo('Started, due later', { due: { date: '2026-11-30' }, startDate: today }),
+      todo('No date'),
+    ];
+
+    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Today }, today))).toEqual([]);
+    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Upcoming }, today))).toEqual(['Started, due later']);
+    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Anytime }, today))).toEqual([
+      'Starts later, due today',
+      'No date',
+    ]);
+    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Today }, '2026-11-22'))).toEqual([
+      'Starts later, due today',
+    ]);
   });
 
   it('orders a list by place, and searches title, notes and tags', (): void => {

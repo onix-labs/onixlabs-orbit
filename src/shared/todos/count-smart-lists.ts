@@ -18,6 +18,7 @@ export function countSmartLists(todos: ReadonlyArray<Todo>, today: string): Smar
     [SmartListKind.Upcoming]: count(SmartListKind.Upcoming),
     [SmartListKind.Flagged]: count(SmartListKind.Flagged),
     [SmartListKind.Completed]: count(SmartListKind.Completed),
+    [SmartListKind.Anytime]: count(SmartListKind.Anytime),
     [SmartListKind.All]: count(SmartListKind.All),
   };
 }

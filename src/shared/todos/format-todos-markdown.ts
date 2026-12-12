@@ -34,6 +34,9 @@ function describe(todo: Todo): string {
   if (todo.due !== undefined) {
     parts.push(`due: ${[todo.due.date, todo.due.time, todo.due.timeZone].filter(Boolean).join(' ')}`);
   }
+  if (todo.startDate !== undefined) {
+    parts.push(`starts: ${todo.startDate}`);
+  }
   if (todo.reminderAt !== undefined) {
     parts.push(`remind: ${todo.reminderAt}`);
   }

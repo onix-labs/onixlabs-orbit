@@ -16,7 +16,15 @@ describe('TodoSidebar', (): void => {
     lists = (await new PreviewTodos().getOverview()).lists;
     fixture = TestBed.createComponent(TodoSidebar);
     fixture.componentRef.setInput('lists', lists);
-    fixture.componentRef.setInput('counts', { today: 2, overdue: 1, upcoming: 3, flagged: 2, completed: 1, all: 8 });
+    fixture.componentRef.setInput('counts', {
+      today: 2,
+      overdue: 1,
+      upcoming: 3,
+      flagged: 2,
+      completed: 1,
+      anytime: 3,
+      all: 8,
+    });
     fixture.componentRef.setInput('selection', { smartList: SmartListKind.Today });
     await fixture.whenStable();
   });

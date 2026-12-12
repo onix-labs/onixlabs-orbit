@@ -52,6 +52,14 @@
     </fieldset>
 
     <pebble-text-field
+      label="Starts"
+      hint="Until then it stays out of Today and Upcoming, and waits in Anytime."
+      [type]="dateType"
+      formControlName="startDate"
+      data-testid="detail-start-date"
+    />
+
+    <pebble-text-field
       label="Remind me"
       [type]="dateTimeType"
       formControlName="reminder"

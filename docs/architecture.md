@@ -542,7 +542,9 @@ Deleting a to-do offers Undo and is carried out once the offer ends. A sync tell
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
-Upcoming, Flagged, All and Completed (⌘1–⌘6). The sidebar lists the tags on open to-dos; a tag
+Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
+(`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
+day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day. The sidebar lists the tags on open to-dos; a tag
 shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
 `todos:delete-tag`).
 

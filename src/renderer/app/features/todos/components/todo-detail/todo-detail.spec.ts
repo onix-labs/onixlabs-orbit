@@ -75,6 +75,20 @@ describe('TodoDetail', (): void => {
     expect(changes).toEqual([{ due: null }]);
   });
 
+  it('sets and clears a start day', (): void => {
+    const start: HTMLInputElement = field(fixture, 'detail-start-date');
+    start.value = '2026-12-01';
+    start.dispatchEvent(new Event('input'));
+    fixture.componentInstance.flush();
+    expect(changes).toEqual([{ startDate: '2026-12-01' }]);
+
+    fixture.componentRef.setInput('todo', { ...todo, startDate: '2026-12-01' });
+    start.value = '';
+    start.dispatchEvent(new Event('input'));
+    fixture.componentInstance.flush();
+    expect(changes.at(-1)).toEqual({ startDate: null });
+  });
+
   it('adds a step and a tag, and ticks a step, at once', (): void => {
     const step: HTMLInputElement = field(fixture, 'detail-new-step');
     step.value = 'Pay the fee';

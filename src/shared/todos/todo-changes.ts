@@ -12,6 +12,8 @@ export interface TodoChanges {
   readonly title?: string | undefined;
   readonly notes?: string | undefined;
   readonly due?: TodoDue | null | undefined;
+  /** The day it becomes relevant, as `YYYY-MM-DD`; `null` makes it relevant now. */
+  readonly startDate?: string | null | undefined;
   readonly reminderAt?: string | null | undefined;
   readonly repeat?: RepeatRule | null | undefined;
   readonly priority?: TodoPriority | undefined;

@@ -161,6 +161,7 @@ export class PreviewTodos implements TodosApi {
       title: changes.title ?? todo.title,
       notes: changes.notes ?? todo.notes,
       due: changes.due === undefined ? todo.due : (changes.due ?? undefined),
+      startDate: changes.startDate === undefined ? todo.startDate : (changes.startDate ?? undefined),
       reminderAt: changes.reminderAt === undefined ? todo.reminderAt : (changes.reminderAt ?? undefined),
       repeat: changes.repeat === undefined ? todo.repeat : (changes.repeat ?? undefined),
       priority: changes.priority ?? todo.priority,
@@ -376,6 +377,7 @@ export class PreviewTodos implements TodosApi {
       title: draft.title.trim(),
       notes: draft.notes ?? '',
       due: draft.due,
+      startDate: draft.startDate,
       reminderAt:
         draft.reminderAt === undefined
           ? defaultReminderAt(draft.due, this.reminderSettings)

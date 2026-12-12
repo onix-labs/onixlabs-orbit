@@ -111,6 +111,7 @@ function toDraft(item: DraftInProgress, importedAt: string): TodoDraft | undefin
     title: item.title,
     notes: item.notes.join('\n'),
     due,
+    startDate: fields.get('starts'),
     reminderAt: fields.get('remind'),
     repeat,
     priority: toTodoPriority(priority),

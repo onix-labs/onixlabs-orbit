@@ -14,6 +14,7 @@ import { Icon } from '@pebble/components/icon/icon';
 import { Intent } from '@pebble/core/intent';
 import { describeRepeat } from '@shared/todos/describe-repeat';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
+import { hasTodoStarted } from '@shared/todos/has-todo-started';
 import type { Todo } from '@shared/todos/todo';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import type { TodoStep } from '@shared/todos/todo-step';
@@ -45,6 +46,13 @@ export class TodoRow {
   protected readonly due: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
     const due: Todo['due'] = this.todo().due;
     return due === undefined ? undefined : describeDue(due, this.today());
+  });
+  /** When a to-do not started yet starts, such as "Starts Tue". */
+  protected readonly starts: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const todo: Todo = this.todo();
+    return todo.startDate === undefined || this.isDone() || hasTodoStarted(todo, this.today())
+      ? undefined
+      : `Starts ${describeDue({ date: todo.startDate }, this.today())}`;
   });
   protected readonly isOverdue: Signal<boolean> = computed<boolean>(
     (): boolean => !this.isDone() && (this.todo().due?.date ?? '9999') < this.today(),

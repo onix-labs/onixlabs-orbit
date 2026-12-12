@@ -9,6 +9,7 @@ export const todosCsvColumns: ReadonlyArray<string> = [
   'due_date',
   'due_time',
   'time_zone',
+  'start_date',
   'reminder_at',
   'repeat',
   'priority',

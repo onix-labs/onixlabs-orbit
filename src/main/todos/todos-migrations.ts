@@ -10,6 +10,7 @@ import type { Migration } from '../storage/migration';
  * - `todo_list_links.list_id` is the primary key, so a list can never be linked to two services.
  * - `todo_remote_items.base` is the to-do's fields as Orbit and the service last agreed on them, so
  *   a sync can tell which side changed a field without comparing two computers' clocks.
+ * - `todos.start_date` is the day a to-do becomes relevant; it is Orbit's own and never synced.
  */
 export const todosMigrations: ReadonlyArray<Migration> = [
   {
@@ -88,5 +89,10 @@ export const todosMigrations: ReadonlyArray<Migration> = [
     version: 402,
     description: 'To-dos: what each linked to-do held when Orbit and its service last agreed',
     statements: ['ALTER TABLE todo_remote_items ADD COLUMN base TEXT'],
+  },
+  {
+    version: 403,
+    description: 'To-dos: the day each to-do becomes relevant',
+    statements: ['ALTER TABLE todos ADD COLUMN start_date TEXT'],
   },
 ];

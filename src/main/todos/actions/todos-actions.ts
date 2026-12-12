@@ -36,7 +36,9 @@ const queryInput: ZodType<TodoQuery> = z.strictObject({
   smartList: z
     .enum(SmartListKind)
     .optional()
-    .describe('today (overdue included), overdue, upcoming, flagged, completed or all (open).'),
+    .describe(
+      'today (overdue included), overdue, upcoming, flagged, anytime (no due day, or not started yet), completed or all (open).',
+    ),
   search: z.string().max(200).optional().describe('Words that must all appear in the title, notes, tags or steps.'),
   tag: todoTagSchema.optional(),
 });

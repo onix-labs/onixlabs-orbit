@@ -60,7 +60,7 @@ const weekdayLabels: ReadonlyArray<[Weekday, string]> = [
 ];
 
 /**
- * Everything about the open to-do: title, notes, due day and time (in a time zone), reminder,
+ * Everything about the open to-do: title, notes, due day and time (in a time zone), start day, reminder,
  * repeat, priority, flag, list, tags and steps. Text fields save shortly after typing stops;
  * choices save at once.
  */
@@ -136,6 +136,7 @@ export class TodoDetail {
       dueDate: formBuilder.control<string>(''),
       dueTime: formBuilder.control<string>(''),
       timeZone: formBuilder.control<string>(''),
+      startDate: formBuilder.control<string>(''),
       reminder: formBuilder.control<string>(''),
       repeat: formBuilder.control<string>(''),
       interval: formBuilder.control<string>('1'),
@@ -259,6 +260,7 @@ export class TodoDetail {
         dueDate: todo.due?.date ?? '',
         dueTime: todo.due?.time ?? '',
         timeZone: todo.due?.timeZone ?? '',
+        startDate: todo.startDate ?? '',
         reminder: reminder === undefined ? '' : `${localDateOf(reminder)}T${this.clock(reminder)}`,
         repeat: todo.repeat?.frequency ?? '',
         interval: String(todo.repeat?.interval ?? 1),
@@ -291,6 +293,12 @@ export class TodoDetail {
     const due: TodoDue | undefined = this.dueFromForm();
     if (JSON.stringify(due ?? null) !== JSON.stringify(todo.due === undefined ? null : this.normalise(todo.due))) {
       changes = { ...changes, due: due ?? null };
+    }
+    const startDate: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(value.startDate.value)
+      ? value.startDate.value
+      : undefined;
+    if (startDate !== todo.startDate && !(startDate === undefined && value.startDate.value !== '')) {
+      changes = { ...changes, startDate: startDate ?? null };
     }
     const reminderAt: string | undefined =
       value.reminder.value === '' ? undefined : this.toInstant(value.reminder.value);

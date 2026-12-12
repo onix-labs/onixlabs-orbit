@@ -1,5 +1,6 @@
 import { z, type ZodType } from 'zod';
 
+import { isoDateSchema } from './iso-date-schema';
 import { repeatRuleSchema } from './repeat-rule-schema';
 import type { Todo } from './todo';
 import { todoDueSchema } from './todo-due-schema';
@@ -18,6 +19,7 @@ export const todoSchema: ZodType<Todo> = z.strictObject({
   title: z.string().max(1000),
   notes: z.string().max(100_000),
   due: todoDueSchema.optional(),
+  startDate: isoDateSchema.optional(),
   reminderAt: z.iso.datetime({ offset: true }).optional(),
   repeat: repeatRuleSchema.optional(),
   priority: z.enum(TodoPriority),

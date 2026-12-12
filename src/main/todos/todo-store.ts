@@ -30,7 +30,8 @@ const tagsSchema: ZodType<ReadonlyArray<string>> = z.array(z.string());
 const fieldTimesSchema: ZodType<FieldTimes> = z.partialRecord(z.enum(TodoField), z.string());
 
 const todoColumns: string = `id, list_id, title, notes, due_date, due_time, due_time_zone, reminder_at, repeat_rule,
-  priority, is_flagged, completed_at, is_archived, sort_order, tags, steps, field_times, created_at, updated_at`;
+  priority, is_flagged, completed_at, is_archived, sort_order, tags, steps, field_times, created_at, updated_at,
+  start_date`;
 
 // Records a change for a linked list's push; a list that is not linked keeps no change log.
 const recordChangeSql: string = `INSERT INTO todo_changes (list_id, todo_id, remote_id, is_deleted, changed_at)
@@ -150,13 +151,13 @@ export class TodoStore {
       statements.push(...this.removalStatements(previousListId, todo.id, todo.updatedAt));
     }
     statements.push({
-      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      sql: `INSERT INTO todos (${todoColumns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET list_id = excluded.list_id, title = excluded.title, notes = excluded.notes,
           due_date = excluded.due_date, due_time = excluded.due_time, due_time_zone = excluded.due_time_zone,
           reminder_at = excluded.reminder_at, repeat_rule = excluded.repeat_rule, priority = excluded.priority,
           is_flagged = excluded.is_flagged, completed_at = excluded.completed_at, is_archived = excluded.is_archived,
           sort_order = excluded.sort_order, tags = excluded.tags, steps = excluded.steps,
-          field_times = excluded.field_times, updated_at = excluded.updated_at,
+          field_times = excluded.field_times, updated_at = excluded.updated_at, start_date = excluded.start_date,
           reminder_fired_at = CASE WHEN todos.reminder_at IS excluded.reminder_at THEN todos.reminder_fired_at END,
           due_posted_at = CASE WHEN todos.due_date IS excluded.due_date AND todos.due_time IS excluded.due_time
             AND todos.due_time_zone IS excluded.due_time_zone THEN todos.due_posted_at END`,
@@ -180,6 +181,7 @@ export class TodoStore {
         JSON.stringify(fieldTimes),
         todo.createdAt,
         todo.updatedAt,
+        todo.startDate ?? null,
       ],
     });
     if (recordChange) {
@@ -497,6 +499,7 @@ export class TodoStore {
         date === undefined
           ? undefined
           : { date, time: this.optionalText(row['due_time']), timeZone: this.optionalText(row['due_time_zone']) },
+      startDate: this.optionalText(row['start_date']),
       reminderAt: this.optionalText(row['reminder_at']),
       repeat,
       priority: priority.success ? priority.data : TodoPriority.None,
