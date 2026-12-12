@@ -13,6 +13,7 @@ in your macOS keychain (through Electron's `safeStorage`), and Orbit has no serv
 | Microsoft (Outlook.com, Microsoft 365) | Mail, calendars, Microsoft To Do | Nothing: sign in with your Microsoft account |
 | Google (Gmail, Google Calendar) | Mail, calendars | An OAuth client in Google Cloud (free, about ten minutes) |
 | iCloud | Calendars | An app-specific password (about two minutes) |
+| Any other CalDAV calendar (Fastmail, Nextcloud, Synology, Zoho, work servers) | Calendars | Your address and password (or an app password) |
 | Claude, ChatGPT, Gemini, Grok, DeepSeek | The assistant and agents | An API key from the service |
 | Ollama | The assistant and agents, on this computer | Nothing, or one click to install it |
 
@@ -177,6 +178,35 @@ app-specific one), iCloud refuses it at the next sync. Orbit then stops sending 
 doesn't lock the account, and shows **Sign in** beside the account in **Settings › Accounts**.
 Choose it and enter a new app-specific password. Removing the account deletes the password from
 your keychain and the account's calendars from Orbit; they stay in iCloud.
+
+---
+
+## Other calendars: Fastmail, Nextcloud, Synology, Zoho and work servers
+
+Any calendar service that offers CalDAV connects the same way as iCloud, with its own address and
+password. In Orbit, go to **Settings › Accounts**, choose **Add another calendar account**, and
+enter your email address and password. Some providers (Fastmail, Yahoo, Zoho) want an **app
+password** made in their security settings rather than your own.
+
+Leave **Server address** empty and Orbit works it out from your email address where the standard
+allows (RFC 6764): the providers it knows (Fastmail, Yahoo), then your domain's `_caldavs._tcp`
+DNS record, then your domain's `/.well-known/caldav` address. Otherwise type the address your
+provider's help gives, such as `https://cloud.example.com/remote.php/dav` for Nextcloud.
+
+- **Encryption.** An `https:` address is expected. An `http:` one is refused, under a warning,
+  unless you say you understand that your password and events would cross the network unprotected
+  (meant for a server on your own network that offers nothing better). A certificate that isn't
+  for the server, or can't be trusted, stops Orbit before anything is sent.
+- **Other hosts.** The password goes only to the address you gave. If that server sends Orbit on
+  to another host (or DNS names one outside your email's domain), Orbit sends nothing there and
+  asks first; choose **Continue** only if that host belongs to your calendar service. A public
+  server that points at an address on your own computer or network is refused outright.
+- **Servers that leave things out.** Orbit makes do without sync tokens (it reads the calendar
+  whole), without a named principal or calendar home (it looks for calendars at the address you
+  gave), and without ETags on saving (it asks for them).
+
+As with iCloud, the password is checked before anything is kept, goes only into your keychain, and
+stops being sent if the server later refuses it, until you choose **Sign in** beside the account.
 
 ---
 

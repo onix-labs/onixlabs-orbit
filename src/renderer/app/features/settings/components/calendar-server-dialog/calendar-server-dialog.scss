@@ -1,0 +1,29 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+}
+
+.calendar-server {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
+.calendar-server__text {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.calendar-server__error {
+  margin: 0;
+  color: var(--pebble-danger);
+  font-size: var(--pebble-text-sm);
+}
+
+.calendar-server__checking {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
