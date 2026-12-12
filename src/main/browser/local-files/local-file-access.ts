@@ -1,8 +1,6 @@
 import { dirname, isAbsolute, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { isLocalFileUrl } from './is-local-file-url';
-
 /** More files than a person opens in one run; past it the oldest is forgotten. */
 const mostGranted: number = 200;
 
@@ -51,11 +49,11 @@ export class LocalFileAccess {
 }
 
 function pathOf(url: string): string | undefined {
-  if (!isLocalFileUrl(url)) {
-    return undefined;
-  }
   try {
     const parsed: URL = new URL(url);
+    if (parsed.protocol !== 'file:') {
+      return undefined;
+    }
     // A file on another machine (`file://server/share`) is never opened.
     if (parsed.host !== '' && parsed.host !== 'localhost') {
       return undefined;

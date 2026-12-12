@@ -361,18 +361,24 @@ describe('TabManager', (): void => {
       expect(tabs.activeTab?.url).toBe('https://second.example/');
     });
 
-    it('opens a local file the user opened in a tab, but never keeps it for the next start', (): void => {
-      tabs.openLocalFileWhenReady('https://not-a-file.example/');
-      tabs.openLocalFileWhenReady('file:///Users/ada/page.html');
+    it('opens a page from the Mac’s disk only as a file the user opened, never as any other link', (): void => {
       tabs.ensureTab();
-      expect(urls()).toEqual(['file:///Users/ada/page.html']);
+      expect(tabs.openUrl('file:///Users/me/page.html', false)).toBeUndefined();
+      tabs.openWhenReady('file:///Users/me/page.html');
+      tabs.openWhenReady('file:///etc/passwd');
+      expect(urls()).toEqual(['https://home.example/', 'file:///Users/me/page.html']);
+      expect(tabs.activeTab?.url).toBe('file:///Users/me/page.html');
+    });
+
+    it('never keeps a page from the Mac’s disk for the next start', (): void => {
+      tabs.openWhenReady('file:///Users/ada/page.html');
+      tabs.ensureTab();
       tabs.openUrl('https://after.example/', false);
 
       expect(tabs.snapshot()).toEqual({
         tabs: [{ url: 'https://after.example/', title: 'https://after.example/', isPinned: false }],
         activeIndex: 0,
       });
-      expect(tabs.openUrl('file:///Users/ada/other.html', false)).toBeUndefined();
     });
 
     describe('sleeping tabs', (): void => {

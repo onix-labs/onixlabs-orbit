@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { realpath } from 'node:fs/promises';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type { BrowserState } from '@shared/browser/browser-state';
 import { unlockedWindow } from '@shared/browser/unlocked-window';
@@ -127,23 +125,17 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   /**
-   * Opens a local file the user opened (from Finder, or on the command line) in a tab of an ordinary
-   * window, as {@link openIncomingLink} does a link. Only this grants a file: its page, and the files
-   * beside and below it, may load from then until Orbit quits (`LocalFileAccess`). The file's real
-   * path is granted too, so a page reached through a link (macOS's `/tmp`) still finds its files.
-   * @param url The file's `file:` address.
+   * Opens a page file the user opened (from Finder, the Dock or the command line) in a tab of an
+   * ordinary window, as {@link openIncomingLink} does a link. Only this grants a file: its page, and
+   * the files beside and below it, may load from then until Orbit quits (`LocalFileAccess`).
+   * @param url The page's `file:` address, at its real path (`toLocalPageUrl`).
    * @returns Returns `false` when it isn't a file on this computer.
    */
   public async openLocalFile(url: string): Promise<boolean> {
     if (!this.dependencies.localFiles.grant(url)) {
       return false;
     }
-    try {
-      this.dependencies.localFiles.grant(pathToFileURL(await realpath(fileURLToPath(url))).toString());
-    } catch {
-      // No such file: its tab says so.
-    }
-    (await this.ordinaryToOpenIn()).openLocalFile(url);
+    (await this.ordinaryToOpenIn()).openIncomingLink(url);
     return true;
   }
 

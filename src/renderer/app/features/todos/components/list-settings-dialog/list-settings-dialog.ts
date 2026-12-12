@@ -40,8 +40,8 @@ import type { ListSettingsControls } from './list-settings-controls';
 
 /**
  * A list's name, colour and icon, and its link: to one outside service at most. Linked, it shows
- * when it last synced and any error, and offers Sync now, Move and Unlink; unlinked, it offers
- * the services that can be used here.
+ * when it last synced, what is waiting to be sent, what stays in Orbit alone and any error, and
+ * offers Sync now, Move and Unlink; unlinked, it offers the services that can be used here.
  */
 @Component({
   selector: 'app-list-settings-dialog',
@@ -85,6 +85,25 @@ export class ListSettingsDialog {
     return (
       this.services().find((info: TodoLinkServiceInfo): boolean => info.service === service)?.label ?? service ?? ''
     );
+  });
+  protected readonly linkedLimits: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const service: TodoSyncService | undefined = this.list().link?.service;
+    return this.services().find((info: TodoLinkServiceInfo): boolean => info.service === service)?.limits;
+  });
+  protected readonly lastSynced: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const at: string | undefined = this.list().link?.lastSyncedAt;
+    return at === undefined
+      ? undefined
+      : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(Date.parse(at));
+  });
+  protected readonly waiting: Signal<string> = computed<string>((): string => {
+    const count: number = this.list().link?.waiting ?? 0;
+    if (count === 0) {
+      return 'Nothing is waiting to be sent.';
+    }
+    return count === 1
+      ? 'One changed to-do is waiting for the next sync.'
+      : `${String(count)} changed to-dos are waiting for the next sync.`;
   });
   protected readonly serviceOptions: Signal<ReadonlyArray<SelectOption>> = computed<ReadonlyArray<SelectOption>>(
     (): ReadonlyArray<SelectOption> =>

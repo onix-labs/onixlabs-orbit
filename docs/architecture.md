@@ -387,18 +387,18 @@ window reports.
   session (Orbit's own, the browser's, private windows', docked apps') and again when they change.
   On macOS the system's checker is used and Electron ignores the languages set, so the card says
   where to choose them in System Settings instead.
-- **Local files** (#25, `local-files/`): a `file:` page opens in a tab only when the user opens the
-  file, handed to Orbit from outside (`IncomingLinks` takes `file:` addresses for the browser, so
-  Finder's `open-file` and a command-line `file:` address arrive the same way;
-  `BrowserWindows.openLocalFile`). That grants the file (`LocalFileAccess`, until Orbit quits); a
-  link, a bookmark, an agent, the address bar or a web page never does (`isTabUrl` stays web-only).
+- **What a local page may do** (#25, `local-files/`): an `.html` file opened from Finder, the Dock
+  or the command line (#12, `IncomingFiles`, `toLocalPageUrl`) goes through
+  `BrowserWindows.openLocalFile`, which grants it (`LocalFileAccess`, until Orbit quits) before its
+  tab opens; a link, a bookmark, an agent, the address bar or a web page never grants one
+  (`isTabUrl` stays web-only), and a page view loads a local page (`isLocalPageUrl`) only when granted.
   Every browser session's `file` scheme is Orbit's own handler (`LocalFileServer`), so Chromium's
   file loading is never used there: it serves only an opened file and the files in its folder and
   below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
   never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
   following symbolic links. Chromium gives each file page an origin of its own, so the page can
   show the files beside it but not read them (`fetch` and frames are cross-origin). Its links to the
-  files beside it may be followed in the tab; private windows never show local files. Orbit's own
+  pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
   pages (`app:`) have no handler in a browser session, so a file page can't reach them. File tabs
   aren't recorded in history and aren't kept for the next start.
 - **Keyboard shortcuts** (#19, `menus/shortcuts.ts`, Settings › Shortcuts): the application menu is
@@ -636,7 +636,13 @@ the first). Snooze offers ten minutes, an hour, this evening and tomorrow. Remin
 Orbit wasn't running or the Mac slept come as one summary (more than one), checked again on wake.
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
-this computer's clock with the service's.
+this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
+Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
+`limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
+service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new
+one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
+holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
 Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that

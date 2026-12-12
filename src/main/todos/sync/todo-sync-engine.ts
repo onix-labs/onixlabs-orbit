@@ -24,9 +24,10 @@ import { TodoListNotFoundError } from '../todo-list-not-found-error';
 import type { TodoService } from '../todo-service';
 import type { TodoStore } from '../todo-store';
 import type { TodosChangedCallback } from '../todos-changed-callback';
+import { matchSteps } from './match-steps';
 import { mergeRemoteTodo } from './merge-remote-todo';
-import { withRemoteField } from './with-remote-field';
 import { mergeWithBase } from './merge-with-base';
+import { withRemoteField } from './with-remote-field';
 import { syncBaseOf } from './sync-base-of';
 import type { SyncBase } from './sync-base';
 import type { MergedTodo } from './merged-todo';
@@ -47,8 +48,10 @@ import { TodoSyncUnavailableError } from './todo-sync-unavailable-error';
  * - Orbit's own copy is the one that always exists; a service is an optional mirror.
  * - A list links to one service at most, and a service list to one Orbit list at most.
  * - Each sync pulls the service's changes, merges them field by field (the last writer wins each
- *   field), then pushes Orbit's change log.
- * - A to-do deleted at the service is never deleted in Orbit: it is kept, completed and archived.
+ *   field), then pushes Orbit's change log, sending only the fields Orbit changed.
+ * - A to-do deleted at the service is deleted in Orbit too, the same for every service, unless
+ *   Orbit changed it since the last sync: then the change wins and the to-do goes back to the
+ *   service as a new one. So nothing typed in Orbit is lost to a deletion it never saw.
  */
 export class TodoSyncEngine {
   private readonly running: Map<TodoListId, Promise<TodoSyncResult>> = new Map<TodoListId, Promise<TodoSyncResult>>();
@@ -73,6 +76,7 @@ export class TodoSyncEngine {
           needsAccount: provider.needsAccount,
           accounts: availability.accounts,
           note: availability.note,
+          limits: provider.limits,
         };
       }),
     );
@@ -207,7 +211,7 @@ export class TodoSyncEngine {
     try {
       const pull: RemotePull = await provider.pull(target, link.syncToken);
       const pulled: number = await this.applyChanged(listId, provider, pull.changed);
-      const archived: number = await this.applyDeleted(listId, pull.deletedIds);
+      const deleted: number = await this.applyDeleted(listId, await this.deletedThere(listId, pull), pending);
       const pushed: number = await this.push(listId, provider, target, pending);
       const syncedAt: string = this.clock.now().toISOString();
       const lastSeq: number | undefined = pending.at(-1)?.seq;
@@ -219,10 +223,10 @@ export class TodoSyncEngine {
         lastSyncedAt: syncedAt,
         lastError: null,
       });
-      if (pulled + archived > 0) {
+      if (pulled + deleted > 0) {
         this.changed([listId]);
       }
-      return { listId, pulled, pushed, archived, syncedAt };
+      return { listId, pulled, pushed, deleted, syncedAt };
     } catch (error: unknown) {
       await this.store.updateLinkState(listId, { lastError: error instanceof Error ? error.message : String(error) });
       this.changed([listId]);
@@ -264,13 +268,45 @@ export class TodoSyncEngine {
     return count;
   }
 
-  private async applyDeleted(listId: TodoListId, deletedIds: ReadonlyArray<string>): Promise<number> {
+  /** The service's ids of to-dos it deleted: those it says went, and those Orbit knows it no longer has. */
+  private async deletedThere(listId: TodoListId, pull: RemotePull): Promise<ReadonlyArray<string>> {
+    if (pull.presentIds === undefined) {
+      return pull.deletedIds;
+    }
+    const present: ReadonlySet<string> = new Set<string>(pull.presentIds);
+    const missing: ReadonlyArray<string> = (await this.store.remoteIdsOf(listId)).filter(
+      (remoteId: string): boolean => !present.has(remoteId),
+    );
+    return [...new Set<string>([...pull.deletedIds, ...missing])];
+  }
+
+  /**
+   * Deletes in Orbit what the service deleted. One Orbit changed since the last sync is kept, no
+   * longer mapped, so the push that follows sends it back as a new to-do.
+   */
+  private async applyDeleted(
+    listId: TodoListId,
+    deletedIds: ReadonlyArray<string>,
+    pending: ReadonlyArray<PendingTodoChange>,
+  ): Promise<number> {
+    const changedHere: ReadonlySet<TodoId> = new Set<TodoId>(
+      pending
+        .filter((change: PendingTodoChange): boolean => !change.isDeleted)
+        .map((change: PendingTodoChange): TodoId => change.todoId),
+    );
     let count: number = 0;
     for (const remoteId of deletedIds) {
       const todoId: TodoId | undefined = await this.store.todoIdForRemote(listId, remoteId);
-      if (todoId !== undefined && (await this.archive(listId, todoId))) {
-        count += 1;
+      const todo: Todo | undefined = todoId === undefined ? undefined : await this.store.getTodo(todoId);
+      if (todo === undefined) {
+        continue;
       }
+      if (changedHere.has(todo.id)) {
+        await this.store.forgetRemote(listId, todo.id);
+        continue;
+      }
+      await this.store.deleteTodo(todo, this.clock.now().toISOString(), false);
+      count += 1;
     }
     return count;
   }
@@ -302,23 +338,60 @@ export class TodoSyncEngine {
       }
       const remoteId: string | undefined = await this.store.remoteIdFor(listId, todo.id);
       if (remoteId === undefined) {
-        await this.store.mapRemote(listId, todo.id, await provider.create(target, todo));
-        await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
+        await this.createAtService(listId, provider, target, todo);
         count += 1;
         continue;
       }
+      const changed: ReadonlySet<TodoField> = this.changedSinceBase(
+        todo,
+        await this.store.remoteBase(listId, todo.id),
+        provider.fields,
+      );
+      if (changed.size === 0) {
+        continue;
+      }
       try {
-        await provider.update(target, remoteId, todo);
-        await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
-        count += 1;
+        await provider.update(target, remoteId, todo, changed);
       } catch (error: unknown) {
         if (!(error instanceof RemoteTodoMissingError)) {
           throw error;
         }
-        await this.archive(listId, todo.id);
+        // Deleted there, changed here: the change wins, as a new to-do at the service.
+        await this.createAtService(listId, provider, target, todo);
+        count += 1;
+        continue;
       }
+      await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
+      count += 1;
     }
     return count;
+  }
+
+  private async createAtService(
+    listId: TodoListId,
+    provider: TodoSyncProvider,
+    target: RemoteListTarget,
+    todo: Todo,
+  ): Promise<void> {
+    await this.store.mapRemote(listId, todo.id, await provider.create(target, todo));
+    await this.store.setRemoteBase(listId, todo.id, syncBaseOf(todo, provider.fields));
+  }
+
+  /** The service's fields Orbit's copy differs in from what both last agreed; all of them, unknown. */
+  private changedSinceBase(
+    todo: Todo,
+    base: SyncBase | undefined,
+    fields: ReadonlySet<TodoField>,
+  ): ReadonlySet<TodoField> {
+    if (base === undefined) {
+      return fields;
+    }
+    const now: SyncBase = syncBaseOf(todo, fields);
+    return new Set<TodoField>(
+      [...fields].filter(
+        (field: TodoField): boolean => JSON.stringify(now[field] ?? null) !== JSON.stringify(base[field] ?? null),
+      ),
+    );
   }
 
   /**
@@ -331,22 +404,6 @@ export class TodoSyncEngine {
       fromService = withRemoteField(fromService, field, remote);
     }
     return syncBaseOf(fromService, provider.fields);
-  }
-
-  /** Keeps a to-do the service deleted: completed, archived and no longer mapped. */
-  private async archive(listId: TodoListId, todoId: TodoId): Promise<boolean> {
-    const todo: Todo | undefined = await this.store.getTodo(todoId);
-    await this.store.unmapRemote(listId, todoId);
-    if (todo === undefined || todo.isArchived) {
-      return false;
-    }
-    const now: string = this.clock.now().toISOString();
-    await this.store.saveTodo(
-      { ...todo, completedAt: todo.completedAt ?? now, isArchived: true, updatedAt: now },
-      await this.store.getFieldTimes(todoId),
-      false,
-    );
-    return true;
   }
 
   private async fromRemote(
@@ -369,7 +426,7 @@ export class TodoSyncEngine {
       completedAt: keeps(TodoField.Completed) ? remote.completedAt : undefined,
       isArchived: false,
       order: await this.store.nextOrder(listId),
-      steps: [],
+      steps: keeps(TodoField.Steps) ? matchSteps([], remote.steps ?? []) : [],
       tags: keeps(TodoField.Tags) ? [...new Set<string>(remote.tags ?? [])] : [],
       createdAt: now,
       updatedAt: now,

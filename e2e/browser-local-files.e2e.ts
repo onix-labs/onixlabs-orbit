@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { expect, type Page, test } from '@playwright/test';
 
@@ -46,8 +45,8 @@ test('opens a local page the user opened, showing only the files beside it', asy
     writeFile(join(site, 'beside.txt'), 'beside'),
     writeFile(join(folder, 'above.gif'), picture),
   ]);
-  // As a file another app hands Orbit on the command line (Finder's are handed the same way).
-  const orbit: OrbitApp = await OrbitApp.launch(undefined, {}, [pathToFileURL(join(site, 'page.html')).toString()]);
+  // Launched with the page, as Windows and Linux open a file (a Mac's Finder sends `open-file`).
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, {}, [join(site, 'page.html')]);
   const ui: OrbitUi = new OrbitUi(orbit);
   try {
     const local: Page = await ui.webPage('page.html');

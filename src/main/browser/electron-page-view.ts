@@ -11,13 +11,13 @@ import { chooseWindowOpening } from './choose-window-opening';
 import { findInPageOptions } from './find-in-page-options';
 import { chooseFavicon } from './icons/choose-favicon';
 import type { UserAgentSource } from './identity/user-agent-source';
+import { isLocalPageUrl } from './is-local-page-url';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
 import { keepTabHistory } from './keep-tab-history';
-import { isLocalFileUrl } from './local-files/is-local-file-url';
 import { mediaMenuStateOf } from './media-menu-state-of';
 import type { TabHistory } from './tab-history';
 import { PageUnloadGuard } from './page-prompts/page-unload-guard';
@@ -114,7 +114,9 @@ export class ElectronPageView extends PageView {
   }
 
   public load(url: string): void {
-    if (!isTabUrl(url) && this.delegates.localFiles?.mayLoad(url) !== true) {
+    // A page on the Mac's disk reaches here only from a file the user opened with Orbit (the tabs
+    // let no other way through), which granted it; a private window's tabs have no grants.
+    if (!isTabUrl(url) && !this.mayShowLocalPage(url)) {
       this.logger.warn('browser', `Refused to load ${url}.`);
       return;
     }
@@ -363,6 +365,12 @@ export class ElectronPageView extends PageView {
     this.observer = observer;
   }
 
+  // A page on the Mac's disk the user opened, or one beside it: always a page (`.html`), never
+  // another kind of file, and only in a tab given the grants.
+  private mayShowLocalPage(url: string): boolean {
+    return isLocalPageUrl(url) && this.delegates.localFiles?.mayLoad(url) === true;
+  }
+
   private async loadQuietly(url: string): Promise<void> {
     try {
       await this.contents.loadURL(url, { userAgent: this.userAgents.userAgentFor(url) });
@@ -463,10 +471,9 @@ export class ElectronPageView extends PageView {
     this.contents.on('will-navigate', (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>): void => {
       // A source view's links go to other source views. Anything else a tab can't show is stopped
       // here, and a link meant for another app is passed on to be asked about. A local page may
-      // follow its links to the files beside it that the user's opening it allowed; a web page
+      // follow its links to the pages beside it that the user's opening it allowed; a web page
       // never reaches a file.
-      const isLocalLink: boolean =
-        isLocalFileUrl(this.contents.getURL()) && this.delegates.localFiles?.mayLoad(event.url) === true;
+      const isLocalLink: boolean = isLocalPageUrl(this.contents.getURL()) && this.mayShowLocalPage(event.url);
       if (!isTabUrl(event.url) && !isLocalLink) {
         event.preventDefault();
         this.followAppLink(event.url, event.initiator?.url ?? this.contents.getURL());
