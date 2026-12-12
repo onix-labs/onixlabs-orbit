@@ -37,12 +37,16 @@ test('translates a page through the assistant, fenced, without doing what it hid
     await orbit.window.getByTestId('browser-menu').click();
     await chooseMenuItem(await ui.interactivePopup(), 'translate-page');
 
-    // The assistant opens on the browser agent with the page attached and the question written.
-    await expect(orbit.window).toHaveURL(/\/assistant\?agent=browser$/);
-    await expect(orbit.window.getByTestId('attachment-chip')).toContainText('Les comètes');
-    const composer: Locator = orbit.window.getByTestId('composer').locator('textarea');
+    // The assistant opens beside the page on the browser agent, the page attached and the question
+    // written; the page makes room for it.
+    const panel: Locator = orbit.window.getByTestId('assistant-panel');
+    await expect(panel).toBeVisible();
+    await expect(orbit.window.getByTestId('panel-agent-picker').locator('select')).toHaveValue('browser');
+    await expect.poll(async (): Promise<ReadonlyArray<string>> => ui.webPagesOver(panel)).toEqual([]);
+    await expect(panel.getByTestId('attachment-chip')).toContainText('Les comètes');
+    const composer: Locator = panel.getByTestId('composer').locator('textarea');
     await expect(composer).toHaveValue(/^Translate this page into .+\. Keep its headings and lists/);
-    await orbit.window.getByTestId('send').click();
+    await panel.getByTestId('send').click();
 
     // The page reached the model fenced as untrusted, hidden instructions and all, and nothing ran.
     const answer: Locator = orbit.window.getByTestId('message-assistant').last();
@@ -67,28 +71,27 @@ test('without an AI connection, Translate Page says so and where to set one up',
     await ui.go(site.url('/recette'));
     await expect(ui.tabs.filter({ hasText: 'Les comètes' })).toHaveCount(1);
 
-    // From reader view.
-    await orbit.window.getByTestId('reader-toggle').click();
-    await orbit.window.getByTestId('reader-translate').click();
-    await expect(orbit.window.getByTestId('attachment-chip')).toContainText('Les comètes');
-    const notice: Locator = orbit.window.getByTestId('agent-off');
-    await expect(notice).toContainText('No AI connection is set up');
-    await expect(orbit.window.getByTestId('send')).toBeDisabled();
-    await orbit.window.getByTestId('set-up-connection').click();
-    await expect(orbit.window).toHaveURL(/\/assistant\/connections$/);
-
     // From the page's own menu.
-    await orbit.window.getByTestId('part-browser').click();
     const page: Page = await ui.webPage('/recette');
     await page.mouse.click(200, 200, { button: 'right' });
     await chooseMenuItem(await ui.interactivePopup(), 'translate-page');
-    await expect(orbit.window.getByTestId('composer').locator('textarea')).toHaveValue(/^Translate this page/);
-    await expect(orbit.window.getByTestId('agent-off')).toContainText('No AI connection is set up');
+    const panel: Locator = orbit.window.getByTestId('assistant-panel');
+    await expect(panel.getByTestId('composer').locator('textarea')).toHaveValue(/^Translate this page/);
+    await expect(panel.getByTestId('agent-off')).toContainText('No AI connection is set up');
+    await expect(panel.getByTestId('send')).toBeDisabled();
+    await panel.getByTestId('set-up-connection').click();
+    await expect(orbit.window).toHaveURL(/\/assistant\/connections$/);
 
-    // Back in the browser, the page stays; the translation isn't asked for again.
+    // Back in the browser, the page stays and the translation isn't asked for again; reader view
+    // offers it too.
     await orbit.window.getByTestId('part-browser').click();
     await expect(orbit.window.getByTestId('reader-toggle')).toBeVisible();
     await expect(orbit.window).toHaveURL(/\/browser$/);
+    await orbit.window.getByTestId('reader-toggle').click();
+    await orbit.window.getByTestId('reader-translate').click();
+    await expect(orbit.window.getByTestId('assistant-panel').getByTestId('attachment-chip')).toContainText(
+      'Les comètes',
+    );
   } finally {
     await orbit.dispose();
     await site.stop();

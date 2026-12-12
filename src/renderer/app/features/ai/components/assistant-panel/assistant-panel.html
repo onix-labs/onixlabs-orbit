@@ -1,0 +1,61 @@
+<div
+  class="panel__edge"
+  role="separator"
+  tabindex="0"
+  aria-orientation="vertical"
+  aria-label="Resize the assistant panel"
+  data-testid="assistant-panel-edge"
+  [attr.aria-valuenow]="liveWidth()"
+  [attr.aria-valuemin]="narrowest"
+  [attr.aria-valuemax]="widest"
+  (keydown)="onKeydown($event)"
+  (dblclick)="resetWidth()"
+  (pointerdown)="startDrag($event)"
+  (pointermove)="moveDrag($event)"
+  (pointerup)="endDrag($event)"
+  (pointercancel)="endDrag($event)"
+></div>
+
+<section class="panel" aria-label="Assistant" data-testid="assistant-panel">
+  <header class="panel__header">
+    <pebble-select
+      class="panel__agent"
+      label="Agent"
+      hideLabel
+      [options]="agentOptions()"
+      [value]="store.agentPart()"
+      (valueChange)="chooseAgent($event)"
+      data-testid="panel-agent-picker"
+    />
+    <button
+      type="button"
+      class="panel__button"
+      aria-label="New conversation"
+      title="New conversation"
+      data-testid="panel-new-conversation"
+      [disabled]="store.running()"
+      (click)="store.newConversation()"
+    >
+      <pebble-icon name="plus" />
+    </button>
+    <a
+      class="panel__button"
+      aria-label="Open in the assistant"
+      title="Open in the assistant"
+      data-testid="panel-full-page"
+      [routerLink]="fullPageLink"
+      [queryParams]="{ agent: store.agentPart() }"
+    >
+      <pebble-icon name="arrows-out-simple" />
+    </a>
+    <button
+      type="button"
+      pebble-close-button
+      aria-label="Close the assistant panel"
+      title="Close the assistant panel"
+      data-testid="assistant-panel-close"
+      (click)="close()"
+    ></button>
+  </header>
+  <app-conversation-view class="panel__conversation" [(attached)]="attached" [(draft)]="draft" />
+</section>

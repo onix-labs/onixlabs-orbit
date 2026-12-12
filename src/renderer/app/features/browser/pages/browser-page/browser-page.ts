@@ -16,7 +16,6 @@ import {
   ViewContainerRef,
   type WritableSignal,
 } from '@angular/core';
-import { Router } from '@angular/router';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { DialogRef } from '@angular/cdk/dialog';
@@ -40,9 +39,8 @@ import type { PopupAnchor } from '@shared/popups/popup-anchor';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AttachedItem } from '@shared/ai/attached-item';
 
-import { AppPath } from '../../../../app-path';
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
-import { AssistantHandoff } from '../../../../shared/parts/assistant-handoff';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import type { BookmarkAction } from '../../components/bookmark-tree/bookmark-action';
 import { BookmarkActionKind } from '../../components/bookmark-tree/bookmark-action-kind';
@@ -144,8 +142,7 @@ export class BrowserPage implements OnInit {
     private readonly layoutState: BrowserLayoutState,
     private readonly overlays: OpenOverlays,
     private readonly dialogs: PebbleDialog,
-    private readonly handoff: AssistantHandoff,
-    private readonly router: Router,
+    private readonly assistant: AssistantPanelRequests,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -398,16 +395,12 @@ export class BrowserPage implements OnInit {
    * of its own, so the page goes to the browser agent, through the AI service the user connected,
    * with a question asking for it in their language. The user sees both and sends; the page is read
    * and fenced as untrusted like any attached page, so it can only be read, never acted on unasked.
-   * An assistant already open beside the page takes it there; otherwise the assistant's page opens.
+   * It opens in the assistant's panel beside the page, so the page and its translation sit together.
    */
-  protected async translatePage(): Promise<void> {
+  protected translatePage(): void {
     const page: AttachedItem | undefined = attachedPage(this.activeTab());
-    if (page === undefined) {
-      return;
-    }
-    this.handoff.offer(page, translationQuestion(navigator.language), OrbitPartName.Browser);
-    if (!this.handoff.isReceiving()) {
-      await this.router.navigate(['/', AppPath.Assistant], { queryParams: { agent: OrbitPartName.Browser } });
+    if (page !== undefined) {
+      this.assistant.ask(OrbitPartName.Browser, page, translationQuestion(navigator.language));
     }
   }
 
@@ -450,7 +443,7 @@ export class BrowserPage implements OnInit {
         void this.searchTabs();
         return;
       case ShellCommand.TranslatePage:
-        void this.translatePage();
+        this.translatePage();
         return;
       case ShellCommand.FocusAddress:
         return;

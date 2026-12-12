@@ -1,0 +1,79 @@
+@use 'pebble/mixins' as pebble;
+
+// Its width comes from the shell's setting (bound on the host); its edge is the gap between the
+// part's tile and its own.
+:host {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+:host([data-dragging]) {
+  cursor: col-resize;
+  user-select: none;
+}
+
+// A gap-wide, invisible grab area around a thin line that darkens on hover and drag, as Pebble's
+// split pane draws its dividers.
+.panel__edge {
+  position: relative;
+  flex: none;
+  width: var(--orbit-tile-gap, var(--pebble-space-2));
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: var(--pebble-space-3);
+    bottom: var(--pebble-space-3);
+    left: 50%;
+    width: 2px;
+    border-radius: var(--pebble-radius-pill);
+    background: transparent;
+    transform: translateX(-50%);
+    transition: background-color var(--pebble-transition);
+  }
+
+  &:hover::after,
+  :host([data-dragging]) &::after {
+    background: var(--pebble-border-strong);
+  }
+}
+
+.panel {
+  @include pebble.surface;
+
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--pebble-space-3);
+  box-sizing: border-box;
+}
+
+.panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+}
+
+.panel__agent {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel__button {
+  @include pebble.icon-button(2rem);
+
+  color: var(--pebble-text-muted);
+  text-decoration: none;
+}
+
+.panel__conversation {
+  flex: 1;
+}

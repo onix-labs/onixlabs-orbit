@@ -1,17 +1,13 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
-import type { AttachedItem } from '@shared/ai/attached-item';
-import { AttachmentKind } from '@shared/ai/attachment-kind';
-import type { Conversation } from '@shared/ai/conversation';
-import type { ConversationSummary } from '@shared/ai/conversation-summary';
+import type { AiConnection } from '@shared/ai/ai-connection';
 import { describe, expect, it } from 'vitest';
 
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
-import { AssistantHandoff } from '../../../../shared/parts/assistant-handoff';
 import { AssistantPage } from './assistant-page';
 
 async function settle(fixture: ComponentFixture<AssistantPage>): Promise<void> {
@@ -23,15 +19,8 @@ async function settle(fixture: ComponentFixture<AssistantPage>): Promise<void> {
   await fixture.whenStable();
 }
 
-const email: AttachedItem = { kind: AttachmentKind.Email, id: 'm1', accountId: 'a1', title: 'Quarterly numbers' };
-
-async function create(
-  bridge: PreviewOrbitBridge,
-  agent: string | undefined,
-  handedOver?: AttachedItem,
-): Promise<ComponentFixture<AssistantPage>> {
+async function create(bridge: PreviewOrbitBridge, agent: string | undefined): Promise<ComponentFixture<AssistantPage>> {
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: OrbitBridge, useValue: bridge }] });
-  TestBed.inject(AssistantHandoff).offer(handedOver);
   const fixture: ComponentFixture<AssistantPage> = TestBed.createComponent(AssistantPage);
   fixture.componentRef.setInput('agent', agent);
   await settle(fixture);
@@ -138,40 +127,25 @@ describe('AssistantPage', (): void => {
     expect(queryByTestId(fixture, 'send')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('asks about what the Ask button handed over, shown as a chip', async (): Promise<void> => {
+  it('says plainly when no AI connection is set up, and where to set one up', async (): Promise<void> => {
     const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
-    const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'mail', email);
-    expect(queryByTestId(fixture, 'attachment-chip')?.textContent).toContain('Quarterly numbers');
-
-    type(fixture, 'Summarise this');
-    queryByTestId(fixture, 'send')?.click();
-    await settle(fixture);
-
-    expect(queryByTestId(fixture, 'attachment-chip')).toBeUndefined();
-    expect(queryByTestId(fixture, 'message-attachment')?.textContent).toContain('Quarterly numbers');
-    const [summary]: ReadonlyArray<ConversationSummary> = await bridge.ai.listConversations({
-      agent: OrbitPartName.Mail,
-    });
-    if (summary === undefined) {
-      throw new Error('No conversation was started.');
+    const [connection]: ReadonlyArray<AiConnection> = await bridge.ai.listConnections();
+    if (connection === undefined) {
+      throw new Error('No preview connection.');
     }
-    const conversation: Conversation = await bridge.ai.getConversation({ conversationId: summary.id });
-    expect(conversation.messages[0]?.attachment).toMatchObject({
-      kind: AttachmentKind.Email,
-      title: 'Quarterly numbers',
+    await bridge.ai.removeConnection({ id: connection.id });
+    await bridge.ai.updateAgent({
+      part: OrbitPartName.Browser,
+      enabled: true,
+      connectionId: undefined,
+      model: undefined,
+      backgroundModel: undefined,
     });
-  });
 
-  it('lets the user take the item off before asking', async (): Promise<void> => {
-    const fixture: ComponentFixture<AssistantPage> = await create(new PreviewOrbitBridge(), 'mail', email);
+    const fixture: ComponentFixture<AssistantPage> = await create(bridge, 'browser');
 
-    queryByTestId(fixture, 'attachment-chip')?.querySelector('button')?.click();
-    await settle(fixture);
-    type(fixture, 'What is new?');
-    queryByTestId(fixture, 'send')?.click();
-    await settle(fixture);
-
-    expect(queryByTestId(fixture, 'attachment-chip')).toBeUndefined();
-    expect(queryByTestId(fixture, 'message-attachment')).toBeUndefined();
+    expect(queryByTestId(fixture, 'agent-off')?.textContent).toContain('No AI connection is set up');
+    expect(queryByTestId(fixture, 'set-up-connection')?.getAttribute('href')).toBe('/assistant/connections');
+    expect(queryByTestId(fixture, 'send')?.hasAttribute('disabled')).toBe(true);
   });
 });

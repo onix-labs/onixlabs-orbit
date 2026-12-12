@@ -1,0 +1,209 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  linkedSignal,
+  model,
+  type ModelSignal,
+  type Signal,
+  untracked,
+  type WritableSignal,
+} from '@angular/core';
+import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Badge } from '@pebble/components/badge/badge';
+import { Button } from '@pebble/components/button/button';
+import { ButtonSize } from '@pebble/components/button/button-size';
+import { ButtonVariant } from '@pebble/components/button/button-variant';
+import { Chip } from '@pebble/components/chip/chip';
+import { Notice } from '@pebble/components/notice/notice';
+import { TextArea } from '@pebble/components/text-area/text-area';
+import { Intent } from '@pebble/core/intent';
+import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { ApprovalDecision } from '@shared/ai/approval-decision';
+import type { ApprovalRequest } from '@shared/ai/approval-request';
+import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ConversationId } from '@shared/ai/conversation-id';
+
+import { AppPath } from '../../../../app-path';
+import { AiPath } from '../../ai-path';
+import { AssistantState } from '../../services/assistant-state';
+import { ChatStore } from '../../services/chat-store';
+import { TranscriptItemKind } from '../../services/transcript-item-kind';
+import { UnfinishedReason } from '../../services/unfinished-reason';
+import { AnswerText } from '../answer-text/answer-text';
+import { ApprovalCard } from '../approval-card/approval-card';
+import { ToolCallCard } from '../tool-call-card/tool-call-card';
+import type { ComposerFormControls } from './composer-form-controls';
+import type { UnfinishedNotice } from './unfinished-notice';
+
+const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new Map<UnfinishedReason, UnfinishedNotice>([
+  [
+    UnfinishedReason.StepLimit,
+    {
+      heading: 'The agent paused',
+      body: 'It took as many steps as it may in one go. It can carry on from where it stopped.',
+    },
+  ],
+  [UnfinishedReason.Stopped, { heading: 'You stopped the agent', body: 'It can carry on from where it stopped.' }],
+  [
+    UnfinishedReason.BudgetReached,
+    {
+      heading: 'Stopped at the background budget',
+      body: 'The budget for work agents do by themselves ran out. You can have it carry on now.',
+    },
+  ],
+  [UnfinishedReason.Unknown, { heading: 'This answer is not finished', body: 'The agent can carry on from here.' }],
+]);
+
+/**
+ * The open conversation with an agent: why it can't chat (if it can't), the transcript with tool
+ * calls and approvals in line, and the question box with what is attached to it. The assistant's
+ * page and its side panel both show it, each around its own `ChatStore`.
+ */
+@Component({
+  selector: 'app-conversation-view',
+  imports: [
+    AnswerText,
+    ApprovalCard,
+    Badge,
+    Button,
+    Chip,
+    Notice,
+    ReactiveFormsModule,
+    RouterLink,
+    TextArea,
+    ToolCallCard,
+  ],
+  templateUrl: './conversation-view.html',
+  styleUrl: './conversation-view.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ConversationView {
+  /** What the next question is about, handed over by a part's Ask button; cleared once it is asked. */
+  public readonly attached: ModelSignal<AttachedItem | undefined> = model<AttachedItem | undefined>(undefined);
+  /** A question a part wrote for the user (Translate Page's): put in the box, then let go. */
+  public readonly draft: ModelSignal<string | undefined> = model<string | undefined>(undefined);
+
+  protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
+  protected readonly reasons: typeof UnfinishedReason = UnfinishedReason;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
+  protected readonly small: ButtonSize = ButtonSize.Small;
+  protected readonly warning: Intent = Intent.Warning;
+  protected readonly danger: Intent = Intent.Danger;
+  protected readonly info: Intent = Intent.Info;
+  protected readonly agentsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Agents];
+  protected readonly connectionsLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Connections];
+  protected readonly usageLink: ReadonlyArray<string> = ['/', AppPath.Assistant, AiPath.Usage];
+  protected readonly form: FormGroup<ComposerFormControls>;
+  /** The question being reworded, by its place among the conversation's messages. */
+  protected readonly editForm: FormGroup<ComposerFormControls>;
+  protected readonly editingIndex: WritableSignal<number | undefined>;
+  protected readonly unfinishedNotice: Signal<UnfinishedNotice | undefined>;
+  protected readonly activity: Signal<string>;
+  protected readonly approvals: Signal<ReadonlyArray<ApprovalRequest>>;
+  protected readonly isBackgroundPaused: Signal<boolean>;
+
+  public constructor(
+    protected readonly store: ChatStore,
+    private readonly state: AssistantState,
+    private readonly toasts: PebbleToasts,
+    formBuilder: NonNullableFormBuilder,
+  ) {
+    this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
+    this.editForm = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
+    // Opening another conversation leaves any rewording behind.
+    this.editingIndex = linkedSignal<ConversationId | undefined, number | undefined>({
+      source: store.conversationId,
+      computation: (): number | undefined => undefined,
+    });
+    this.approvals = computed<ReadonlyArray<ApprovalRequest>>((): ReadonlyArray<ApprovalRequest> => {
+      const id: ConversationId | undefined = store.conversationId();
+      return state
+        .approvals()
+        .filter((approval: ApprovalRequest): boolean => id !== undefined && approval.conversationId === id);
+    });
+    this.isBackgroundPaused = computed<boolean>((): boolean => state.budget()?.isPaused ?? false);
+    this.unfinishedNotice = computed<UnfinishedNotice | undefined>((): UnfinishedNotice | undefined => {
+      const reason: UnfinishedReason | undefined = store.unfinished();
+      return reason === undefined ? undefined : unfinishedNotices.get(reason);
+    });
+    this.activity = computed<string>((): string =>
+      store.running() && this.approvals().length > 0 ? 'Waiting for your answer…' : store.activity(),
+    );
+    // The form lives outside the signal graph, so the written question is copied into it once.
+    effect((): void => {
+      const text: string | undefined = this.draft();
+      if (text !== undefined) {
+        untracked((): void => {
+          this.form.controls.text.setValue(text);
+          this.draft.set(undefined);
+        });
+      }
+    });
+    void state.start();
+  }
+
+  protected async send(): Promise<void> {
+    const text: string = this.form.controls.text.value;
+    if (text.trim() === '' || !this.store.canChat() || this.store.running()) {
+      return;
+    }
+    const attached: AttachedItem | undefined = this.attached();
+    this.form.controls.text.setValue('');
+    this.attached.set(undefined);
+    await this.store.send(text, attached);
+  }
+
+  protected detach(): void {
+    this.attached.set(undefined);
+  }
+
+  protected async sendOnEnter(event: Event): Promise<void> {
+    if (event instanceof KeyboardEvent && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      await this.send();
+    }
+  }
+
+  protected async resume(): Promise<void> {
+    await this.store.resume();
+  }
+
+  protected async tryAgain(): Promise<void> {
+    await this.store.tryAgain();
+  }
+
+  protected async copy(text: string): Promise<void> {
+    await this.store.copy(text);
+    this.toasts.show('Copied the answer.', Intent.Success);
+  }
+
+  protected startEdit(messageIndex: number, text: string): void {
+    this.editForm.controls.text.setValue(text);
+    this.editingIndex.set(messageIndex);
+  }
+
+  protected cancelEdit(): void {
+    this.editingIndex.set(undefined);
+  }
+
+  protected async saveEdit(messageIndex: number): Promise<void> {
+    const text: string = this.editForm.controls.text.value;
+    if (text.trim() === '' || !this.store.canChat()) {
+      return;
+    }
+    this.editingIndex.set(undefined);
+    await this.store.branch(messageIndex, text);
+  }
+
+  protected async stop(): Promise<void> {
+    await this.store.stop();
+  }
+
+  protected async answer(approval: ApprovalRequest, decision: ApprovalDecision): Promise<void> {
+    await this.state.answer(approval.id, decision);
+  }
+}

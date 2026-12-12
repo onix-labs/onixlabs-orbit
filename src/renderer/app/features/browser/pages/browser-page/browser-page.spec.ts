@@ -1,6 +1,6 @@
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { ShellCommand } from '@shared/browser/shell-command';
@@ -9,8 +9,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
-import { AssistantHandoff } from '../../../../shared/parts/assistant-handoff';
-import type { AssistantRequest } from '../../../../shared/parts/assistant-request';
+import type { AssistantPanelRequest } from '../../../../shared/parts/assistant-panel-request';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
@@ -30,7 +30,7 @@ describe('BrowserPage', (): void => {
     bridge.browser.layout = { sidePanelWidth: 300, showsTabs: true, showsBookmarks: false };
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: 'assistant', children: [] }]),
+        provideRouter([]),
         { provide: OrbitBridge, useValue: bridge },
         BrowserStore,
         BookmarksState,
@@ -94,43 +94,32 @@ describe('BrowserPage', (): void => {
     expect(queryByTestId(fixture, 'find-bar')).toBeDefined();
   });
 
-  it('hands the page to the assistant with a question for its translation, when the menu asks', async (): Promise<void> => {
+  it('asks for the assistant beside the page, with a question for its translation, when the menu asks', async (): Promise<void> => {
+    const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
+
     bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
     await fixture.whenStable();
 
-    expect(TestBed.inject(Router).url).toBe('/assistant?agent=browser');
-    const request: AssistantRequest | undefined = TestBed.inject(AssistantHandoff).takeRequest();
+    expect(requests.asks()).toBe(1);
+    const request: AssistantPanelRequest | undefined = requests.take();
+    expect(request?.part).toBe(OrbitPartName.Browser);
     expect(request?.item).toMatchObject({ kind: AttachmentKind.Page });
     expect(request?.question).toMatch(/^Translate this page into .+\. Keep its headings and lists/);
-    expect(request?.part).toBe(OrbitPartName.Browser);
   });
 
-  it('does not translate again when the browser comes back after the assistant', async (): Promise<void> => {
+  it('does not translate again when the browser page is made anew', async (): Promise<void> => {
+    const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
     bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
     await fixture.whenStable();
-    const handoff: AssistantHandoff = TestBed.inject(AssistantHandoff);
-    handoff.takeRequest();
-    const router: Router = TestBed.inject(Router);
-    await router.navigateByUrl('/');
+    requests.take();
     fixture.destroy();
 
     const again: ComponentFixture<BrowserPage> = TestBed.createComponent(BrowserPage);
     await again.whenStable();
     await again.whenStable();
 
-    expect(router.url).toBe('/');
-    expect(handoff.pending()).toBeUndefined();
-  });
-
-  it('leaves the translation to an assistant already open beside the page', async (): Promise<void> => {
-    const handoff: AssistantHandoff = TestBed.inject(AssistantHandoff);
-    handoff.openReceiver();
-
-    bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
-    await fixture.whenStable();
-
-    expect(TestBed.inject(Router).url).toBe('/');
-    expect(handoff.pending()?.question).toContain('Translate this page');
+    expect(requests.asks()).toBe(1);
+    expect(requests.pending()).toBeUndefined();
   });
 
   it('closes the find bar the menu opened, and keeps it closed', async (): Promise<void> => {
