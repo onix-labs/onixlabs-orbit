@@ -16,6 +16,8 @@ const paths: Readonly<Record<MenuCommand, string>> = {
   // The window opens quick add itself; with no window open, To-dos opens instead.
   [MenuCommand.QuickAddTodo]: 'todos',
   [MenuCommand.TodaysNote]: 'notes',
+  // The window shows the panel itself; with no window open, the assistant's page opens instead.
+  [MenuCommand.ToggleAssistantPanel]: 'assistant',
 };
 
 /**

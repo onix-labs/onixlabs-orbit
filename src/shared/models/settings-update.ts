@@ -10,6 +10,8 @@ export interface SettingsUpdate {
   readonly homePage?: string | undefined;
   readonly newTabShows?: NewTabShows | undefined;
   readonly isSideStripShown?: boolean | undefined;
+  readonly isAssistantPanelShown?: boolean | undefined;
+  readonly assistantPanelWidth?: number | undefined;
   readonly hiddenParts?: ReadonlyArray<OptionalPart> | undefined;
   readonly pagesFollowTheme?: boolean | undefined;
   readonly keepsRunningInMenuBar?: boolean | undefined;
