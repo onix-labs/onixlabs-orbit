@@ -17,4 +17,6 @@ export interface CalendarSettings {
   readonly timeZone: string;
   readonly defaultReminderMinutes?: number | undefined;
   readonly defaultView: CalendarViewKind;
+  /** Week numbers beside the month view and the mini month. */
+  readonly showWeekNumbers: boolean;
 }

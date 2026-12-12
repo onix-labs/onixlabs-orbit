@@ -17,6 +17,7 @@ import type { MonthCell } from './month-cell';
 import { monthWeeks } from './month-weeks';
 import type { PositionedOccurrence } from './positioned-occurrence';
 import { viewDays } from './view-days';
+import { weekNumberOfRow } from './week-number-of-row';
 
 function occurrence(id: string, start: string, end: string, isAllDay: boolean = false): CalendarOccurrence {
   const eventId: string = `event-${id}`;
@@ -106,5 +107,13 @@ describe('calendar layout', (): void => {
     expect(cell).toMatchObject({ key: '2026-11-20', isToday: true, isInMonth: true });
     expect(cell?.occurrences).toHaveLength(1);
     expect(weeks[0]?.[0]?.isInMonth).toBe(false);
+  });
+
+  it('numbers a row by the ISO week of its Thursday', (): void => {
+    expect(weekNumberOfRow({ year: 2026, month: 11, day: 16 })).toBe(47);
+    // Sunday 15 to Saturday 21 November: six of its days are in week 47.
+    expect(weekNumberOfRow({ year: 2026, month: 11, day: 15 })).toBe(47);
+    // Saturday 26 December 2026 to Friday 1 January 2027: its Thursday is in 2026's week 53.
+    expect(weekNumberOfRow({ year: 2026, month: 12, day: 26 })).toBe(53);
   });
 });

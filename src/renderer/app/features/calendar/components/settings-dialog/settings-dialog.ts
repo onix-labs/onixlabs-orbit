@@ -47,7 +47,7 @@ function minutesOf(text: string): number | undefined {
 
 /**
  * The calendar's settings: when weeks start, working days and hours, where new events go, the
- * time zone, the default reminder and the view the calendar opens on.
+ * time zone, the default reminder, the view the calendar opens on and whether weeks are numbered.
  */
 @Component({
   selector: 'app-settings-dialog',
@@ -117,6 +117,7 @@ export class SettingsDialog {
         settings.defaultReminderMinutes === undefined ? '' : String(settings.defaultReminderMinutes),
       ),
       defaultView: formBuilder.control<string>(settings.defaultView),
+      showWeekNumbers: formBuilder.control<boolean>(settings.showWeekNumbers),
     });
   }
 
@@ -147,6 +148,7 @@ export class SettingsDialog {
       timeZone: value.timeZone,
       defaultReminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
       defaultView: view,
+      showWeekNumbers: value.showWeekNumbers,
     });
   }
 }

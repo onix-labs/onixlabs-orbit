@@ -10,7 +10,13 @@
     >
       <pebble-icon name="plus" /> New event
     </button>
-    <app-mini-month [focus]="focus()" [today]="today()" [weekStart]="weekStart()" (pick)="goTo($event)" />
+    <app-mini-month
+      [focus]="focus()"
+      [today]="today()"
+      [weekStart]="weekStart()"
+      [showWeekNumbers]="settings().showWeekNumbers"
+      (pick)="goTo($event)"
+    />
     @if (reminders().length > 0) {
       <app-reminder-list
         [reminders]="reminders()"
@@ -75,6 +81,7 @@
             [focus]="focus()"
             [today]="today()"
             [weekStart]="weekStart()"
+            [showWeekNumbers]="settings().showWeekNumbers"
             [occurrences]="occurrences()"
             [timeZone]="timeZone()"
             (open)="openOccurrence($event)"

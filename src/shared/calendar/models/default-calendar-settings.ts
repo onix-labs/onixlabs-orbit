@@ -13,4 +13,5 @@ export const defaultCalendarSettings: CalendarSettings = {
   timeZone: '',
   defaultReminderMinutes: 15,
   defaultView: CalendarViewKind.Week,
+  showWeekNumbers: false,
 };

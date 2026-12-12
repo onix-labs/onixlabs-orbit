@@ -1,11 +1,25 @@
-<div class="month" role="grid" aria-label="Month" data-testid="month-grid">
+<div class="month" [class.month--numbered]="showWeekNumbers()" role="grid" aria-label="Month" data-testid="month-grid">
   <div class="month__weekdays" role="row">
+    @if (showWeekNumbers()) {
+      <span class="month__weekday" role="columnheader" aria-label="Week number"></span>
+    }
     @for (weekday of weekdays(); track weekday.key) {
       <span class="month__weekday" role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</span>
     }
   </div>
-  @for (week of weeks(); track $index) {
+  @for (week of weeks(); track $index; let row = $index) {
     <div class="month__week" role="row">
+      @if (showWeekNumbers()) {
+        @let weekNumber = weekNumbers()[row];
+        <span
+          class="month__week-number"
+          role="rowheader"
+          [attr.aria-label]="'Week ' + weekNumber"
+          [attr.data-testid]="'month-week-' + row"
+        >
+          {{ weekNumber }}
+        </span>
+      }
       @for (day of week; track day.key) {
         <div
           class="month__day"

@@ -38,4 +38,18 @@ describe('MonthGrid', (): void => {
     expect(cell?.classList.contains('month__day--today')).toBe(true);
     expect(queryByTestId(fixture, 'month-grid')?.querySelectorAll('.month__day')).toHaveLength(42);
   });
+
+  it('numbers the weeks only when asked', async (): Promise<void> => {
+    expect(queryByTestId(fixture, 'month-week-0')).toBeUndefined();
+
+    fixture.componentRef.setInput(
+      'days',
+      viewDays(CalendarViewKind.Month, { year: 2026, month: 11, day: 20 }, defaultCalendarSettings),
+    );
+    fixture.componentRef.setInput('showWeekNumbers', true);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'month-week-0')?.textContent.trim()).toBe('44');
+    expect(queryByTestId(fixture, 'month-week-5')?.getAttribute('aria-label')).toBe('Week 49');
+  });
 });

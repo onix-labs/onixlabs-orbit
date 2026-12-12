@@ -32,4 +32,16 @@ describe('MiniMonth', (): void => {
     queryByTestId(fixture, 'mini-day-2026-11-03')?.click();
     expect(seen).toEqual([{ year: 2026, month: 11, day: 3 }]);
   });
+
+  it('shows no week numbers unless asked', (): void => {
+    expect(queryByTestId(fixture, 'mini-week-2026-11-16')).toBeUndefined();
+  });
+
+  it('numbers each week when asked', async (): Promise<void> => {
+    fixture.componentRef.setInput('showWeekNumbers', true);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'mini-week-2026-11-16')?.textContent.trim()).toBe('47');
+    expect(queryByTestId(fixture, 'mini-week-2026-10-26')?.getAttribute('aria-label')).toBe('Week 44');
+  });
 });

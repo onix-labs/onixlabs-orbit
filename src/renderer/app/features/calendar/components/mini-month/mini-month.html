@@ -15,24 +15,38 @@
       <pebble-icon name="chevron-right" />
     </button>
   </header>
-  <div class="mini__grid" role="grid">
-    @for (weekday of weekdays(); track weekday.key) {
-      <abbr class="mini__weekday" [attr.title]="weekday.long">{{ weekday.short }}</abbr>
-    }
-    @for (cell of cells(); track cell.key) {
-      <button
-        type="button"
-        class="mini__day"
-        [class.mini__day--outside]="!cell.isInMonth"
-        [class.mini__day--today]="cell.isToday"
-        [class.mini__day--selected]="cell.isSelected"
-        [attr.aria-label]="cell.ariaLabel"
-        [attr.aria-current]="cell.isToday ? 'date' : null"
-        [attr.data-testid]="'mini-day-' + cell.key"
-        (click)="pick.emit(cell.date)"
-      >
-        {{ cell.label }}
-      </button>
+  <div class="mini__grid" [class.mini__grid--numbered]="showWeekNumbers()" role="grid">
+    <div class="mini__row" role="row">
+      @if (showWeekNumbers()) {
+        <abbr class="mini__weekday" title="Week number">Wk</abbr>
+      }
+      @for (weekday of weekdays(); track weekday.key) {
+        <abbr class="mini__weekday" [attr.title]="weekday.long">{{ weekday.short }}</abbr>
+      }
+    </div>
+    @for (row of rows(); track row.key) {
+      <div class="mini__row" role="row">
+        @if (showWeekNumbers()) {
+          <span class="mini__week-number" [attr.aria-label]="row.weekLabel" [attr.data-testid]="'mini-week-' + row.key">
+            {{ row.weekNumber }}
+          </span>
+        }
+        @for (cell of row.cells; track cell.key) {
+          <button
+            type="button"
+            class="mini__day"
+            [class.mini__day--outside]="!cell.isInMonth"
+            [class.mini__day--today]="cell.isToday"
+            [class.mini__day--selected]="cell.isSelected"
+            [attr.aria-label]="cell.ariaLabel"
+            [attr.aria-current]="cell.isToday ? 'date' : null"
+            [attr.data-testid]="'mini-day-' + cell.key"
+            (click)="pick.emit(cell.date)"
+          >
+            {{ cell.label }}
+          </button>
+        }
+      </div>
     }
   </div>
 </section>

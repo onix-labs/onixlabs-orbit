@@ -10,6 +10,9 @@
       <pebble-select label="Weeks start on" [options]="weekStarts" formControlName="weekStart" />
       <pebble-select label="Open on" [options]="views" formControlName="defaultView" />
     </div>
+    <pebble-checkbox formControlName="showWeekNumbers" data-testid="show-week-numbers"
+      >Show week numbers</pebble-checkbox
+    >
     <fieldset class="settings__days">
       <legend class="settings__legend">Working days</legend>
       <pebble-checkbox formControlName="monday">Mon</pebble-checkbox>

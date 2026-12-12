@@ -23,6 +23,22 @@
   text-align: center;
 }
 
+.mini__grid--numbered {
+  grid-template-columns: auto repeat(7, 1fr);
+}
+
+// The rows only group cells for assistive technology; the grid lays them out.
+.mini__row {
+  display: contents;
+}
+
+.mini__week-number {
+  align-self: center;
+  padding-inline-end: var(--pebble-space-1);
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+}
+
 .mini__weekday {
   font-size: var(--pebble-text-xs);
   color: var(--pebble-text-muted);
