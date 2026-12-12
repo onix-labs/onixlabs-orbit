@@ -1,5 +1,6 @@
 import { expect, type FrameLocator, type Locator, test } from '@playwright/test';
 
+import { expectNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 
 // Everyday mail against the built-in pretend account: reading, answering, tidying and handing
@@ -174,7 +175,7 @@ test('makes a to-do and a note from a message, which show in To-dos and Notes', 
     await orbit.window.getByTestId('part-notes').click();
     await expect(orbit.window.getByTestId('note-Dinner on Saturday?')).toBeVisible();
     await orbit.window.getByTestId('note-Dinner on Saturday?').click();
-    await expect(orbit.window.getByTestId('note-body')).toHaveValue(/sam\.rivera@fastmail\.example/);
+    await expectNoteBody(orbit.window, /sam\.rivera@fastmail\.example/);
   } finally {
     await orbit.dispose();
   }

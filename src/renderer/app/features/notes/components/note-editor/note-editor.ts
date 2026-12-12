@@ -191,6 +191,7 @@ export class NoteEditor {
     this.sourceAttributes = computed<Readonly<Record<string, string>>>((): Readonly<Record<string, string>> => {
       const isOpen: boolean = this.suggestions().length > 0;
       return {
+        'data-testid': 'note-body',
         role: 'combobox',
         'aria-autocomplete': 'list',
         'aria-expanded': String(isOpen),
@@ -462,6 +463,7 @@ export class NoteEditor {
     }
     event.preventDefault();
     const surface: MarkdownSurface | undefined = this.surface();
+    // Where the files were let go; a drop from outside the text (or a script) keeps the caret.
     const at: number | null | undefined = surface?.view.posAtCoords({ x: event.clientX, y: event.clientY });
     if (surface !== undefined && at !== null && at !== undefined) {
       surface.view.dispatch({ selection: { anchor: at } });

@@ -40,6 +40,9 @@ export class MarkdownSurface {
   private readonly preview: Compartment = new Compartment();
   private readonly language: Compartment = new Compartment();
   private readonly attributes: Compartment = new Compartment();
+  private readonly editable: Compartment = new Compartment();
+  private currentAttributes: Readonly<Record<string, string>> = {};
+  private isEditable: boolean = true;
   private isLivePreview: boolean;
   private isSyncing: boolean = false;
   private readonly languagesLoaded: () => void = (): void => {
@@ -80,7 +83,24 @@ export class MarkdownSurface {
    * @param attributes The attributes.
    */
   public setAttributes(attributes: Readonly<Record<string, string>>): void {
+    this.currentAttributes = attributes;
     this.view.dispatch({ effects: this.attributes.reconfigure(EditorView.contentAttributes.of(attributes)) });
+  }
+
+  /**
+   * Lets the user change the text, or not (while another note is on its way in).
+   * @param isEditable Whether the text can be changed.
+   */
+  public setEditable(isEditable: boolean): void {
+    if (isEditable !== this.isEditable) {
+      this.isEditable = isEditable;
+      this.view.dispatch({ effects: this.editable.reconfigure(this.editableExtension()) });
+    }
+  }
+
+  /** Whether the user can change the text now. */
+  public get canEdit(): boolean {
+    return this.isEditable;
   }
 
   /**
@@ -207,6 +227,10 @@ export class MarkdownSurface {
     return state.toText(state.lineBreak === '\n' ? text : text.replace(/\n/g, state.lineBreak));
   }
 
+  private editableExtension(): Extension {
+    return this.isEditable ? [] : [EditorView.editable.of(false), EditorState.readOnly.of(true)];
+  }
+
   private markdown(): Extension {
     return markdown({
       base: markdownLanguage,
@@ -239,7 +263,9 @@ export class MarkdownSurface {
         EditorView.lineWrapping,
         placeholder(this.options.placeholder),
         EditorView.contentAttributes.of({ 'aria-label': this.options.label, spellcheck: 'true', autocapitalize: 'on' }),
-        this.attributes.of([]),
+        // Kept from note to note: a new note's state starts with the attributes already set.
+        this.attributes.of(EditorView.contentAttributes.of(this.currentAttributes)),
+        this.editable.of(this.editableExtension()),
         this.language.of(this.markdown()),
         syntaxHighlighting(noteHighlightStyle),
         this.preview.of(this.isLivePreview ? livePreview() : []),

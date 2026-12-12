@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { expect, type Page, test } from '@playwright/test';
 
+import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 import { chooseFromSidebarMenu } from './sidebar-menu';
@@ -17,7 +18,7 @@ async function openBackupSettings(window: Page): Promise<void> {
 async function writeNote(window: Page, text: string): Promise<void> {
   await window.getByTestId('part-notes').click();
   await window.getByTestId('new-note').click();
-  await window.getByTestId('note-body').fill(text);
+  await fillNoteBody(window, text);
   await expect(window.getByTestId('save-state')).toHaveText('Saved');
 }
 
@@ -68,7 +69,7 @@ test('keeps notes as plain files in a chosen folder, following changes, renames 
 
     await orbit.window.getByTestId('part-notes').click();
     await orbit.window.getByTestId('note-Shopping').click();
-    await orbit.window.getByTestId('note-body').fill('# Groceries\n\nMilk and eggs');
+    await fillNoteBody(orbit.window, '# Groceries\n\nMilk and eggs');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
     await expect.poll(files, { timeout: 10_000 }).toEqual(['Groceries.md']);
     expect(await readFile(join(copy, 'Groceries.md'), 'utf8')).toContain('Milk and eggs');
