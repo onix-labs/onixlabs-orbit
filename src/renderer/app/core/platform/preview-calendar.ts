@@ -40,6 +40,7 @@ import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
@@ -377,6 +378,13 @@ export class PreviewCalendar implements CalendarApi {
   public async completeTodo(request: CalendarTodoRequest): Promise<void> {
     this.completedTodos.push(request.todoId);
     this.todos = this.todos.filter((todo: CalendarTodo): boolean => todo.id !== request.todoId);
+    await Promise.resolve();
+  }
+
+  public async moveTodo(request: MoveTodoRequest): Promise<void> {
+    this.todos = this.todos.map((todo: CalendarTodo): CalendarTodo =>
+      todo.id === request.todoId ? { ...todo, due: request.due } : todo,
+    );
     await Promise.resolve();
   }
 

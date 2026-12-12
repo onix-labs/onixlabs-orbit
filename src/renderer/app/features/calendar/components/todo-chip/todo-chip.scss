@@ -10,6 +10,7 @@
   background: var(--pebble-surface);
   color: var(--pebble-text);
   font-size: var(--pebble-text-xs);
+  cursor: grab;
 }
 
 .todo-chip__tick {

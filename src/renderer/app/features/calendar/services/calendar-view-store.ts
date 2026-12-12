@@ -5,6 +5,7 @@ import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import type { CalendarSyncStatus } from '@shared/calendar/models/calendar-sync-status';
 import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
+import type { CalendarTodoDue } from '@shared/calendar/models/calendar-todo-due';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 import type { CalendarId } from '@shared/calendar/models/calendar-id';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
@@ -290,6 +291,16 @@ export class CalendarViewStore {
     );
     return this.attempt(`Orbit could not complete “${todo.title}”.`, async (): Promise<void> => {
       await this.bridge.calendar.completeTodo({ todoId: todo.id });
+    });
+  }
+
+  /** Gives a to-do dragged on the calendar its new due day and time, in To-dos; it moves at once. */
+  public async moveTodo(todo: CalendarTodo, due: CalendarTodoDue): Promise<boolean> {
+    this.todos.update((todos: ReadonlyArray<CalendarTodo>): ReadonlyArray<CalendarTodo> =>
+      todos.map((item: CalendarTodo): CalendarTodo => (item.id === todo.id ? { ...item, due } : item)),
+    );
+    return this.attempt(`Orbit could not move “${todo.title}”.`, async (): Promise<void> => {
+      await this.bridge.calendar.moveTodo({ todoId: todo.id, due });
     });
   }
 

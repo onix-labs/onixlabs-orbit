@@ -22,6 +22,9 @@ import type { MonthCell } from '../../layout/month-cell';
 import { monthWeeks } from '../../layout/month-weeks';
 import { showTodos } from '../../layout/show-todos';
 import type { ShownTodo } from '../../layout/shown-todo';
+import { todoDragType } from '../../layout/todo-drag-type';
+import { todoDueOn } from '../../layout/todo-due-on';
+import type { TodoMove } from '../../layout/todo-move';
 import { todosOnDay } from '../../layout/todos-on-day';
 import { TodoChip } from '../todo-chip/todo-chip';
 import { weekdayLabels } from '../../layout/weekday-labels';
@@ -55,6 +58,7 @@ export class MonthGrid {
   public readonly pickDay: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly create: OutputEmitterRef<CivilDate> = output<CivilDate>();
   public readonly completeTodo: OutputEmitterRef<CalendarTodo> = output<CalendarTodo>();
+  public readonly moveTodo: OutputEmitterRef<TodoMove> = output<TodoMove>();
 
   protected readonly weekdays: Signal<ReadonlyArray<WeekdayLabel>> = computed<ReadonlyArray<WeekdayLabel>>(
     (): ReadonlyArray<WeekdayLabel> => weekdayLabels(this.weekStart(), 'short'),
@@ -71,6 +75,25 @@ export class MonthGrid {
         ),
     );
   });
+
+  /** Lets a to-do be dropped on a day; anything else dragged in is refused. */
+  protected allowTodoDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes(todoDragType) === true) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  /** A to-do dropped on a day becomes due on it, at the time it had. */
+  protected dropTodo(event: DragEvent, date: CivilDate): void {
+    const id: string | undefined = event.dataTransfer?.getData(todoDragType);
+    const todo: CalendarTodo | undefined =
+      id === undefined || id === '' ? undefined : this.todos().find((item: CalendarTodo): boolean => item.id === id);
+    if (todo !== undefined) {
+      event.preventDefault();
+      this.moveTodo.emit({ todo, due: todoDueOn(todo, date, this.timeZone()) });
+    }
+  }
 
   // The first few events and to-dos each; the rest are counted in "+N more".
   private dayOf(cell: MonthCell, todos: ReadonlyArray<ShownTodo>, zone: string): MonthDay {

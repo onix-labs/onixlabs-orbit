@@ -82,6 +82,7 @@
             [todos]="todos()"
             (open)="openOccurrence($event)"
             (completeTodo)="completeTodo($event)"
+            (moveTodo)="moveTodo($event)"
             (pickDay)="openDay($event)"
             (create)="newEventOn($event)"
           />
@@ -109,6 +110,7 @@
             [workingHoursEnd]="settings().workingHoursEnd"
             [todos]="todos()"
             (completeTodo)="completeTodo($event)"
+            (moveTodo)="moveTodo($event)"
             (create)="newEvent($event)"
             (move)="moved($event)"
             (open)="openOccurrence($event)"

@@ -16,6 +16,7 @@ import type { EventRequest } from '../calendar/requests/event-request';
 import type { ExportResult } from '../calendar/requests/export-result';
 import type { ImportIcsRequest } from '../calendar/requests/import-ics-request';
 import type { ImportResult } from '../calendar/requests/import-result';
+import type { MoveTodoRequest } from '../calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '../calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '../calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '../calendar/requests/resolve-unsent-request';
@@ -64,5 +65,7 @@ export interface CalendarApi {
   listDueTodos(request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>>;
   /** Completes a to-do ticked on the calendar, in To-dos. */
   completeTodo(request: CalendarTodoRequest): Promise<void>;
+  /** Gives a to-do dragged on the calendar its new due day and time, in To-dos. */
+  moveTodo(request: MoveTodoRequest): Promise<void>;
   onChanged(listener: CalendarChangeListener): Unsubscribe;
 }

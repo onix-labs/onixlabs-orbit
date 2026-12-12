@@ -13,6 +13,11 @@ interface SpanInput {
   readonly to: string;
 }
 
+interface UpdateInput {
+  readonly todoId: string;
+  readonly changes: Readonly<Record<string, unknown>>;
+}
+
 interface CompleteInput {
   readonly todoId: string;
   readonly isCompleted?: boolean | undefined;
@@ -22,6 +27,7 @@ interface CompleteInput {
 class FakeTodos {
   public readonly spans: Array<SpanInput> = [];
   public readonly completed: Array<CompleteInput> = [];
+  public readonly updated: Array<UpdateInput> = [];
   public answer: unknown = [];
 
   public register(registry: ActionRegistry): void {
@@ -47,6 +53,18 @@ class FakeTodos {
       run: async (input: CompleteInput): Promise<unknown> => {
         this.completed.push(input);
         return Promise.resolve({ todo: { id: input.todoId } });
+      },
+    });
+    registry.register<UpdateInput, unknown>({
+      name: 'todos.update-todo',
+      part: OrbitPartName.Todos,
+      title: 'Update',
+      description: 'Update.',
+      effect: ActionEffect.Change,
+      input: z.strictObject({ todoId: z.string(), changes: z.record(z.string(), z.unknown()) }),
+      run: async (input: UpdateInput): Promise<unknown> => {
+        this.updated.push(input);
+        return Promise.resolve({ id: input.todoId });
       },
     });
   }
@@ -94,11 +112,20 @@ describe('CalendarTodos', (): void => {
 
     await expect(alone.listDue('2026-12-14', '2026-12-20')).resolves.toEqual([]);
     await expect(alone.complete('todo-1')).rejects.toBeInstanceOf(TodosUnavailableError);
+    await expect(alone.move('todo-1', { date: '2026-12-18' })).rejects.toBeInstanceOf(TodosUnavailableError);
   });
 
   it('completes a ticked to-do through the to-dos part', async (): Promise<void> => {
     await todos.complete('todo-1');
 
     expect(fake.completed).toEqual([{ todoId: 'todo-1', isCompleted: true }]);
+  });
+
+  it('gives a dragged to-do its new due day and time through the to-dos part', async (): Promise<void> => {
+    await todos.move('todo-1', { date: '2026-12-19', time: '09:30', timeZone: 'Europe/London' });
+
+    expect(fake.updated).toEqual([
+      { todoId: 'todo-1', changes: { due: { date: '2026-12-19', time: '09:30', timeZone: 'Europe/London' } } },
+    ]);
   });
 });

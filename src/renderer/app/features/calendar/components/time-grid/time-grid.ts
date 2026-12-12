@@ -32,6 +32,9 @@ import { formatTime } from '../../layout/format-time';
 import { layoutDay } from '../../layout/layout-day';
 import { occurrencesOnDay } from '../../layout/occurrences-on-day';
 import type { PlacedTodo } from '../../layout/placed-todo';
+import { todoDragType } from '../../layout/todo-drag-type';
+import { todoDueAt } from '../../layout/todo-due-at';
+import type { TodoMove } from '../../layout/todo-move';
 import { todosOnDay } from '../../layout/todos-on-day';
 import { TodoChip } from '../todo-chip/todo-chip';
 import type { PositionedOccurrence } from '../../layout/positioned-occurrence';
@@ -84,6 +87,7 @@ export class TimeGrid {
   public readonly move: OutputEmitterRef<TimeGridMove> = output<TimeGridMove>();
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
   public readonly completeTodo: OutputEmitterRef<CalendarTodo> = output<CalendarTodo>();
+  public readonly moveTodo: OutputEmitterRef<TodoMove> = output<TodoMove>();
 
   protected readonly drag: WritableSignal<DragState | undefined> = signal<DragState | undefined>(undefined);
   protected readonly columnCount: Signal<number> = computed<number>((): number => this.days().length);
@@ -284,6 +288,33 @@ export class TimeGrid {
     this.drag.set(undefined);
   }
 
+  /** Lets a to-do be dropped here; anything else dragged in is refused. */
+  protected allowTodoDrop(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes(todoDragType) === true) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  /** A to-do dropped in the all-day row becomes due on that day, with no time. */
+  protected dropTodoOnDay(event: DragEvent, date: CivilDate): void {
+    const todo: CalendarTodo | undefined = this.droppedTodo(event);
+    if (todo !== undefined) {
+      this.moveTodo.emit({ todo, due: { date: formatCivilDate(date) } });
+    }
+  }
+
+  /** A to-do dropped among the hours becomes due at that time, to the quarter hour. */
+  protected dropTodoAt(event: DragEvent): void {
+    const todo: CalendarTodo | undefined = this.droppedTodo(event);
+    const point: readonly [number, number] | undefined = this.pointAt(event);
+    const date: CivilDate | undefined = point === undefined ? undefined : this.days()[point[0]];
+    if (todo === undefined || point === undefined || date === undefined) {
+      return;
+    }
+    this.moveTodo.emit({ todo, due: todoDueAt(todo, this.instantAt(date, Math.min(day - snap, point[1]))) });
+  }
+
   /** The start and end minute a drag would give, on its current day. */
   private span(drag: DragState): readonly [number, number] {
     const block: TimeGridBlock | undefined = drag.block;
@@ -303,7 +334,16 @@ export class TimeGrid {
     return [start, start + length];
   }
 
-  private pointAt(event: PointerEvent): readonly [number, number] | undefined {
+  private droppedTodo(event: DragEvent): CalendarTodo | undefined {
+    const id: string | undefined = event.dataTransfer?.getData(todoDragType);
+    if (id === undefined || id === '') {
+      return undefined;
+    }
+    event.preventDefault();
+    return this.todos().find((todo: CalendarTodo): boolean => todo.id === id);
+  }
+
+  private pointAt(event: MouseEvent): readonly [number, number] | undefined {
     const rect: DOMRect = this.surface().nativeElement.getBoundingClientRect();
     const count: number = this.days().length;
     if (rect.height <= 0 || rect.width <= 0 || count === 0) {

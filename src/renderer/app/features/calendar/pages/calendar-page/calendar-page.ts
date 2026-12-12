@@ -66,6 +66,7 @@ import { MonthGrid } from '../../components/month-grid/month-grid';
 import { SettingsDialog } from '../../components/settings-dialog/settings-dialog';
 import type { SettingsDialogData } from '../../components/settings-dialog/settings-dialog-data';
 import { TimeGrid } from '../../components/time-grid/time-grid';
+import type { TodoMove } from '../../layout/todo-move';
 import { ReminderList } from '../../components/reminder-list/reminder-list';
 import { UnsentChanges } from '../../components/unsent-changes/unsent-changes';
 import type { TimeGridMove } from '../../components/time-grid/time-grid-move';
@@ -283,6 +284,12 @@ export class CalendarPage implements OnInit {
   protected async completeTodo(todo: CalendarTodo): Promise<void> {
     if (await this.store.completeTodo(todo)) {
       this.toasts.show(`Completed “${todo.title}”`, Intent.Success);
+    }
+  }
+
+  protected async moveTodo(move: TodoMove): Promise<void> {
+    if (await this.store.moveTodo(move.todo, move.due)) {
+      this.toasts.show(`Moved “${move.todo.title}”`, Intent.Success);
     }
   }
 

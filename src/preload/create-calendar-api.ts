@@ -17,6 +17,7 @@ import type { EventRequest } from '@shared/calendar/requests/event-request';
 import type { ExportResult } from '@shared/calendar/requests/export-result';
 import type { ImportIcsRequest } from '@shared/calendar/requests/import-ics-request';
 import type { ImportResult } from '@shared/calendar/requests/import-result';
+import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import type { OccurrenceRangeRequest } from '@shared/calendar/requests/occurrence-range-request';
 import type { ReminderRequest } from '@shared/calendar/requests/reminder-request';
 import type { ResolveUnsentRequest } from '@shared/calendar/requests/resolve-unsent-request';
@@ -47,6 +48,7 @@ import { calendarListDueTodosContract } from '@shared/ipc/contracts/calendar-lis
 import { calendarListInvitationsContract } from '@shared/ipc/contracts/calendar-list-invitations-contract';
 import { calendarListOccurrencesContract } from '@shared/ipc/contracts/calendar-list-occurrences-contract';
 import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-unsent-contract';
+import { calendarMoveTodoContract } from '@shared/ipc/contracts/calendar-move-todo-contract';
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
@@ -119,6 +121,7 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     calendarListDueTodosContract,
   );
   const completeTodo: Invoker<CalendarTodoRequest, undefined> = createInvoker(port, calendarCompleteTodoContract);
+  const moveTodo: Invoker<MoveTodoRequest, undefined> = createInvoker(port, calendarMoveTodoContract);
   const onChanged: Subscriber<CalendarChange> = createSubscriber(port, calendarChangedContract);
   return {
     listCalendars: async (): Promise<ReadonlyArray<CalendarSummary>> => listCalendars(undefined),
@@ -161,6 +164,9 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     listDueTodos: async (request: DueTodosRequest): Promise<ReadonlyArray<CalendarTodo>> => listDueTodos(request),
     completeTodo: async (request: CalendarTodoRequest): Promise<void> => {
       await completeTodo(request);
+    },
+    moveTodo: async (request: MoveTodoRequest): Promise<void> => {
+      await moveTodo(request);
     },
     onChanged: (listener: CalendarChangeListener): Unsubscribe => onChanged(listener),
   };

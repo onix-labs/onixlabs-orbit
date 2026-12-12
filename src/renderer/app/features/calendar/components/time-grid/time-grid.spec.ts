@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
@@ -8,6 +9,8 @@ import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
+import { todoDragType } from '../../layout/todo-drag-type';
+import type { TodoMove } from '../../layout/todo-move';
 import { TimeGrid } from './time-grid';
 import type { TimeGridMove } from './time-grid-move';
 import type { TimeGridSelection } from './time-grid-selection';
@@ -39,6 +42,22 @@ function meeting(): CalendarOccurrence {
     color: CalendarColor.Violet,
     isReadOnly: false,
   };
+}
+
+const invoice: CalendarTodo = {
+  id: 'todo-1',
+  title: 'Send invoice',
+  due: { date: '2026-11-16', time: '15:00', timeZone: 'UTC' },
+};
+const rent: CalendarTodo = { id: 'todo-2', title: 'Pay rent', due: { date: '2026-11-17' } };
+
+// jsdom has no DragEvent: a mouse event carrying what a drag would.
+function dropOf(id: string, x: number, y: number): MouseEvent {
+  const event: MouseEvent = new MouseEvent('drop', { clientX: x, clientY: y, bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', {
+    value: { types: [todoDragType], getData: (type: string): string => (type === todoDragType ? id : '') },
+  });
+  return event;
 }
 
 function pointer(type: string, x: number, y: number): PointerEvent {
@@ -147,5 +166,50 @@ describe('TimeGrid', (): void => {
     expect(seen.map((moved: TimeGridMove): string => `${moved.start} ${moved.end}`)).toEqual([
       '2026-11-16T10:00:00.000Z 2026-11-16T12:00:00.000Z',
     ]);
+  });
+
+  describe('with to-dos', (): void => {
+    let moves: Array<TodoMove>;
+
+    beforeEach(async (): Promise<void> => {
+      fixture.componentRef.setInput('todos', [invoice, rent]);
+      await fixture.whenStable();
+      moves = [];
+      fixture.componentInstance.moveTodo.subscribe((move: TodoMove): void => {
+        moves.push(move);
+      });
+    });
+
+    it('puts a to-do due on a day in the all-day row, and a timed one at its time', (): void => {
+      expect(queryByTestId(fixture, 'all-day-2026-11-17')?.textContent).toContain('Pay rent');
+      const timed: HTMLElement | undefined = queryByTestId(fixture, 'todo-todo-1');
+      expect(queryByTestId(fixture, 'column-2026-11-16')?.contains(timed ?? null)).toBe(true);
+      expect(timed?.style.top).toBe('62.5%');
+    });
+
+    it('never starts a new event from a press on a to-do', (): void => {
+      const created: Array<TimeGridSelection> = [];
+      fixture.componentInstance.create.subscribe((selection: TimeGridSelection): void => {
+        created.push(selection);
+      });
+      queryByTestId(fixture, 'todo-todo-1')?.dispatchEvent(pointer('pointerdown', 50, 900));
+      surface.dispatchEvent(pointer('pointerup', 50, 900));
+      expect(created).toEqual([]);
+    });
+
+    it('makes a to-do dropped among the hours due at that time and day', (): void => {
+      surface.dispatchEvent(dropOf('todo-1', 150, 9 * 60 + 35));
+      expect(moves).toEqual([{ todo: invoice, due: { date: '2026-11-17', time: '09:30', timeZone: 'UTC' } }]);
+    });
+
+    it('makes a to-do dropped in the all-day row due on that day with no time', (): void => {
+      queryByTestId(fixture, 'all-day-2026-11-16')?.dispatchEvent(dropOf('todo-1', 50, 0));
+      expect(moves).toEqual([{ todo: invoice, due: { date: '2026-11-16' } }]);
+    });
+
+    it('moves nothing for a drop that carries no to-do of its own', (): void => {
+      surface.dispatchEvent(dropOf('todo-elsewhere', 150, 600));
+      expect(moves).toEqual([]);
+    });
   });
 });

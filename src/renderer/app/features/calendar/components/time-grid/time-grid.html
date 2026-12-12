@@ -17,6 +17,8 @@
         class="grid__all-day-cell"
         [attr.data-testid]="'all-day-' + column.key"
         (dblclick)="createAllDay(column.date)"
+        (dragover)="allowTodoDrop($event)"
+        (drop)="dropTodoOnDay($event, column.date)"
       >
         @for (chip of column.allDay; track chip.key) {
           <button type="button" class="grid-chip" [class]="chip.colorClass" (click)="open.emit(chip.occurrence)">
@@ -44,6 +46,8 @@
         (pointermove)="pointerMove($event)"
         (pointerup)="pointerUp($event)"
         (pointercancel)="cancel()"
+        (dragover)="allowTodoDrop($event)"
+        (drop)="dropTodoAt($event)"
       >
         @for (column of columns(); track column.key; let index = $index) {
           <div

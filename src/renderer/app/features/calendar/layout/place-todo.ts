@@ -2,11 +2,10 @@ import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { civilDateOf } from '@shared/calendar/time/civil-date-of';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
-import { isTimeZone } from '@shared/calendar/time/is-time-zone';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
-import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 
 import type { PlacedTodo } from './placed-todo';
+import { todoTimeZone } from './todo-time-zone';
 import { wallMinute } from './wall-minute';
 
 /**
@@ -25,11 +24,9 @@ export function placeTodo(todo: CalendarTodo, timeZone: string): PlacedTodo | un
   if (time === null) {
     return { todo, date };
   }
-  const zone: string =
-    todo.due.timeZone !== undefined && isTimeZone(todo.due.timeZone) ? todo.due.timeZone : systemTimeZone();
   const instant: number = instantFromZoned(
     { ...date, hour: Number(time[1]), minute: Number(time[2]), second: 0 },
-    zone,
+    todoTimeZone(todo),
   );
   return { todo, date: civilDateOf(instant, timeZone), minute: wallMinute(instant, timeZone), instant };
 }

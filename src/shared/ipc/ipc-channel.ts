@@ -314,5 +314,6 @@ export enum IpcChannel {
   CalendarResolveUnsent = 'calendar:resolve-unsent',
   CalendarListDueTodos = 'calendar:list-due-todos',
   CalendarCompleteTodo = 'calendar:complete-todo',
+  CalendarMoveTodo = 'calendar:move-todo',
   CalendarChanged = 'calendar:changed',
 }

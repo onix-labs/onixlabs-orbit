@@ -129,8 +129,11 @@ The cross-part flows:
 - **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's
   settings, off at first), the open to-dos due on the days shown appear among the events: in the
   all-day row, or at their time (moved to the calendar's zone), in the month and agenda too. The
-  calendar reads them with `todos.list-due-todos` and completes a ticked one with
-  `todos.complete-todo` (`CalendarTodos`), keeping only the id, title and due day it shows. It reads
+  calendar reads them with `todos.list-due-todos`, completes a ticked one with
+  `todos.complete-todo` and moves a dragged one with `todos.update-todo` (`CalendarTodos`), keeping
+  only the id, title and due day it shows. A to-do dropped on a day of the month keeps its time; in
+  the all-day row it becomes due on the day with no time; among the hours it is due then, written on
+  its own zone's clock. Only drags carrying Orbit's to-do type move anything. It reads
   them again whenever the calendar is shown, as To-dos doesn't tell it of changes.
 - **Browser → notes and to-dos.** The browser menu's "Save Page to Notes" and "Add Page as To-do"
   send the page's title and address, never its text (`PageHandoff`).

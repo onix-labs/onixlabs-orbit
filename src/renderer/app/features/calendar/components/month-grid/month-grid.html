@@ -14,6 +14,8 @@
           [class.month__day--today]="day.isToday"
           [attr.data-testid]="'month-day-' + day.key"
           (dblclick)="create.emit(day.date)"
+          (dragover)="allowTodoDrop($event)"
+          (drop)="dropTodo($event, day.date)"
         >
           <button type="button" class="month__date" [attr.aria-label]="day.ariaLabel" (click)="pickDay.emit(day.date)">
             {{ day.label }}
