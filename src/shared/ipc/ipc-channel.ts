@@ -91,6 +91,8 @@ export enum IpcChannel {
   TodosCompleteTodo = 'todos:complete-todo',
   TodosDeleteTodo = 'todos:delete-todo',
   TodosReorderTodos = 'todos:reorder-todos',
+  TodosRenameTag = 'todos:rename-tag',
+  TodosDeleteTag = 'todos:delete-tag',
   TodosGetLinkServices = 'todos:get-link-services',
   TodosListRemoteLists = 'todos:list-remote-lists',
   TodosLinkList = 'todos:link-list',

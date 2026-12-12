@@ -87,6 +87,11 @@ export class TodosStore {
     (): SmartListEntry | undefined =>
       smartListEntries.find((entry: SmartListEntry): boolean => entry.kind === this.selectionState().smartList),
   );
+  /** The tag showing on its own, from the sidebar's tag list. */
+  public readonly currentTag: Signal<string | undefined> = computed<string | undefined>((): string | undefined => {
+    const selection: TodoQuery = this.selectionState();
+    return selection.listId === undefined && selection.smartList === undefined ? selection.tag : undefined;
+  });
   private readonly visibleTodos: Signal<ReadonlyArray<Todo>> = computed<ReadonlyArray<Todo>>((): ReadonlyArray<Todo> =>
     this.todosState().filter((todo: Todo): boolean => !this.removingState().has(todo.id)),
   );
@@ -230,7 +235,8 @@ export class TodosStore {
 
   /**
    * Adds a to-do from a quick-add line. In a smart list it goes to the first list, due today in
-   * Today and flagged in Flagged, so it shows where it was typed.
+   * Today and flagged in Flagged, and with a tag showing it gets that tag, so it shows where it
+   * was typed.
    */
   public async quickAdd(text: string): Promise<Todo | undefined> {
     const parsed: QuickAddResult = parseQuickAdd(text, new Date());
@@ -251,7 +257,7 @@ export class TodosStore {
         repeat: parsed.repeat,
         priority: parsed.priority,
         isFlagged: parsed.isFlagged || smartList === SmartListKind.Flagged,
-        tags: parsed.tags,
+        tags: [...new Set<string>([...parsed.tags, ...this.tagShowing()])],
       },
     });
     await this.refresh();
@@ -267,6 +273,11 @@ export class TodosStore {
   public async update(todoId: TodoId, changes: TodoChanges): Promise<void> {
     await this.bridge.todos.updateTodo({ todoId, changes });
     await this.refresh();
+  }
+
+  private tagShowing(): ReadonlyArray<string> {
+    const tag: string | undefined = this.currentTag();
+    return tag === undefined ? [] : [tag];
   }
 
   private async finishRemoving(todoId: TodoId): Promise<void> {
@@ -304,6 +315,26 @@ export class TodosStore {
     this.todosState.set(ordered.map((todo: Todo, index: number): Todo => ({ ...todo, order: index })));
     await this.bridge.todos.reorderTodos({ todoIds: ordered.map((todo: Todo): TodoId => todo.id) });
     await this.refresh();
+  }
+
+  /** Renames a tag on every to-do, following it when it is the one showing. */
+  public async renameTag(from: string, to: string): Promise<void> {
+    await this.bridge.todos.renameTag({ from, to });
+    if (this.currentTag() === from) {
+      await this.select({ tag: to });
+    } else {
+      await this.refresh();
+    }
+  }
+
+  /** Takes a tag off every to-do; when it was showing, Today shows instead. */
+  public async deleteTag(tag: string): Promise<void> {
+    await this.bridge.todos.deleteTag({ tag });
+    if (this.currentTag() === tag) {
+      await this.select({ smartList: SmartListKind.Today });
+    } else {
+      await this.refresh();
+    }
   }
 
   public async createList(name: string): Promise<TodoList | undefined> {

@@ -27,8 +27,31 @@
         <pebble-icon name="dots" />
       </button>
     }
+    @if (tag()) {
+      <button
+        type="button"
+        pebble-button
+        [variant]="ghost"
+        [size]="small"
+        aria-label="Tag actions"
+        data-testid="tag-actions"
+        [pebbleMenuTrigger]="tagMenu"
+      >
+        <pebble-icon name="dots" />
+      </button>
+    }
     <app-assistant-launcher [part]="assistantPart" />
   </header>
+  <ng-template #tagMenu>
+    <pebble-menu>
+      <button type="button" pebble-menu-item icon="pencil" data-testid="rename-tag" (triggered)="tagRenamed.emit()">
+        Rename tag…
+      </button>
+      <button type="button" pebble-menu-item icon="trash" data-testid="delete-tag" (triggered)="tagDeleted.emit()">
+        Delete tag…
+      </button>
+    </pebble-menu>
+  </ng-template>
   <ng-template #listMenu>
     <pebble-menu>
       <button type="button" pebble-menu-item icon="settings" (triggered)="settings.emit()">

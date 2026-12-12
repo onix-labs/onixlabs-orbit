@@ -31,7 +31,7 @@ import type { NewListControls } from './new-list-controls';
 
 /**
  * The to-dos part's sidebar: the smart lists and the user's lists with their open counts, a field
- * to add a list, and import and export.
+ * to add a list, the tags in use (each showing its to-dos), and import and export.
  */
 @Component({
   selector: 'app-todo-sidebar',
@@ -55,6 +55,8 @@ export class TodoSidebar {
   public readonly lists: InputSignal<ReadonlyArray<TodoListSummary>> = input.required<ReadonlyArray<TodoListSummary>>();
   public readonly counts: InputSignal<SmartListCounts> = input.required<SmartListCounts>();
   public readonly selection: InputSignal<TodoQuery> = input.required<TodoQuery>();
+  /** Every tag on an open to-do, in order. */
+  public readonly tags: InputSignal<ReadonlyArray<string>> = input<ReadonlyArray<string>>([]);
   public readonly selected: OutputEmitterRef<TodoQuery> = output<TodoQuery>();
   public readonly listCreated: OutputEmitterRef<string> = output<string>();
   public readonly importFile: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();

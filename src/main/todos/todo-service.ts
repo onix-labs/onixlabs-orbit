@@ -228,6 +228,23 @@ export class TodoService {
     this.changed([...new Set<TodoListId>(todos.map((todo: Todo): TodoListId => todo.listId))]);
   }
 
+  /**
+   * Renames a tag on every to-do that has it, in every list; renaming onto a tag already in use
+   * merges the two. Linked lists push the change on their next sync.
+   */
+  public async renameTag(from: string, to: string): Promise<void> {
+    await this.retag(from, (tags: ReadonlyArray<string>): ReadonlyArray<string> => [
+      ...new Set<string>(tags.map((tag: string): string => (tag === from ? to : tag))),
+    ]);
+  }
+
+  /** Takes a tag off every to-do that has it; the to-dos stay. */
+  public async deleteTag(tag: string): Promise<void> {
+    await this.retag(tag, (tags: ReadonlyArray<string>): ReadonlyArray<string> =>
+      tags.filter((candidate: string): boolean => candidate !== tag),
+    );
+  }
+
   /** Moves a to-do's reminder on, from a notification's Snooze. */
   public async snooze(todoId: TodoId, choice: SnoozeChoice): Promise<Todo> {
     const reminderAt: string = snoozeUntil(choice, this.clock.now(), this.reminderDefaults()).toISOString();
@@ -268,6 +285,23 @@ export class TodoService {
     }
     this.changed(listIds);
     return { isImported: imported.length > 0, listCount: imported.length, todoCount };
+  }
+
+  private async retag(tag: string, change: (tags: ReadonlyArray<string>) => ReadonlyArray<string>): Promise<void> {
+    const tagged: ReadonlyArray<Todo> = (await this.store.listTodos()).filter((todo: Todo): boolean =>
+      todo.tags.includes(tag),
+    );
+    const now: string = this.clock.now().toISOString();
+    for (const todo of tagged) {
+      await this.store.saveTodo(
+        { ...todo, tags: change(todo.tags), updatedAt: now },
+        await this.touched(todo.id, [TodoField.Tags], now),
+        true,
+      );
+    }
+    if (tagged.length > 0) {
+      this.changed([...new Set<TodoListId>(tagged.map((todo: Todo): TodoListId => todo.listId))]);
+    }
   }
 
   private async nextOf(todo: Todo, now: string): Promise<Todo> {

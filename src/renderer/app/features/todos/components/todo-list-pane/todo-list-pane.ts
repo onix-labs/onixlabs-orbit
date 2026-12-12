@@ -87,6 +87,8 @@ export class TodoListPane {
   public readonly lists: InputSignal<ReadonlyArray<TodoListSummary>> = input<ReadonlyArray<TodoListSummary>>([]);
   /** The list showing; none for a smart list. */
   public readonly list: InputSignal<TodoListSummary | undefined> = input<TodoListSummary | undefined>(undefined);
+  /** The tag showing on its own; none otherwise. */
+  public readonly tag: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly openTodoId: InputSignal<TodoId | undefined> = input<TodoId | undefined>(undefined);
   public readonly canReorder: InputSignal<boolean> = input<boolean>(false);
   public readonly today: InputSignal<string> = input.required<string>();
@@ -101,6 +103,8 @@ export class TodoListPane {
   public readonly settings: OutputEmitterRef<void> = output();
   public readonly exported: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
   public readonly synced: OutputEmitterRef<void> = output();
+  public readonly tagRenamed: OutputEmitterRef<void> = output();
+  public readonly tagDeleted: OutputEmitterRef<void> = output();
 
   protected readonly formats: typeof TodoFileFormat = TodoFileFormat;
   protected readonly searchType: TextFieldType = TextFieldType.Search;

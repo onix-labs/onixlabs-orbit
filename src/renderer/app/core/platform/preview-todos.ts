@@ -28,6 +28,7 @@ import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
 import { nextOccurrence } from '@shared/todos/next-occurrence';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '@shared/todos/reorder-todo-lists-request';
+import type { RenameTodoTagRequest } from '@shared/todos/rename-todo-tag-request';
 import type { ReorderTodosRequest } from '@shared/todos/reorder-todos-request';
 import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import { selectTodos } from '@shared/todos/select-todos';
@@ -48,6 +49,7 @@ import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import type { TodoStepDraft } from '@shared/todos/todo-step-draft';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+import type { TodoTagRequest } from '@shared/todos/todo-tag-request';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import type { TodosChangedListener } from '@shared/todos/todos-changed-listener';
 import type { TodosOverview } from '@shared/todos/todos-overview';
@@ -207,6 +209,24 @@ export class PreviewTodos implements TodosApi {
     this.todos = this.todos.map((todo: Todo): Todo =>
       request.todoIds.includes(todo.id) ? { ...todo, order: request.todoIds.indexOf(todo.id) } : todo,
     );
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async renameTag(request: RenameTodoTagRequest): Promise<TodosOverview> {
+    this.todos = this.todos.map((todo: Todo): Todo => ({
+      ...todo,
+      tags: [...new Set<string>(todo.tags.map((tag: string): string => (tag === request.from ? request.to : tag)))],
+    }));
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async deleteTag(request: TodoTagRequest): Promise<TodosOverview> {
+    this.todos = this.todos.map((todo: Todo): Todo => ({
+      ...todo,
+      tags: todo.tags.filter((tag: string): boolean => tag !== request.tag),
+    }));
     this.changed();
     return Promise.resolve(this.overview());
   }

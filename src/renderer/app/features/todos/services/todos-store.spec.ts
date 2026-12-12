@@ -119,6 +119,29 @@ describe('TodosStore', (): void => {
     expect(store.canReorder()).toBe(false);
   });
 
+  it('shows a tag’s to-dos, and gives what is quick-added there the tag', async (): Promise<void> => {
+    await store.select({ tag: 'health' });
+    expect(store.currentTag()).toBe('health');
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toEqual(['Call the dentist']);
+
+    const added: Todo | undefined = await store.quickAdd('Book a check-up #annual');
+
+    expect(added?.tags).toEqual(['annual', 'health']);
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Book a check-up');
+  });
+
+  it('follows a renamed tag, and goes back to Today when the tag showing is deleted', async (): Promise<void> => {
+    await store.select({ tag: 'health' });
+
+    await store.renameTag('health', 'wellbeing');
+    expect(store.selection()).toEqual({ tag: 'wellbeing' });
+    expect(store.tags()).toContain('wellbeing');
+
+    await store.deleteTag('wellbeing');
+    expect(store.selection()).toEqual({ smartList: SmartListKind.Today });
+    expect(store.tags()).not.toContain('wellbeing');
+  });
+
   it('reloads when the main process says something changed', async (): Promise<void> => {
     const shopping: TodoListSummary | undefined = store.lists()[1];
     await bridge.todos.createTodo({

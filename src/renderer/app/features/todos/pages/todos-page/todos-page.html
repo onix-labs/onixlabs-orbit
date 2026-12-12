@@ -11,6 +11,7 @@
       pebbleSplitFirst
       [lists]="lists()"
       [counts]="counts()"
+      [tags]="tags()"
       [selection]="selection()"
       (selected)="select($event)"
       (listCreated)="createList($event)"
@@ -27,6 +28,7 @@
       [done]="doneTodos()"
       [lists]="lists()"
       [list]="currentList()"
+      [tag]="currentTag()"
       [openTodoId]="openTodoId()"
       [canReorder]="canReorder()"
       [today]="today()"
@@ -40,6 +42,8 @@
       (settings)="openSettings()"
       (exported)="exportTodos($event, currentList()?.id)"
       (synced)="syncCurrent()"
+      (tagRenamed)="renameTag()"
+      (tagDeleted)="deleteTag()"
     />
     @if (openTodo(); as todo) {
       <app-todo-detail

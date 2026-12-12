@@ -38,6 +38,23 @@ describe('TodoSidebar', (): void => {
     expect(chosen).toEqual([{ listId: lists[2]?.id }]);
   });
 
+  it('lists the tags, and asks for a tag’s to-dos when one is chosen', async (): Promise<void> => {
+    const chosen: Array<TodoQuery> = [];
+    fixture.componentInstance.selected.subscribe((query: TodoQuery): void => {
+      chosen.push(query);
+    });
+    fixture.componentRef.setInput('tags', ['health', 'money']);
+    await fixture.whenStable();
+
+    queryByTestId(fixture, 'tag-money')?.click();
+    fixture.componentRef.setInput('selection', { tag: 'money' });
+    await fixture.whenStable();
+
+    expect(chosen).toEqual([{ tag: 'money' }]);
+    expect(queryByTestId(fixture, 'tag-money')?.getAttribute('aria-current')).toBe('page');
+    expect(queryByTestId(fixture, 'tag-health')?.getAttribute('aria-current')).toBeNull();
+  });
+
   it('adds a list by name', async (): Promise<void> => {
     const created: Array<string> = [];
     fixture.componentInstance.listCreated.subscribe((name: string): void => {

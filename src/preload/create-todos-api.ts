@@ -13,6 +13,8 @@ import { updateTodoTodosContract } from '@shared/ipc/contracts/update-todo-todos
 import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
 import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos-contract';
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
+import { renameTagTodosContract } from '@shared/ipc/contracts/rename-tag-todos-contract';
+import { deleteTagTodosContract } from '@shared/ipc/contracts/delete-tag-todos-contract';
 import { getLinkServicesTodosContract } from '@shared/ipc/contracts/get-link-services-todos-contract';
 import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
 import { linkListTodosContract } from '@shared/ipc/contracts/link-list-todos-contract';
@@ -41,6 +43,8 @@ import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '@shared/todos/reorder-todo-lists-request';
 import type { ReorderTodosRequest } from '@shared/todos/reorder-todos-request';
+import type { RenameTodoTagRequest } from '@shared/todos/rename-todo-tag-request';
+import type { TodoTagRequest } from '@shared/todos/todo-tag-request';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
 import type { TodoList } from '@shared/todos/todo-list';
@@ -86,6 +90,8 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     port,
     reorderTodosTodosContract,
   );
+  const renameTagInvoker: Invoker<RenameTodoTagRequest, TodosOverview> = createInvoker(port, renameTagTodosContract);
+  const deleteTagInvoker: Invoker<TodoTagRequest, TodosOverview> = createInvoker(port, deleteTagTodosContract);
   const getLinkServicesInvoker: Invoker<EmptyRequest, ReadonlyArray<TodoLinkServiceInfo>> = createInvoker(
     port,
     getLinkServicesTodosContract,
@@ -125,6 +131,8 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     completeTodo: async (request: CompleteTodoRequest): Promise<CompleteTodoResult> => completeTodoInvoker(request),
     deleteTodo: async (request: TodoRequest): Promise<TodosOverview> => deleteTodoInvoker(request),
     reorderTodos: async (request: ReorderTodosRequest): Promise<TodosOverview> => reorderTodosInvoker(request),
+    renameTag: async (request: RenameTodoTagRequest): Promise<TodosOverview> => renameTagInvoker(request),
+    deleteTag: async (request: TodoTagRequest): Promise<TodosOverview> => deleteTagInvoker(request),
     getLinkServices: async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> => getLinkServicesInvoker(undefined),
     listRemoteLists: async (request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>> =>
       listRemoteListsInvoker(request),

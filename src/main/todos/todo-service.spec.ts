@@ -58,6 +58,27 @@ describe('TodoService', (): void => {
     expect(overdue.map((item: Todo): string => item.title)).toEqual(['Overdue']);
   });
 
+  it('renames a tag on every to-do in every list, merging with a tag already in use', async (): Promise<void> => {
+    const other: TodoList = await bed.service.createList({ name: 'Work' });
+    const first: Todo = await bed.service.createTodo(list.id, { title: 'Bank', tags: ['money', 'bills'] });
+    const second: Todo = await bed.service.createTodo(other.id, { title: 'Invoice', tags: ['money'] });
+
+    await bed.service.renameTag('money', 'bills');
+
+    expect((await bed.service.getTodo(first.id)).tags).toEqual(['bills']);
+    expect((await bed.service.getTodo(second.id)).tags).toEqual(['bills']);
+    expect((await bed.service.overview()).tags).toEqual(['bills']);
+  });
+
+  it('deletes a tag from every to-do and keeps the to-dos', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Bank', tags: ['money', 'home'] });
+
+    await bed.service.deleteTag('money');
+
+    expect((await bed.service.getTodo(todo.id)).tags).toEqual(['home']);
+    expect((await bed.service.overview()).tags).toEqual(['home']);
+  });
+
   it('updates fields, clears them with null, and moves a to-do between lists', async (): Promise<void> => {
     const other: TodoList = await bed.service.createList({ name: 'Work' });
     const todo: Todo = await bed.service.createTodo(list.id, { title: 'Call', due: { date: '2026-11-21' } });

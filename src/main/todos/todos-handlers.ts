@@ -15,6 +15,8 @@ import { listTodosTodosContract } from '@shared/ipc/contracts/list-todos-todos-c
 import { moveListTodosContract } from '@shared/ipc/contracts/move-list-todos-contract';
 import { reorderListsTodosContract } from '@shared/ipc/contracts/reorder-lists-todos-contract';
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
+import { renameTagTodosContract } from '@shared/ipc/contracts/rename-tag-todos-contract';
+import { deleteTagTodosContract } from '@shared/ipc/contracts/delete-tag-todos-contract';
 import { syncListTodosContract } from '@shared/ipc/contracts/sync-list-todos-contract';
 import { unlinkListTodosContract } from '@shared/ipc/contracts/unlink-list-todos-contract';
 import { updateListTodosContract } from '@shared/ipc/contracts/update-list-todos-contract';
@@ -34,6 +36,8 @@ import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '@shared/todos/reorder-todo-lists-request';
 import type { ReorderTodosRequest } from '@shared/todos/reorder-todos-request';
+import type { RenameTodoTagRequest } from '@shared/todos/rename-todo-tag-request';
+import type { TodoTagRequest } from '@shared/todos/todo-tag-request';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
 import type { TodoList } from '@shared/todos/todo-list';
@@ -97,6 +101,14 @@ export class TodosHandlers {
     });
     registry.handle(reorderTodosTodosContract, async (request: ReorderTodosRequest): Promise<TodosOverview> => {
       await this.todos.reorderTodos(request.todoIds);
+      return this.todos.overview();
+    });
+    registry.handle(renameTagTodosContract, async (request: RenameTodoTagRequest): Promise<TodosOverview> => {
+      await this.todos.renameTag(request.from, request.to);
+      return this.todos.overview();
+    });
+    registry.handle(deleteTagTodosContract, async (request: TodoTagRequest): Promise<TodosOverview> => {
+      await this.todos.deleteTag(request.tag);
       return this.todos.overview();
     });
     registry.handle(getLinkServicesTodosContract, async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> =>

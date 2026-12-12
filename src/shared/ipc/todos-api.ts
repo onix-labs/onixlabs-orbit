@@ -14,6 +14,7 @@ import type { ListRemoteListsRequest } from '../todos/list-remote-lists-request'
 import type { MoveTodoListRequest } from '../todos/move-todo-list-request';
 import type { RemoteTodoList } from '../todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '../todos/reorder-todo-lists-request';
+import type { RenameTodoTagRequest } from '../todos/rename-todo-tag-request';
 import type { ReorderTodosRequest } from '../todos/reorder-todos-request';
 import type { Todo } from '../todos/todo';
 import type { TodoLinkServiceInfo } from '../todos/todo-link-service-info';
@@ -22,6 +23,7 @@ import type { TodoListRequest } from '../todos/todo-list-request';
 import type { TodoQuery } from '../todos/todo-query';
 import type { TodoRequest } from '../todos/todo-request';
 import type { TodoSyncResult } from '../todos/todo-sync-result';
+import type { TodoTagRequest } from '../todos/todo-tag-request';
 import type { TodosOverview } from '../todos/todos-overview';
 import type { UpdateTodoListRequest } from '../todos/update-todo-list-request';
 import type { UpdateTodoRequest } from '../todos/update-todo-request';
@@ -54,6 +56,10 @@ export interface TodosApi {
   deleteTodo(request: TodoRequest): Promise<TodosOverview>;
   /** Puts a list’s to-dos in a new order. */
   reorderTodos(request: ReorderTodosRequest): Promise<TodosOverview>;
+  /** Renames a tag on every to-do that has it. */
+  renameTag(request: RenameTodoTagRequest): Promise<TodosOverview>;
+  /** Takes a tag off every to-do that has it. */
+  deleteTag(request: TodoTagRequest): Promise<TodosOverview>;
   /** Lists the services a list can be linked to, and whether each can be used now. */
   getLinkServices(): Promise<ReadonlyArray<TodoLinkServiceInfo>>;
   /** Lists the lists a service has, to link to or import. */

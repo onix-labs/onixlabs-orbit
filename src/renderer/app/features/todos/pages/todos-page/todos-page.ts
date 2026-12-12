@@ -18,6 +18,7 @@ import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Kbd } from '@pebble/components/kbd/kbd';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { Intent } from '@pebble/core/intent';
+import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
@@ -38,11 +39,13 @@ import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 
 import { ImportRemoteDialog } from '../../components/import-remote-dialog/import-remote-dialog';
 import { ListSettingsDialog } from '../../components/list-settings-dialog/list-settings-dialog';
+import { RenameTagDialog } from '../../components/rename-tag-dialog/rename-tag-dialog';
 import { TodoDetail } from '../../components/todo-detail/todo-detail';
 import { TodoListPane } from '../../components/todo-list-pane/todo-list-pane';
 import { TodoSidebar } from '../../components/todo-sidebar/todo-sidebar';
 import type { ImportRemoteData } from '../../models/import-remote-data';
 import type { ListSettingsData } from '../../models/list-settings-data';
+import type { RenameTagData } from '../../models/rename-tag-data';
 import type { ReorderMove } from '../../models/reorder-move';
 import { smartListEntries } from '../../models/smart-list-entries';
 import type { SmartListEntry } from '../../models/smart-list-entry';
@@ -73,6 +76,8 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly today: Signal<string>;
   protected readonly lists: Signal<ReadonlyArray<TodoListSummary>>;
   protected readonly counts: Signal<SmartListCounts>;
+  protected readonly tags: Signal<ReadonlyArray<string>>;
+  protected readonly currentTag: Signal<string | undefined>;
   protected readonly selection: Signal<TodoQuery>;
   protected readonly openTodos: Signal<ReadonlyArray<Todo>>;
   protected readonly doneTodos: Signal<ReadonlyArray<Todo>>;
@@ -91,6 +96,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   public constructor(
     private readonly store: TodosStore,
     private readonly dialogs: PebbleDialog,
+    private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     @Inject(DOCUMENT) private readonly document: Document,
     private readonly route: ActivatedRoute,
@@ -100,6 +106,8 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     this.today = store.today;
     this.lists = store.lists;
     this.counts = store.counts;
+    this.tags = store.tags;
+    this.currentTag = store.currentTag;
     this.selection = store.selection;
     this.openTodos = store.openTodos;
     this.doneTodos = store.doneTodos;
@@ -107,14 +115,23 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     this.openTodo = store.openTodo;
     this.openTodoId = store.openTodoId;
     this.canReorder = store.canReorder;
-    this.heading = computed<string>(
-      (): string => store.currentList()?.name ?? store.currentSmartList()?.label ?? 'Search',
+    this.heading = computed<string>((): string => {
+      const tag: string | undefined = store.currentTag();
+      return store.currentList()?.name ?? store.currentSmartList()?.label ?? (tag === undefined ? 'Search' : `#${tag}`);
+    });
+    this.icon = computed<string>(
+      (): string =>
+        store.currentList()?.icon ??
+        store.currentSmartList()?.icon ??
+        (store.currentTag() === undefined ? 'search' : 'tag'),
     );
-    this.icon = computed<string>((): string => store.currentList()?.icon ?? store.currentSmartList()?.icon ?? 'search');
     this.isToday = computed<boolean>((): boolean => store.selection().smartList === SmartListKind.Today);
     this.emptyText = computed<string>((): string => {
       if (store.search().trim() !== '') {
         return 'No to-do matches the search.';
+      }
+      if (store.currentTag() !== undefined) {
+        return 'No open to-do has this tag. Add one above to give it the tag.';
       }
       return store.currentSmartList()?.emptyText ?? 'Add a to-do above.';
     });
@@ -222,6 +239,35 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
         data: { list, store: this.store },
         label: 'List settings',
         width: '34rem',
+      });
+    }
+  }
+
+  protected renameTag(): void {
+    const tag: string | undefined = this.store.currentTag();
+    if (tag !== undefined) {
+      this.dialogs.open<boolean, RenameTagData, RenameTagDialog>(RenameTagDialog, {
+        data: { tag, store: this.store },
+        label: 'Rename tag',
+        width: '26rem',
+      });
+    }
+  }
+
+  protected async deleteTag(): Promise<void> {
+    const tag: string | undefined = this.store.currentTag();
+    if (tag === undefined) {
+      return;
+    }
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Delete the tag #${tag}?`,
+      message: 'It comes off every to-do that has it, in every list. The to-dos stay.',
+      confirmLabel: 'Delete tag',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.attempt('Orbit couldn’t delete that tag.', async (): Promise<void> => {
+        await this.store.deleteTag(tag);
       });
     }
   }
