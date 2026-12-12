@@ -44,6 +44,16 @@
                 unreadMail()
               }}</pebble-badge>
             }
+            @if (part.path === calendarPath && waitingReminders() > 0) {
+              <pebble-badge
+                class="side-strip__badge"
+                pill
+                data-testid="calendar-reminders-waiting"
+                [intent]="badgeIntent"
+                [attr.aria-label]="waitingReminders() + ' reminders waiting'"
+                >{{ waitingReminders() }}</pebble-badge
+              >
+            }
           </a>
         </li>
       }
