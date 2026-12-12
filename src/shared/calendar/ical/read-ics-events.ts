@@ -3,11 +3,14 @@ import type { CalendarPerson } from '../models/calendar-person';
 import { ResponseStatus } from '../models/response-status';
 import { ShowAs } from '../models/show-as';
 import type { RecurrenceRule } from '../models/recurrence-rule';
+import type { ReminderLeads } from '../models/reminder-leads';
+import { reminderLeadsOf } from '../models/reminder-leads-of';
 import { parseRecurrenceRule } from '../recurrence/parse-recurrence-rule';
 import { addDays } from '../time/add-days';
 import { formatCivilDate } from '../time/format-civil-date';
 import { formatInstant } from '../time/format-instant';
 import { ianaTimeZoneFor } from '../time/iana-time-zone-for';
+import { alarmMinutes } from './alarm-minutes';
 import { findMeetingLink } from './find-meeting-link';
 import type { IcsComponent } from './ics-component';
 import type { IcsDateValue } from './ics-date-value';
@@ -53,18 +56,13 @@ function eventTime(value: IcsDateValue, fallbackZone: string): string {
   return value.isDate ? formatCivilDate(value.wall) : formatInstant(instantOfIcsDate(value, fallbackZone));
 }
 
-function reminderOf(component: IcsComponent): number | undefined {
-  for (const alarm of component.components) {
-    if (alarm.name !== 'VALARM') {
-      continue;
-    }
-    const trigger: IcsProperty | undefined = first(alarm, 'TRIGGER');
-    const seconds: number | undefined = trigger === undefined ? undefined : parseIcsDuration(trigger.value);
-    if (seconds !== undefined && seconds <= 0 && trigger?.parameters['RELATED']?.toUpperCase() !== 'END') {
-      return Math.round(-seconds / 60);
-    }
-  }
-  return undefined;
+function remindersOf(component: IcsComponent): ReminderLeads {
+  return reminderLeadsOf(
+    component.components.flatMap((alarm: IcsComponent): ReadonlyArray<number> => {
+      const minutes: number | undefined = alarmMinutes(alarm);
+      return minutes === undefined ? [] : [minutes];
+    }),
+  );
 }
 
 function readEvent(
@@ -203,7 +201,7 @@ function readEvent(
     recurrenceId: recurrenceIdValue === undefined ? undefined : eventTime(recurrenceIdValue, timeZone),
     attendees,
     organizer,
-    reminderMinutes: reminderOf(component),
+    ...remindersOf(component),
     showAs,
     isPrivate: privacy === 'PRIVATE' || privacy === 'CONFIDENTIAL' ? true : undefined,
     sequence: Number.isInteger(sequence) ? sequence : 0,

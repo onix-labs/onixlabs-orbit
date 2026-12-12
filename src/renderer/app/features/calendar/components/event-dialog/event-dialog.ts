@@ -40,6 +40,8 @@ import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequenc
 import { isCalendarId } from '@shared/calendar/models/is-calendar-id';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
+import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
+import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
 import { ShowAs } from '@shared/calendar/models/show-as';
 import { eventTimeRange } from '@shared/calendar/recurrence/event-time-range';
 import { sameRecurrenceRule } from '@shared/calendar/recurrence/same-recurrence-rule';
@@ -74,6 +76,8 @@ import type { EventDialogData } from './event-dialog-data';
 import type { EventDialogResult } from './event-dialog-result';
 import type { EventFormControls } from './event-form-controls';
 import { instantOfWallText } from './instant-of-wall-text';
+import { moreReminderLimit } from '../more-reminders/more-reminder-limit';
+import { MoreReminders } from '../more-reminders/more-reminders';
 import { reminderOptions } from './reminder-options';
 import { RepeatChoice } from './repeat-choice';
 import type { RepeatEnd } from '../../../../shared/ui/repeat-builder/repeat-end';
@@ -123,6 +127,7 @@ function dateOf(text: string, timeZone: string): CivilDate {
     TextArea,
     TextField,
     RepeatBuilder,
+    MoreReminders,
   ],
   templateUrl: './event-dialog.html',
   styleUrl: './event-dialog.scss',
@@ -158,6 +163,12 @@ export class EventDialog {
   protected readonly isRepeatApproximate: boolean;
   /** The ways the chosen calendar can show the time (Google keeps only busy and free). */
   protected readonly showAsOptions: Signal<ReadonlyArray<SelectOption>>;
+  /** Reminders beyond the first (a day before as well as ten minutes before). */
+  protected readonly moreReminders: WritableSignal<ReadonlyArray<number>>;
+  /** How many more the chosen calendar keeps: none in Outlook, so the choice is hidden there. */
+  protected readonly moreReminderLimit: Signal<number>;
+  /** Whether a first reminder is chosen, for further ones to be offered. */
+  protected readonly hasReminder: Signal<boolean>;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -368,6 +379,14 @@ export class EventDialog {
         ? all.filter((option: SelectOption): boolean => !googleLacks.has(option.value))
         : all;
     });
+    this.moreReminders = signal<ReadonlyArray<number>>(event?.moreReminderMinutes ?? []);
+    this.moreReminderLimit = computed<number>((): number =>
+      moreReminderLimit(data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source),
+    );
+    const reminderText: Signal<string> = toSignal(controls.reminder.valueChanges, {
+      initialValue: controls.reminder.value,
+    });
+    this.hasReminder = computed<boolean>((): boolean => reminderText() !== '');
     const weekStart: Weekday = data.settings.weekStart;
     this.weekStart = weekStart;
     this.builderStart = computed<CivilDate>((): CivilDate => parseCivilDate(startDateValue()) ?? startDate);
@@ -582,10 +601,18 @@ export class EventDialog {
           )
         : undefined,
       attendees: this.attendees(),
-      reminderMinutes: value.reminder === '' ? undefined : Number(value.reminder),
+      ...this.reminderLeads(value.reminder),
       showAs: enumMemberOf(Object.values(ShowAs), value.showAs),
       isPrivate: value.isPrivate ? true : this.event?.isPrivate === undefined ? undefined : false,
     };
+  }
+
+  /** The first reminder and those beyond it that the chosen calendar keeps. */
+  private reminderLeads(first: string): ReminderLeads {
+    if (first === '') {
+      return { reminderMinutes: undefined };
+    }
+    return reminderLeadsOf([Number(first), ...this.moreReminders().slice(0, this.moreReminderLimit())]);
   }
 
   /**

@@ -1,6 +1,8 @@
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import { findMeetingLink } from '@shared/calendar/ical/find-meeting-link';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
+import type { ReminderLeads } from '@shared/calendar/models/reminder-leads';
+import { reminderLeadsOf } from '@shared/calendar/models/reminder-leads-of';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
 import { plainTextOfHtml } from '@shared/calendar/text/plain-text-of-html';
@@ -24,12 +26,13 @@ function attendeeOf(dto: GoogleAttendeeDto): CalendarAttendee {
   };
 }
 
-function reminderOf(reminders: ReadonlyArray<GoogleReminderDto>): number | undefined {
-  const popups: ReadonlyArray<number> = reminders
-    .filter((reminder: GoogleReminderDto): boolean => reminder.method !== 'email')
-    .map((reminder: GoogleReminderDto): number => reminder.minutes);
-  // Orbit keeps one reminder per event: the earliest one.
-  return popups.length === 0 ? undefined : Math.max(...popups);
+function remindersOf(reminders: ReadonlyArray<GoogleReminderDto>): ReminderLeads {
+  // Email reminders are Google's to send; Orbit shows the pop-up ones.
+  return reminderLeadsOf(
+    reminders
+      .filter((reminder: GoogleReminderDto): boolean => reminder.method !== 'email')
+      .map((reminder: GoogleReminderDto): number => reminder.minutes),
+  );
 }
 
 /**
@@ -81,9 +84,7 @@ export function mapGoogleEvent(
       organizerEmail === ''
         ? undefined
         : { email: organizerEmail.toLowerCase(), name: dto.organizer?.displayName ?? '' },
-    reminderMinutes: reminderOf(
-      dto.reminders?.useDefault === false ? (dto.reminders.overrides ?? []) : calendar.defaultReminders,
-    ),
+    ...remindersOf(dto.reminders?.useDefault === false ? (dto.reminders.overrides ?? []) : calendar.defaultReminders),
     // Google keeps busy or free alone.
     showAs: dto.transparency === 'transparent' ? ShowAs.Free : dto.transparency === 'opaque' ? ShowAs.Busy : undefined,
     isPrivate: dto.visibility === 'private' || dto.visibility === 'confidential' ? true : undefined,

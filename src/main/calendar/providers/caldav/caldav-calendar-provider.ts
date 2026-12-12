@@ -1,9 +1,12 @@
 import type { Account } from '@shared/accounts/account';
+import { allReminderMinutes } from '@shared/calendar/models/all-reminder-minutes';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { ResponseStatus } from '@shared/calendar/models/response-status';
 import { responseStatusOfInvitation } from '@shared/calendar/models/response-status-of-invitation';
+import { alarmMinutes } from '@shared/calendar/ical/alarm-minutes';
+import type { IcsComponent } from '@shared/calendar/ical/ics-component';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 import type { IcsEventWrite } from '@shared/calendar/ical/ics-event-write';
 import type { IcsProperty } from '@shared/calendar/ical/ics-property';
@@ -372,12 +375,20 @@ export class CalDavCalendarProvider extends CalendarProvider {
       const preserved: ReadonlyArray<IcsProperty> | undefined =
         index < 0 ? undefined : previous?.components[index]?.properties;
       const sequence: number = index < 0 ? 0 : (previous?.events[index]?.sequence ?? 0) + 1;
-      // The alarms stay as the server had them unless the user changed the reminder Orbit shows.
-      const keepsAlarms: boolean = index >= 0 && previous?.events[index]?.reminderMinutes === event.reminderMinutes;
+      // The alarms stay as the server had them unless the user changed the reminders Orbit shows;
+      // then those are written anew beside the ones Orbit doesn't show (fixed times, after the end).
+      const old: IcsEventData | undefined = index < 0 ? undefined : previous?.events[index];
+      const keepsAlarms: boolean =
+        old !== undefined && allReminderMinutes(old).join() === allReminderMinutes(event).join();
+      const components: ReadonlyArray<IcsComponent> =
+        (index < 0 ? undefined : previous?.components[index]?.components) ?? [];
       return {
         event: toIcsEventData(event, sequence),
         preserved,
-        preservedComponents: keepsAlarms ? previous?.components[index]?.components : undefined,
+        preservedComponents: keepsAlarms
+          ? components
+          : components.filter((component: IcsComponent): boolean => alarmMinutes(component) === undefined),
+        keepsAlarms,
       };
     });
     const text: string = writeIcsCalendar(writes, { now: Date.now() });

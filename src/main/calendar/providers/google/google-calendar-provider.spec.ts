@@ -227,6 +227,7 @@ describe('GoogleCalendarProvider', (): void => {
         isInvitation: true,
         myResponse: ResponseStatus.NeedsAction,
         reminderMinutes: 30,
+        moreReminderMinutes: [5],
         organizer: { email: 'sam@example.com', name: 'Sam' },
       },
     });

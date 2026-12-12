@@ -321,4 +321,49 @@ describe('CalendarSync with Google', (): void => {
       },
     });
   });
+  it('sends every pop-up reminder set in Orbit and keeps the email one Google has', async (): Promise<void> => {
+    const id: string = server.add({
+      summary: 'Flight',
+      start: { dateTime: '2026-11-24T10:00:00Z', timeZone: 'Europe/London' },
+      end: { dateTime: '2026-11-24T11:00:00Z', timeZone: 'Europe/London' },
+      organizer: { email: 'ada@gmail.example', self: true },
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 2880 },
+        ],
+      },
+    });
+    await sync.syncNow();
+    const [occurrence] = await occurrences();
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ reminderMinutes: 10 });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { reminderMinutes: 1440, moreReminderMinutes: [10] }),
+    });
+    await sync.syncNow();
+
+    expect(
+      server.sent('PATCH').map((request: HttpRequest): ReadonlyArray<string> => Object.keys(bodyOf(request))),
+    ).toEqual([['reminders']]);
+    expect(server.item(id)?.fields).toMatchObject({
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 1440 },
+          { method: 'popup', minutes: 10 },
+          { method: 'email', minutes: 2880 },
+        ],
+      },
+    });
+    const [again] = await occurrences();
+    expect(await bed.service.getEvent(again?.eventId ?? bed.ids.eventId())).toMatchObject({
+      reminderMinutes: 1440,
+      moreReminderMinutes: [10],
+    });
+  });
 });

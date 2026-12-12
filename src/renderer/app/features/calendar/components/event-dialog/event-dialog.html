@@ -132,7 +132,12 @@
       Private: people who share this calendar see only that the time is taken
     </pebble-checkbox>
     <div class="event-form__times">
-      <pebble-select label="Reminder" [options]="reminders" formControlName="reminder" />
+      <div class="event-form__reminders">
+        <pebble-select label="Reminder" [options]="reminders" formControlName="reminder" />
+        @if (hasReminder() && moreReminderLimit() > 0) {
+          <app-more-reminders [(minutes)]="moreReminders" [limit]="moreReminderLimit()" [disabled]="isReadOnly" />
+        }
+      </div>
       <pebble-select label="Show as" [options]="showAsOptions()" formControlName="showAs" data-testid="event-show-as" />
       <pebble-select
         label="Calendar"

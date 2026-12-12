@@ -136,6 +136,62 @@ describe('ReminderService', (): void => {
     expect(await reminders.list()).toEqual([]);
   });
 
+  describe('with several reminders', (): void => {
+    beforeEach(async (): Promise<void> => {
+      const local: CalendarRecord = await bed.service.ensureLocalCalendar();
+      await bed.service.saveEvent({
+        scope: EditScope.Series,
+        draft: draftOf(local.id, {
+          title: 'Flight to Lisbon',
+          start: '2026-11-22T10:00:00.000Z',
+          end: '2026-11-22T12:00:00.000Z',
+          reminderMinutes: 1440,
+          moreReminderMinutes: [10],
+        }),
+      });
+    });
+
+    it('reminds a day before and again ten minutes before', async (): Promise<void> => {
+      bed.clock.time = Date.parse('2026-11-21T10:00:10Z');
+      await reminders.check();
+      expect(notifier.shown).toMatchObject([{ title: 'Flight to Lisbon', minutesUntil: 1440 }]);
+
+      bed.clock.time = Date.parse('2026-11-22T09:50:10Z');
+      await reminders.check();
+      expect(notifier.shown).toHaveLength(2);
+      expect(notifier.shown[1]).toMatchObject({ title: 'Flight to Lisbon', minutesUntil: 10 });
+      expect(await reminders.list()).toMatchObject([{ title: 'Flight to Lisbon', state: ReminderState.Due }]);
+    });
+
+    it('shows one notification when both come due at once', async (): Promise<void> => {
+      bed.clock.time = Date.parse('2026-11-22T09:55:00Z');
+      await reminders.check();
+      expect(notifier.shown).toMatchObject([{ title: 'Flight to Lisbon', minutesUntil: 5 }]);
+    });
+
+    it('dismisses the earlier one with the later, and still brings the later one', async (): Promise<void> => {
+      bed.clock.time = Date.parse('2026-11-21T10:00:10Z');
+      await reminders.check();
+      const [dayBefore] = await reminders.list();
+      await reminders.dismiss(dayBefore?.key ?? '');
+      expect(await reminders.list()).toEqual([]);
+
+      bed.clock.time = Date.parse('2026-11-22T09:50:10Z');
+      await reminders.check();
+      const [tenMinutes] = await reminders.list();
+      expect(tenMinutes).toMatchObject({ state: ReminderState.Due });
+      await reminders.dismiss(tenMinutes?.key ?? '');
+      expect(await reminders.list()).toEqual([]);
+    });
+
+    it('lists both missed while away as one', async (): Promise<void> => {
+      bed.clock.time = Date.parse('2026-11-22T10:20:00Z');
+      await reminders.check();
+      expect(notifier.missed).toEqual([[expect.objectContaining({ title: 'Flight to Lisbon' })]]);
+      expect(await reminders.list()).toMatchObject([{ title: 'Flight to Lisbon', state: ReminderState.Missed }]);
+    });
+  });
+
   it('only lets a window name a reminder by its key', (): void => {
     expect(calendarDismissReminderContract.request.safeParse({ reminderKey: 'k' }).success).toBe(true);
     expect(calendarDismissReminderContract.request.safeParse({ reminderKey: '' }).success).toBe(false);

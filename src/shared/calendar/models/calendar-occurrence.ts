@@ -26,6 +26,8 @@ export interface CalendarOccurrence {
   readonly myResponse: ResponseStatus;
   readonly hasAttendees: boolean;
   readonly reminderMinutes?: number | undefined;
+  /** Further reminders beside the first, minutes before the start. */
+  readonly moreReminderMinutes?: ReadonlyArray<number> | undefined;
   readonly color: CalendarColor;
   readonly isReadOnly: boolean;
   /** The user changed it, but the change could not be saved to their account. */

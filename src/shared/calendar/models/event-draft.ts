@@ -19,6 +19,8 @@ export interface EventDraft {
   readonly recurrence?: RecurrenceRule | undefined;
   readonly attendees: ReadonlyArray<AttendeeDraft>;
   readonly reminderMinutes?: number | undefined;
+  /** Further reminders beside the first, minutes before the start. */
+  readonly moreReminderMinutes?: ReadonlyArray<number> | undefined;
   /** How the time shows to others looking for a free slot; `undefined` when the server says nothing (busy). */
   readonly showAs?: ShowAs | undefined;
   /** Details hidden from people who share the calendar. */

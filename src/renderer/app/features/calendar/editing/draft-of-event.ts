@@ -31,6 +31,7 @@ export function draftOfEvent(event: CalendarEvent, times: EventTimes): EventDraf
       isOptional: attendee.isOptional,
     })),
     reminderMinutes: event.reminderMinutes,
+    moreReminderMinutes: event.moreReminderMinutes,
     showAs: event.showAs,
     isPrivate: event.isPrivate,
   };

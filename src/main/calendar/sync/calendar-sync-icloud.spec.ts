@@ -179,4 +179,50 @@ describe('CalendarSync with iCloud', (): void => {
     expect(written.match(/BEGIN:VALARM/g)).toHaveLength(2);
     expect(written).toContain('ACTION:EMAIL');
   });
+
+  it('reads every alarm and writes the reminders set in Orbit beside the email one', async (): Promise<void> => {
+    server.put(
+      'flight.ics',
+      object('flight@icloud.com', 'Flight', '20261126', [
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        'TRIGGER:-PT10M',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:AUDIO',
+        'TRIGGER:-PT1H',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'ACTION:EMAIL',
+        'TRIGGER:-P2D',
+        'SUMMARY:Soon',
+        'DESCRIPTION:Soon',
+        'ATTENDEE:mailto:matthew@icloud.com',
+        'END:VALARM',
+      ]),
+    );
+    await sync.syncNow();
+    const [occurrence] = await bed.service.listOccurrences(
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2027-01-01T00:00:00Z'),
+    );
+    const event: CalendarEvent = await bed.service.getEvent(occurrence?.eventId ?? bed.ids.eventId());
+    expect(event).toMatchObject({ reminderMinutes: 60, moreReminderMinutes: [10] });
+
+    await bed.service.saveEvent({
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: draftOfEvent(event, { reminderMinutes: 1440, moreReminderMinutes: [30, 5] }),
+    });
+    await sync.syncNow();
+
+    const written: string = (server.object('flight.ics')?.ics ?? '').replace(/\r\n /g, '');
+    expect(written.match(/BEGIN:VALARM/g)).toHaveLength(4);
+    expect(written).toContain('ACTION:EMAIL');
+    expect(written).toContain('TRIGGER:-P2D');
+    expect(written).toContain('TRIGGER:-P1D');
+    expect(written).toContain('TRIGGER:-PT30M');
+    expect(written).toContain('TRIGGER:-PT5M');
+    expect(written).not.toContain('TRIGGER:-PT1H');
+  });
 });

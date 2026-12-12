@@ -164,7 +164,11 @@ export class PreviewCalendar implements CalendarApi {
       return Promise.resolve(created);
     }
     if (existing.isInvitation) {
-      return this.replace({ ...existing, reminderMinutes: draft.reminderMinutes });
+      return this.replace({
+        ...existing,
+        reminderMinutes: draft.reminderMinutes,
+        moreReminderMinutes: draft.moreReminderMinutes,
+      });
     }
     if (request.scope === EditScope.Occurrence && existing.recurrence !== undefined) {
       const override: CalendarEvent = {
@@ -486,6 +490,7 @@ export class PreviewCalendar implements CalendarApi {
       myResponse: item.event.myResponse,
       hasAttendees: item.event.attendees.length > 0,
       reminderMinutes: item.event.reminderMinutes,
+      moreReminderMinutes: item.event.moreReminderMinutes,
       color: colors.get(item.event.calendarId) ?? CalendarColor.Blue,
       isReadOnly: item.event.isReadOnly,
     }));
@@ -583,6 +588,7 @@ export class PreviewCalendar implements CalendarApi {
       isSeriesInstance: false,
       attendees: this.attendeesOf(draft, []),
       reminderMinutes: draft.reminderMinutes,
+      moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
       myResponse: ResponseStatus.None,

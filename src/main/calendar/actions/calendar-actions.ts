@@ -271,6 +271,8 @@ export class CalendarActions {
       recurrence: event.recurrence,
       attendees: [],
       reminderMinutes: input.reminderMinutes ?? event.reminderMinutes,
+      // An agent sets one reminder; the user's others stay unless it changed that one.
+      moreReminderMinutes: input.reminderMinutes === undefined ? event.moreReminderMinutes : undefined,
       showAs: event.showAs,
       isPrivate: event.isPrivate,
     });

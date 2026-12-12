@@ -1,3 +1,4 @@
+import { allReminderMinutes } from '../models/all-reminder-minutes';
 import type { CalendarAttendee } from '../models/calendar-attendee';
 import { ResponseStatus } from '../models/response-status';
 import { ShowAs } from '../models/show-as';
@@ -127,16 +128,18 @@ function veventOf(write: IcsEventWrite, now: number): IcsComponent {
     }
   }
   const components: Array<IcsComponent> = [...(write.preservedComponents ?? [])];
-  if (write.preservedComponents === undefined && event.reminderMinutes !== undefined) {
-    components.push({
-      name: 'VALARM',
-      properties: [
-        { name: 'ACTION', parameters: {}, value: 'DISPLAY' },
-        { name: 'DESCRIPTION', parameters: {}, value: escapeIcsText(event.title === '' ? 'Reminder' : event.title) },
-        { name: 'TRIGGER', parameters: {}, value: formatIcsDuration(-event.reminderMinutes * 60) },
-      ],
-      components: [],
-    });
+  if (write.keepsAlarms !== true) {
+    for (const minutes of allReminderMinutes(event)) {
+      components.push({
+        name: 'VALARM',
+        properties: [
+          { name: 'ACTION', parameters: {}, value: 'DISPLAY' },
+          { name: 'DESCRIPTION', parameters: {}, value: escapeIcsText(event.title === '' ? 'Reminder' : event.title) },
+          { name: 'TRIGGER', parameters: {}, value: formatIcsDuration(-minutes * 60) },
+        ],
+        components: [],
+      });
+    }
   }
   return { name: 'VEVENT', properties, components };
 }

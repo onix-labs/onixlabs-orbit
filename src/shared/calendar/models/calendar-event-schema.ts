@@ -35,6 +35,7 @@ export const calendarEventSchema: ZodType<CalendarEvent> = z.strictObject({
   attendees: z.array(calendarAttendeeSchema).max(1000),
   organizer: calendarPersonSchema.optional(),
   reminderMinutes: z.int().min(0).max(40_320).optional(),
+  moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
   showAs: z.enum(ShowAs).optional(),
   isPrivate: z.boolean().optional(),
   myResponse: z.enum(ResponseStatus),

@@ -1,3 +1,4 @@
+import { allReminderMinutes } from '@shared/calendar/models/all-reminder-minutes';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 
@@ -29,7 +30,7 @@ export function changedFieldsOf(before: CalendarEvent, after: CalendarEvent): Re
         before.timeZone !== after.timeZone,
     ],
     [EventField.Attendees, attendeesKey(before.attendees) !== attendeesKey(after.attendees)],
-    [EventField.Reminder, before.reminderMinutes !== after.reminderMinutes],
+    [EventField.Reminder, allReminderMinutes(before).join() !== allReminderMinutes(after).join()],
     [EventField.ShowAs, before.showAs !== after.showAs],
     [EventField.Privacy, (before.isPrivate ?? false) !== (after.isPrivate ?? false)],
   ];

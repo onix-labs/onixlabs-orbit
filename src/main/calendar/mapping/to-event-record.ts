@@ -41,6 +41,7 @@ export function toEventRecord(
     attendees: data.attendees,
     organizer: data.organizer,
     reminderMinutes: data.reminderMinutes,
+    moreReminderMinutes: data.moreReminderMinutes,
     showAs: data.showAs,
     isPrivate: data.isPrivate,
     myResponse: data.myResponse,

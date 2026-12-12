@@ -1,0 +1,24 @@
+:host {
+  display: grid;
+  gap: var(--pebble-space-2);
+  justify-items: start;
+}
+
+.more-reminders {
+  display: grid;
+  gap: var(--pebble-space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more-reminders:empty {
+  display: none;
+}
+
+.more-reminders__row {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}

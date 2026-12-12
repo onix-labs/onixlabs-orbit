@@ -202,6 +202,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
             write.event,
             write.event.isSeriesInstance ? undefined : write.repeat,
             current.attendees ?? [],
+            current.reminders?.overrides ?? [],
           ),
           googleKeys,
           write.fields,
@@ -214,7 +215,7 @@ export class GoogleCalendarProvider extends CalendarProvider {
     const seriesId: string = write.seriesRemoteId ?? '';
     const master: GoogleEventDto = await this.getEvent(account, calendar, seriesId);
     const body: Record<string, unknown> = onlyChangedFields(
-      googleEventBody(write.event, write.repeat, master.attendees ?? []),
+      googleEventBody(write.event, write.repeat, master.attendees ?? [], master.reminders?.overrides ?? []),
       googleKeys,
       write.fields,
     );

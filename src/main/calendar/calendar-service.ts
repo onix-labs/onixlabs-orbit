@@ -308,6 +308,7 @@ export class CalendarService {
       const event: CalendarEvent = {
         ...existing.event,
         reminderMinutes: request.draft.reminderMinutes,
+        moreReminderMinutes: request.draft.moreReminderMinutes,
         updatedAt: this.now(),
       };
       await this.store(calendar, { ...existing, event }, OutboxOperation.Update, {
@@ -1234,6 +1235,7 @@ export class CalendarService {
     | 'timeZone'
     | 'attendees'
     | 'reminderMinutes'
+    | 'moreReminderMinutes'
     | 'showAs'
     | 'isPrivate'
   > {
@@ -1255,6 +1257,7 @@ export class CalendarService {
           ResponseStatus.NeedsAction,
       })),
       reminderMinutes: draft.reminderMinutes,
+      moreReminderMinutes: draft.moreReminderMinutes,
       showAs: draft.showAs,
       isPrivate: draft.isPrivate,
     };
@@ -1281,6 +1284,7 @@ export class CalendarService {
       attendees: data.attendees,
       organizer: data.organizer,
       reminderMinutes: data.reminderMinutes,
+      moreReminderMinutes: data.moreReminderMinutes,
       showAs: data.showAs,
       isPrivate: data.isPrivate,
       myResponse: this.myResponseOf(data),

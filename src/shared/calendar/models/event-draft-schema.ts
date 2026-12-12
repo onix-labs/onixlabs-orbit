@@ -28,6 +28,7 @@ export const eventDraftSchema: ZodType<EventDraft> = z
     recurrence: recurrenceRuleSchema.optional(),
     attendees: z.array(attendeeDraftSchema).max(500),
     reminderMinutes: z.int().min(0).max(40_320).optional(),
+    moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
     showAs: z.enum(ShowAs).optional(),
     isPrivate: z.boolean().optional(),
   })

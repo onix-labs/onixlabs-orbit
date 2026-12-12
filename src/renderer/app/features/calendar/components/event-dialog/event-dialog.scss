@@ -41,3 +41,9 @@
   padding: 0;
   list-style: none;
 }
+
+.event-form__reminders {
+  display: grid;
+  gap: var(--pebble-space-2);
+  align-content: start;
+}

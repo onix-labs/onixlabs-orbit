@@ -10,6 +10,7 @@ import { TextFieldHarness } from '@pebble/components/text-field/testing/text-fie
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
+import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -110,6 +111,31 @@ describe('EventDialog', (): void => {
         },
       },
     });
+  });
+
+  it('saves a second reminder beside the first', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Google } : calendar,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLButtonElement>('[data-testid="event-add-reminder"]')?.click();
+    await flushAsync();
+    await (await select(dialog, 'Another reminder')).choose('60');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: { draft: { reminderMinutes: 60, moreReminderMinutes: [15] } },
+    });
+  });
+
+  it('offers no second reminder on an Outlook calendar, which keeps one', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Microsoft } : calendar,
+    );
+    open({});
+    await loader.getHarness(DialogHarness);
+    expect(document.querySelector('[data-testid="event-add-reminder"]')).toBeNull();
   });
 
   it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
