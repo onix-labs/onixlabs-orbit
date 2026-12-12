@@ -556,7 +556,7 @@ pretend mail account and the echo AI provider (which calls an action when told `
 | 10.2 Apple Reminders link | Partial, untested live | Through `osascript` (JXA), not a native helper; also a Microsoft To Do link |
 | 10.3 Export and move | Done | JSON, CSV, Markdown |
 | **11 Notes** | | |
-| 11.1 Orbit's own notes | Done, differently | A Markdown source editor with preview, not Milkdown |
+| 11.1 Orbit's own notes | Done, differently | A live-preview editor on CodeMirror 6 (#69), not Milkdown: the Markdown stays as typed and its symbols hide off the caret's line |
 | 11.2 Import files | Done | |
 | 11.3 Notion import | Done | The .zip or its folder |
 | **12 Windows and Linux** | Not started | |
