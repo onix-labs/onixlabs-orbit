@@ -1,3 +1,7 @@
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { expect, test } from '@playwright/test';
 
 import { BrowserSite } from './browser-site';
@@ -54,6 +58,48 @@ test('refuses odd links from outside Orbit', async (): Promise<void> => {
     expect(await ui.webAddresses()).not.toContainEqual(expect.stringMatching(/^(file|javascript):|evil\.example/));
   } finally {
     await orbit.dispose();
+  }
+});
+
+test('opens an .html file opened from Finder or the Dock as a tab, and nothing else', async (): Promise<void> => {
+  const folder: string = await mkdtemp(join(tmpdir(), 'orbit-e2e-pages-'));
+  const first: string = join(folder, 'first.html');
+  const second: string = join(folder, 'Second Page.htm');
+  const disguised: string = join(folder, 'disguised.html');
+  await writeFile(first, '<title>Local First</title><p>first</p>');
+  await writeFile(second, '<title>Local Second</title><p>second</p>');
+  await writeFile(join(folder, 'secret.txt'), 'secret');
+  await symlink(join(folder, 'secret.txt'), disguised);
+  // Launched with a page (as Windows and Linux do; a Mac sends `open-file` instead).
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, {}, [first]);
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await expect(ui.tabs.filter({ hasText: 'Local First' })).toHaveCount(1);
+
+    // Opened from Finder or dropped on the Dock icon while Orbit runs, from whatever part shows.
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await expect(orbit.window).toHaveURL(/\/settings/);
+    await orbit.application.evaluate(({ app }, path: string): void => {
+      app.emit('open-file', { preventDefault: (): void => undefined }, path);
+    }, second);
+    await expect(orbit.window).toHaveURL(/\/browser/);
+    await expect(ui.tabs.filter({ hasText: 'Local Second' })).toHaveCount(1);
+    const count: number = await ui.tabs.count();
+
+    // Anything that is not a page file the user opened is refused.
+    for (const path of [disguised, '/etc/passwd', join(folder, 'missing.html'), 'relative.html', folder]) {
+      await orbit.application.evaluate(({ app }, opened: string): void => {
+        app.emit('open-file', { preventDefault: (): void => undefined }, opened);
+      }, path);
+    }
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 1000);
+    });
+    await expect(ui.tabs).toHaveCount(count);
+    expect(await ui.webAddresses()).not.toContainEqual(expect.stringMatching(/secret|disguised|passwd/));
+  } finally {
+    await orbit.dispose();
+    await rm(folder, { recursive: true, force: true });
   }
 });
 

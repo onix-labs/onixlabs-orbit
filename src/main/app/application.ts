@@ -51,6 +51,7 @@ import { ElectronAppBadge } from '../dock/electron-app-badge';
 import { windowBackgroundFor } from '../windows/window-background-for';
 import { WindowFactory } from '../windows/window-factory';
 import { ElectronDefaultApps } from '../system/electron-default-apps';
+import { IncomingFiles } from '../system/incoming-files';
 import { IncomingLinks } from '../system/incoming-links';
 import { AccountsSlot } from './accounts-slot';
 import type { FeatureContext } from './feature-context';
@@ -77,6 +78,7 @@ export class Application {
   private hasStopped: boolean = false;
   private stopping: Promise<void> | undefined = undefined;
   private readonly incomingLinks: IncomingLinks = new IncomingLinks(this.logger);
+  private readonly incomingFiles: IncomingFiles = new IncomingFiles(this.logger);
 
   public async start(): Promise<void> {
     this.useTestDataFolder();
@@ -160,6 +162,7 @@ export class Application {
       windows,
       badges: new AppBadgeTotals(new ElectronAppBadge()),
       incomingLinks: this.incomingLinks,
+      incomingFiles: this.incomingFiles,
       defaultApps: new ElectronDefaultApps(),
       logger: this.logger,
     };
@@ -189,9 +192,13 @@ export class Application {
 
     await windows.open();
     this.incomingLinks.ready();
-    // Started again: with a link (another app's, on Windows and Linux), open it; else a window.
+    this.incomingFiles.ready();
+    // Started again: with links or files (another app's, on Windows and Linux), open them; else a
+    // window.
     app.on('second-instance', (_event: Electron.Event, argv: ReadonlyArray<string>): void => {
-      if (this.incomingLinks.receiveArguments(argv.slice(1)) === 0) {
+      const links: number = this.incomingLinks.receiveArguments(argv.slice(1));
+      const files: number = this.incomingFiles.receiveArguments(argv.slice(1));
+      if (links + files === 0) {
         void this.openWindow();
       }
     });
@@ -219,15 +226,21 @@ export class Application {
     });
   }
 
-  // Links can arrive before Orbit is ready (macOS sends the one that launched it at once), so they
-  // are listened for first and held until the parts can take them.
+  // Links and files can arrive before Orbit is ready (macOS sends the one that launched it at once),
+  // so they are listened for first and held until the parts can take them. `open-file` is a file
+  // opened from Finder or dropped on Orbit's icon in the Dock.
   private listenForLinks(): void {
     app.on('open-url', (event: Electron.Event, url: string): void => {
       event.preventDefault();
       this.incomingLinks.receive(url);
     });
+    app.on('open-file', (event: Electron.Event, path: string): void => {
+      event.preventDefault();
+      this.incomingFiles.receive(path);
+    });
     if (process.platform !== 'darwin') {
       this.incomingLinks.receiveArguments(process.argv.slice(1));
+      this.incomingFiles.receiveArguments(process.argv.slice(1));
     }
   }
 

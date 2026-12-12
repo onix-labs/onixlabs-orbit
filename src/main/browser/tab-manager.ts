@@ -16,6 +16,7 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import type { ClosedTab } from './closed-tab';
 import type { FoundInPage } from './found-in-page';
 import { hostOf } from './host-of';
+import { isLocalPageUrl } from './is-local-page-url';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
 import type { LoadFailure } from './load-failure';
@@ -140,14 +141,16 @@ export class TabManager extends PageReports {
   /**
    * Opens a web address in a new tab that shows, as a link another app hands over does: at once if
    * the window has its tabs, else as soon as it asks for them.
-   * @param url The address; only web addresses open.
+   * @param url The address; only web addresses open, and pages on the Mac's disk the user opened
+   * with Orbit (this is the only way those reach a tab).
    */
   public openWhenReady(url: string): void {
-    if (!isWebUrl(url)) {
+    if (!isWebUrl(url) && !isLocalPageUrl(url)) {
       return;
     }
     if (this.order.length > 0) {
-      this.openUrl(url, false);
+      this.open(url, { activate: true });
+      this.changed();
     } else {
       this.pendingLinks.push(url);
     }
