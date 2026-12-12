@@ -2,6 +2,9 @@ import type { DeleteTodoListRequest } from '@shared/todos/delete-todo-list-reque
 import { defaultReminderAt } from '@shared/todos/default-reminder-at';
 import { defaultTodoReminderSettings } from '@shared/todos/default-todo-reminder-settings';
 import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import { defaultQuickAddShortcut } from '@shared/todos/default-quick-add-shortcut';
+import type { QuickAddShortcutState } from '@shared/todos/quick-add-shortcut-state';
+import type { SetQuickAddShortcutRequest } from '@shared/todos/set-quick-add-shortcut-request';
 import type { AccountId } from '@shared/accounts/account-id';
 import { isAccountId } from '@shared/accounts/is-account-id';
 import type { TodosApi } from '@shared/ipc/todos-api';
@@ -75,6 +78,7 @@ export class PreviewTodos implements TodosApi {
   private todos: Array<Todo> = [];
   private readonly listeners: Set<TodosChangedListener> = new Set<TodosChangedListener>();
   private reminderSettings: TodoReminderSettings = defaultTodoReminderSettings;
+  private quickAddShortcut: QuickAddShortcutState = { shortcut: defaultQuickAddShortcut, isActive: true };
   private readonly remoteLists: ReadonlyArray<RemoteTodoList> = [
     { id: 'remote-tasks', name: 'Tasks' },
     { id: 'remote-holiday', name: 'Holiday packing' },
@@ -323,6 +327,28 @@ export class PreviewTodos implements TodosApi {
   /** A to-do as the preview holds it, for tests. */
   public peek(todoId: TodoId): Todo | undefined {
     return this.todos.find((todo: Todo): boolean => todo.id === todoId);
+  }
+
+  /** How often the quick-add window was opened and closed, for tests. */
+  public readonly quickAddShown: Array<boolean> = [];
+
+  public async showQuickAdd(): Promise<boolean> {
+    this.quickAddShown.push(true);
+    return Promise.resolve(true);
+  }
+
+  public async closeQuickAdd(): Promise<boolean> {
+    this.quickAddShown.push(false);
+    return Promise.resolve(true);
+  }
+
+  public async getQuickAddShortcut(): Promise<QuickAddShortcutState> {
+    return Promise.resolve(this.quickAddShortcut);
+  }
+
+  public async setQuickAddShortcut(request: SetQuickAddShortcutRequest): Promise<QuickAddShortcutState> {
+    this.quickAddShortcut = { shortcut: request.shortcut, isActive: request.shortcut !== '' };
+    return Promise.resolve(this.quickAddShortcut);
   }
 
   public async getReminderSettings(): Promise<TodoReminderSettings> {

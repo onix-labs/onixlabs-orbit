@@ -92,6 +92,36 @@ export class WindowFactory {
     });
   }
 
+  /**
+   * The small quick-add window, over whatever app is in front. On macOS it is a panel that takes
+   * the keyboard without bringing Orbit forward, so when it closes the app the user was in still
+   * has the keyboard; it shows on every desktop, over full-screen apps too.
+   * @param options Where it goes.
+   * @returns Returns the hidden window.
+   */
+  public createQuickAdd(options: ChildWindowOptions): BrowserWindow {
+    const window: BrowserWindow = new BrowserWindow({
+      ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
+      x: options.x,
+      y: options.y,
+      width: options.width,
+      height: options.height,
+      show: false,
+      frame: false,
+      resizable: false,
+      movable: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: options.backgroundColor,
+      webPreferences: this.hardened(this.preloadPath, true),
+    });
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    return window;
+  }
+
   private hardened(preload: string, spellcheck: boolean): WebPreferences {
     return {
       preload,

@@ -17,4 +17,6 @@ export enum MenuCommand {
    * new window where the part has nothing to make (the browser, as in other browsers).
    */
   NewItem = 'new-item',
+  /** File › Quick Add To-do: the small quick-add window, over whatever part is showing. */
+  QuickAddTodo = 'quick-add-todo',
 }

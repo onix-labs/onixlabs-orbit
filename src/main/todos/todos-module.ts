@@ -2,6 +2,7 @@ import { todosChangedContract } from '@shared/ipc/contracts/todos-changed-contra
 import type { TodoList } from '@shared/todos/todo-list';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
+import { MenuCommand } from '@shared/menus/menu-command';
 import { powerMonitor } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
@@ -26,6 +27,11 @@ import { TodoSettingsHandlers } from './todo-settings-handlers';
 import { TodoSettingsStore } from './todo-settings-store';
 import { TodoSourceOpener } from './todo-source-opener';
 import { TodoStore } from './todo-store';
+import { AppMenuSection } from '../menus/app-menu-section';
+import { ElectronGlobalShortcuts } from './quick-add/electron-global-shortcuts';
+import { ElectronQuickAddWindow } from './quick-add/electron-quick-add-window';
+import { QuickAddHandlers } from './quick-add/quick-add-handlers';
+import { QuickAddShortcut } from './quick-add/quick-add-shortcut';
 import { todosMigrations } from './todos-migrations';
 import { TodosHandlers } from './todos-handlers';
 
@@ -39,6 +45,7 @@ export class TodosModule extends FeatureModule {
 
   private reminders: TodoReminderScheduler | undefined = undefined;
   private syncs: TodoSyncScheduler | undefined = undefined;
+  private quickAddShortcut: QuickAddShortcut | undefined = undefined;
 
   public async start(context: FeatureContext): Promise<void> {
     const clock: SystemClock = new SystemClock();
@@ -78,6 +85,18 @@ export class TodosModule extends FeatureModule {
     ).register(context.ipc);
     new TodosActions(service).register(context.actions);
     new TodoSettingsHandlers(settings).register(context.ipc);
+    const quickAdd: ElectronQuickAddWindow = new ElectronQuickAddWindow(context.windows, process.platform);
+    this.quickAddShortcut = new QuickAddShortcut(
+      settings,
+      new ElectronGlobalShortcuts(),
+      quickAdd,
+      process.platform,
+      context.logger,
+    );
+    new QuickAddHandlers(quickAdd, this.quickAddShortcut).register(context.ipc);
+    this.quickAddShortcut.start();
+    // Works from every part; the shortcut set in Settings › To-dos works from every app too.
+    context.menu.add({ section: AppMenuSection.File, label: 'Quick Add To-do…', command: MenuCommand.QuickAddTodo });
     await this.ensureFirstList(store, service);
     this.reminders = new TodoReminderScheduler(
       store,
@@ -103,6 +122,7 @@ export class TodosModule extends FeatureModule {
   public override async stop(): Promise<void> {
     this.reminders?.stop();
     this.syncs?.stop();
+    this.quickAddShortcut?.stop();
     await Promise.resolve();
   }
 

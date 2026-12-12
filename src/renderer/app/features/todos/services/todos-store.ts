@@ -1,14 +1,12 @@
-import type { TodoDue } from '@shared/todos/todo-due';
-import { quickAddReminderAt } from '@shared/todos/quick-add-reminder-at';
 import { computed, Injectable, signal, type Signal, type WritableSignal } from '@angular/core';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { buildQuickAddRequest } from '@shared/todos/build-quick-add-request';
+import type { CreateTodoRequest } from '@shared/todos/create-todo-request';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
 import { localDateOf } from '@shared/todos/local-date-of';
-import { parseQuickAdd } from '@shared/todos/parse-quick-add';
-import type { QuickAddResult } from '@shared/todos/quick-add-result';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
@@ -234,33 +232,16 @@ export class TodosStore {
    * so it shows where it was typed.
    */
   public async quickAdd(text: string): Promise<Todo | undefined> {
-    const lists: ReadonlyArray<TodoListSummary> = this.lists();
-    const parsed: QuickAddResult = parseQuickAdd(
+    const request: CreateTodoRequest | undefined = buildQuickAddRequest(
       text,
       new Date(),
-      lists.map((list: TodoListSummary): string => list.name),
+      this.lists(),
+      this.selectionState(),
     );
-    const named: TodoListId | undefined = lists.find((list: TodoListSummary): boolean => list.name === parsed.list)?.id;
-    const listId: TodoListId | undefined = named ?? this.selectionState().listId ?? lists[0]?.id;
-    if (parsed.title.trim() === '' || listId === undefined) {
+    if (request === undefined) {
       return undefined;
     }
-    const smartList: SmartListKind | undefined = this.selectionState().smartList;
-    const due: TodoDue | undefined =
-      parsed.due ?? (smartList === SmartListKind.Today ? { date: localDateOf(new Date()) } : undefined);
-    const reminderAt: string | null | undefined = quickAddReminderAt(parsed.reminder, due, new Date());
-    const todo: Todo = await this.bridge.todos.createTodo({
-      listId,
-      todo: {
-        title: parsed.title,
-        due,
-        ...(reminderAt === undefined ? {} : { reminderAt }),
-        repeat: parsed.repeat,
-        priority: parsed.priority,
-        isFlagged: parsed.isFlagged || smartList === SmartListKind.Flagged,
-        tags: parsed.tags,
-      },
-    });
+    const todo: Todo = await this.bridge.todos.createTodo(request);
     await this.refresh();
     return todo;
   }

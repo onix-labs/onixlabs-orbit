@@ -1,12 +1,15 @@
 import { defaultTodoReminderSettings } from '@shared/todos/default-todo-reminder-settings';
 import type { TodoReminderSettings } from '@shared/todos/todo-reminder-settings';
 import { todoReminderSettingsSchema } from '@shared/todos/todo-reminder-settings-schema';
+import { defaultQuickAddShortcut } from '@shared/todos/default-quick-add-shortcut';
+import { quickAddShortcutSchema } from '@shared/todos/quick-add-shortcut-schema';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { Database } from '../storage/database';
 import type { SqliteRow } from '../storage/sqlite-row';
 
 const remindersKey: string = 'reminders';
+const quickAddShortcutKey: string = 'quick-add-shortcut';
 
 /**
  * The to-dos part's own settings, in `todo_settings`. Read once at start and kept, so creating a
@@ -15,6 +18,7 @@ const remindersKey: string = 'reminders';
  */
 export class TodoSettingsStore {
   private current: TodoReminderSettings = defaultTodoReminderSettings;
+  private shortcut: string = defaultQuickAddShortcut;
 
   public constructor(private readonly database: Database) {}
 
@@ -22,7 +26,18 @@ export class TodoSettingsStore {
     return this.current;
   }
 
+  /** The shortcut that opens quick add over any app; `''` when turned off. */
+  public get quickAddShortcut(): string {
+    return this.shortcut;
+  }
+
   public async load(): Promise<TodoReminderSettings> {
+    const shortcutRows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT value FROM todo_settings WHERE key = ?',
+      [quickAddShortcutKey],
+    );
+    const shortcut: ZodSafeParseResult<string> = quickAddShortcutSchema.safeParse(shortcutRows[0]?.['value']);
+    this.shortcut = shortcut.success ? shortcut.data : defaultQuickAddShortcut;
     const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT value FROM todo_settings WHERE key = ?', [
       remindersKey,
     ]);
@@ -49,6 +64,18 @@ export class TodoSettingsStore {
       },
     ]);
     this.current = checked;
+    return checked;
+  }
+
+  public async saveQuickAddShortcut(shortcut: string): Promise<string> {
+    const checked: string = quickAddShortcutSchema.parse(shortcut);
+    await this.database.transaction([
+      {
+        sql: 'INSERT INTO todo_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        parameters: [quickAddShortcutKey, checked],
+      },
+    ]);
+    this.shortcut = checked;
     return checked;
   }
 

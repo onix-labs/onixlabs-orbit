@@ -42,20 +42,6 @@
   gap: var(--pebble-space-2);
 }
 
-.pane__preview {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pebble-space-1);
-  margin-top: var(--pebble-space-2);
-}
-
-.pane__suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pebble-space-1);
-  margin-top: var(--pebble-space-2);
-}
-
 .pane__scroll {
   flex: 1;
   min-height: 0;

@@ -576,6 +576,15 @@ Deleting a to-do offers Undo and is carried out once the offer ends. A sync tell
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's.
 
+**Quick add from anywhere.** A shortcut registered with the system (`globalShortcut`; ⌃⌥Space unless
+changed or turned off in Settings › To-dos, which says when another app has it) and File › Quick Add
+To-do both open a small window on `/todos/quick-add` (`ElectronQuickAddWindow`, made by
+`WindowFactory.createQuickAdd`) over whatever is in front, reading the line as quick add does
+(`buildQuickAddRequest`, `QuickAddBox`). On macOS it is a panel, which takes the keyboard without
+bringing Orbit forward, so when it closes (Enter, Esc or a click elsewhere) the app the user was in
+still has the keyboard. It is made when wanted and closed after, so nothing looking for "an Orbit
+window" finds it hidden, and it is never announced to `onOpened` listeners.
+
 ## Notes
 
 `src/main/notes/` (500–599): Orbit's own copy of every note, exportable as plain files. `NotesService`
@@ -672,6 +681,7 @@ and Linux).
 | ⌘, | Settings |
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
+| ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |
 | ⇧⌘M | Switch between the browser and the docked apps |
 | ⌥⌘I, ⌥⇧⌘I | Developer tools for the page, for Orbit (unpackaged only) |
 

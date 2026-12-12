@@ -1,6 +1,31 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
+
+/** Chooses an item of the application menu, as a click on it in the menu bar would. */
+async function chooseAppMenuItem(orbit: OrbitApp, label: string): Promise<void> {
+  await orbit.application.evaluate(({ Menu }, wanted: string): void => {
+    const search = (items: ReadonlyArray<Electron.MenuItem>): Electron.MenuItem | undefined => {
+      for (const item of items) {
+        if (item.label === wanted) {
+          return item;
+        }
+        const inner: Electron.MenuItem | undefined =
+          item.submenu === undefined || item.submenu === null ? undefined : search(item.submenu.items);
+        if (inner !== undefined) {
+          return inner;
+        }
+      }
+      return undefined;
+    };
+    const found: Electron.MenuItem | undefined = search(Menu.getApplicationMenu()?.items ?? []);
+    if (found === undefined) {
+      throw new Error(`There is no ${wanted} in the menu.`);
+    }
+    found.click();
+  }, label);
+}
 
 test('adds a to-do with quick add, keeps it across a restart, and completes it', async (): Promise<void> => {
   const first: OrbitApp = await OrbitApp.launch();
@@ -152,6 +177,44 @@ test('opens the email a to-do was made from, after the email has been archived',
     await link.click();
 
     await expect(orbit.window.getByTestId('reading-subject')).toHaveText('Dinner on Saturday?');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('adds a to-do from the small quick-add window, and the shortcut can be changed', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseAppMenuItem(orbit, 'Quick Add To-do…');
+    // Orbit's pop-up windows open too, so the quick-add window is found by its page.
+    const quickAddWindow = (): Page | undefined =>
+      orbit.application.windows().find((page: Page): boolean => page.url().includes('/todos/quick-add'));
+    await expect.poll(quickAddWindow).toBeDefined();
+    const quick: Page | undefined = quickAddWindow();
+    if (quick === undefined) {
+      throw new Error('The quick-add window did not open.');
+    }
+    const line: Locator = quick.getByTestId('quick-add').locator('input');
+    await expect(line).toBeFocused();
+    await line.fill('Pack the charger tomorrow #trip');
+    await expect(quick.getByTestId('quick-add-preview')).toContainText('#trip');
+    const closed: Promise<Page> = quick.waitForEvent('close');
+    await line.press('Enter');
+    await closed;
+
+    await orbit.window.getByTestId('part-todos').click();
+    await orbit.window.getByTestId('list-To-dos').click();
+    await expect(orbit.window.getByTestId('todo-Pack the charger')).toBeVisible();
+
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'To-dos' }).click();
+    const keys: Locator = orbit.window.getByTestId('quick-add-shortcut-keys');
+    await expect(keys).toHaveText('Ctrl+Alt+Space');
+    await orbit.window.getByTestId('quick-add-shortcut-off').click();
+    await expect(keys).toHaveText('Off');
+    await orbit.window.getByTestId('quick-add-shortcut-default').click();
+    await expect(keys).toHaveText('Ctrl+Alt+Space');
+    await expect(orbit.window.getByTestId('quick-add-shortcut-problem')).toHaveCount(0);
   } finally {
     await orbit.dispose();
   }

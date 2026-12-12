@@ -13,6 +13,12 @@ import { updateTodoTodosContract } from '@shared/ipc/contracts/update-todo-todos
 import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
 import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos-contract';
 import { openSourceTodosContract } from '@shared/ipc/contracts/open-source-todos-contract';
+import { showQuickAddTodosContract } from '@shared/ipc/contracts/show-quick-add-todos-contract';
+import { closeQuickAddTodosContract } from '@shared/ipc/contracts/close-quick-add-todos-contract';
+import { getQuickAddShortcutTodosContract } from '@shared/ipc/contracts/get-quick-add-shortcut-todos-contract';
+import { setQuickAddShortcutTodosContract } from '@shared/ipc/contracts/set-quick-add-shortcut-todos-contract';
+import type { QuickAddShortcutState } from '@shared/todos/quick-add-shortcut-state';
+import type { SetQuickAddShortcutRequest } from '@shared/todos/set-quick-add-shortcut-request';
 import { reorderTodosTodosContract } from '@shared/ipc/contracts/reorder-todos-todos-contract';
 import { getLinkServicesTodosContract } from '@shared/ipc/contracts/get-link-services-todos-contract';
 import { listRemoteListsTodosContract } from '@shared/ipc/contracts/list-remote-lists-todos-contract';
@@ -84,6 +90,16 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
   );
   const deleteTodoInvoker: Invoker<TodoRequest, TodosOverview> = createInvoker(port, deleteTodoTodosContract);
   const openSourceInvoker: Invoker<TodoRequest, boolean> = createInvoker(port, openSourceTodosContract);
+  const showQuickAddInvoker: Invoker<undefined, boolean> = createInvoker(port, showQuickAddTodosContract);
+  const closeQuickAddInvoker: Invoker<undefined, boolean> = createInvoker(port, closeQuickAddTodosContract);
+  const getQuickAddShortcutInvoker: Invoker<undefined, QuickAddShortcutState> = createInvoker(
+    port,
+    getQuickAddShortcutTodosContract,
+  );
+  const setQuickAddShortcutInvoker: Invoker<SetQuickAddShortcutRequest, QuickAddShortcutState> = createInvoker(
+    port,
+    setQuickAddShortcutTodosContract,
+  );
   const reorderTodosInvoker: Invoker<ReorderTodosRequest, TodosOverview> = createInvoker(
     port,
     reorderTodosTodosContract,
@@ -127,6 +143,11 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     completeTodo: async (request: CompleteTodoRequest): Promise<CompleteTodoResult> => completeTodoInvoker(request),
     deleteTodo: async (request: TodoRequest): Promise<TodosOverview> => deleteTodoInvoker(request),
     openSource: async (request: TodoRequest): Promise<boolean> => openSourceInvoker(request),
+    showQuickAdd: async (): Promise<boolean> => showQuickAddInvoker(undefined),
+    closeQuickAdd: async (): Promise<boolean> => closeQuickAddInvoker(undefined),
+    getQuickAddShortcut: async (): Promise<QuickAddShortcutState> => getQuickAddShortcutInvoker(undefined),
+    setQuickAddShortcut: async (request: SetQuickAddShortcutRequest): Promise<QuickAddShortcutState> =>
+      setQuickAddShortcutInvoker(request),
     reorderTodos: async (request: ReorderTodosRequest): Promise<TodosOverview> => reorderTodosInvoker(request),
     getLinkServices: async (): Promise<ReadonlyArray<TodoLinkServiceInfo>> => getLinkServicesInvoker(undefined),
     listRemoteLists: async (request: ListRemoteListsRequest): Promise<ReadonlyArray<RemoteTodoList>> =>
