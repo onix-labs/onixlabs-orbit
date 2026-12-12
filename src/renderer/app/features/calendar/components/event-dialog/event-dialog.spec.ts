@@ -2,6 +2,7 @@ import type { DialogRef } from '@angular/cdk/dialog';
 import type { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { Badge } from '@pebble/components/badge/badge';
 import { DialogHarness } from '@pebble/components/dialog-shell/testing/dialog-harness';
 import { SelectHarness } from '@pebble/components/select/testing/select-harness';
@@ -13,11 +14,13 @@ import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { defaultCalendarSettings } from '@shared/calendar/models/default-calendar-settings';
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
+import { formatMailMessageLink } from '@shared/mail/format-mail-message-link';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import { Weekday } from '@shared/calendar/time/weekday';
 import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { flushAsync } from '../../../../../../testing/flush-async';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewCalendar } from '../../../../core/platform/preview-calendar';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
@@ -70,7 +73,12 @@ describe('EventDialog', (): void => {
   }
 
   beforeEach(async (): Promise<void> => {
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'mail', children: [] }]),
+        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
+      ],
+    });
     const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
     loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
     preview = new PreviewCalendar(Date.parse('2026-11-20T09:00:00Z'));
@@ -102,6 +110,58 @@ describe('EventDialog', (): void => {
         },
       },
     });
+  });
+
+  it('starts a new event with what an email handed over, and saves it', async (): Promise<void> => {
+    const notes: string = `From an email from Sam.\nOpen it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`;
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      prefill: {
+        title: 'Budget review',
+        notes,
+        attendees: [{ email: 'sam@example.com', name: 'Sam', isOptional: false }],
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    expect(await (await field(dialog, 'Title')).getValue()).toBe('Budget review');
+    expect(await dialog.getBodyText()).toContain('Sam <sam@example.com>');
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({
+      save: {
+        draft: {
+          title: 'Budget review',
+          notes,
+          attendees: [{ email: 'sam@example.com', name: 'Sam', isOptional: false }],
+        },
+      },
+    });
+  });
+
+  it('opens the email an event was made from, from its notes', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    const event: CalendarEvent = await preview.getEvent({
+      eventId:
+        (await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-30T00:00:00Z' }))[0]?.eventId ??
+        missing(),
+    });
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({
+      event: {
+        ...event,
+        notes: `Open it in Orbit: ${formatMailMessageLink({ accountId: 'account-1', messageId: 'm-1' })}`,
+      },
+    });
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    await loader.getHarness(DialogHarness);
+    document.querySelector<HTMLElement>('[data-testid="event-open-email"]')?.click();
+    await expect(result).resolves.toBeUndefined();
+    await flushAsync();
+    expect(router.url).toBe('/mail?openAccount=account-1&openMessage=m-1');
+  });
+
+  it('offers no email to open when the notes link to none', async (): Promise<void> => {
+    open({});
+    await loader.getHarness(DialogHarness);
+    expect(document.querySelector('[data-testid="event-open-email"]')).toBeNull();
   });
 
   it('refuses an end before the start', async (): Promise<void> => {
@@ -211,3 +271,7 @@ describe('EventDialog', (): void => {
     });
   });
 });
+
+function missing(): never {
+  throw new Error('No event.');
+}

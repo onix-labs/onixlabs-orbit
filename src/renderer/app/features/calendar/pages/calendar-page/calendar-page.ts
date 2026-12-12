@@ -9,7 +9,8 @@ import {
   type OnInit,
   type Signal,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Icon } from '@pebble/components/icon/icon';
@@ -58,6 +59,7 @@ import type { EditCalendarResult } from '../../components/edit-calendar-dialog/e
 import { EventDialog } from '../../components/event-dialog/event-dialog';
 import { EventDialogAction } from '../../components/event-dialog/event-dialog-action';
 import type { EventDialogData } from '../../components/event-dialog/event-dialog-data';
+import type { EventPrefill } from '../../components/event-dialog/event-prefill';
 import type { EventDialogResult } from '../../components/event-dialog/event-dialog-result';
 import type { InvitationAnswer } from '../../components/invitation-list/invitation-answer';
 import { InvitationList } from '../../components/invitation-list/invitation-list';
@@ -74,6 +76,7 @@ import type { TimeGridSelection } from '../../components/time-grid/time-grid-sel
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
 import { viewShortcuts } from './calendar-shortcut';
+import { eventPrefillOf } from './event-prefill-of';
 import { isTypingTarget } from './is-typing-target';
 
 const tick: number = 30_000;
@@ -189,11 +192,26 @@ export class CalendarPage implements OnInit {
 
   // File › New (⌘N) brings the user here with `new=1`.
   public ngOnInit(): void {
-    void this.store.start();
+    const started: Promise<void> = this.store.start();
     // Back from To-dos, say: what is due may have changed there.
     void this.store.refreshTodos();
     listenForNewItem(this.route, this.router, this.destroyRef, (): void => {
       void this.newEvent();
+    });
+    // Mail's "New event from this message" brings the user here with `newEvent=1` and what the
+    // event starts with; the query is cleared at once so the same request works again.
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: ParamMap): void => {
+      const prefill: EventPrefill | undefined = eventPrefillOf(params);
+      if (prefill === undefined) {
+        return;
+      }
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { newEvent: null, title: null, notes: null, attendee: null, attendeeName: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+      void this.newEventOnceStarted(started, prefill);
     });
   }
 
@@ -293,8 +311,14 @@ export class CalendarPage implements OnInit {
     }
   }
 
+  // The event window needs the calendars, which the first visit is still fetching.
+  private async newEventOnceStarted(started: Promise<void>, prefill: EventPrefill): Promise<void> {
+    await started;
+    await this.newEvent(undefined, prefill);
+  }
+
   /** A new event at the next hour on the focused day, or as the user dragged it out. */
-  protected async newEvent(selection?: TimeGridSelection): Promise<void> {
+  protected async newEvent(selection?: TimeGridSelection, prefill?: EventPrefill): Promise<void> {
     const zone: string = this.timeZone();
     let start: string;
     let end: string;
@@ -307,7 +331,7 @@ export class CalendarPage implements OnInit {
     } else {
       ({ start, end, isAllDay } = selection);
     }
-    await this.openDialog({ start, end, isAllDay });
+    await this.openDialog({ start, end, isAllDay, prefill });
   }
 
   protected async newEventOn(date: CivilDate): Promise<void> {
@@ -474,7 +498,7 @@ export class CalendarPage implements OnInit {
   }
 
   private async openDialog(
-    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule'>,
+    details: Pick<EventDialogData, 'start' | 'end' | 'isAllDay' | 'event' | 'occurrence' | 'seriesRule' | 'prefill'>,
   ): Promise<void> {
     const defaultCalendarId: CalendarId | undefined =
       this.settings().defaultCalendarId ??

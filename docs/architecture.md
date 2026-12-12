@@ -124,6 +124,12 @@ The cross-part flows:
   Orbit's own calendar the calendar answers with an iTIP reply, which mail sends to the organiser
   from the account the invitation came to (a `text/calendar; method=REPLY` alternative for Gmail,
   a `reply.ics` attachment through Graph). The user's click is the approval of that Send.
+- **Mail → calendar, from any message.** "New event from this message" in the reading pane goes to
+  the calendar with `newEvent=1` and what the event starts with (`newEventQueryOf`): the subject as
+  title, the sender as the person to invite, and notes naming the sender with a link back,
+  `orbit://mail/message?account=…&message=…` (`formatMailMessageLink`). Nothing is saved until the
+  user saves the event window. An event whose notes hold such a link (`findMailMessageLink`) offers
+  "Open the email this came from", which goes to `/mail` with `openAccount` and `openMessage`.
 - **Mail → to-dos and notes.** "Create a to-do from this email" and "Save to notes" run
   `todos.create-todo` and `notes.create-note` with the subject, sender and text (`MailCopies`).
 - **To-dos → calendar.** With To-dos ticked in the calendar list (`showTodos` in the calendar's
