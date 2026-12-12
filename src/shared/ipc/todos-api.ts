@@ -14,6 +14,12 @@ import type { ListRemoteListsRequest } from '../todos/list-remote-lists-request'
 import type { MoveTodoListRequest } from '../todos/move-todo-list-request';
 import type { RemoteTodoList } from '../todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '../todos/reorder-todo-lists-request';
+import type { RenameTodoTagRequest } from '../todos/rename-todo-tag-request';
+import type { CreateTodoSectionRequest } from '../todos/create-todo-section-request';
+import type { ReorderTodoSectionsRequest } from '../todos/reorder-todo-sections-request';
+import type { TodoSection } from '../todos/todo-section';
+import type { TodoSectionRequest } from '../todos/todo-section-request';
+import type { UpdateTodoSectionRequest } from '../todos/update-todo-section-request';
 import type { ReorderTodosRequest } from '../todos/reorder-todos-request';
 import type { Todo } from '../todos/todo';
 import type { TodoLinkServiceInfo } from '../todos/todo-link-service-info';
@@ -22,6 +28,7 @@ import type { TodoListRequest } from '../todos/todo-list-request';
 import type { TodoQuery } from '../todos/todo-query';
 import type { TodoRequest } from '../todos/todo-request';
 import type { TodoSyncResult } from '../todos/todo-sync-result';
+import type { TodoTagRequest } from '../todos/todo-tag-request';
 import type { TodosOverview } from '../todos/todos-overview';
 import type { UpdateTodoListRequest } from '../todos/update-todo-list-request';
 import type { UpdateTodoRequest } from '../todos/update-todo-request';
@@ -56,6 +63,18 @@ export interface TodosApi {
   deleteTodo(request: TodoRequest): Promise<TodosOverview>;
   /** Puts a list’s to-dos in a new order. */
   reorderTodos(request: ReorderTodosRequest): Promise<TodosOverview>;
+  /** Renames a tag on every to-do that has it. */
+  renameTag(request: RenameTodoTagRequest): Promise<TodosOverview>;
+  /** Takes a tag off every to-do that has it. */
+  deleteTag(request: TodoTagRequest): Promise<TodosOverview>;
+  /** Adds a section at the end of a list. */
+  createSection(request: CreateTodoSectionRequest): Promise<TodoSection>;
+  /** Renames a section, or folds or unfolds it. */
+  updateSection(request: UpdateTodoSectionRequest): Promise<TodoSection>;
+  /** Deletes a section; its to-dos stay in the list. */
+  deleteSection(request: TodoSectionRequest): Promise<TodosOverview>;
+  /** Puts a list's sections in a new order. */
+  reorderSections(request: ReorderTodoSectionsRequest): Promise<TodosOverview>;
   /** Opens the email or web page a to-do was made from; answers whether it could. */
   openSource(request: TodoRequest): Promise<boolean>;
   /** Opens the small quick-add window over whatever is in front. */

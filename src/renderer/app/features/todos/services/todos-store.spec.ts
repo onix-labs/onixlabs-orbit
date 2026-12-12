@@ -2,6 +2,7 @@ import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoSection } from '@shared/todos/todo-section';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import { addDays } from '@shared/todos/add-days';
@@ -141,6 +142,72 @@ describe('TodosStore', (): void => {
     await store.setSearch('passport');
     expect(store.todos().map((todo: Todo): string => todo.title)).toEqual(['Renew passport']);
     expect(store.canReorder()).toBe(false);
+  });
+
+  it('shows a tag’s to-dos, and gives what is quick-added there the tag', async (): Promise<void> => {
+    await store.select({ tag: 'health' });
+    expect(store.currentTag()).toBe('health');
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toEqual(['Call the dentist']);
+
+    const added: Todo | undefined = await store.quickAdd('Book a check-up #annual');
+
+    expect(added?.tags).toEqual(['annual', 'health']);
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Book a check-up');
+  });
+
+  it('follows a renamed tag, and goes back to Today when the tag showing is deleted', async (): Promise<void> => {
+    await store.select({ tag: 'health' });
+
+    await store.renameTag('health', 'wellbeing');
+    expect(store.selection()).toEqual({ tag: 'wellbeing' });
+    expect(store.tags()).toContain('wellbeing');
+
+    await store.deleteTag('wellbeing');
+    expect(store.selection()).toEqual({ smartList: SmartListKind.Today });
+    expect(store.tags()).not.toContain('wellbeing');
+  });
+
+  it('moves a to-do dropped on another list, and makes one dropped on Today due today', async (): Promise<void> => {
+    const [home, , work]: ReadonlyArray<TodoListSummary> = store.lists();
+    await store.select({ listId: home?.id });
+    const passport: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Renew passport') ?? never();
+
+    await store.drop({ todoId: passport.id, target: { smartList: SmartListKind.Today } });
+    expect(store.todos().find((todo: Todo): boolean => todo.id === passport.id)?.due?.date).toBe(
+      localDateOf(new Date()),
+    );
+
+    await store.drop({ todoId: passport.id, target: { listId: work?.id } });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).not.toContain('Renew passport');
+    await store.select({ listId: work?.id });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Renew passport');
+  });
+
+  it('flags a to-do dropped on Flagged', async (): Promise<void> => {
+    await store.select({ listId: store.lists()[1]?.id });
+    const bread: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Bread') ?? never();
+
+    await store.drop({ todoId: bread.id, target: { smartList: SmartListKind.Flagged } });
+
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.isFlagged).toBe(true);
+  });
+
+  it('adds sections to the list showing, files a to-do under one, and keeps the order', async (): Promise<void> => {
+    await store.select({ listId: store.lists()[1]?.id });
+    await store.addSection('Bakery');
+    await store.addSection('Dairy');
+    const [bakery, dairy]: ReadonlyArray<TodoSection> = store.sections();
+    const bread: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Bread') ?? never();
+
+    await store.arrange({ todoId: bread.id, sectionId: bakery?.id, index: 0 });
+
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.sectionId).toBe(bakery?.id);
+    await store.moveSection({ section: dairy ?? never(), by: -1 });
+    expect(store.sections().map((section: TodoSection): string => section.name)).toEqual(['Dairy', 'Bakery']);
+    await store.toggleSection(bakery ?? never());
+    expect(store.sections().find((section: TodoSection): boolean => section.id === bakery?.id)?.isFolded).toBe(true);
+    await store.deleteSection(bakery?.id ?? never());
+    expect(store.todos().find((todo: Todo): boolean => todo.id === bread.id)?.sectionId).toBeUndefined();
   });
 
   it('reloads when the main process says something changed', async (): Promise<void> => {

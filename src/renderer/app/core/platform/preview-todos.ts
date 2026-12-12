@@ -17,12 +17,19 @@ import { createTodoId } from '@shared/todos/create-todo-id';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
 import type { CreateTodoListRequest } from '@shared/todos/create-todo-list-request';
 import type { CreateTodoRequest } from '@shared/todos/create-todo-request';
+import { createTodoSectionId } from '@shared/todos/create-todo-section-id';
 import { createTodoStepId } from '@shared/todos/create-todo-step-id';
+import type { CreateTodoSectionRequest } from '@shared/todos/create-todo-section-request';
+import type { ReorderTodoSectionsRequest } from '@shared/todos/reorder-todo-sections-request';
+import type { TodoSection } from '@shared/todos/todo-section';
+import type { TodoSectionRequest } from '@shared/todos/todo-section-request';
+import type { UpdateTodoSectionRequest } from '@shared/todos/update-todo-section-request';
 import type { ExportTodosRequest } from '@shared/todos/export-todos-request';
 import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportRemoteListRequest } from '@shared/todos/import-remote-list-request';
 import type { ImportTodosRequest } from '@shared/todos/import-todos-request';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
+import { isAfterRepeatEnd } from '@shared/todos/is-after-repeat-end';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
 import type { LinkTodoListRequest } from '@shared/todos/link-todo-list-request';
 import type { ListRemoteListsRequest } from '@shared/todos/list-remote-lists-request';
@@ -31,11 +38,13 @@ import type { MoveTodoListRequest } from '@shared/todos/move-todo-list-request';
 import { nextOccurrence } from '@shared/todos/next-occurrence';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { ReorderTodoListsRequest } from '@shared/todos/reorder-todo-lists-request';
+import type { RenameTodoTagRequest } from '@shared/todos/rename-todo-tag-request';
 import type { ReorderTodosRequest } from '@shared/todos/reorder-todos-request';
 import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import { selectTodos } from '@shared/todos/select-todos';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoDraft } from '@shared/todos/todo-draft';
+import type { TodoDue } from '@shared/todos/todo-due';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
@@ -51,6 +60,7 @@ import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import type { TodoStepDraft } from '@shared/todos/todo-step-draft';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
+import type { TodoTagRequest } from '@shared/todos/todo-tag-request';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import type { TodosChangedListener } from '@shared/todos/todos-changed-listener';
 import type { TodosOverview } from '@shared/todos/todos-overview';
@@ -76,6 +86,7 @@ export class PreviewTodos implements TodosApi {
 
   private lists: Array<TodoList> = [];
   private todos: Array<Todo> = [];
+  private sections: Array<TodoSection> = [];
   private readonly listeners: Set<TodosChangedListener> = new Set<TodosChangedListener>();
   private reminderSettings: TodoReminderSettings = defaultTodoReminderSettings;
   private quickAddShortcut: QuickAddShortcutState = { shortcut: defaultQuickAddShortcut, isActive: true };
@@ -162,9 +173,16 @@ export class PreviewTodos implements TodosApi {
     const updated: Todo = {
       ...todo,
       listId: changes.listId ?? todo.listId,
+      sectionId:
+        changes.sectionId === undefined
+          ? changes.listId === undefined || changes.listId === todo.listId
+            ? todo.sectionId
+            : undefined
+          : (changes.sectionId ?? undefined),
       title: changes.title ?? todo.title,
       notes: changes.notes ?? todo.notes,
       due: changes.due === undefined ? todo.due : (changes.due ?? undefined),
+      startDate: changes.startDate === undefined ? todo.startDate : (changes.startDate ?? undefined),
       reminderAt: changes.reminderAt === undefined ? todo.reminderAt : (changes.reminderAt ?? undefined),
       repeat: changes.repeat === undefined ? todo.repeat : (changes.repeat ?? undefined),
       priority: changes.priority ?? todo.priority,
@@ -191,10 +209,18 @@ export class PreviewTodos implements TodosApi {
     };
     this.replaceTodo(updated);
     let next: Todo | undefined = undefined;
-    if (request.isCompleted && todo.completedAt === undefined && todo.repeat !== undefined) {
+    const nextDue: TodoDue | undefined =
+      todo.repeat === undefined ? undefined : nextOccurrence(todo.due ?? { date: this.today() }, todo.repeat);
+    if (
+      request.isCompleted &&
+      todo.completedAt === undefined &&
+      todo.repeat !== undefined &&
+      nextDue !== undefined &&
+      !isAfterRepeatEnd(todo.repeat, nextDue.date)
+    ) {
       next = {
         ...this.fromDraft(todo.listId, { ...todo, completedAt: undefined, steps: [] }),
-        due: nextOccurrence(todo.due ?? { date: this.today() }, todo.repeat),
+        due: nextDue,
         steps: todo.steps.map((step: TodoStep): TodoStep => ({ ...step, id: createTodoStepId(), isCompleted: false })),
       };
       this.todos.push(next);
@@ -221,6 +247,74 @@ export class PreviewTodos implements TodosApi {
   public async reorderTodos(request: ReorderTodosRequest): Promise<TodosOverview> {
     this.todos = this.todos.map((todo: Todo): Todo =>
       request.todoIds.includes(todo.id) ? { ...todo, order: request.todoIds.indexOf(todo.id) } : todo,
+    );
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async renameTag(request: RenameTodoTagRequest): Promise<TodosOverview> {
+    this.todos = this.todos.map((todo: Todo): Todo => ({
+      ...todo,
+      tags: [...new Set<string>(todo.tags.map((tag: string): string => (tag === request.from ? request.to : tag)))],
+    }));
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async deleteTag(request: TodoTagRequest): Promise<TodosOverview> {
+    this.todos = this.todos.map((todo: Todo): Todo => ({
+      ...todo,
+      tags: todo.tags.filter((tag: string): boolean => tag !== request.tag),
+    }));
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async createSection(request: CreateTodoSectionRequest): Promise<TodoSection> {
+    const now: string = new Date().toISOString();
+    const section: TodoSection = {
+      id: createTodoSectionId(),
+      listId: request.listId,
+      name: request.name.trim(),
+      order: this.sections.filter((item: TodoSection): boolean => item.listId === request.listId).length,
+      isFolded: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.sections.push(section);
+    this.changed();
+    return Promise.resolve(section);
+  }
+
+  public async updateSection(request: UpdateTodoSectionRequest): Promise<TodoSection> {
+    const section: TodoSection | undefined = this.sections.find(
+      (item: TodoSection): boolean => item.id === request.sectionId,
+    );
+    if (section === undefined) {
+      throw new Error(`There is no to-do section ${request.sectionId}.`);
+    }
+    const updated: TodoSection = {
+      ...section,
+      name: request.name ?? section.name,
+      isFolded: request.isFolded ?? section.isFolded,
+    };
+    this.sections = this.sections.map((item: TodoSection): TodoSection => (item.id === updated.id ? updated : item));
+    this.changed();
+    return Promise.resolve(updated);
+  }
+
+  public async deleteSection(request: TodoSectionRequest): Promise<TodosOverview> {
+    this.sections = this.sections.filter((item: TodoSection): boolean => item.id !== request.sectionId);
+    this.todos = this.todos.map((todo: Todo): Todo =>
+      todo.sectionId === request.sectionId ? { ...todo, sectionId: undefined } : todo,
+    );
+    this.changed();
+    return Promise.resolve(this.overview());
+  }
+
+  public async reorderSections(request: ReorderTodoSectionsRequest): Promise<TodosOverview> {
+    this.sections = this.sections.map((item: TodoSection): TodoSection =>
+      request.sectionIds.includes(item.id) ? { ...item, order: request.sectionIds.indexOf(item.id) } : item,
     );
     this.changed();
     return Promise.resolve(this.overview());
@@ -375,6 +469,9 @@ export class PreviewTodos implements TodosApi {
           ...list,
           openCount: this.todos.filter((todo: Todo): boolean => todo.listId === list.id && isTodoOpen(todo)).length,
         })),
+      sections: [...this.sections].sort(
+        (first: TodoSection, second: TodoSection): number => first.order - second.order,
+      ),
       counts: countSmartLists(this.todos, this.today()),
       tags: [
         ...new Set<string>(this.todos.filter(isTodoOpen).flatMap((todo: Todo): ReadonlyArray<string> => todo.tags)),
@@ -393,6 +490,7 @@ export class PreviewTodos implements TodosApi {
       title: draft.title.trim(),
       notes: draft.notes ?? '',
       due: draft.due,
+      startDate: draft.startDate,
       reminderAt:
         draft.reminderAt === undefined
           ? defaultReminderAt(draft.due, this.reminderSettings)

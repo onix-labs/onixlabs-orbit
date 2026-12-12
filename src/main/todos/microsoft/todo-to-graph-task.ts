@@ -27,13 +27,27 @@ function utc(instant: string): string {
   return new Date(instant).toISOString().replace('Z', '');
 }
 
-// Graph needs a due day to repeat from, and the day of the month for monthly and yearly repeats.
+const indexes: ReadonlyMap<number, string> = new Map<number, string>([
+  [1, 'first'],
+  [2, 'second'],
+  [3, 'third'],
+  [4, 'fourth'],
+  [-1, 'last'],
+]);
+
+// Graph needs a due day to repeat from, and the day of the month for monthly and yearly repeats;
+// "the first Monday" is its relative pattern, and a last day its end-date range.
 function recurrenceOf(todo: Todo): Readonly<Record<string, unknown>> | null {
   if (todo.repeat === undefined || todo.due === undefined) {
     return null;
   }
   const day: Date = isoDateToUtc(todo.due.date);
-  const range: Readonly<Record<string, unknown>> = { type: 'noEnd', startDate: todo.due.date };
+  const range: Readonly<Record<string, unknown>> =
+    todo.repeat.until === undefined
+      ? { type: 'noEnd', startDate: todo.due.date }
+      : { type: 'endDate', startDate: todo.due.date, endDate: todo.repeat.until };
+  const index: string | undefined =
+    todo.repeat.weekOfMonth === undefined ? undefined : indexes.get(todo.repeat.weekOfMonth);
   switch (todo.repeat.frequency) {
     case RepeatFrequency.Daily:
       return { pattern: { type: 'daily', interval: todo.repeat.interval }, range };
@@ -48,11 +62,34 @@ function recurrenceOf(todo: Todo): Readonly<Record<string, unknown>> | null {
         range,
       };
     case RepeatFrequency.Monthly:
+      if (index !== undefined) {
+        return {
+          pattern: {
+            type: 'relativeMonthly',
+            interval: todo.repeat.interval,
+            daysOfWeek: [weekdayOf(todo.due.date)],
+            index,
+          },
+          range,
+        };
+      }
       return {
         pattern: { type: 'absoluteMonthly', interval: todo.repeat.interval, dayOfMonth: day.getUTCDate() },
         range,
       };
     case RepeatFrequency.Yearly:
+      if (index !== undefined) {
+        return {
+          pattern: {
+            type: 'relativeYearly',
+            interval: todo.repeat.interval,
+            daysOfWeek: [weekdayOf(todo.due.date)],
+            index,
+            month: day.getUTCMonth() + 1,
+          },
+          range,
+        };
+      }
       return {
         pattern: {
           type: 'absoluteYearly',

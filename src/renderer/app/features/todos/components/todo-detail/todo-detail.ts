@@ -44,27 +44,25 @@ import type { TodoSource } from '@shared/todos/todo-source';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
-import { Weekday } from '@shared/todos/weekday';
 import { weekdayOf } from '@shared/todos/weekday-of';
 import { debounceTime } from 'rxjs';
 import { z, type ZodSafeParseResult } from 'zod';
 
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
+import { describeRepeat } from '@shared/todos/describe-repeat';
+
+import { RepeatBuilder } from '../../../../shared/ui/repeat-builder/repeat-builder';
+import type { RepeatBuilderValue } from '../../../../shared/ui/repeat-builder/repeat-builder-value';
+import { RepeatEndChoice } from '../../../../shared/ui/repeat-builder/repeat-end-choice';
+import { repeatBuilderOf } from '../../utils/repeat-builder-of';
+import { repeatRuleOfBuilder } from '../../utils/repeat-rule-of-builder';
 import { describeSource } from '../../utils/describe-source';
 import type { TodoDetailControls } from './todo-detail-controls';
 
-const weekdayLabels: ReadonlyArray<[Weekday, string]> = [
-  [Weekday.Monday, 'Mon'],
-  [Weekday.Tuesday, 'Tue'],
-  [Weekday.Wednesday, 'Wed'],
-  [Weekday.Thursday, 'Thu'],
-  [Weekday.Friday, 'Fri'],
-  [Weekday.Saturday, 'Sat'],
-  [Weekday.Sunday, 'Sun'],
-];
-
 /**
- * Everything about the open to-do: title, notes, due day and time (in a time zone), reminder,
- * repeat, priority, flag, list, tags and steps. Text fields save shortly after typing stops;
+ * Everything about the open to-do: title, notes, due day and time (in a time zone), start day, reminder,
+ * repeat (with the repeat builder events use), priority, flag, list, tags and steps. Text fields save shortly after typing stops;
  * choices save at once.
  */
 @Component({
@@ -81,6 +79,7 @@ const weekdayLabels: ReadonlyArray<[Weekday, string]> = [
     Switch,
     TextArea,
     TextField,
+    RepeatBuilder,
   ],
   templateUrl: './todo-detail.html',
   styleUrl: './todo-detail.scss',
@@ -106,7 +105,8 @@ export class TodoDetail {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly dangerButton: ButtonVariant = ButtonVariant.Danger;
   protected readonly small: ButtonSize = ButtonSize.Small;
-  protected readonly weekdays: ReadonlyArray<[Weekday, string]> = weekdayLabels;
+  /** A to-do's repeat may end on a day; counting occurrences is the calendar's alone. */
+  protected readonly endChoices: ReadonlyArray<RepeatEndChoice> = [RepeatEndChoice.Never, RepeatEndChoice.OnDate];
   protected readonly priorities: ReadonlyArray<SegmentedOption> = [
     { value: TodoPriority.None, label: 'None' },
     { value: TodoPriority.Low, label: 'Low' },
@@ -138,6 +138,23 @@ export class TodoDetail {
   );
   protected readonly form: FormGroup<TodoDetailControls>;
   protected readonly repeatChoice: WritableSignal<string> = signal<string>('');
+  /** The day a repeat counts from: the due day, or today without one. */
+  protected readonly repeatStart: Signal<string> = computed<string>(
+    (): string => this.todo().due?.date ?? localDateOf(new Date()),
+  );
+  protected readonly builderStart: Signal<CivilDate> = computed<CivilDate>(
+    (): CivilDate => parseCivilDate(this.repeatStart()) ?? { year: 2026, month: 1, day: 1 },
+  );
+  protected readonly builderValue: Signal<RepeatBuilderValue | undefined> = computed<RepeatBuilderValue | undefined>(
+    (): RepeatBuilderValue | undefined => {
+      const rule: RepeatRule | undefined = this.todo().repeat;
+      return rule === undefined ? undefined : repeatBuilderOf(rule, this.repeatStart());
+    },
+  );
+  protected readonly repeatSentence: Signal<string> = computed<string>((): string => {
+    const rule: RepeatRule | undefined = this.todo().repeat;
+    return rule === undefined ? '' : describeRepeat(rule, this.repeatStart());
+  });
 
   private shownId: TodoId | undefined = undefined;
 
@@ -148,9 +165,9 @@ export class TodoDetail {
       dueDate: formBuilder.control<string>(''),
       dueTime: formBuilder.control<string>(''),
       timeZone: formBuilder.control<string>(''),
+      startDate: formBuilder.control<string>(''),
       reminder: formBuilder.control<string>(''),
       repeat: formBuilder.control<string>(''),
-      interval: formBuilder.control<string>('1'),
       listId: formBuilder.control<string>(''),
       newStep: formBuilder.control<string>(''),
       newTag: formBuilder.control<string>(''),
@@ -194,25 +211,37 @@ export class TodoDetail {
     this.changed.emit({ isFlagged });
   }
 
+  /** The quick choice: no repeat, or every day, week, month or year; the builder does the rest. */
   protected setRepeat(value: string): void {
     this.repeatChoice.set(value);
-    this.form.controls.repeat.setValue(value);
-  }
-
-  protected hasWeekday(day: Weekday): boolean {
-    return this.todo().repeat?.weekdays.includes(day) ?? false;
-  }
-
-  protected toggleWeekday(day: Weekday, isOn: boolean): void {
-    const rule: RepeatRule | undefined = this.repeatRule();
-    if (rule === undefined) {
+    this.form.controls.repeat.setValue(value, { emitEvent: false });
+    const current: RepeatRule | undefined = this.todo().repeat;
+    const frequency: ZodSafeParseResult<RepeatFrequency> = z.enum(RepeatFrequency).safeParse(value);
+    if (!frequency.success) {
+      if (current !== undefined) {
+        this.changed.emit({ repeat: null });
+      }
       return;
     }
-    const current: ReadonlyArray<Weekday> = this.todo().repeat?.weekdays ?? [];
-    const weekdays: ReadonlyArray<Weekday> = isOn
-      ? [...new Set<Weekday>([...current, day])]
-      : current.filter((candidate: Weekday): boolean => candidate !== day);
-    this.changed.emit({ repeat: { ...rule, weekdays } });
+    if (current?.frequency !== frequency.data) {
+      this.changed.emit({
+        repeat: {
+          frequency: frequency.data,
+          interval: current?.interval ?? 1,
+          weekdays: frequency.data === RepeatFrequency.Weekly ? [weekdayOf(this.repeatStart())] : [],
+          ...(current?.until === undefined ? {} : { until: current.until }),
+        },
+      });
+    }
+  }
+
+  protected setBuilder(value: RepeatBuilderValue): void {
+    const rule: RepeatRule = repeatRuleOfBuilder(value, this.repeatStart());
+    this.repeatChoice.set(rule.frequency);
+    this.form.controls.repeat.setValue(rule.frequency, { emitEvent: false });
+    if (JSON.stringify(rule) !== JSON.stringify(this.todo().repeat ?? null)) {
+      this.changed.emit({ repeat: rule });
+    }
   }
 
   protected toggleStep(step: TodoStep, isCompleted: boolean): void {
@@ -271,9 +300,9 @@ export class TodoDetail {
         dueDate: todo.due?.date ?? '',
         dueTime: todo.due?.time ?? '',
         timeZone: todo.due?.timeZone ?? '',
+        startDate: todo.startDate ?? '',
         reminder: reminder === undefined ? '' : `${localDateOf(reminder)}T${this.clock(reminder)}`,
         repeat: todo.repeat?.frequency ?? '',
-        interval: String(todo.repeat?.interval ?? 1),
         listId: todo.listId,
         newStep: '',
         newTag: '',
@@ -304,37 +333,21 @@ export class TodoDetail {
     if (JSON.stringify(due ?? null) !== JSON.stringify(todo.due === undefined ? null : this.normalise(todo.due))) {
       changes = { ...changes, due: due ?? null };
     }
+    const startDate: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(value.startDate.value)
+      ? value.startDate.value
+      : undefined;
+    if (startDate !== todo.startDate && !(startDate === undefined && value.startDate.value !== '')) {
+      changes = { ...changes, startDate: startDate ?? null };
+    }
     const reminderAt: string | undefined =
       value.reminder.value === '' ? undefined : this.toInstant(value.reminder.value);
     if (reminderAt !== todo.reminderAt && !(reminderAt === undefined && value.reminder.value !== '')) {
       changes = { ...changes, reminderAt: reminderAt ?? null };
     }
-    const repeat: RepeatRule | undefined = this.repeatRule();
-    if (JSON.stringify(repeat ?? null) !== JSON.stringify(todo.repeat ?? null)) {
-      changes = { ...changes, repeat: repeat ?? null };
-    }
     if (isTodoListId(value.listId.value) && value.listId.value !== todo.listId) {
       changes = { ...changes, listId: value.listId.value };
     }
     return changes;
-  }
-
-  private repeatRule(): RepeatRule | undefined {
-    const frequency: ZodSafeParseResult<RepeatFrequency> = z
-      .enum(RepeatFrequency)
-      .safeParse(this.form.controls.repeat.value);
-    if (!frequency.success) {
-      return undefined;
-    }
-    const interval: number = Math.min(999, Math.max(1, Math.floor(Number(this.form.controls.interval.value) || 1)));
-    const keeps: boolean =
-      frequency.data === RepeatFrequency.Weekly && this.todo().repeat?.frequency === RepeatFrequency.Weekly;
-    const weekdays: ReadonlyArray<Weekday> = keeps
-      ? (this.todo().repeat?.weekdays ?? [])
-      : frequency.data === RepeatFrequency.Weekly && this.form.controls.dueDate.value !== ''
-        ? [weekdayOf(this.form.controls.dueDate.value)]
-        : [];
-    return { frequency: frequency.data, interval, weekdays };
   }
 
   private dueFromForm(): TodoDue | undefined {

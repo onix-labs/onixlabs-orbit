@@ -9,6 +9,7 @@ import type { Todo } from '@shared/todos/todo';
 import type { TodoList } from '@shared/todos/todo-list';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { TodoPriority } from '@shared/todos/todo-priority';
+import type { TodoSection } from '@shared/todos/todo-section';
 import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodosOverview } from '@shared/todos/todos-overview';
 import { Weekday } from '@shared/todos/weekday';
@@ -16,6 +17,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { TodoTestBed } from './testing/todo-test-bed';
 import { TodoListNotFoundError } from './todo-list-not-found-error';
+import { TodoSectionNotFoundError } from './todo-section-not-found-error';
 
 describe('TodoService', (): void => {
   let bed: TodoTestBed;
@@ -50,10 +52,132 @@ describe('TodoService', (): void => {
     const done: Todo = await bed.service.createTodo(list.id, { title: 'Done' });
     await bed.service.completeTodo(done.id, true);
     const overview: TodosOverview = await bed.service.overview();
-    expect(overview.counts).toEqual({ today: 1, upcoming: 1, flagged: 1, completed: 1, all: 2 });
+    expect(overview.counts).toEqual({
+      today: 1,
+      overdue: 1,
+      upcoming: 1,
+      flagged: 1,
+      completed: 1,
+      anytime: 0,
+      all: 2,
+    });
     expect(overview.lists.map((item: TodoListSummary): number => item.openCount)).toEqual([2]);
     const today: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Today });
     expect(today.map((item: Todo): string => item.title)).toEqual(['Overdue']);
+    const overdue: ReadonlyArray<Todo> = await bed.service.listTodos({ smartList: SmartListKind.Overdue });
+    expect(overdue.map((item: Todo): string => item.title)).toEqual(['Overdue']);
+  });
+
+  it('keeps a start date, clears it with null, and moves it on with a repeat', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'File the return',
+      due: { date: '2026-11-30' },
+      startDate: '2026-11-25',
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [] },
+    });
+    expect((await bed.store.getTodo(todo.id))?.startDate).toBe('2026-11-25');
+    expect(await bed.service.listTodos({ smartList: SmartListKind.Upcoming })).toEqual([]);
+    expect(
+      (await bed.service.listTodos({ smartList: SmartListKind.Anytime })).map((item: Todo): string => item.id),
+    ).toEqual([todo.id]);
+
+    const result: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    expect(result.next).toMatchObject({ due: { date: '2026-12-30' }, startDate: '2026-12-25' });
+
+    const cleared: Todo = await bed.service.updateTodo(todo.id, { startDate: null });
+    expect(cleared.startDate).toBeUndefined();
+  });
+
+  it('repeats on the first Monday of the month, and stops after its last day', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Team breakfast',
+      due: { date: '2026-12-07' },
+      repeat: { frequency: RepeatFrequency.Monthly, interval: 1, weekdays: [], weekOfMonth: 1, until: '2027-01-31' },
+    });
+
+    const first: CompleteTodoResult = await bed.service.completeTodo(todo.id, true);
+    expect(first.next?.due).toEqual({ date: '2027-01-04' });
+
+    const second: CompleteTodoResult = await bed.service.completeTodo(first.next?.id ?? todo.id, true);
+    expect(second.next).toBeUndefined();
+  });
+
+  it('adds, renames, folds, reorders and deletes sections, and files to-dos under them', async (): Promise<void> => {
+    const errands: TodoSection = await bed.service.createSection(list.id, ' Errands ');
+    const calls: TodoSection = await bed.service.createSection(list.id, 'Calls');
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Post the parcel' });
+
+    const filed: Todo = await bed.service.updateTodo(todo.id, { sectionId: errands.id });
+    expect(filed.sectionId).toBe(errands.id);
+    await bed.service.updateSection({ sectionId: errands.id, name: 'Out and about', isFolded: true });
+    await bed.service.reorderSections([calls.id, errands.id]);
+    expect(
+      (await bed.service.overview()).sections.map(
+        (section: TodoSection): string => `${section.name}:${String(section.isFolded)}`,
+      ),
+    ).toEqual(['Calls:false', 'Out and about:true']);
+
+    await bed.service.deleteSection(errands.id);
+    expect((await bed.service.getTodo(todo.id)).sectionId).toBeUndefined();
+    expect((await bed.service.overview()).sections).toHaveLength(1);
+  });
+
+  it('leaves a section behind when a to-do moves to another list, and refuses another list’s section', async (): Promise<void> => {
+    const other: TodoList = await bed.service.createList({ name: 'Work' });
+    const section: TodoSection = await bed.service.createSection(list.id, 'Errands');
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Post the parcel' });
+    await bed.service.updateTodo(todo.id, { sectionId: section.id });
+
+    const moved: Todo = await bed.service.updateTodo(todo.id, { listId: other.id });
+    expect(moved.sectionId).toBeUndefined();
+    await expect(bed.service.updateTodo(todo.id, { sectionId: section.id })).rejects.toThrow(TodoSectionNotFoundError);
+  });
+
+  it('exports sections with a list and brings them back on import', async (): Promise<void> => {
+    const section: TodoSection = await bed.service.createSection(list.id, 'Errands');
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Post the parcel', startDate: '2026-12-01' });
+    await bed.service.updateTodo(todo.id, { sectionId: section.id });
+    const exported: ReadonlyArray<ExportedTodoList> = await bed.service.exportLists(list.id);
+    expect(exported[0]?.sections?.map((item: TodoSection): string => item.name)).toEqual(['Errands']);
+
+    await bed.service.importLists([
+      {
+        name: 'Copy',
+        sections: ['Errands'],
+        todos: [{ title: 'Post the parcel', section: 'Errands', startDate: '2026-12-01' }],
+      },
+    ]);
+
+    const copy: TodoList | undefined = (await bed.service.lists()).find(
+      (item: TodoList): boolean => item.name === 'Copy',
+    );
+    const sections: ReadonlyArray<TodoSection> = (await bed.service.overview()).sections.filter(
+      (item: TodoSection): boolean => item.listId === copy?.id,
+    );
+    const [copied]: ReadonlyArray<Todo> = await bed.service.listTodos({ listId: copy?.id });
+    expect(sections.map((item: TodoSection): string => item.name)).toEqual(['Errands']);
+    expect(copied).toMatchObject({ sectionId: sections[0]?.id, startDate: '2026-12-01' });
+  });
+
+  it('renames a tag on every to-do in every list, merging with a tag already in use', async (): Promise<void> => {
+    const other: TodoList = await bed.service.createList({ name: 'Work' });
+    const first: Todo = await bed.service.createTodo(list.id, { title: 'Bank', tags: ['money', 'bills'] });
+    const second: Todo = await bed.service.createTodo(other.id, { title: 'Invoice', tags: ['money'] });
+
+    await bed.service.renameTag('money', 'bills');
+
+    expect((await bed.service.getTodo(first.id)).tags).toEqual(['bills']);
+    expect((await bed.service.getTodo(second.id)).tags).toEqual(['bills']);
+    expect((await bed.service.overview()).tags).toEqual(['bills']);
+  });
+
+  it('deletes a tag from every to-do and keeps the to-dos', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, { title: 'Bank', tags: ['money', 'home'] });
+
+    await bed.service.deleteTag('money');
+
+    expect((await bed.service.getTodo(todo.id)).tags).toEqual(['home']);
+    expect((await bed.service.overview()).tags).toEqual(['home']);
   });
 
   it('updates fields, clears them with null, and moves a to-do between lists', async (): Promise<void> => {

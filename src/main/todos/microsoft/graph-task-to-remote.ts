@@ -9,6 +9,14 @@ import type { GraphDateTime } from './graph-date-time';
 import type { GraphRecurrence } from './graph-recurrence';
 import type { GraphTask } from './graph-task';
 
+const places: ReadonlyMap<string, number> = new Map<string, number>([
+  ['first', 1],
+  ['second', 2],
+  ['third', 3],
+  ['fourth', 4],
+  ['last', -1],
+]);
+
 /**
  * Reads a Microsoft To Do task in Orbit's terms. To Do's "Important" star is Orbit's flag; its due
  * days carry no time, so a time set in Orbit stays Orbit's.
@@ -103,7 +111,20 @@ function toRepeat(recurrence: GraphRecurrence | null | undefined): RepeatRule | 
       weekdays.push(parsed.data);
     }
   }
-  return { frequency, interval: Math.min(999, Math.max(1, Math.floor(recurrence.pattern.interval))), weekdays };
+  const place: number | undefined = type.startsWith('relative')
+    ? places.get((recurrence.pattern.index ?? '').toLowerCase())
+    : undefined;
+  const until: string | undefined =
+    recurrence.range?.type.toLowerCase() === 'enddate' && /^\d{4}-\d{2}-\d{2}$/.test(recurrence.range.endDate ?? '')
+      ? recurrence.range.endDate
+      : undefined;
+  return {
+    frequency,
+    interval: Math.min(999, Math.max(1, Math.floor(recurrence.pattern.interval))),
+    weekdays,
+    ...(place === undefined ? {} : { weekOfMonth: place }),
+    ...(until === undefined ? {} : { until }),
+  };
 }
 
 function toText(content: string, contentType: string): string {

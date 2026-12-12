@@ -1,9 +1,11 @@
-import { CdkDrag, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, type CdkDragDrop, type CdkDragEnd, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
+  Inject,
   input,
   type InputSignal,
   output,
@@ -34,10 +36,19 @@ import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListLink } from '@shared/todos/todo-list-link';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
+import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSection } from '@shared/todos/todo-section';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import type { ReorderMove } from '../../models/reorder-move';
+import type { SectionMove } from '../../models/section-move';
+import type { TodoArrangement } from '../../models/todo-arrangement';
+import type { TodoDrop } from '../../models/todo-drop';
+import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
+import { groupBySection } from '../../utils/group-by-section';
+import { groupOverdue } from '../../utils/group-overdue';
+import { todoDropTargetOf } from '../../utils/todo-drop-target-of';
 import { TodoRow } from '../todo-row/todo-row';
 import { QuickAddBox } from '../quick-add-box/quick-add-box';
 import type { TodoSearchControls } from './todo-search-controls';
@@ -53,6 +64,7 @@ import type { TodoSearchControls } from './todo-search-controls';
     ReactiveFormsModule,
     CdkDrag,
     CdkDropList,
+    CdkDropListGroup,
     Button,
     QuickAddBox,
     EmptyState,
@@ -79,18 +91,35 @@ export class TodoListPane {
   public readonly lists: InputSignal<ReadonlyArray<TodoListSummary>> = input<ReadonlyArray<TodoListSummary>>([]);
   /** The list showing; none for a smart list. */
   public readonly list: InputSignal<TodoListSummary | undefined> = input<TodoListSummary | undefined>(undefined);
+  /** The list's sections, in order; none outside a list. */
+  public readonly sections: InputSignal<ReadonlyArray<TodoSection>> = input<ReadonlyArray<TodoSection>>([]);
+  /** The tag showing on its own; none otherwise. */
+  public readonly tag: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly openTodoId: InputSignal<TodoId | undefined> = input<TodoId | undefined>(undefined);
   public readonly canReorder: InputSignal<boolean> = input<boolean>(false);
   public readonly today: InputSignal<string> = input.required<string>();
   public readonly emptyText: InputSignal<string> = input<string>('Add one above.');
+  /** Today shows its overdue to-dos together at the top, under their own heading. */
+  public readonly separatesOverdue: InputSignal<boolean> = input<boolean>(false);
   public readonly added: OutputEmitterRef<string> = output<string>();
   public readonly completion: OutputEmitterRef<TodoCompletion> = output<TodoCompletion>();
   public readonly opened: OutputEmitterRef<TodoId> = output<TodoId>();
   public readonly reordered: OutputEmitterRef<ReorderMove> = output<ReorderMove>();
+  /** A row dragged out onto the sidebar: onto a list, Today or Flagged. */
+  public readonly dropped: OutputEmitterRef<TodoDrop> = output<TodoDrop>();
   public readonly searched: OutputEmitterRef<string> = output<string>();
   public readonly settings: OutputEmitterRef<void> = output();
   public readonly exported: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
   public readonly synced: OutputEmitterRef<void> = output();
+  public readonly tagRenamed: OutputEmitterRef<void> = output();
+  public readonly sectionAdded: OutputEmitterRef<void> = output();
+  public readonly sectionRenamed: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  public readonly sectionFolded: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  public readonly sectionMoved: OutputEmitterRef<SectionMove> = output<SectionMove>();
+  public readonly sectionDeleted: OutputEmitterRef<TodoSection> = output<TodoSection>();
+  /** A row dragged to a place in a list with sections. */
+  public readonly arranged: OutputEmitterRef<TodoArrangement> = output<TodoArrangement>();
+  public readonly tagDeleted: OutputEmitterRef<void> = output();
 
   protected readonly formats: typeof TodoFileFormat = TodoFileFormat;
   protected readonly searchType: TextFieldType = TextFieldType.Search;
@@ -102,12 +131,23 @@ export class TodoListPane {
   protected readonly link: Signal<TodoListLink | undefined> = computed<TodoListLink | undefined>(
     (): TodoListLink | undefined => this.list()?.link,
   );
+  protected readonly groups: Signal<ReadonlyArray<TodoGroup>> = computed<ReadonlyArray<TodoGroup>>(
+    (): ReadonlyArray<TodoGroup> => {
+      if (this.list() !== undefined && this.sections().length > 0) {
+        return groupBySection(this.todos(), this.sections());
+      }
+      return this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }];
+    },
+  );
   private readonly quickAddBox: Signal<QuickAddBox> = viewChild.required(QuickAddBox);
   private readonly searchField: Signal<ElementRef<HTMLElement>> = viewChild.required('searchField', {
     read: ElementRef<HTMLElement>,
   });
 
-  public constructor(formBuilder: NonNullableFormBuilder) {
+  public constructor(
+    formBuilder: NonNullableFormBuilder,
+    @Inject(DOCUMENT) private readonly document: Document,
+  ) {
     this.form = formBuilder.group<TodoSearchControls>({ search: formBuilder.control<string>('') });
   }
 
@@ -134,8 +174,28 @@ export class TodoListPane {
     this.completion.emit({ todoId: todo.id, isCompleted });
   }
 
-  protected drop(event: CdkDragDrop<ReadonlyArray<Todo>>): void {
-    this.reordered.emit({ from: event.previousIndex, to: event.currentIndex });
+  protected drop(event: CdkDragDrop<ReadonlyArray<Todo>, ReadonlyArray<Todo>, Todo>, group: TodoGroup): void {
+    if (!this.canReorder()) {
+      return;
+    }
+    if (this.sections().length > 0) {
+      this.arranged.emit({ todoId: event.item.data.id, sectionId: group.section?.id, index: event.currentIndex });
+    } else if (event.previousContainer === event.container) {
+      this.reordered.emit({ from: event.previousIndex, to: event.currentIndex });
+    }
+  }
+
+  // The sidebar is another component, so where a drag ends is found from the point it ended at; the
+  // drag preview lets the pointer through, so the entry under it is the one aimed at.
+  protected dragEnded(todo: Todo, event: CdkDragEnd): void {
+    const key: string | null | undefined = this.document
+      .elementFromPoint(event.dropPoint.x, event.dropPoint.y)
+      ?.closest('[data-todo-drop]')
+      ?.getAttribute('data-todo-drop');
+    const target: TodoQuery | undefined = key === null || key === undefined ? undefined : todoDropTargetOf(key);
+    if (target !== undefined) {
+      this.dropped.emit({ todoId: todo.id, target });
+    }
   }
 
   protected listNameOf(todo: Todo): string | undefined {

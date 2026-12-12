@@ -13,6 +13,7 @@ export function todoToDraft(todo: Todo): TodoDraft {
     title: todo.title,
     notes: todo.notes,
     due: todo.due,
+    startDate: todo.startDate,
     reminderAt: todo.reminderAt,
     repeat: todo.repeat,
     priority: todo.priority,

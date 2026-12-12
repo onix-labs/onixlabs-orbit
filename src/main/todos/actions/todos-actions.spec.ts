@@ -80,6 +80,18 @@ describe('TodosActions', (): void => {
     expect(due).toEqual([thursday, friday]);
   });
 
+  it('lists a to-do by its due day for the calendar even before its start date', async (): Promise<void> => {
+    const waiting: Todo = await bed.service.createTodo(list.id, {
+      title: 'File the return',
+      due: { date: '2026-12-18' },
+      startDate: '2026-12-16',
+    });
+
+    const due: unknown = await action('todos.list-due-todos').invoke({ from: '2026-12-14', to: '2026-12-20' });
+
+    expect(due).toEqual([waiting]);
+  });
+
   it('refuses a due span that runs backwards or is too long', async (): Promise<void> => {
     await expect(action('todos.list-due-todos').invoke({ from: '2026-12-20', to: '2026-12-14' })).rejects.toThrow();
     await expect(action('todos.list-due-todos').invoke({ from: '2026-01-01', to: '2028-01-01' })).rejects.toThrow();

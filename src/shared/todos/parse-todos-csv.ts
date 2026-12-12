@@ -34,7 +34,15 @@ export function parseTodosCsv(text: string, fallbackName: string): ReadonlyArray
       lists.set(name, [...(lists.get(name) ?? []), draft]);
     }
   }
-  return [...lists.entries()].map(([name, todos]: [string, Array<TodoDraft>]): ImportedTodoList => ({ name, todos }));
+  return [...lists.entries()].map(([name, todos]: [string, Array<TodoDraft>]): ImportedTodoList => ({
+    name,
+    sections: [
+      ...new Set<string>(
+        todos.flatMap((todo: TodoDraft): ReadonlyArray<string> => (todo.section === undefined ? [] : [todo.section])),
+      ),
+    ],
+    todos,
+  }));
 }
 
 function toDraft(cell: (name: string) => string): TodoDraft | undefined {
@@ -46,6 +54,7 @@ function toDraft(cell: (name: string) => string): TodoDraft | undefined {
     notes: cell('notes'),
     due:
       date === '' ? undefined : { date, time: cell('due_time') || undefined, timeZone: cell('time_zone') || undefined },
+    startDate: cell('start_date') || undefined,
     reminderAt: cell('reminder_at') || undefined,
     repeat: repeat === '' ? undefined : parseRepeatCode(repeat),
     priority: toTodoPriority(priority),
@@ -55,6 +64,7 @@ function toDraft(cell: (name: string) => string): TodoDraft | undefined {
       .split(/[\s,]+/)
       .map((tag: string): string => tag.replace(/^#/, ''))
       .filter(Boolean),
+    section: cell('section') || undefined,
     steps: cell('steps')
       .split(/\r?\n/)
       .map((line: string): string => line.trim())

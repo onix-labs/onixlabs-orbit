@@ -2,15 +2,15 @@ import type { RecurrenceDay } from '@shared/calendar/models/recurrence-day';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 import type { CivilDate } from '@shared/calendar/time/civil-date';
-import { daysInMonth } from '@shared/calendar/time/days-in-month';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';
 import { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
+import { weekdayOrdinal } from '@shared/calendar/time/weekday-ordinal';
 
 import { RepeatChoice } from './repeat-choice';
-import type { RepeatEnd } from './repeat-end';
-import { RepeatEndChoice } from './repeat-end-choice';
+import type { RepeatEnd } from '../../../../shared/ui/repeat-builder/repeat-end';
+import { RepeatEndChoice } from '../../../../shared/ui/repeat-builder/repeat-end-choice';
 
 const weekdays: ReadonlyArray<RecurrenceDay> = [
   Weekday.Monday,
@@ -19,15 +19,6 @@ const weekdays: ReadonlyArray<RecurrenceDay> = [
   Weekday.Thursday,
   Weekday.Friday,
 ].map((weekday: Weekday): RecurrenceDay => ({ weekday }));
-
-/**
- * Which occurrence of its weekday a date is in its month: 1 to 4, or -1 for the last.
- * @param date The date.
- * @returns Returns the ordinal.
- */
-export function weekdayOrdinal(date: CivilDate): number {
-  return date.day + 7 > daysInMonth(date.year, date.month) ? -1 : Math.ceil(date.day / 7);
-}
 
 /**
  * The rule a repeat choice stands for, starting on a date.

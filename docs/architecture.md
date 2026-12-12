@@ -616,6 +616,20 @@ Orbit wasn't running or the Mac slept come as one summary (more than one), check
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's.
+The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
+Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
+(`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
+day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
+Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
+weeks on chosen weekdays, months or years on the day or on its weekday of the month ("the first
+Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative
+patterns and end-date ranges. The sidebar lists the tags on open to-dos; a tag
+shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
+`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today it becomes
+due today, onto Flagged it is flagged. A list can have sections (`todo_sections`, `todos.section_id`,
+Orbit's own, not synced): added, renamed, folded and moved up or down from their menus, with to-dos
+dragged between them. They travel in JSON exports, as a `section` column in CSV and as `##`
+headings in Markdown.
 
 **Quick add from anywhere.** A shortcut registered with the system (`globalShortcut`; ⌃⌥Space unless
 changed or turned off in Settings › To-dos, which says when another app has it) and File › Quick Add

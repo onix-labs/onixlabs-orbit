@@ -1,3 +1,5 @@
+@use 'pebble/mixins' as pebble;
+
 :host {
   display: block;
   height: 100%;
@@ -55,6 +57,40 @@
   overflow: hidden;
 }
 
+.pane__group-heading {
+  @include pebble.label;
+
+  margin: var(--pebble-space-3) 0 var(--pebble-space-1);
+  padding: 0 var(--pebble-space-2);
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.pane__section {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  margin-top: var(--pebble-space-3);
+}
+
+.pane__section-name {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+
+.pane__section-count {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+// An empty or folded section still takes a dragged row.
+.pane__list--section {
+  min-height: var(--pebble-space-4);
+}
+
 .pane__done-toggle {
   margin: var(--pebble-space-3) 0 var(--pebble-space-2);
 }
@@ -73,7 +109,8 @@
   opacity: 0.4;
 }
 
-.cdk-drag-animating,
+// A released row lands at once rather than gliding back: a row dropped on the sidebar is moved or
+// changed as it lands, and a glide still running then left its preview behind.
 .pane__list.cdk-drop-list-dragging app-todo-row:not(.cdk-drag-placeholder) {
   transition: transform var(--pebble-duration) var(--pebble-ease-out);
 }

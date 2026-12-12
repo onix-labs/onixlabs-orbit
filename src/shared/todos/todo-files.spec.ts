@@ -18,7 +18,13 @@ import { TodoFileError } from './todo-file-error';
 import { TodoListColour } from './todo-list-colour';
 import type { TodoListId } from './todo-list-id';
 import { TodoPriority } from './todo-priority';
+import { createTodoSectionId } from './create-todo-section-id';
+import type { TodoSectionId } from './todo-section-id';
 import { todoToDraft } from './todo-to-draft';
+
+function never(): never {
+  throw new Error('The sample list is missing.');
+}
 import { Weekday } from './weekday';
 
 const listId: TodoListId = createTodoListId();
@@ -30,6 +36,7 @@ const rich: Todo = {
   title: 'Pay "council" tax, online',
   notes: 'Reference 1234\nSecond line',
   due: { date: '2026-12-01', time: '17:30', timeZone: 'Europe/London' },
+  startDate: '2026-11-25',
   reminderAt: '2026-12-01T16:30:00.000Z',
   repeat: { frequency: RepeatFrequency.Weekly, interval: 2, weekdays: [Weekday.Monday, Weekday.Thursday] },
   priority: TodoPriority.High,
@@ -51,6 +58,7 @@ const done: Todo = {
   title: '=SUM(A1)',
   notes: '',
   due: undefined,
+  startDate: undefined,
   reminderAt: undefined,
   repeat: undefined,
   priority: TodoPriority.None,
@@ -84,7 +92,64 @@ describe('to-do files', (): void => {
   it('round-trips JSON with every field', (): void => {
     const imported: ReadonlyArray<ImportedTodoList> = parseTodosJson(formatTodosJson(lists, at));
     expect(imported).toEqual([
-      { name: 'Home', colour: TodoListColour.Teal, icon: 'home', todos: [todoToDraft(rich), todoToDraft(done)] },
+      {
+        name: 'Home',
+        colour: TodoListColour.Teal,
+        icon: 'home',
+        sections: [],
+        todos: [todoToDraft(rich), todoToDraft(done)],
+      },
+    ]);
+  });
+
+  it('round-trips a list’s sections in JSON, by name', (): void => {
+    const sectionId: TodoSectionId = createTodoSectionId();
+    const withSections: ReadonlyArray<ExportedTodoList> = [
+      {
+        list: lists[0]?.list ?? never(),
+        sections: [
+          { id: sectionId, listId, name: 'Paperwork', order: 0, isFolded: true, createdAt: at, updatedAt: at },
+        ],
+        todos: [{ ...rich, sectionId }, done],
+      },
+    ];
+
+    const imported: ReadonlyArray<ImportedTodoList> = parseTodosJson(formatTodosJson(withSections, at));
+
+    expect(imported[0]?.sections).toEqual(['Paperwork']);
+    expect(drafts(imported).map((draft: TodoDraft): string | undefined => draft.section)).toEqual([
+      'Paperwork',
+      undefined,
+    ]);
+  });
+
+  it('writes sections as Markdown headings and a CSV column, and reads them back', (): void => {
+    const sectionId: TodoSectionId = createTodoSectionId();
+    const withSections: ReadonlyArray<ExportedTodoList> = [
+      {
+        list: lists[0]?.list ?? never(),
+        sections: [
+          { id: sectionId, listId, name: 'Paperwork', order: 0, isFolded: false, createdAt: at, updatedAt: at },
+        ],
+        todos: [{ ...rich, sectionId }, done],
+      },
+    ];
+
+    const markdown: string = formatTodosMarkdown(withSections);
+    expect(markdown).toContain('## Paperwork');
+    const fromMarkdown: ReadonlyArray<ImportedTodoList> = parseTodosMarkdown(markdown, 'Imported', at);
+    expect(fromMarkdown.map((list: ImportedTodoList): string => list.name)).toEqual(['Home']);
+    expect(fromMarkdown[0]?.sections).toEqual(['Paperwork']);
+    expect(drafts(fromMarkdown).map((draft: TodoDraft): string | undefined => draft.section)).toEqual([
+      undefined,
+      'Paperwork',
+    ]);
+
+    const fromCsv: ReadonlyArray<ImportedTodoList> = parseTodosCsv(formatTodosCsv(withSections), 'Imported');
+    expect(fromCsv[0]?.sections).toEqual(['Paperwork']);
+    expect(drafts(fromCsv).map((draft: TodoDraft): string | undefined => draft.section)).toEqual([
+      'Paperwork',
+      undefined,
     ]);
   });
 
@@ -103,6 +168,7 @@ describe('to-do files', (): void => {
         title: rich.title,
         notes: rich.notes,
         due: rich.due,
+        startDate: rich.startDate,
         reminderAt: rich.reminderAt,
         repeat: rich.repeat,
         priority: TodoPriority.High,
@@ -143,6 +209,7 @@ describe('to-do files', (): void => {
         title: rich.title,
         notes: rich.notes,
         due: rich.due,
+        startDate: rich.startDate,
         reminderAt: rich.reminderAt,
         repeat: rich.repeat,
         priority: TodoPriority.High,

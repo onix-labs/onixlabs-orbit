@@ -1,6 +1,9 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { createTodoListId } from '@shared/todos/create-todo-list-id';
+import { createTodoSectionId } from '@shared/todos/create-todo-section-id';
 import type { Todo } from '@shared/todos/todo';
+import type { TodoSection } from '@shared/todos/todo-section';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -113,5 +116,56 @@ describe('TodoListPane', (): void => {
     fixture.componentRef.setInput('emptyText', 'Nothing is due today.');
     await fixture.whenStable();
     expect(queryByTestId(fixture, 'todos-empty')?.textContent).toContain('Nothing is due today.');
+  });
+
+  it('shows a list’s sections with their to-dos, and folds one away', async (): Promise<void> => {
+    const milk: Todo | undefined = todos.find((todo: Todo): boolean => todo.title === 'Oat milk');
+    const section: TodoSection = {
+      id: createTodoSectionId(),
+      listId: list?.id ?? createTodoListId(),
+      name: 'Dairy',
+      order: 0,
+      isFolded: false,
+      createdAt: '2026-11-20T09:00:00.000Z',
+      updatedAt: '2026-11-20T09:00:00.000Z',
+    };
+    fixture.componentRef.setInput(
+      'todos',
+      todos
+        .filter((todo: Todo): boolean => todo.completedAt === undefined)
+        .map((todo: Todo): Todo => (todo.id === milk?.id ? { ...todo, sectionId: section.id } : todo)),
+    );
+    fixture.componentRef.setInput('sections', [section]);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'section-Dairy')?.textContent).toContain('Dairy');
+    expect(queryByTestId(fixture, 'todo-rows-Dairy')?.textContent).toContain('Oat milk');
+    expect(queryByTestId(fixture, 'todo-rows')?.textContent).toContain('Bread');
+
+    fixture.componentRef.setInput('sections', [{ ...section, isFolded: true }]);
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'todo-rows-Dairy')?.textContent).not.toContain('Oat milk');
+  });
+
+  it('groups the overdue to-dos at the top of Today, under their own heading', async (): Promise<void> => {
+    const preview: PreviewTodos = new PreviewTodos();
+    const today: string = '2026-11-20';
+    const todayTodos: ReadonlyArray<Todo> = [
+      ...(await preview.listTodos({ search: 'council' })).map((todo: Todo): Todo => ({
+        ...todo,
+        due: { date: '2026-11-19' },
+      })),
+      ...(await preview.listTodos({ search: 'dentist' })).map((todo: Todo): Todo => ({
+        ...todo,
+        due: { date: today },
+      })),
+    ];
+    fixture.componentRef.setInput('todos', todayTodos);
+    fixture.componentRef.setInput('separatesOverdue', true);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'group-overdue')?.textContent).toContain('Overdue');
+    expect(queryByTestId(fixture, 'todo-rows-overdue')?.textContent).toContain('Pay council tax');
+    expect(queryByTestId(fixture, 'todo-rows-today')?.textContent).toContain('Call the dentist');
   });
 });

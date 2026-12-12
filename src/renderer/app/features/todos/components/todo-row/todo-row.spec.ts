@@ -31,6 +31,17 @@ describe('TodoRow', (): void => {
     expect(queryByTestId(fixture, 'todo-Renew passport')?.querySelector('[aria-label="Flagged"]')).not.toBeNull();
   });
 
+  it('says when a to-do not started yet starts', async (): Promise<void> => {
+    fixture.componentRef.setInput('todo', { ...todo, startDate: '2026-11-21' });
+    fixture.componentRef.setInput('today', '2026-11-20');
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'row-starts')?.textContent).toContain('Starts Tomorrow');
+
+    fixture.componentRef.setInput('today', '2026-11-21');
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'row-starts')).toBeUndefined();
+  });
+
   it('reports a tick and a click', (): void => {
     const events: Array<string> = [];
     fixture.componentInstance.toggled.subscribe((isDone: boolean): void => {

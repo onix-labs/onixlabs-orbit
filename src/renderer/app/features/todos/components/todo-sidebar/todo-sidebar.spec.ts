@@ -5,6 +5,7 @@ import type { TodoQuery } from '@shared/todos/todo-query';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PreviewTodos } from '../../../../core/platform/preview-todos';
+import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { TodoSidebar } from './todo-sidebar';
 
@@ -16,7 +17,15 @@ describe('TodoSidebar', (): void => {
     lists = (await new PreviewTodos().getOverview()).lists;
     fixture = TestBed.createComponent(TodoSidebar);
     fixture.componentRef.setInput('lists', lists);
-    fixture.componentRef.setInput('counts', { today: 2, upcoming: 3, flagged: 2, completed: 1, all: 8 });
+    fixture.componentRef.setInput('counts', {
+      today: 2,
+      overdue: 1,
+      upcoming: 3,
+      flagged: 2,
+      completed: 1,
+      anytime: 3,
+      all: 8,
+    });
     fixture.componentRef.setInput('selection', { smartList: SmartListKind.Today });
     await fixture.whenStable();
   });
@@ -24,6 +33,7 @@ describe('TodoSidebar', (): void => {
   it('shows the smart lists with counts and the lists, marking the one showing', (): void => {
     expect(queryByTestId(fixture, 'smart-today')?.getAttribute('aria-current')).toBe('page');
     expect(queryByTestId(fixture, 'smart-upcoming')?.textContent).toContain('3');
+    expect(queryByTestId(fixture, 'smart-overdue')?.textContent).toContain('Overdue');
     expect(queryByTestId(fixture, 'list-Shopping')?.textContent).toContain('Shopping');
     expect(queryByTestId(fixture, 'list-Shopping')?.querySelector('pebble-icon[name="cloud"]')).not.toBeNull();
   });
@@ -35,6 +45,34 @@ describe('TodoSidebar', (): void => {
     });
     queryByTestId(fixture, 'list-Work')?.click();
     expect(chosen).toEqual([{ listId: lists[2]?.id }]);
+  });
+
+  it('lists the tags, and asks for a tag’s to-dos when one is chosen', async (): Promise<void> => {
+    const chosen: Array<TodoQuery> = [];
+    fixture.componentInstance.selected.subscribe((query: TodoQuery): void => {
+      chosen.push(query);
+    });
+    fixture.componentRef.setInput('tags', ['health', 'money']);
+    await fixture.whenStable();
+
+    queryByTestId(fixture, 'tag-money')?.click();
+    fixture.componentRef.setInput('selection', { tag: 'money' });
+    await fixture.whenStable();
+
+    expect(chosen).toEqual([{ tag: 'money' }]);
+    expect(queryByTestId(fixture, 'tag-money')?.getAttribute('aria-current')).toBe('page');
+    expect(queryByTestId(fixture, 'tag-health')?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('takes dropped to-dos on each list, Today and Flagged', (): void => {
+    const keys: ReadonlyArray<string | null> = [...hostElement(fixture).querySelectorAll('[data-todo-drop]')].map(
+      (element: Element): string | null => element.getAttribute('data-todo-drop'),
+    );
+    expect(keys).toEqual([
+      'smart:today',
+      'smart:flagged',
+      ...lists.map((list: TodoListSummary): string => `list:${list.id}`),
+    ]);
   });
 
   it('adds a list by name', async (): Promise<void> => {

@@ -1,3 +1,4 @@
+import type { DialogRef } from '@angular/cdk/dialog';
 import { DOCUMENT } from '@angular/common';
 import {
   type AfterViewInit,
@@ -18,6 +19,7 @@ import { EmptyState } from '@pebble/components/empty-state/empty-state';
 import { Kbd } from '@pebble/components/kbd/kbd';
 import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { Intent } from '@pebble/core/intent';
+import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { CompleteTodoResult } from '@shared/todos/complete-todo-result';
@@ -25,6 +27,7 @@ import type { ExportTodosResult } from '@shared/todos/export-todos-result';
 import type { ImportTodosResult } from '@shared/todos/import-todos-result';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import type { SmartListCounts } from '@shared/todos/smart-list-counts';
+import { SmartListKind } from '@shared/todos/smart-list-kind';
 import type { Todo } from '@shared/todos/todo';
 import type { TodoChanges } from '@shared/todos/todo-changes';
 import type { TodoFileFormat } from '@shared/todos/todo-file-format';
@@ -32,27 +35,36 @@ import type { TodoId } from '@shared/todos/todo-id';
 import type { TodoListId } from '@shared/todos/todo-list-id';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
+import type { TodoSection } from '@shared/todos/todo-section';
+import { firstValueFrom } from 'rxjs';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
 
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 
 import { ImportRemoteDialog } from '../../components/import-remote-dialog/import-remote-dialog';
 import { ListSettingsDialog } from '../../components/list-settings-dialog/list-settings-dialog';
+import { NameDialog } from '../../components/name-dialog/name-dialog';
+import { RenameTagDialog } from '../../components/rename-tag-dialog/rename-tag-dialog';
 import { TodoDetail } from '../../components/todo-detail/todo-detail';
 import { TodoListPane } from '../../components/todo-list-pane/todo-list-pane';
 import { TodoSidebar } from '../../components/todo-sidebar/todo-sidebar';
 import type { ImportRemoteData } from '../../models/import-remote-data';
 import type { ListSettingsData } from '../../models/list-settings-data';
+import type { NameDialogData } from '../../models/name-dialog-data';
+import type { RenameTagData } from '../../models/rename-tag-data';
+import type { SectionMove } from '../../models/section-move';
+import type { TodoArrangement } from '../../models/todo-arrangement';
 import type { ReorderMove } from '../../models/reorder-move';
 import { smartListEntries } from '../../models/smart-list-entries';
 import type { SmartListEntry } from '../../models/smart-list-entry';
 import type { TodoCompletion } from '../../models/todo-completion';
+import type { TodoDrop } from '../../models/todo-drop';
 import { TodosStore } from '../../services/todos-store';
 
 /**
  * The to-dos part: lists on the left, the to-dos showing in the middle, the open to-do on the
  * right. Keyboard: N adds, / searches, ↑↓ (or J K) move, Space completes, ⌥↑↓ reorders, Delete
- * deletes, Esc closes, ⌘1–⌘5 pick the smart lists.
+ * deletes, Esc closes, ⌘1–⌘7 pick the smart lists.
  */
 /** How long the Undo for a deletion is offered before the to-do is deleted. */
 const undoDelay: number = 8000;
@@ -73,6 +85,9 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly today: Signal<string>;
   protected readonly lists: Signal<ReadonlyArray<TodoListSummary>>;
   protected readonly counts: Signal<SmartListCounts>;
+  protected readonly tags: Signal<ReadonlyArray<string>>;
+  protected readonly currentTag: Signal<string | undefined>;
+  protected readonly sections: Signal<ReadonlyArray<TodoSection>>;
   protected readonly selection: Signal<TodoQuery>;
   protected readonly openTodos: Signal<ReadonlyArray<Todo>>;
   protected readonly doneTodos: Signal<ReadonlyArray<Todo>>;
@@ -83,6 +98,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly heading: Signal<string>;
   protected readonly icon: Signal<string>;
   protected readonly emptyText: Signal<string>;
+  protected readonly isToday: Signal<boolean>;
 
   private readonly listPane: Signal<TodoListPane> = viewChild.required(TodoListPane);
   private readonly detail: Signal<TodoDetail | undefined> = viewChild(TodoDetail);
@@ -90,6 +106,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   public constructor(
     private readonly store: TodosStore,
     private readonly dialogs: PebbleDialog,
+    private readonly confirm: PebbleConfirm,
     private readonly toasts: PebbleToasts,
     @Inject(DOCUMENT) private readonly document: Document,
     private readonly route: ActivatedRoute,
@@ -99,6 +116,9 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     this.today = store.today;
     this.lists = store.lists;
     this.counts = store.counts;
+    this.tags = store.tags;
+    this.currentTag = store.currentTag;
+    this.sections = store.sections;
     this.selection = store.selection;
     this.openTodos = store.openTodos;
     this.doneTodos = store.doneTodos;
@@ -106,13 +126,23 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     this.openTodo = store.openTodo;
     this.openTodoId = store.openTodoId;
     this.canReorder = store.canReorder;
-    this.heading = computed<string>(
-      (): string => store.currentList()?.name ?? store.currentSmartList()?.label ?? 'Search',
+    this.heading = computed<string>((): string => {
+      const tag: string | undefined = store.currentTag();
+      return store.currentList()?.name ?? store.currentSmartList()?.label ?? (tag === undefined ? 'Search' : `#${tag}`);
+    });
+    this.icon = computed<string>(
+      (): string =>
+        store.currentList()?.icon ??
+        store.currentSmartList()?.icon ??
+        (store.currentTag() === undefined ? 'search' : 'tag'),
     );
-    this.icon = computed<string>((): string => store.currentList()?.icon ?? store.currentSmartList()?.icon ?? 'search');
+    this.isToday = computed<boolean>((): boolean => store.selection().smartList === SmartListKind.Today);
     this.emptyText = computed<string>((): string => {
       if (store.search().trim() !== '') {
         return 'No to-do matches the search.';
+      }
+      if (store.currentTag() !== undefined) {
+        return 'No open to-do has this tag. Add one above to give it the tag.';
       }
       return store.currentSmartList()?.emptyText ?? 'Add a to-do above.';
     });
@@ -210,6 +240,12 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
     );
   }
 
+  protected async dropTodo(drop: TodoDrop): Promise<void> {
+    await this.attempt('Orbit couldn’t move that to-do.', async (): Promise<void> => {
+      await this.store.drop(drop);
+    });
+  }
+
   protected async reorder(move: ReorderMove): Promise<void> {
     await this.attempt('Orbit couldn’t save the new order.', async (): Promise<void> => {
       await this.store.reorder(move);
@@ -235,6 +271,104 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
         width: '34rem',
       });
     }
+  }
+
+  protected renameTag(): void {
+    const tag: string | undefined = this.store.currentTag();
+    if (tag !== undefined) {
+      this.dialogs.open<boolean, RenameTagData, RenameTagDialog>(RenameTagDialog, {
+        data: { tag, store: this.store },
+        label: 'Rename tag',
+        width: '26rem',
+      });
+    }
+  }
+
+  protected async deleteTag(): Promise<void> {
+    const tag: string | undefined = this.store.currentTag();
+    if (tag === undefined) {
+      return;
+    }
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Delete the tag #${tag}?`,
+      message: 'It comes off every to-do that has it, in every list. The to-dos stay.',
+      confirmLabel: 'Delete tag',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.attempt('Orbit couldn’t delete that tag.', async (): Promise<void> => {
+        await this.store.deleteTag(tag);
+      });
+    }
+  }
+
+  protected async addSection(): Promise<void> {
+    const name: string | undefined = await this.askName({
+      heading: 'New section',
+      label: 'Name',
+      name: '',
+      confirmLabel: 'Add section',
+    });
+    if (name !== undefined) {
+      await this.attempt('Orbit couldn’t add that section.', async (): Promise<void> => {
+        await this.store.addSection(name);
+      });
+    }
+  }
+
+  protected async renameSection(section: TodoSection): Promise<void> {
+    const name: string | undefined = await this.askName({
+      heading: 'Rename section',
+      label: 'Name',
+      name: section.name,
+      confirmLabel: 'Rename',
+    });
+    if (name !== undefined && name !== section.name) {
+      await this.attempt('Orbit couldn’t rename that section.', async (): Promise<void> => {
+        await this.store.renameSection(section.id, name);
+      });
+    }
+  }
+
+  protected async foldSection(section: TodoSection): Promise<void> {
+    await this.attempt('Orbit couldn’t fold that section.', async (): Promise<void> => {
+      await this.store.toggleSection(section);
+    });
+  }
+
+  protected async moveSection(move: SectionMove): Promise<void> {
+    await this.attempt('Orbit couldn’t move that section.', async (): Promise<void> => {
+      await this.store.moveSection(move);
+    });
+  }
+
+  protected async deleteSection(section: TodoSection): Promise<void> {
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Delete the section “${section.name}”?`,
+      message: 'Its to-dos stay in the list, above the other sections.',
+      confirmLabel: 'Delete section',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.attempt('Orbit couldn’t delete that section.', async (): Promise<void> => {
+        await this.store.deleteSection(section.id);
+      });
+    }
+  }
+
+  protected async arrange(arrangement: TodoArrangement): Promise<void> {
+    await this.attempt('Orbit couldn’t save the new order.', async (): Promise<void> => {
+      await this.store.arrange(arrangement);
+    });
+  }
+
+  private async askName(data: NameDialogData): Promise<string | undefined> {
+    const ref: DialogRef<string, NameDialog> = this.dialogs.open<string, NameDialogData, NameDialog>(NameDialog, {
+      data,
+      label: data.heading,
+      width: '26rem',
+    });
+    return firstValueFrom(ref.closed);
   }
 
   protected importService(): void {
@@ -350,7 +484,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       this.handled(event, (): void => {
         this.listPane().focusSearch();
       });
-    } else if (/^[1-5]$/.test(key)) {
+    } else if (/^[1-7]$/.test(key)) {
       const entry: SmartListEntry | undefined = smartListEntries[Number(key) - 1];
       if (entry !== undefined) {
         this.handled(event, (): void => {

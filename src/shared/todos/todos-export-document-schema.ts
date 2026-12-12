@@ -2,6 +2,7 @@ import { z, type ZodType } from 'zod';
 
 import { todoListSchema } from './todo-list-schema';
 import { todoSchema } from './todo-schema';
+import { todoSectionSchema } from './todo-section-schema';
 import type { TodosExportDocument } from './todos-export-document';
 
 /**
@@ -11,5 +12,11 @@ export const todosExportDocumentSchema: ZodType<TodosExportDocument> = z.strictO
   format: z.literal('orbit-todos'),
   version: z.literal(1),
   exportedAt: z.iso.datetime({ offset: true }),
-  lists: z.array(z.strictObject({ list: todoListSchema, todos: z.array(todoSchema) })),
+  lists: z.array(
+    z.strictObject({
+      list: todoListSchema,
+      sections: z.array(todoSectionSchema).optional(),
+      todos: z.array(todoSchema),
+    }),
+  ),
 });

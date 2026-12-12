@@ -10,9 +10,9 @@ import { Weekday } from '@shared/calendar/time/weekday';
 import { weekdayOf } from '@shared/calendar/time/weekday-of';
 
 import { RepeatChoice } from './repeat-choice';
-import type { RepeatEnd } from './repeat-end';
-import { RepeatEndChoice } from './repeat-end-choice';
-import { weekdayOrdinal } from './rule-for-repeat';
+import type { RepeatEnd } from '../../../../shared/ui/repeat-builder/repeat-end';
+import { RepeatEndChoice } from '../../../../shared/ui/repeat-builder/repeat-end-choice';
+import { weekdayOrdinal } from '@shared/calendar/time/weekday-ordinal';
 
 const working: ReadonlyArray<Weekday> = [
   Weekday.Monday,

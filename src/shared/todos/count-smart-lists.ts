@@ -14,9 +14,11 @@ export function countSmartLists(todos: ReadonlyArray<Todo>, today: string): Smar
     todos.filter((todo: Todo): boolean => matchesSmartList(todo, kind, today)).length;
   return {
     [SmartListKind.Today]: count(SmartListKind.Today),
+    [SmartListKind.Overdue]: count(SmartListKind.Overdue),
     [SmartListKind.Upcoming]: count(SmartListKind.Upcoming),
     [SmartListKind.Flagged]: count(SmartListKind.Flagged),
     [SmartListKind.Completed]: count(SmartListKind.Completed),
+    [SmartListKind.Anytime]: count(SmartListKind.Anytime),
     [SmartListKind.All]: count(SmartListKind.All),
   };
 }

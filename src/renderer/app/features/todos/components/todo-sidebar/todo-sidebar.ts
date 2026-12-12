@@ -21,17 +21,22 @@ import { MenuTrigger } from '@pebble/components/menu-trigger/menu-trigger';
 import { NavItem } from '@pebble/components/nav-item/nav-item';
 import { TextField } from '@pebble/components/text-field/text-field';
 import type { SmartListCounts } from '@shared/todos/smart-list-counts';
+import type { SmartListKind } from '@shared/todos/smart-list-kind';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoQuery } from '@shared/todos/todo-query';
 
 import { smartListEntries } from '../../models/smart-list-entries';
 import type { SmartListEntry } from '../../models/smart-list-entry';
+import { dropSmartLists } from '../../utils/drop-smart-lists';
+import { todoDropKey } from '../../utils/todo-drop-key';
 import type { NewListControls } from './new-list-controls';
 
 /**
  * The to-dos part's sidebar: the smart lists and the user's lists with their open counts, a field
- * to add a list, and import and export.
+ * to add a list, the tags in use (each showing its to-dos), and import and export. A to-do dragged
+ * from the list pane drops onto a list (moving it), Today (due today) or Flagged: those entries
+ * carry a `data-todo-drop` key the pane reads where the drag ends.
  */
 @Component({
   selector: 'app-todo-sidebar',
@@ -55,6 +60,8 @@ export class TodoSidebar {
   public readonly lists: InputSignal<ReadonlyArray<TodoListSummary>> = input.required<ReadonlyArray<TodoListSummary>>();
   public readonly counts: InputSignal<SmartListCounts> = input.required<SmartListCounts>();
   public readonly selection: InputSignal<TodoQuery> = input.required<TodoQuery>();
+  /** Every tag on an open to-do, in order. */
+  public readonly tags: InputSignal<ReadonlyArray<string>> = input<ReadonlyArray<string>>([]);
   public readonly selected: OutputEmitterRef<TodoQuery> = output<TodoQuery>();
   public readonly listCreated: OutputEmitterRef<string> = output<string>();
   public readonly importFile: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
@@ -70,6 +77,22 @@ export class TodoSidebar {
 
   public constructor(formBuilder: NonNullableFormBuilder) {
     this.form = formBuilder.group<NewListControls>({ name: formBuilder.control<string>('') });
+  }
+
+  protected dropKeyOf(target: TodoQuery): string {
+    return todoDropKey(target);
+  }
+
+  protected smartTarget(kind: SmartListKind): TodoQuery {
+    return { smartList: kind };
+  }
+
+  protected listTarget(list: TodoListSummary): TodoQuery {
+    return { listId: list.id };
+  }
+
+  protected takesDrops(kind: SmartListKind): boolean {
+    return dropSmartLists.has(kind);
   }
 
   protected startAdding(): void {

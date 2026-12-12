@@ -1,0 +1,21 @@
+<pebble-dialog heading="Rename tag" (closeRequested)="close()">
+  <form class="rename" [formGroup]="form" (ngSubmit)="save()">
+    <p class="rename__text">Every to-do tagged #{{ tag }} gets the new name, in every list.</p>
+    <pebble-text-field label="Name" formControlName="name" data-testid="tag-name" />
+    @if (error(); as message) {
+      <pebble-notice [intent]="danger">{{ message }}</pebble-notice>
+    }
+  </form>
+  <button type="button" pebble-button pebbleDialogActions (click)="close()">Cancel</button>
+  <button
+    type="button"
+    pebble-button
+    pebbleDialogActions
+    [variant]="primary"
+    [disabled]="isBusy()"
+    data-testid="tag-rename-confirm"
+    (click)="save()"
+  >
+    Rename
+  </button>
+</pebble-dialog>
