@@ -11,5 +11,6 @@ export const noteTemplateSchema: ZodType<NoteTemplate> = z.object({
   title: z.string(),
   body: z.string(),
   tags: z.array(z.string()),
+  isDaily: z.boolean(),
   updatedAt: z.string(),
 });

@@ -612,7 +612,9 @@ folder); export notebooks, everything, or one note as Markdown, HTML or PDF, and
 laid out from the exported HTML page in a hidden window that runs no script, `ElectronNotePrinter`).
 Templates (migration 503, `NoteTemplates`) start a note from a saved shape (meeting notes and a
 daily log come with Orbit), with `{{date}}`, `{{today}}` and `{{time}}` filled in on this computer's
-clock; any note can be saved as one, replacing a template of the same name. Explicit saves post `notes.note-saved`.
+clock; any note can be saved as one, replacing a template of the same name. The daily note (File › Today’s Note, ⇧⌘D, or Today in the
+sidebar; migration 504, `DailyNotes`) is one note a day by this computer's clock, made the first
+time from the template chosen for it (the Daily log at first) and the same note after. Explicit saves post `notes.note-saved`.
 
 ## Backups
 
@@ -695,6 +697,7 @@ and Linux).
 | ⌃1–⌃6, ⌥⌘L | Go to Browser, Mail, Calendar, To-dos, Notes, Assistant; Downloads |
 | ⌥⌘N | New message |
 | ⌃⌥Space (any app; Settings › To-dos) | Quick add a to-do |
+| ⇧⌘D | Today’s note (made from its template the first time each day) |
 | ⇧⌘M | Switch between the browser and the docked apps |
 | ⌥⌘I, ⌥⇧⌘I | Developer tools for the page, for Orbit (unpackaged only) |
 

@@ -1,3 +1,5 @@
+import { localDayOf } from './local-day-of';
+
 const placeholder: RegExp = /\{\{\s*(date|today|time)\s*\}\}/gi;
 
 /**
@@ -14,7 +16,7 @@ export function fillTemplate(text: string, now: Date, locale?: string): string {
   return text.replace(placeholder, (_whole: string, name: string): string => {
     switch (name.toLowerCase()) {
       case 'date':
-        return `${String(now.getFullYear())}-${twoDigits(now.getMonth() + 1)}-${twoDigits(now.getDate())}`;
+        return localDayOf(now);
       case 'time':
         return `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}`;
       default:

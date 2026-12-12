@@ -296,6 +296,22 @@ export class NotesStore {
     await this.loadTemplates();
   }
 
+  /** Opens today's daily note, made from its template if there is none yet. */
+  public async openToday(): Promise<void> {
+    await this.leave();
+    const note: Note = await this.bridge.notes.openDailyNote();
+    if (this.openNote()?.id !== note.id) {
+      this.show(note);
+    }
+    await this.refresh();
+  }
+
+  /** Makes daily notes from this template from now on, or from none. */
+  public async setDailyTemplate(id: number | undefined): Promise<void> {
+    await this.bridge.notes.setDailyTemplate({ id });
+    await this.loadTemplates();
+  }
+
   public async deleteTemplate(id: number): Promise<void> {
     await this.bridge.notes.deleteTemplate({ id });
     await this.loadTemplates();

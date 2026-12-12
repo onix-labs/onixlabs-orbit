@@ -16,6 +16,9 @@
             (activated)="choose(template.id)"
           >
             {{ template.name }}
+            @if (template.isDaily) {
+              <span pebbleListTrailing>Daily note</span>
+            }
           </pebble-list-item>
         }
       </pebble-list>
@@ -28,6 +31,15 @@
           </p>
           <div class="sheet__actions">
             <button type="button" pebble-button [variant]="primary" (click)="use(template)">New note from it</button>
+            @if (template.isDaily) {
+              <button type="button" pebble-button data-testid="daily-template" (click)="setDaily(undefined)">
+                Stop using for the daily note
+              </button>
+            } @else {
+              <button type="button" pebble-button data-testid="daily-template" (click)="setDaily(template.id)">
+                Use for the daily note
+              </button>
+            }
             <button
               type="button"
               pebble-button

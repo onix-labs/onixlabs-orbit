@@ -21,8 +21,9 @@ import { NotesStore } from '../../services/notes-store';
 import { MarkdownPreview } from '../markdown-preview/markdown-preview';
 
 /**
- * The note templates in a side sheet: read each, start a note from it, or delete it. A template is
- * changed by starting a note from it, editing that and saving it again under the same name.
+ * The note templates in a side sheet: read each, start a note from it, choose the one the daily
+ * note is made from, or delete it. A template is changed by starting a note from it, editing that
+ * and saving it again under the same name.
  */
 @Component({
   selector: 'app-template-sheet',
@@ -59,6 +60,10 @@ export class TemplateSheet {
   protected async use(template: NoteTemplate): Promise<void> {
     this.open.set(false);
     await this.store.createFromTemplate(template.id);
+  }
+
+  protected async setDaily(id: number | undefined): Promise<void> {
+    await this.store.setDailyTemplate(id);
   }
 
   protected async remove(template: NoteTemplate): Promise<void> {

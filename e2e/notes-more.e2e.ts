@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
-// Notes beyond writing (#72): a note saved as a PDF, and templates.
+// Notes beyond writing (#72): a note saved as a PDF, templates, and the daily note.
 
 test('saves a note as a PDF', async (): Promise<void> => {
   const folder: string = await mkdtemp(join(tmpdir(), 'orbit-notes-pdf-'));
@@ -50,6 +50,23 @@ test('starts a note from a template, and keeps a note as a template', async (): 
     await orbit.window.getByTestId('new-from-template').click();
     await orbit.window.getByTestId('template-Review').click();
     await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Weekly review\n\n## Wins\n\n## Next week\n');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('opens today’s note from the menu, made once from the daily log', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await new OrbitUi(orbit).chooseMenuItem('File', 'Today’s Note');
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue(/^# \w+.* \d{4}\n\n## Plan/);
+    await orbit.window.getByTestId('note-body').fill('# Today\n\nWrote the release notes');
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+
+    await orbit.window.getByTestId('new-note').click();
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue('');
+    await orbit.window.getByTestId('todays-note').click();
+    await expect(orbit.window.getByTestId('note-body')).toHaveValue('# Today\n\nWrote the release notes');
   } finally {
     await orbit.dispose();
   }

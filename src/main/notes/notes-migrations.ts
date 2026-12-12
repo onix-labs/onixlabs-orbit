@@ -44,6 +44,8 @@ function sqlText(text: string): string {
  *   links attached, and the text `[[Title]]` in each linking note is brought up to date.
  * - `notes_templates` holds the shapes new notes can start from, unique by name regardless of case
  *   (`name_key`), with `{{date}}`, `{{today}}` and `{{time}}` filled in when a note is made.
+ * - `notes_daily` is each day's daily note, by the day on this computer's clock (2026-12-12), made
+ *   from the one template marked `is_daily` (or a plain dated note when none is).
  */
 export const notesMigrations: ReadonlyArray<Migration> = [
   {
@@ -150,6 +152,15 @@ export const notesMigrations: ReadonlyArray<Migration> = [
       `INSERT INTO notes_templates (name, name_key, title, body, tags, created_at, updated_at) VALUES
         ('Meeting notes', 'meeting notes', '', ${sqlText(meetingNotes)}, '["meeting"]', ${sqlNow}, ${sqlNow}),
         ('Daily log', 'daily log', '', ${sqlText(dailyLog)}, '["daily"]', ${sqlNow}, ${sqlNow})`,
+    ],
+  },
+  {
+    version: 504,
+    description: 'Notes: the daily note, made each day from the template chosen for it',
+    statements: [
+      'ALTER TABLE notes_templates ADD COLUMN is_daily INTEGER NOT NULL DEFAULT 0',
+      "UPDATE notes_templates SET is_daily = 1 WHERE name_key = 'daily log'",
+      'CREATE TABLE notes_daily (day TEXT PRIMARY KEY, note_id TEXT NOT NULL)',
     ],
   },
 ];

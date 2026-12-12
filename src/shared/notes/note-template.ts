@@ -8,5 +8,7 @@ export interface NoteTemplate {
   readonly title: string;
   readonly body: string;
   readonly tags: ReadonlyArray<string>;
+  /** Whether the daily note is made from this one; at most one template is. */
+  readonly isDaily: boolean;
   readonly updatedAt: string;
 }

@@ -71,6 +71,8 @@ export enum IpcChannel {
   NotesSaveTemplate = 'notes:save-template',
   NotesDeleteTemplate = 'notes:delete-template',
   NotesCreateFromTemplate = 'notes:create-from-template',
+  NotesOpenDailyNote = 'notes:open-daily-note',
+  NotesSetDailyTemplate = 'notes:set-daily-template',
   NotesChanged = 'notes:changed',
   NotesGetMirror = 'notes:get-mirror',
   NotesChooseMirrorFolder = 'notes:choose-mirror-folder',

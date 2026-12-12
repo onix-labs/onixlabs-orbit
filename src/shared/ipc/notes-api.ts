@@ -10,6 +10,7 @@ import type { AttachmentData } from '../notes/attachment-data';
 import type { AttachmentRequest } from '../notes/attachment-request';
 import type { CreateFromTemplateRequest } from '../notes/create-from-template-request';
 import type { CreateNoteRequest } from '../notes/create-note-request';
+import type { DailyTemplateRequest } from '../notes/daily-template-request';
 import type { CreateNotebookRequest } from '../notes/create-notebook-request';
 import type { ExportNoteRequest } from '../notes/export-note-request';
 import type { ExportNotesRequest } from '../notes/export-notes-request';
@@ -75,6 +76,9 @@ export interface NotesApi {
   saveTemplate(request: SaveTemplateRequest): Promise<NoteTemplate>;
   deleteTemplate(request: TemplateRequest): Promise<boolean>;
   createFromTemplate(request: CreateFromTemplateRequest): Promise<Note>;
+  /** Today's daily note, made from its template if there is none yet. */
+  openDailyNote(): Promise<Note>;
+  setDailyTemplate(request: DailyTemplateRequest): Promise<boolean>;
   onChanged(listener: NotesChangedListener): Unsubscribe;
   /** The plain-file copy of the notes kept in a folder the user chooses. */
   getMirror(): Promise<NotesMirrorStatus>;

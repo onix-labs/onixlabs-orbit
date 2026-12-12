@@ -116,6 +116,10 @@ export class NotesSidebar implements OnInit {
     await this.store.create();
   }
 
+  protected async openToday(): Promise<void> {
+    await this.store.openToday();
+  }
+
   protected async createFromTemplate(id: number): Promise<void> {
     await this.store.createFromTemplate(id);
   }

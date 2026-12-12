@@ -26,6 +26,9 @@ import { createFromTemplateContract } from '@shared/ipc/contracts/create-from-te
 import { deleteTemplateContract } from '@shared/ipc/contracts/delete-template-contract';
 import { listTemplatesContract } from '@shared/ipc/contracts/list-templates-contract';
 import { saveTemplateContract } from '@shared/ipc/contracts/save-template-contract';
+import { openDailyNoteContract } from '@shared/ipc/contracts/open-daily-note-contract';
+import { setDailyTemplateContract } from '@shared/ipc/contracts/set-daily-template-contract';
+import type { DailyTemplateRequest } from '@shared/notes/daily-template-request';
 import type { CreateFromTemplateRequest } from '@shared/notes/create-from-template-request';
 import type { NoteTemplate } from '@shared/notes/note-template';
 import type { SaveTemplateRequest } from '@shared/notes/save-template-request';
@@ -131,6 +134,8 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
   const saveTemplate: Invoker<SaveTemplateRequest, NoteTemplate> = createInvoker(port, saveTemplateContract);
   const deleteTemplate: Invoker<TemplateRequest, boolean> = createInvoker(port, deleteTemplateContract);
   const createFromTemplate: Invoker<CreateFromTemplateRequest, Note> = createInvoker(port, createFromTemplateContract);
+  const openDailyNote: Invoker<undefined, Note> = createInvoker(port, openDailyNoteContract);
+  const setDailyTemplate: Invoker<DailyTemplateRequest, boolean> = createInvoker(port, setDailyTemplateContract);
   const onNotesChanged: Subscriber<NotesChanged> = createSubscriber(port, notesChangedContract);
   const getMirror: Invoker<undefined, NotesMirrorStatus> = createInvoker(port, getNotesMirrorContract);
   const chooseMirrorFolder: Invoker<undefined, NotesMirrorStatus> = createInvoker(
@@ -185,6 +190,8 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     saveTemplate: async (request: SaveTemplateRequest): Promise<NoteTemplate> => saveTemplate(request),
     deleteTemplate: async (request: TemplateRequest): Promise<boolean> => deleteTemplate(request),
     createFromTemplate: async (request: CreateFromTemplateRequest): Promise<Note> => createFromTemplate(request),
+    openDailyNote: async (): Promise<Note> => openDailyNote(undefined),
+    setDailyTemplate: async (request: DailyTemplateRequest): Promise<boolean> => setDailyTemplate(request),
     onChanged: (listener: NotesChangedListener): Unsubscribe => onNotesChanged(listener),
     getMirror: async (): Promise<NotesMirrorStatus> => getMirror(undefined),
     chooseMirrorFolder: async (): Promise<NotesMirrorStatus> => chooseMirrorFolder(undefined),

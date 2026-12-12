@@ -77,6 +77,16 @@
       <button
         type="button"
         pebble-nav-item
+        icon="sun-horizon"
+        data-testid="todays-note"
+        pebbleTooltip="Today’s note (⇧⌘D)"
+        (click)="openToday()"
+      >
+        Today
+      </button>
+      <button
+        type="button"
+        pebble-nav-item
         icon="notes"
         data-testid="scope-all"
         [active]="isScope(scopes.All)"

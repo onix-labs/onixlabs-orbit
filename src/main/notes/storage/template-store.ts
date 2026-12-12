@@ -6,7 +6,7 @@ import type { SqliteRow } from '../../storage/sqlite-row';
 import { StorageError } from '../../storage/storage-error';
 import type { NotesRowMapper } from './notes-row-mapper';
 
-const columns: string = 'id, name, title, body, tags, updated_at';
+const columns: string = 'id, name, title, body, tags, is_daily, updated_at';
 
 /**
  * The note templates. Names are unique regardless of case, so saving under a name already used
@@ -74,6 +74,24 @@ export class TemplateStore {
     return found;
   }
 
+  /** The template the daily note is made from, if one is chosen. */
+  public async daily(): Promise<NoteTemplate | undefined> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT ${columns} FROM notes_templates WHERE is_daily = 1 LIMIT 1`,
+      [],
+    );
+    const row: SqliteRow | undefined = rows[0];
+    return row === undefined ? undefined : this.templateOf(row);
+  }
+
+  /** Makes the daily note from this template from now on, or from none. */
+  public async setDaily(id: number | undefined): Promise<void> {
+    await this.database.transaction([
+      { sql: 'UPDATE notes_templates SET is_daily = 0 WHERE is_daily = 1', parameters: [] },
+      ...(id === undefined ? [] : [{ sql: 'UPDATE notes_templates SET is_daily = 1 WHERE id = ?', parameters: [id] }]),
+    ]);
+  }
+
   private templateOf(row: SqliteRow): NoteTemplate {
     const parsed: unknown = JSON.parse(this.rows.text(row, 'tags'));
     return {
@@ -82,6 +100,7 @@ export class TemplateStore {
       title: this.rows.text(row, 'title'),
       body: this.rows.text(row, 'body'),
       tags: Array.isArray(parsed) ? parsed.filter((tag: unknown): tag is string => typeof tag === 'string') : [],
+      isDaily: this.rows.number(row, 'is_daily') !== 0,
       updatedAt: this.rows.text(row, 'updated_at'),
     };
   }
