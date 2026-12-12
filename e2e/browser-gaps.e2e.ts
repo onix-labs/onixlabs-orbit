@@ -89,13 +89,25 @@ test('checks spelling in the languages chosen in Settings, else the system’s',
     const useSystem: Locator = orbit.window.getByTestId('spelling-use-system');
     await expect(useSystem.getByRole('switch')).toBeChecked();
 
+    // A language this build of Electron has that the system's choice didn't take.
+    const before: ReadonlyArray<string> = await browserLanguages();
+    const other: string =
+      (
+        await orbit.application.evaluate(({ session }): ReadonlyArray<string> =>
+          session
+            .fromPartition('persist:browser')
+            .availableSpellCheckerLanguages.filter((language: string): boolean => language.startsWith('fr')),
+        )
+      ).find((language: string): boolean => !before.includes(language)) ?? '';
+    expect(other).not.toBe('');
+
     await useSystem.click();
-    await orbit.window.getByTestId('spelling-language-fr').click();
-    await expect.poll(browserLanguages).toContain('fr');
+    await orbit.window.getByTestId(`spelling-language-${other}`).click();
+    await expect.poll(browserLanguages).toContain(other);
 
     await useSystem.click();
     await expect(useSystem.getByRole('switch')).toBeChecked();
-    await expect.poll(browserLanguages).not.toContain('fr');
+    await expect.poll(browserLanguages).not.toContain(other);
   } finally {
     await orbit.dispose();
   }

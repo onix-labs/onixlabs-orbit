@@ -447,7 +447,7 @@ export class BrowserModule extends FeatureModule {
     // browser's, private windows' and docked apps'.
     const spelling: SpellCheckLanguages = new SpellCheckLanguages(
       (): ReadonlyArray<string> => preferences.preferences.spellCheckLanguages,
-      (): ReadonlyArray<string> => app.getPreferredSystemLanguages(),
+      (): ReadonlyArray<string> => [...app.getPreferredSystemLanguages(), app.getLocale()],
       process.platform === 'darwin',
       context.logger,
     );

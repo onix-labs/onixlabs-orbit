@@ -34,6 +34,23 @@ describe('SpellCheckLanguages', (): void => {
     expect(session.languages).toEqual(['fr']);
   });
 
+  it('takes back a choice when the system’s languages have no checker', (): void => {
+    let chosen: ReadonlyArray<string> = ['fr'];
+    const languages: SpellCheckLanguages = new SpellCheckLanguages(
+      (): ReadonlyArray<string> => chosen,
+      (): ReadonlyArray<string> => ['ja-JP'],
+      false,
+      createSilentLogger(),
+    );
+    const session: FakeSession = new FakeSession();
+    languages.add(session);
+
+    chosen = [];
+    languages.apply();
+
+    expect(session.languages).toEqual([]);
+  });
+
   it('sets nothing where the system’s own checker picks the languages', (): void => {
     const languages: SpellCheckLanguages = new SpellCheckLanguages(
       (): ReadonlyArray<string> => ['fr'],

@@ -64,6 +64,17 @@ describe('SpellingSettings', (): void => {
     expect(input('spelling-use-system').checked).toBe(true);
   });
 
+  it('shows the list when the system’s languages match none Orbit has', async (): Promise<void> => {
+    bridge.browser.spellCheckOptions = { ...bridge.browser.spellCheckOptions, system: [] };
+    await start();
+
+    await click('spelling-use-system');
+    expect(input('spelling-use-system').checked).toBe(false);
+    await click('spelling-language-fr');
+
+    expect(bridge.browser.preferences.spellCheckLanguages).toEqual(['fr']);
+  });
+
   it('says where to choose them when the system’s own checker picks them', async (): Promise<void> => {
     bridge.browser.spellCheckOptions = { ...bridge.browser.spellCheckOptions, usesSystemChecker: true };
 

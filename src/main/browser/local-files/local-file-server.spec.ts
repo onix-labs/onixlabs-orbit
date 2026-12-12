@@ -41,6 +41,13 @@ describe('LocalFileServer', (): void => {
     expect((await fetchFrom(server, 'file:///site/picture.png')).status).toBe(200);
   });
 
+  it('forbids the page to fetch anything, so it can show the files beside it but not read them', async (): Promise<void> => {
+    const policy: string =
+      (await fetchFrom(server, 'file:///site/index.html')).headers.get('Content-Security-Policy') ?? '';
+    expect(policy).toContain("connect-src 'none'");
+    expect(policy).toContain('img-src file:');
+  });
+
   it('refuses files it wasn’t given, and a link beside the page to one', async (): Promise<void> => {
     expect((await fetchFrom(server, 'file:///home/ada/secret.txt')).status).toBe(403);
     expect((await fetchFrom(server, 'file:///site/escape.txt')).status).toBe(403);

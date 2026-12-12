@@ -396,8 +396,10 @@ window reports.
   file loading is never used there: it serves only an opened file and the files in its folder and
   below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
   never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
-  following symbolic links. Chromium gives each file page an origin of its own, so the page can
-  show the files beside it but not read them (`fetch` and frames are cross-origin). Its links to the
+  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
+  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
+  (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
   pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
   pages (`app:`) have no handler in a browser session, so a file page can't reach them. File tabs
   aren't recorded in history and aren't kept for the next start.

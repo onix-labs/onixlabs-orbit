@@ -12,6 +12,8 @@ import { systemSpellCheckLanguages } from './system-spell-check-languages';
  */
 export class SpellCheckLanguages {
   private readonly sessions: Set<WeakRef<SpellCheckSession>> = new Set<WeakRef<SpellCheckSession>>();
+  // The sessions Orbit has set languages on.
+  private readonly changed: WeakSet<SpellCheckSession> = new WeakSet<SpellCheckSession>();
 
   /**
    * @param chosen The languages the user chose, read each time they apply.
@@ -74,11 +76,13 @@ export class SpellCheckLanguages {
       this.preferred(),
       session.availableSpellCheckerLanguages,
     );
-    if (languages.length === 0) {
+    // With none to use, Electron's own choice stands, unless Orbit set others before: those go.
+    if (languages.length === 0 && !this.changed.has(session)) {
       return;
     }
     try {
       session.setSpellCheckerLanguages([...languages]);
+      this.changed.add(session);
     } catch (error: unknown) {
       this.logger.warn('browser', 'Could not set the spell-check languages.', error);
     }

@@ -35,7 +35,9 @@ export class SpellingSettings implements OnInit {
     undefined,
   );
   protected readonly chosen: WritableSignal<ReadonlyArray<string>> = signal<ReadonlyArray<string>>([]);
-  protected readonly usesSystem: Signal<boolean> = computed<boolean>((): boolean => this.chosen().length === 0);
+  protected readonly usesSystem: Signal<boolean> = computed<boolean>(
+    (): boolean => this.chosen().length === 0 && !this.isPicking(),
+  );
   protected readonly systemNames: Signal<string> = computed<string>((): string => {
     const system: ReadonlyArray<string> = this.options()?.system ?? [];
     return system.length === 0
@@ -53,6 +55,9 @@ export class SpellingSettings implements OnInit {
       }));
     },
   );
+  // The list shows while the user picks, even before the first tick (when the system's languages
+  // match none Orbit has, there is nothing to start from).
+  private readonly isPicking: WritableSignal<boolean> = signal<boolean>(false);
 
   public constructor(private readonly bridge: OrbitBridge) {}
 
@@ -62,12 +67,16 @@ export class SpellingSettings implements OnInit {
 
   protected async setUsesSystem(isOn: boolean): Promise<void> {
     // Turning the system's off starts from the system's, so the list shows what was in use.
+    this.isPicking.set(!isOn);
     await this.save(isOn ? [] : (this.options()?.system.slice(0, mostChosen) ?? []));
   }
 
   protected async setChosen(language: string, isChosen: boolean): Promise<void> {
     const others: ReadonlyArray<string> = this.chosen().filter((each: string): boolean => each !== language);
-    await this.save(isChosen ? [...others, language].slice(0, mostChosen) : others);
+    const languages: ReadonlyArray<string> = isChosen ? [...others, language].slice(0, mostChosen) : others;
+    // Unticking the last goes back to the system's.
+    this.isPicking.set(languages.length > 0);
+    await this.save(languages);
   }
 
   private async save(languages: ReadonlyArray<string>): Promise<void> {
