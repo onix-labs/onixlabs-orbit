@@ -34,7 +34,8 @@ export class BrowserSessionSetup {
     private readonly logger: AppLogger,
     private readonly preferences: () => BrowserPreferences,
     private readonly blocker: ContentBlocker,
-    private readonly onBlocked: (contentsId: number) => void,
+    /** Counts a blocked request for its page, with the page that sent it (its referrer, when it has one). */
+    private readonly onBlocked: (contentsId: number, referrer: string) => void,
     private readonly onDevicesInUse: (contentsId: number) => void,
     private readonly cookies: CookiePolicy,
     /** Hands a page allowed the location the Mac's own; without it, location is refused. */
@@ -167,7 +168,7 @@ export class BrowserSessionSetup {
         callback({ cancel: block });
         // What the page before sends as it is left is blocked too, but isn't this page's to count.
         if (block && page.isShowing && details.webContentsId !== undefined) {
-          this.onBlocked(details.webContentsId);
+          this.onBlocked(details.webContentsId, details.referrer);
         }
       },
     );

@@ -362,6 +362,10 @@ export class ElectronPageView extends PageView {
       });
   }
 
+  public override arrivingUrl(): string | undefined {
+    return this.arriving.url;
+  }
+
   public observe(observer: PageViewObserver): void {
     this.observer = observer;
   }

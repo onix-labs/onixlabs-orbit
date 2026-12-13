@@ -17,6 +17,8 @@ export class FakePageView extends PageView {
   public isMuted: boolean = false;
   public zoomFactor: number = 1;
   public observer: PageViewObserver | undefined = undefined;
+  /** Where the page is on its way to, as a test sets it. */
+  public arriving: string | undefined = undefined;
 
   public constructor(public readonly contentsId: number) {
     super();
@@ -24,6 +26,10 @@ export class FakePageView extends PageView {
 
   public load(url: string): void {
     this.loaded.push(url);
+  }
+
+  public override arrivingUrl(): string | undefined {
+    return this.arriving;
   }
 
   public goBack(): void {

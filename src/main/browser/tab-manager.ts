@@ -16,6 +16,7 @@ import type { WindowLock } from '@shared/browser/window-lock';
 import type { ClosedTab } from './closed-tab';
 import type { FoundInPage } from './found-in-page';
 import { hostOf } from './host-of';
+import { isForPageArriving } from './is-for-page-arriving';
 import { isLocalPageUrl } from './is-local-page-url';
 import { isTabUrl } from './is-tab-url';
 import { isWebUrl } from './is-web-url';
@@ -1009,13 +1010,17 @@ export class TabManager extends PageReports {
 
   /**
    * Counts a request the blocker stopped for a tab's page, for the shield by the address bar. The
-   * window hears of the count a moment later, once for a burst of them.
+   * window hears of the count a moment later, once for a burst of them. While the tab is on its way
+   * to a new page, the count is that page's: what is blocked counts when the new page's site asked
+   * for it (its first requests can come before the tab hears it has arrived), and what the page
+   * being left sends meanwhile doesn't.
    * @param contentsId The page.
+   * @param referrer The address of the page that asked, as the request says (empty when it doesn't).
    */
-  public pageBlocked(contentsId: number): void {
+  public pageBlocked(contentsId: number, referrer: string): void {
     const id: TabId | undefined = this.tabForContents(contentsId);
     const entry: TabEntry | undefined = id === undefined ? undefined : this.tabs.get(id);
-    if (entry === undefined) {
+    if (entry === undefined || !isForPageArriving(entry.view.arrivingUrl(), referrer)) {
       return;
     }
     entry.state = { ...entry.state, blockedCount: entry.state.blockedCount + 1 };
@@ -1057,11 +1062,6 @@ export class TabManager extends PageReports {
   }
 
   public pageNavigated(entry: TabEntry, url: string): void {
-    // What the page before sent while this one loaded isn't this page's to count. Nothing of this
-    // page's is lost: it can only ask for something once it is in place, which is now.
-    if (entry.state.blockedCount !== 0) {
-      entry.state = { ...entry.state, blockedCount: 0 };
-    }
     if (entry.state.internalPage === undefined) {
       this.applyZoom(entry, url);
       // Kept in the history now, not once it has loaded: the user may leave a slow page before that.
