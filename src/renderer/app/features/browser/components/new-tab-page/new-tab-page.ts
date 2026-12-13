@@ -51,8 +51,12 @@ export class NewTabPage {
 
   public constructor(formBuilder: NonNullableFormBuilder) {
     this.form = formBuilder.group<SearchFormControls>({ query: formBuilder.control<string>('') });
+    // The search box takes the keyboard, unless the user is already typing somewhere: they may have
+    // gone to the address bar while the tab opened, and their next keys belong there.
     afterNextRender((): void => {
-      this.field()?.nativeElement.focus();
+      if (!isTypingIn(document.activeElement)) {
+        this.field()?.nativeElement.focus();
+      }
     });
   }
 
@@ -70,4 +74,13 @@ export class NewTabPage {
       return '';
     }
   }
+}
+
+// Whether an element is somewhere the user types: a text field, a text area or editable content.
+function isTypingIn(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  );
 }

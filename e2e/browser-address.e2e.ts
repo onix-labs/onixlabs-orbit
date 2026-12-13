@@ -18,6 +18,8 @@ test('fills in a site the user has been to as they type, and goes there on Retur
     await ui.go(site.url('/a'));
     await expect(tab(orbit, 'Page A')).toHaveCount(1);
     await orbit.window.getByTestId('new-tab').click();
+    // As a person would, types once the new tab shows: before then the address bar is the last tab's.
+    await expect(orbit.window.getByTestId('new-tab-page')).toBeVisible();
     const address: Locator = orbit.window.getByTestId('address');
     await address.pressSequentially('127.0');
     const host: string = new URL(site.origin).host;
@@ -27,6 +29,7 @@ test('fills in a site the user has been to as they type, and goes there on Retur
 
     // Backspace takes the filled-in part away rather than fighting the user.
     await orbit.window.getByTestId('new-tab').click();
+    await expect(orbit.window.getByTestId('new-tab-page')).toBeVisible();
     await address.pressSequentially('127.0');
     await expect(address).toHaveValue(host);
     await address.press('Backspace');
