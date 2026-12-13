@@ -1,5 +1,6 @@
 <label class="field__label" [class.cdk-visually-hidden]="hideLabel()" [for]="inputId">{{ label() }}</label>
 <textarea
+  #field
   class="field__input"
   [class.field__input--auto-grow]="autoGrow()"
   [id]="inputId"

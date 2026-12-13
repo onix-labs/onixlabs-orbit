@@ -2,6 +2,8 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { hostElement } from '../../../testing/host-element';
+
 import { TextAreaHarness } from './testing/text-area-harness';
 import { TextArea } from './text-area';
 
@@ -31,6 +33,19 @@ describe('TextArea', (): void => {
   it('shows the value a form writes', async (): Promise<void> => {
     fixture.componentInstance.writeValue('Line one');
     expect(await harness.getValue()).toBe('Line one');
+  });
+
+  it('empties when the form clears what was typed before the screen caught up', (): void => {
+    fixture.detectChanges();
+    const textArea: HTMLTextAreaElement | null = hostElement(fixture).querySelector('textarea');
+    if (textArea === null) {
+      throw new Error('No text area.');
+    }
+    textArea.value = 'Line one';
+    textArea.dispatchEvent(new Event('input'));
+    fixture.componentInstance.writeValue('');
+    fixture.detectChanges();
+    expect(textArea.value).toBe('');
   });
 
   it('grows with its text when asked to', async (): Promise<void> => {

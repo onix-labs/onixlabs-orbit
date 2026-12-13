@@ -44,7 +44,13 @@ export class PebbleDialog {
     config.backdropClass = 'pebble-overlay-backdrop';
     config.autoFocus = 'first-tabbable';
     config.restoreFocus = true;
-    return this.dialog.open<TResult, TData, TComponent>(component, config);
+    const ref: DialogRef<TResult, TComponent> = this.dialog.open<TResult, TData, TComponent>(component, config);
+    // The dialog is on screen, and can take typing, as soon as it opens, but its bindings would
+    // only be set up at the next screen update: a form would then write its starting value over
+    // whatever was typed in between (a folder name typed straight away would be lost). Setting them
+    // up now means nothing the user types is overwritten.
+    ref.componentRef?.changeDetectorRef.detectChanges();
+    return ref;
   }
 
   /** Closes every open dialog. */
