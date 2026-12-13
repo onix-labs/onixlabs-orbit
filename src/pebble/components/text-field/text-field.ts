@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   forwardRef,
   input,
   type InputSignal,
@@ -10,6 +11,7 @@ import {
   model,
   type ModelSignal,
   type Signal,
+  viewChild,
 } from '@angular/core';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 
@@ -63,6 +65,22 @@ export class TextField extends ValueControl<string> {
     }
     return this.hint() === undefined ? null : this.hintId;
   });
+  private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> =
+    viewChild<ElementRef<HTMLInputElement>>('field');
+
+  /**
+   * Shows a value the form writes, straight away. The field's binding only writes what changed since
+   * the screen last updated, so text typed and then cleared by the form before the next update (an
+   * Enter pressed quickly after typing) would otherwise stay showing while the form holds nothing.
+   * @param value The value.
+   */
+  public override writeValue(value: string | null | undefined): void {
+    super.writeValue(value);
+    const element: HTMLInputElement | undefined = this.field()?.nativeElement;
+    if (element !== undefined && element.value !== this.value()) {
+      element.value = this.value();
+    }
+  }
 
   protected onInput(event: Event): void {
     if (event.target instanceof HTMLInputElement) {

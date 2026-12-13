@@ -41,6 +41,19 @@ describe('TextField', (): void => {
     expect(await harness.getValue()).toBe('');
   });
 
+  it('empties when the form clears what was typed before the screen caught up', (): void => {
+    fixture.detectChanges();
+    const input: HTMLInputElement | null = hostElement(fixture).querySelector('input');
+    if (input === null) {
+      throw new Error('No input.');
+    }
+    input.value = 'Renew the car tax';
+    input.dispatchEvent(new Event('input'));
+    fixture.componentInstance.writeValue('');
+    fixture.detectChanges();
+    expect(input.value).toBe('');
+  });
+
   it('tells the form about changes and when it is left', async (): Promise<void> => {
     const changes: Array<string> = [];
     let touched: number = 0;
