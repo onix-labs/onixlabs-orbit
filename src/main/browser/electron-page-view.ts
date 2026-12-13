@@ -7,6 +7,7 @@ import { pageMediaActionContract } from '@shared/ipc/contracts/page-media-action
 import type { AppLogger } from '../logging/app-logger';
 import { AppLinkKind } from './app-links/app-link-kind';
 import { classifyAppLink } from './app-links/classify-app-link';
+import { ArrivingPage } from './arriving-page';
 import { chooseWindowOpening } from './choose-window-opening';
 import { findInPageOptions } from './find-in-page-options';
 import { chooseFavicon } from './icons/choose-favicon';
@@ -58,7 +59,7 @@ export class ElectronPageView extends PageView {
   // The certificate the main page's last load failed on, for its error page.
   private certificateProblem: { readonly url: string; readonly problem: CertificateProblem } | undefined = undefined;
   // The document the page is on its way to, until it arrives or fails.
-  private arrivingUrl: string | undefined = undefined;
+  private readonly arriving: ArrivingPage = new ArrivingPage();
   private readonly unload: PageUnloadGuard;
   private menuFrame: Electron.WebFrameMain | undefined = undefined;
 
@@ -393,7 +394,7 @@ export class ElectronPageView extends PageView {
     this.contents.on('page-title-updated', report);
     this.contents.on('audio-state-changed', report);
     this.contents.on('did-navigate', (_event: Electron.Event, url: string): void => {
-      this.arrivingUrl = undefined;
+      this.arriving.settled(url);
       this.faviconUrl = undefined;
       this.observer?.navigated(url);
       this.report();
@@ -407,7 +408,7 @@ export class ElectronPageView extends PageView {
       'did-start-navigation',
       (details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>): void => {
         if (details.isMainFrame && !details.isSameDocument) {
-          this.arrivingUrl = details.url;
+          this.arriving.setOff(details.url);
           this.observer?.navigationStarted(details.url);
         }
       },
@@ -416,7 +417,7 @@ export class ElectronPageView extends PageView {
       'did-redirect-navigation',
       (details: Electron.Event<Electron.WebContentsDidRedirectNavigationEventParams>): void => {
         if (details.isMainFrame && !details.isSameDocument) {
-          this.arrivingUrl = details.url;
+          this.arriving.setOff(details.url);
         }
       },
     );
@@ -424,7 +425,7 @@ export class ElectronPageView extends PageView {
       'did-fail-load',
       (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean): void => {
         if (isMainFrame) {
-          this.arrivingUrl = undefined;
+          this.arriving.settled(url);
           const problem: CertificateProblem | undefined =
             this.certificateProblem?.url === url ? this.certificateProblem.problem : undefined;
           this.certificateProblem = undefined;
@@ -629,7 +630,7 @@ export class ElectronPageView extends PageView {
       const credentials: SignInCredentials | undefined = await this.delegates.prompts.signIn(this.contentsId, {
         url: details.url,
         // While the page is going somewhere new, a sign-in belongs to where it is going.
-        pageUrl: this.arrivingUrl ?? this.contents.getURL(),
+        pageUrl: this.arriving.url ?? this.contents.getURL(),
         isProxy: authInfo.isProxy,
         host: authInfo.host,
         port: authInfo.port,
