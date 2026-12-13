@@ -206,8 +206,8 @@ export class BrowserWindows extends BrowserCommands {
   }
 
   /** Counts a request the blocker stopped for a tab's page. */
-  public pageBlocked(contentsId: number): void {
-    this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId);
+  public pageBlocked(contentsId: number, referrer: string): void {
+    this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId, referrer);
   }
 
   /** The window whose tab (or sign-in window) shows a page. */

@@ -545,9 +545,9 @@ describe('TabManager', (): void => {
 
     it('counts what was blocked on a page, and starts again on the next', (): void => {
       tabs.ensureTab();
-      tabs.pageBlocked(views.at(0).contentsId);
-      tabs.pageBlocked(views.at(0).contentsId);
-      tabs.pageBlocked(4242);
+      tabs.pageBlocked(views.at(0).contentsId, '');
+      tabs.pageBlocked(views.at(0).contentsId, '');
+      tabs.pageBlocked(4242, '');
       expect(tabs.state.tabs[0]?.blockedCount).toBe(2);
       views.at(0).observer?.navigationStarted('https://next.example/');
       expect(tabs.state.tabs[0]?.blockedCount).toBe(0);
@@ -557,10 +557,24 @@ describe('TabManager', (): void => {
     it('doesn’t count for a page what the one before it sent while it loaded', (): void => {
       tabs.ensureTab();
       views.at(0).observer?.navigationStarted('https://next.example/');
-      tabs.pageBlocked(views.at(0).contentsId);
-      views.at(0).observer?.navigated('https://next.example/');
+      views.at(0).arriving = 'https://next.example/';
+      tabs.pageBlocked(views.at(0).contentsId, 'https://left.example/');
       expect(tabs.state.tabs[0]?.blockedCount).toBe(0);
-      tabs.pageBlocked(views.at(0).contentsId);
+      views.at(0).arriving = undefined;
+      views.at(0).observer?.navigated('https://next.example/');
+      tabs.pageBlocked(views.at(0).contentsId, 'https://next.example/');
+      expect(tabs.state.tabs[0]?.blockedCount).toBe(1);
+      tabs.dispose();
+    });
+
+    it('counts what a page asks for before the tab hears it has arrived', (): void => {
+      tabs.ensureTab();
+      views.at(0).observer?.navigationStarted('https://next.example/');
+      views.at(0).arriving = 'https://next.example/';
+      // The new page's first request can overtake the news that it is in place.
+      tabs.pageBlocked(views.at(0).contentsId, 'https://next.example/');
+      views.at(0).arriving = undefined;
+      views.at(0).observer?.navigated('https://next.example/');
       expect(tabs.state.tabs[0]?.blockedCount).toBe(1);
       tabs.dispose();
     });

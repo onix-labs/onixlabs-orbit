@@ -47,4 +47,27 @@ describe('NewTabPage', (): void => {
     queryByTestId(fixture, 'shortcut-a')?.click();
     expect(seen).toEqual(['https://orbit.example/']);
   });
+
+  it('takes the keyboard when it opens', (): void => {
+    expect(document.activeElement).toBe(queryInputByTestId(fixture, 'new-tab-search'));
+  });
+});
+
+describe('NewTabPage opening while the user types elsewhere', (): void => {
+  it('leaves the keyboard in the field the user is typing in', async (): Promise<void> => {
+    const address: HTMLInputElement = document.createElement('input');
+    document.body.append(address);
+    address.focus();
+    try {
+      const fixture: ComponentFixture<NewTabPage> = TestBed.createComponent(NewTabPage);
+      fixture.componentRef.setInput('bookmarks', {
+        bar: { id: 'bar', kind: BookmarkKind.Folder, title: 'Bookmarks Bar', url: undefined, children: [] },
+        other: { id: 'other', kind: BookmarkKind.Folder, title: 'Other Bookmarks', url: undefined, children: [] },
+      });
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(address);
+    } finally {
+      address.remove();
+    }
+  });
 });

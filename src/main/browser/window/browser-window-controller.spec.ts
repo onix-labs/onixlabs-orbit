@@ -560,7 +560,7 @@ describe('BrowserWindowController', (): void => {
 
     it('says how many ads and trackers were blocked, and turns blocking off for the site', async (): Promise<void> => {
       for (let index: number = 0; index < 3; index++) {
-        tabs.pageBlocked(views.at(0).contentsId);
+        tabs.pageBlocked(views.at(0).contentsId, '');
       }
       popups.menuAnswer = 'toggle-blocking';
       await controller.showBlockingMenu(anchor);

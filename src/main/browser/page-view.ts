@@ -105,6 +105,14 @@ export abstract class PageView {
     // No video or sound to act on.
   }
 
+  /**
+   * Where the page is on its way to: a new document that isn't in place yet.
+   * @returns Returns its address, or `undefined` when the page isn't going anywhere.
+   */
+  public arrivingUrl(): string | undefined {
+    return undefined;
+  }
+
   /** Opens the developer tools for the page. Only offered when Orbit is not packaged. */
   public abstract inspect(): void;
 

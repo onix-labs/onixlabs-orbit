@@ -325,8 +325,8 @@ export class BrowserModule extends FeatureModule {
       context.logger,
       (): BrowserPreferences => preferences.preferences,
       blocker,
-      (contentsId: number): void => {
-        this.windows?.pageBlocked(contentsId);
+      (contentsId: number, referrer: string): void => {
+        this.windows?.pageBlocked(contentsId, referrer);
       },
       (contentsId: number): void => {
         this.windows?.pageBusy(contentsId);
