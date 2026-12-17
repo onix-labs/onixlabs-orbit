@@ -85,6 +85,7 @@ export enum IpcChannel {
   NotesGetAttachment = 'notes:get-attachment',
   NotesOpenAttachment = 'notes:open-attachment',
   NotesPreviewAttachment = 'notes:preview-attachment',
+  NotesReadPdf = 'notes:read-pdf',
   NotesAttachmentUsage = 'notes:attachment-usage',
   BackupGetOverview = 'backup:get-overview',
   BackupUpdateSettings = 'backup:update-settings',

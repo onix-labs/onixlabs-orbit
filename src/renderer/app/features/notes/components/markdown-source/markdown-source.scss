@@ -1,3 +1,5 @@
+@use '../../pdfs/note-pdf';
+
 // Not encapsulated (the editor builds its own elements): everything is under `.markdown-source`.
 .markdown-source {
   display: flex;
@@ -200,6 +202,22 @@
     font-size: var(--pebble-text-sm);
     overflow-wrap: anywhere;
   }
+
+  // A line's PDFs (see pdf-widget.ts), 0.5rem apart.
+  .cm-lp-pdfs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    font-family: var(--pebble-font);
+
+    .note-pdf,
+    .note-pdf-missing {
+      margin: 0;
+    }
+  }
+
+  @include note-pdf.note-pdf;
 
   .cm-lp-table-source {
     font-family: var(--pebble-font-mono);
