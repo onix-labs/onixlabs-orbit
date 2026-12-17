@@ -2,7 +2,9 @@ import type { AccountProvider } from '@shared/accounts/account-provider';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 
 import type { AppLogger } from '../../logging/app-logger';
+import type { EventFileStaging } from '../attachments/event-file-staging';
 import type { CalendarAccounts } from '../calendar-accounts';
+import type { CategoryListStore } from '../categories/category-list-store';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import type { SubscriptionFeed } from '../providers/subscription/subscription-feed';
 import type { CalendarStore } from '../storage/calendar-store';
@@ -23,7 +25,10 @@ export interface CalendarSyncDependencies {
   readonly events: EventStore;
   readonly outbox: OutboxStore;
   readonly unsent: UnsentStore;
+  /** The files waiting to be added to Outlook events. */
+  readonly files: EventFileStaging;
   readonly fetchedRanges: FetchedRangeStore;
+  readonly categories: CategoryListStore;
   readonly notices: NoticeStore;
   readonly accounts: CalendarAccounts;
   readonly providers: ReadonlyMap<AccountProvider, CalendarProvider>;

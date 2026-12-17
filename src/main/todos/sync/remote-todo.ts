@@ -18,6 +18,8 @@ export interface RemoteTodo {
   readonly reminderAt?: string | undefined;
   readonly repeat?: RepeatRule | undefined;
   readonly priority?: TodoPriority | undefined;
+  /** For a service that keeps only whether the priority is high ({@link TodoField.HighPriority}). */
+  readonly isHighPriority?: boolean | undefined;
   readonly isFlagged?: boolean | undefined;
   readonly completedAt?: string | undefined;
   readonly tags?: ReadonlyArray<string> | undefined;

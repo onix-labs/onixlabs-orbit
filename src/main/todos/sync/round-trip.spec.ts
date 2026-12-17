@@ -170,7 +170,7 @@ describe('A to-do’s round trip through each service', (): void => {
           ?.remoteListId ?? '';
     });
 
-    it('carries steps, the repeat, tags and the flag there and back; priority stays, as settings say', async (): Promise<void> => {
+    it('carries steps, the repeat, tags and high priority there and back; the flag stays, as settings say', async (): Promise<void> => {
       const imported: TodoList = await elsewhere.engine.importRemote({
         service: TodoSyncService.MicrosoftTodo,
         accountId,
@@ -183,15 +183,15 @@ describe('A to-do’s round trip through each service', (): void => {
         notes: 'Light jacket',
         due: { date: '2026-12-14' },
         repeat: { frequency: RepeatFrequency.Weekly, interval: 1, weekdays: [Weekday.Monday] },
-        isFlagged: true,
+        isFlagged: false,
         tags: ['travel'],
-        priority: TodoPriority.None,
+        priority: TodoPriority.High,
       });
       expect(stepsOf(back)).toEqual([
         ['Passport', true],
         ['Charger', false],
       ]);
-      expect(await limitsOf(TodoSyncService.MicrosoftTodo)).toContain('Priority');
+      expect(await limitsOf(TodoSyncService.MicrosoftTodo)).toContain('The flag');
     });
 
     it('brings back steps ticked, tags and repeats changed in To Do', async (): Promise<void> => {
@@ -240,6 +240,49 @@ describe('A to-do’s round trip through each service', (): void => {
         content: '<p>Light <b>jacket</b></p>',
         contentType: 'html',
       });
+    });
+
+    it('lowers a high priority to none when To Do’s star comes off, and raises it when it goes back on', async (): Promise<void> => {
+      const taskId: unknown = graph.byTitle(remoteListId, 'Pack for Lisbon')?.['id'];
+      expect(graph.byTitle(remoteListId, 'Pack for Lisbon')?.['importance']).toBe('high');
+      clock.advance(60_000);
+      graph.edit(remoteListId, typeof taskId === 'string' ? taskId : '', { importance: 'normal' });
+
+      await here.engine.sync(list.id);
+      const lowered: Todo = await here.the(list.id);
+      clock.advance(60_000);
+      graph.edit(remoteListId, typeof taskId === 'string' ? taskId : '', { importance: 'high' });
+      await here.engine.sync(list.id);
+
+      expect(lowered.priority).toBe(TodoPriority.None);
+      expect((await here.the(list.id)).priority).toBe(TodoPriority.High);
+    });
+
+    it('keeps a medium or low priority in Orbit, sending To Do "normal" once, and stars it only at high', async (): Promise<void> => {
+      const todo: Todo = await here.the(list.id);
+      const taskId: unknown = graph.byTitle(remoteListId, 'Pack for Lisbon')?.['id'];
+      const patches: () => ReadonlyArray<unknown> = (): ReadonlyArray<unknown> =>
+        graph.requests
+          .filter((request: GraphRequest): boolean => request.method === 'PATCH')
+          .map((request: GraphRequest): unknown => request.body);
+
+      await here.service.updateTodo(todo.id, { priority: TodoPriority.Medium });
+      await here.engine.sync(list.id);
+      expect(patches()).toEqual([{ importance: 'normal' }]);
+
+      clock.advance(60_000);
+      graph.edit(remoteListId, typeof taskId === 'string' ? taskId : '', { title: 'Pack for Porto' });
+      await here.engine.sync(list.id);
+      expect(await here.the(list.id)).toMatchObject({ title: 'Pack for Porto', priority: TodoPriority.Medium });
+
+      await here.service.updateTodo(todo.id, { priority: TodoPriority.Low });
+      await here.engine.sync(list.id);
+      expect(patches()).toEqual([{ importance: 'normal' }]);
+
+      await here.service.updateTodo(todo.id, { priority: TodoPriority.High });
+      await here.engine.sync(list.id);
+      expect(patches()).toEqual([{ importance: 'normal' }, { importance: 'high' }]);
+      expect(graph.byTitle(remoteListId, 'Pack for Porto')?.['importance']).toBe('high');
     });
 
     it('ticks, adds and removes steps in To Do to match Orbit', async (): Promise<void> => {

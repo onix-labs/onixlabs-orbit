@@ -470,6 +470,19 @@
         Unsubscribe
       </button>
     }
+    @if (canBlockSender()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="block-sender"
+        title="Bin this sender’s mail as it arrives"
+        [size]="small"
+        [variant]="ghost"
+        (click)="blockSender.emit()"
+      >
+        Block sender
+      </button>
+    }
     @if (canShowDark()) {
       <button
         type="button"

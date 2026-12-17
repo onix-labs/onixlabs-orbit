@@ -5,8 +5,10 @@ import { AiProviderKind } from './ai-provider-kind';
 /**
  * The presets, in the order the settings page offers them. The model lists are starting points:
  * "Discover models" replaces them with what the service really offers. They were checked against
- * each service's model list in November 2026 (Gemini 2.5 is deprecated, DeepSeek's chat and
- * reasoner names are retired, and OpenAI's current models call tools only through Responses).
+ * each service's model list on 2026-12-17 (Gemini 2.5 is deprecated and Google suggests Gemini 4
+ * Hydrogen or 3.5 Flash-Lite for new work, DeepSeek's chat and reasoner names are retired, and
+ * OpenAI's current models call tools only through Responses). Sources are noted with the prices in
+ * `src/main/ai/catalogue/model-catalogue.ts`.
  */
 export const aiPresets: ReadonlyArray<AiPresetInfo> = [
   {
@@ -26,7 +28,7 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://api.openai.com/v1',
     needsKey: true,
     keyHint: 'Create a key at platform.openai.com, under API keys.',
-    models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+    models: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
     defaultModel: 'gpt-6.2-sol',
   },
   {
@@ -36,8 +38,8 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     needsKey: true,
     keyHint: 'Create a key in Google AI Studio.',
-    models: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
-    defaultModel: 'gemini-3.8-flash',
+    models: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+    defaultModel: 'gemini-4-hydrogen',
   },
   {
     preset: AiPreset.Xai,
@@ -46,7 +48,7 @@ export const aiPresets: ReadonlyArray<AiPresetInfo> = [
     baseUrl: 'https://api.x.ai/v1',
     needsKey: true,
     keyHint: 'Create a key at console.x.ai.',
-    models: ['grok-4.7', 'grok-4.6'],
+    models: ['grok-4.7', 'grok-4.3'],
     defaultModel: 'grok-4.7',
   },
   {

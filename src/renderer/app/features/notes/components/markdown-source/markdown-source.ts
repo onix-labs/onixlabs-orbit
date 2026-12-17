@@ -11,7 +11,10 @@ import {
 } from '@angular/core';
 
 import { MarkdownSurface } from '../../editing/markdown-surface';
+import type { NotePictures } from '../../editing/note-pictures';
 import type { SurfaceHandlers } from '../../editing/surface-handlers';
+import { PdfLibrary } from '../../pdfs/pdf-library';
+import { AttachmentImages } from '../../services/attachment-images';
 
 /**
  * Where the note's Markdown is written: the live-preview editor (see {@link MarkdownSurface}), or
@@ -48,7 +51,7 @@ export class MarkdownSource implements OnDestroy {
   private surface: MarkdownSurface | undefined = undefined;
   private shownId: string | undefined = undefined;
 
-  public constructor(host: ElementRef<HTMLElement>) {
+  public constructor(host: ElementRef<HTMLElement>, images: AttachmentImages, pdfs: PdfLibrary) {
     effect((): void => {
       const text: string = this.text();
       const id: string = this.documentId();
@@ -61,6 +64,8 @@ export class MarkdownSource implements OnDestroy {
             placeholder: this.placeholder(),
             label: this.label(),
             handlers: this.handlers(),
+            pictures: images.pictures(),
+            pdfs,
           });
         } else {
           this.surface.show(text, id !== this.shownId);
@@ -70,6 +75,16 @@ export class MarkdownSource implements OnDestroy {
     });
     effect((): void => {
       this.surface?.setLivePreview(this.livePreview());
+    });
+    // The pictures the note shows in place: fetched as they appear in the text, drawn as they arrive.
+    effect((): void => {
+      void images.loadFor(this.text());
+    });
+    effect((): void => {
+      const pictures: NotePictures = images.pictures();
+      untracked((): void => {
+        this.surface?.setPictures(pictures);
+      });
     });
     effect((): void => {
       const isEditable: boolean = this.editable();

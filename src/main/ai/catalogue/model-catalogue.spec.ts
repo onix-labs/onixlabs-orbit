@@ -24,6 +24,14 @@ describe('modelCatalogue', (): void => {
     }
   });
 
+  it('has a known price for every model a preset suggests', (): void => {
+    for (const info of pricedPresets) {
+      for (const model of info.models) {
+        expect(findListedPrice(model)?.price, `${model} (${info.label}) has no price`).toBeDefined();
+      }
+    }
+  });
+
   it('lists each model once, with a check date for every known price', (): void => {
     const names: ReadonlyArray<string> = modelCatalogue.prices.map((listed: ListedModelPrice): string => listed.model);
 
@@ -41,6 +49,15 @@ describe('findListedPrice', (): void => {
 
   it('uses the longest listed name a dated name starts with', (): void => {
     expect(findListedPrice('gpt-4.1-mini-2025-04-14')?.model).toBe('gpt-4.1-mini');
+  });
+
+  it('prices a newer model by its own entry, not an older one its name starts with', (): void => {
+    expect(findListedPrice('claude-fable-5-2')?.price).toEqual({ inputPerMillion: 8, outputPerMillion: 40 });
+    expect(findListedPrice('gemini-2.5-flash-lite')?.price).toEqual({ inputPerMillion: 0.1, outputPerMillion: 0.4 });
+  });
+
+  it('prices DeepSeek’s retired Flash name as Flash, as DeepSeek bills it', (): void => {
+    expect(findListedPrice('deepseek-v4-flash-vision-exp')?.price).toEqual(findListedPrice('deepseek-flash')?.price);
   });
 
   it('knows nothing of other models', (): void => {

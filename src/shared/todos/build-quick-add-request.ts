@@ -1,3 +1,4 @@
+import { addDays } from './add-days';
 import type { CreateTodoRequest } from './create-todo-request';
 import { localDateOf } from './local-date-of';
 import { parseQuickAdd } from './parse-quick-add';
@@ -12,7 +13,7 @@ import type { TodoListId } from './todo-list-id';
 /**
  * The to-do a quick-add line makes, the same wherever it was typed. A `/list` token chooses the
  * list; otherwise it goes to the list it was typed in, or the first list. Typed in Today it is due
- * today, and in Flagged it is flagged, so it shows where it was typed.
+ * today, in Tomorrow it is due tomorrow, and in Flagged it is flagged, so it shows where it was typed.
  * @param text What was typed.
  * @param now The current instant.
  * @param lists Every list, in order.
@@ -35,8 +36,7 @@ export function buildQuickAddRequest(
   if (parsed.title.trim() === '' || listId === undefined) {
     return undefined;
   }
-  const due: TodoDue | undefined =
-    parsed.due ?? (place.smartList === SmartListKind.Today ? { date: localDateOf(now) } : undefined);
+  const due: TodoDue | undefined = parsed.due ?? dueIn(place, localDateOf(now));
   const reminderAt: string | null | undefined = quickAddReminderAt(parsed.reminder, due, now);
   return {
     listId,
@@ -50,4 +50,15 @@ export function buildQuickAddRequest(
       tags: parsed.tags,
     },
   };
+}
+
+function dueIn(place: QuickAddPlace, today: string): TodoDue | undefined {
+  switch (place.smartList) {
+    case SmartListKind.Today:
+      return { date: today };
+    case SmartListKind.Tomorrow:
+      return { date: addDays(today, 1) };
+    default:
+      return undefined;
+  }
 }

@@ -9,6 +9,8 @@ import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request'
 import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
 import type { AttachmentUsage } from '@shared/notes/attachment-usage';
 import { NoteAttachmentRisk } from '@shared/notes/note-attachment-risk';
+import type { NotePdf } from '@shared/notes/note-pdf';
+import { NotePdfStatus } from '@shared/notes/note-pdf-status';
 import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
 import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 import type { Attachment } from '@shared/notes/attachment';
@@ -107,6 +109,7 @@ export class PreviewNotes implements NotesApi {
   ]);
   private readonly images: Map<AttachmentId, AttachmentData> = new Map<AttachmentId, AttachmentData>();
   private readonly files: Map<AttachmentId, Attachment> = new Map<AttachmentId, Attachment>();
+  private readonly pdfs: Map<AttachmentId, Uint8Array> = new Map<AttachmentId, Uint8Array>();
   private readonly listeners: Set<NotesChangedListener> = new Set<NotesChangedListener>();
   private readonly mirrorListeners: Set<NotesMirrorStatusListener> = new Set<NotesMirrorStatusListener>();
   private readonly renameListeners: Set<LinksRenamedListener> = new Set<LinksRenamedListener>();
@@ -541,6 +544,9 @@ export class PreviewNotes implements NotesApi {
       size: request.bytes.byteLength,
     };
     this.files.set(id, attachment);
+    if (isPdf) {
+      this.pdfs.set(id, request.bytes);
+    }
     return Promise.resolve(attachment);
   }
 
@@ -572,6 +578,17 @@ export class PreviewNotes implements NotesApi {
       this.previewed.push(request.id);
     }
     return Promise.resolve(isPdf);
+  }
+
+  public async readPdf(request: AttachmentRequest): Promise<NotePdf> {
+    const bytes: Uint8Array | undefined = this.pdfs.get(request.id);
+    if (bytes !== undefined) {
+      return Promise.resolve({ status: NotePdfStatus.Ready, bytes });
+    }
+    return Promise.resolve({
+      status: this.files.has(request.id) ? NotePdfStatus.Unshowable : NotePdfStatus.Missing,
+      bytes: undefined,
+    });
   }
 
   public async getAttachmentUsage(): Promise<AttachmentUsage> {

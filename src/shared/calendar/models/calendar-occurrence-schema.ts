@@ -5,6 +5,7 @@ import { calendarEventIdSchema } from './calendar-event-id-schema';
 import { calendarIdSchema } from './calendar-id-schema';
 import type { CalendarOccurrence } from './calendar-occurrence';
 import { eventTimeSchema } from './event-time-schema';
+import { hexColorSchema } from './hex-color-schema';
 import { ResponseStatus } from './response-status';
 import { ShowAs } from './show-as';
 import { timeZoneSchema } from './time-zone-schema';
@@ -32,6 +33,7 @@ export const calendarOccurrenceSchema: ZodType<CalendarOccurrence> = z.strictObj
   moreReminderMinutes: z.array(z.int().min(0).max(40_320)).max(10).optional(),
   color: z.enum(CalendarColor),
   categories: z.array(z.string().max(255)).max(50).optional(),
+  categoryColor: hexColorSchema.optional(),
   isReadOnly: z.boolean(),
   isUnsaved: z.boolean().optional(),
   showAs: z.enum(ShowAs).optional(),

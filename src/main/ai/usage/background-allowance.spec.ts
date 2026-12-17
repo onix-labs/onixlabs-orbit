@@ -89,6 +89,67 @@ describe('BackgroundAllowance', (): void => {
     });
   });
 
+  it('tells of a pause once, and again only for a new day’s pause', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 1000, monthly: undefined });
+    await spend('claude-haiku-5-5', 600, 0, true);
+    await bed.allowance.announce();
+    expect(bed.pauseAlert.shown).toEqual([]);
+
+    await spend('claude-haiku-5-5', 600, 0, true);
+    await bed.allowance.announce();
+    await spend('claude-haiku-5-5', 600, 0, true);
+    await bed.allowance.announce();
+
+    expect(bed.pauseAlert.shown).toHaveLength(1);
+    expect(bed.pauseAlert.shown[0]).toMatchObject({ today: { tokens: 1200 }, isPaused: true });
+
+    bed.clock.advance(86_400_000);
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.announce();
+
+    expect(bed.pauseAlert.shown).toHaveLength(2);
+  });
+
+  it('tells of a pause again once a raised limit is reached', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 1000, monthly: undefined });
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.announce();
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 2000, monthly: undefined });
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.announce();
+
+    expect(bed.pauseAlert.shown).toHaveLength(2);
+  });
+
+  it('tells of the month’s limit once the day’s has lifted', async (): Promise<void> => {
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 1000, monthly: 1500 });
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.announce();
+    bed.clock.advance(86_400_000);
+    await spend('claude-haiku-5-5', 500, 0, true);
+    await bed.allowance.announce();
+
+    expect(bed.pauseAlert.shown).toHaveLength(2);
+  });
+
+  it('does not tell of a pause the user caused by lowering the budget', async (): Promise<void> => {
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.setBudget({ unit: BudgetUnit.Tokens, daily: 500, monthly: undefined });
+    await bed.allowance.announce();
+
+    expect(bed.notifier.budget?.isPaused).toBe(true);
+    expect(bed.pauseAlert.shown).toEqual([]);
+  });
+
+  it('does not tell again of a pause already in place when Orbit starts', async (): Promise<void> => {
+    await bed.budgets.save({ unit: BudgetUnit.Tokens, daily: 500, monthly: undefined });
+    await spend('claude-haiku-5-5', 1000, 0, true);
+    await bed.allowance.start();
+    await bed.allowance.announce();
+
+    expect(bed.pauseAlert.shown).toEqual([]);
+  });
+
   it('keeps a budget with no daily limit, and tells windows', async (): Promise<void> => {
     await bed.allowance.setBudget({ unit: BudgetUnit.Dollars, daily: undefined, monthly: 5 });
 

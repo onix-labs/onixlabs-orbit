@@ -1,3 +1,4 @@
+import { ItipMethod } from '@shared/calendar/ical/itip-method';
 import { MailCategory } from '@shared/mail/mail-category';
 import { AccountCapability } from '@shared/accounts/account-capability';
 import type { Account } from '@shared/accounts/account';
@@ -19,6 +20,7 @@ import { asAccountId } from '../../testing/as-account-id';
 import { asFolderId } from '../../testing/as-folder-id';
 import { asMessageId } from '../../testing/as-message-id';
 import { asThreadId } from '../../testing/as-thread-id';
+import type { CalendarMessage } from '../cross-part/calendar-message';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
@@ -601,6 +603,108 @@ describe('GraphMailProvider', (): void => {
     await provider.renameFolder(odd, 'Safe');
 
     expect(http.sent[0]?.url).toContain('/mailFolders/a%2F..%2Fb%3Fx%3D1');
+  });
+
+  describe('sending an invitation', (): void => {
+    const ics: string =
+      'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nSUMMARY:Café\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+
+    function invitation(method: ItipMethod): CalendarMessage {
+      return {
+        to: [{ name: 'Sam', address: 'sam@example.com' }],
+        method,
+        subject: 'Invitation: Café catch-up',
+        text: 'Ada invited you.',
+        ics,
+      };
+    }
+
+    function sentMime(request: HttpRequest | undefined): string {
+      return Buffer.from(request?.body ?? '', 'base64').toString('utf8');
+    }
+
+    // The calendar part's text: the base64 lines after its headers, up to the next boundary.
+    function calendarPart(mime: string): string {
+      const start: number = mime.indexOf('Content-Type: text/calendar');
+      const body: string = mime.slice(mime.indexOf('\r\n\r\n', start) + 4);
+      return Buffer.from(body.slice(0, body.indexOf('\r\n--')).replace(/\r\n/g, ''), 'base64').toString('utf8');
+    }
+
+    it('sends it as a MIME message with the calendar as an alternative, not a file', async (): Promise<void> => {
+      http.reply({ method: HttpMethod.Post, url: /\/me\/sendMail$/, status: 202, body: '' });
+
+      await provider.sendCalendarMessage(invitation(ItipMethod.Request));
+
+      expect(http.sent).toHaveLength(1);
+      const request: HttpRequest | undefined = http.sent[0];
+      expect(request?.headers['content-type']).toBe('text/plain');
+      expect(request?.body).toMatch(/^[A-Za-z0-9+/]+=*$/);
+      const mime: string = sentMime(request);
+      expect(mime).not.toMatch(/[^\r]\n/);
+      expect(mime).toContain('From: "Ada" <ada@outlook.example>\r\n');
+      expect(mime).toContain('To: "Sam" <sam@example.com>\r\n');
+      expect(mime).toMatch(/\r\nSubject: =\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=/);
+      expect(mime).toMatch(/\r\nMessage-ID: <[0-9a-f]{32}@outlook\.example>\r\n/);
+      expect(mime).toContain('\r\nDate: Fri, 20 Nov 2026 09:00:00 GMT\r\n');
+      expect(mime).toContain('\r\nMIME-Version: 1.0\r\n');
+      expect(mime).toMatch(/\r\nContent-Type: multipart\/alternative; boundary="orbit-[0-9a-f]{24}"\r\n/);
+      expect(mime).toContain('Content-Type: text/plain; charset="UTF-8"');
+      expect(mime).toContain('Content-Type: text/html; charset="UTF-8"');
+      expect(mime).toContain('Content-Type: text/calendar; method=REQUEST; charset="UTF-8"');
+      expect(mime).not.toContain('Content-Disposition: attachment');
+      expect(calendarPart(mime)).toBe(ics);
+    });
+
+    it.each([ItipMethod.Reply, ItipMethod.Cancel])(
+      'names the %s method on the calendar part',
+      async (method: ItipMethod): Promise<void> => {
+        http.reply({ method: HttpMethod.Post, url: /\/me\/sendMail$/, status: 202, body: '' });
+
+        await provider.sendCalendarMessage(invitation(method));
+
+        const mime: string = sentMime(http.sent[0]);
+        expect(mime).toContain(`Content-Type: text/calendar; method=${method}; charset="UTF-8"`);
+        expect(calendarPart(mime)).toBe(ics);
+      },
+    );
+
+    it('sends it as a file, with a warning, when Graph refuses the MIME message', async (): Promise<void> => {
+      const warnings: Array<string> = [];
+      const graph: GraphClient = new GraphClient(http, new FixedTokens(), account.id);
+      const warned: GraphMailProvider = new GraphMailProvider(
+        graph,
+        account,
+        (): number => Date.parse('2026-11-20T09:00:00Z'),
+        new GraphAttachmentUploader(graph, http),
+        (text: string): void => {
+          warnings.push(text);
+        },
+      );
+      http
+        .reply({ method: HttpMethod.Post, url: /\/me\/sendMail$/, status: 400, body: { error: { code: 'x' } } })
+        .reply({ method: HttpMethod.Post, url: /\/me\/sendMail$/, status: 202, body: '' });
+
+      await warned.sendCalendarMessage(invitation(ItipMethod.Reply));
+
+      expect(http.sent).toHaveLength(2);
+      expect(http.sent[1]?.headers['content-type']).toBe('application/json');
+      expect(JSON.parse(http.sent[1]?.body ?? '{}')).toMatchObject({
+        message: {
+          attachments: [{ name: 'reply.ics', contentType: 'text/calendar; method=REPLY; charset=UTF-8' }],
+        },
+        saveToSentItems: true,
+      });
+      expect(warnings).toEqual([expect.stringContaining('400')]);
+    });
+
+    it('does not send it again when Graph is busy', async (): Promise<void> => {
+      http.reply({ method: HttpMethod.Post, url: /\/me\/sendMail$/, status: 429, body: '' });
+
+      await expect(provider.sendCalendarMessage(invitation(ItipMethod.Request))).rejects.toBeInstanceOf(
+        MailThrottledError,
+      );
+      expect(http.sent).toHaveLength(1);
+    });
   });
 });
 

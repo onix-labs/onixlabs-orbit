@@ -44,11 +44,13 @@ test('shows a connected model’s price as unknown, and takes the price the user
     await orbit.window.getByTestId('add-connection').click();
     await orbit.window.getByTestId('preset').locator('select').selectOption('xai');
     await orbit.window.getByTestId('api-key').locator('input').fill('xai-e2e');
+    // A model the price table can't know, as a newly released one would be.
+    await orbit.window.getByTestId('models').locator('input').fill('grok-4.7, grok-e2e-unreleased');
     await orbit.window.getByTestId('save-connection').click();
     await expect(orbit.window.getByTestId('connection-Grok (xAI)')).toBeVisible();
 
     await orbit.window.getByTestId('ai-nav-usage').click();
-    const grok: Locator = orbit.window.getByTestId('model-price-grok-4.7');
+    const grok: Locator = orbit.window.getByTestId('model-price-grok-e2e-unreleased');
     await expect(grok).toContainText('Price unknown');
     await grok.getByTestId('edit-price').click();
     await grok.getByTestId('price-in').locator('input').fill('3');

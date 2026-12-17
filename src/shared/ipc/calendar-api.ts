@@ -1,3 +1,10 @@
+import type { AppendStagedFileRequest } from '../calendar/files/append-staged-file-request';
+import type { ChosenEventFiles } from '../calendar/files/chosen-event-files';
+import type { ReleaseStagedFilesRequest } from '../calendar/files/release-staged-files-request';
+import type { SaveAttachmentRequest } from '../calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '../calendar/files/save-attachment-result';
+import type { StageDroppedFileRequest } from '../calendar/files/stage-dropped-file-request';
+import type { StagedEventFile } from '../calendar/files/staged-event-file';
 import type { EventAttachment } from '../calendar/models/event-attachment';
 import type { AttachmentRequest } from '../calendar/requests/attachment-request';
 import type { OpenAttachmentResult } from '../calendar/requests/open-attachment-result';
@@ -33,6 +40,8 @@ import type { SearchEventsRequest } from '../calendar/requests/search-events-req
 import type { SearchEventsResult } from '../calendar/requests/search-events-result';
 import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '../calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '../calendar/requests/restore-series-request';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
 import type { SchedulesRequest } from '../calendar/requests/schedules-request';
 import type { SchedulesResult } from '../calendar/requests/schedules-result';
@@ -72,10 +81,23 @@ export interface CalendarApi {
   ensureRange(request: OccurrenceRangeRequest): Promise<void>;
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
+  /** Keeps the series an event belongs to as it is, before a change that ⌘Z may take back. */
+  keepSeries(request: EventRequest): Promise<KeptSeriesResult>;
+  /** Puts a kept series back as it was, and sends that to its account. */
+  restoreSeries(request: RestoreSeriesRequest): Promise<void>;
   /** The files attached to an event, asked of its account when it keeps them apart (Outlook). */
   listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>>;
   /** Opens an event's attachment safely: a PDF in Orbit's PDF window, never a program. */
   openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult>;
+  /** Saves a copy of an event's attachment where the user chooses, marked as downloaded. */
+  saveAttachment(request: SaveAttachmentRequest): Promise<SaveAttachmentResult>;
+  /** Shows the file chooser and keeps the files chosen, to add to an Outlook event when it is saved. */
+  chooseEventFiles(): Promise<ChosenEventFiles>;
+  /** Starts keeping a file dropped on the event window; its bytes follow with {@link appendStagedFile}. */
+  stageDroppedFile(request: StageDroppedFileRequest): Promise<StagedEventFile>;
+  appendStagedFile(request: AppendStagedFileRequest): Promise<void>;
+  /** Lets go of files added and then removed, or never saved. */
+  releaseStagedFiles(request: ReleaseStagedFilesRequest): Promise<void>;
   /** People to invite for what was typed, from those Mail knows. */
   suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>>;
   /** The mail accounts that can send the invitations of a meeting on one of Orbit's own calendars. */
@@ -91,6 +113,11 @@ export interface CalendarApi {
   moveTodo(request: MoveTodoRequest): Promise<void>;
   /** Finds events by their title, location, notes or people, each once, nearest to now first. */
   searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult>;
+  /**
+   * Asks the accounts' servers for events beyond what this computer keeps. Their ids name nothing
+   * stored: open one by going to its day, which fetches that day from the account.
+   */
+  searchAccounts(request: SearchEventsRequest): Promise<SearchEventsResult>;
   /** Prints a view through the system's print dialog. */
   print(request: PrintCalendarRequest): Promise<void>;
   /** Keeps a view as a PDF where the user chooses. */

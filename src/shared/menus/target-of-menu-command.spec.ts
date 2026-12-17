@@ -10,6 +10,10 @@ describe('targetOfMenuCommand', (): void => {
     expect(targetOfMenuCommand(MenuCommand.NewMessage)).toEqual({ path: 'mail', query: { compose: 'new' } });
   });
 
+  it('goes to the assistant’s usage page for the background budget', (): void => {
+    expect(targetOfMenuCommand(MenuCommand.ShowBackgroundBudget)).toEqual({ path: 'assistant/usage', query: {} });
+  });
+
   it("asks notes for today's daily note", (): void => {
     expect(targetOfMenuCommand(MenuCommand.TodaysNote)).toEqual({ path: 'notes', query: { today: '1' } });
   });

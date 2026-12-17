@@ -27,6 +27,7 @@ describe('MenuCommandRouter', (): void => {
           { path: 'mail', component: PlaceholderPage },
           { path: 'notes', component: PlaceholderPage },
           { path: 'browser', component: PlaceholderPage },
+          { path: 'assistant/usage', component: PlaceholderPage },
         ]),
         { provide: OrbitBridge, useValue: bridge },
       ],
@@ -42,6 +43,13 @@ describe('MenuCommandRouter', (): void => {
     bridge.chooseMenuCommand(MenuCommand.NewMessage);
     await settle();
     expect(router.url).toBe('/mail?compose=new');
+  });
+
+  it('goes to the assistant’s usage page when a paused-agents notice is clicked', async (): Promise<void> => {
+    const router: Router = TestBed.inject(Router);
+    bridge.chooseMenuCommand(MenuCommand.ShowBackgroundBudget);
+    await settle();
+    expect(router.url).toBe('/assistant/usage');
   });
 
   it('makes New something new in the part showing, and a new window in the browser', async (): Promise<void> => {

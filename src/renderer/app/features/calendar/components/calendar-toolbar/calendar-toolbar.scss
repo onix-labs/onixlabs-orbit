@@ -1,23 +1,81 @@
+// The toolbar stays one line at any width, so the grid below never moves down (#60). As it narrows,
+// the search field gives up its room first, then the title; under about 1400px of toolbar (a window
+// around 1780px wide) the views show only their icons and the icon buttons close up; and in the
+// narrowest windows it scrolls sideways rather than wrap.
 :host {
   display: block;
+  container: calendar-toolbar / inline-size;
 }
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--pebble-space-2);
 }
 
-.toolbar__search {
-  width: 14rem;
+.toolbar__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pebble-space-2);
 }
 
 .toolbar__title {
-  flex: 1;
-  min-width: 10rem;
+  flex: 1 1 auto;
+  min-width: 3rem;
   margin: 0 var(--pebble-space-2);
+  overflow: hidden;
   font-size: var(--pebble-text-lg);
   font-weight: var(--pebble-weight-semibold);
   color: var(--pebble-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Shrinks far faster than the title, so the title keeps its words until the field is down to its
+// magnifier. Typing in it, or a search left in it, opens it again.
+.toolbar__search {
+  flex: 0 100 14rem;
+  min-width: 2.5rem;
+}
+
+.toolbar__search:focus-within,
+.toolbar__search--filled {
+  min-width: min(12rem, 30cqi);
+}
+
+.toolbar__views {
+  --pebble-segmented-show: labels;
+
+  flex: none;
+}
+
+@container calendar-toolbar (width < 87.5rem) {
+  .toolbar__views {
+    --pebble-segmented-show: icons;
+  }
+
+  .toolbar__group {
+    gap: var(--pebble-space-1);
+  }
+
+  .toolbar__title {
+    margin: 0;
+  }
+
+  // The small button's padding is for a word; around an icon alone it is wasted room. The bar in the
+  // selector outweighs the button's own size rule.
+  .toolbar .toolbar__icon {
+    padding-inline: var(--pebble-space-1);
+  }
+}
+
+@container calendar-toolbar (width < 45rem) {
+  // The room to show its shadows that the scrolling box would otherwise clip.
+  .toolbar {
+    margin-block: calc(-1 * var(--pebble-space-1));
+    padding-block: var(--pebble-space-1);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
 }

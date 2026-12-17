@@ -1,3 +1,4 @@
+import { ChatFileKind } from '@shared/ai/chat-file-kind';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
@@ -43,6 +44,17 @@ describe('EchoModelProvider', (): void => {
       provider.stream(request([message(ChatRole.User, 'Hello there')]), new AbortController().signal),
     );
     expect(textOf(events)).toBe('You said: Hello there');
+  });
+
+  it('says how many pictures came with the question', async (): Promise<void> => {
+    const question: ChatMessage = {
+      ...message(ChatRole.User, 'Look'),
+      files: [{ kind: ChatFileKind.Image, name: 'a.png', mediaType: 'image/png', content: 'AAAA' }],
+    };
+    const events: ReadonlyArray<ModelStreamEvent> = await collect(
+      provider.stream(request([question]), new AbortController().signal),
+    );
+    expect(textOf(events)).toBe('You said: Look (with 1 picture)');
   });
 
   it('calls an offered action when told to, and then says how the call ended', async (): Promise<void> => {

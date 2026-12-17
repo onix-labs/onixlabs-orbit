@@ -6,6 +6,8 @@ export enum SmartListKind {
   Today = 'today',
   /** Open, started to-dos due before today. */
   Overdue = 'overdue',
+  /** Open to-dos due tomorrow that have started by then. */
+  Tomorrow = 'tomorrow',
   /** Open, started to-dos due after today. */
   Upcoming = 'upcoming',
   /** Open to-dos that are flagged. */

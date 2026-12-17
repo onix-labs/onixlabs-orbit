@@ -13,6 +13,17 @@ import { updateTodoTodosContract } from '@shared/ipc/contracts/update-todo-todos
 import { completeTodoTodosContract } from '@shared/ipc/contracts/complete-todo-todos-contract';
 import { deleteTodoTodosContract } from '@shared/ipc/contracts/delete-todo-todos-contract';
 import { openSourceTodosContract } from '@shared/ipc/contracts/open-source-todos-contract';
+import { listAttachmentsTodosContract } from '@shared/ipc/contracts/list-attachments-todos-contract';
+import { chooseAttachmentsTodosContract } from '@shared/ipc/contracts/choose-attachments-todos-contract';
+import { addAttachmentTodosContract } from '@shared/ipc/contracts/add-attachment-todos-contract';
+import { removeAttachmentTodosContract } from '@shared/ipc/contracts/remove-attachment-todos-contract';
+import { openAttachmentTodosContract } from '@shared/ipc/contracts/open-attachment-todos-contract';
+import { saveAttachmentAsTodosContract } from '@shared/ipc/contracts/save-attachment-as-todos-contract';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
+import type { AddTodoAttachmentRequest } from '@shared/todos/add-todo-attachment-request';
+import type { OpenTodoAttachmentRequest } from '@shared/todos/open-todo-attachment-request';
+import type { TodoAttachment } from '@shared/todos/todo-attachment';
+import type { TodoAttachmentRequest } from '@shared/todos/todo-attachment-request';
 import { showQuickAddTodosContract } from '@shared/ipc/contracts/show-quick-add-todos-contract';
 import { closeQuickAddTodosContract } from '@shared/ipc/contracts/close-quick-add-todos-contract';
 import { getQuickAddShortcutTodosContract } from '@shared/ipc/contracts/get-quick-add-shortcut-todos-contract';
@@ -103,6 +114,30 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
   );
   const deleteTodoInvoker: Invoker<TodoRequest, TodosOverview> = createInvoker(port, deleteTodoTodosContract);
   const openSourceInvoker: Invoker<TodoRequest, boolean> = createInvoker(port, openSourceTodosContract);
+  const listAttachmentsInvoker: Invoker<TodoRequest, ReadonlyArray<TodoAttachment>> = createInvoker(
+    port,
+    listAttachmentsTodosContract,
+  );
+  const chooseAttachmentsInvoker: Invoker<TodoRequest, ReadonlyArray<TodoAttachment>> = createInvoker(
+    port,
+    chooseAttachmentsTodosContract,
+  );
+  const addAttachmentInvoker: Invoker<AddTodoAttachmentRequest, ReadonlyArray<TodoAttachment>> = createInvoker(
+    port,
+    addAttachmentTodosContract,
+  );
+  const removeAttachmentInvoker: Invoker<TodoAttachmentRequest, ReadonlyArray<TodoAttachment>> = createInvoker(
+    port,
+    removeAttachmentTodosContract,
+  );
+  const openAttachmentInvoker: Invoker<OpenTodoAttachmentRequest, OpenNoteAttachmentResult> = createInvoker(
+    port,
+    openAttachmentTodosContract,
+  );
+  const saveAttachmentAsInvoker: Invoker<TodoAttachmentRequest, boolean> = createInvoker(
+    port,
+    saveAttachmentAsTodosContract,
+  );
   const showQuickAddInvoker: Invoker<undefined, boolean> = createInvoker(port, showQuickAddTodosContract);
   const closeQuickAddInvoker: Invoker<undefined, boolean> = createInvoker(port, closeQuickAddTodosContract);
   const getQuickAddShortcutInvoker: Invoker<undefined, QuickAddShortcutState> = createInvoker(
@@ -174,6 +209,17 @@ export function createTodosApi(port: IpcRendererPort): TodosApi {
     completeTodo: async (request: CompleteTodoRequest): Promise<CompleteTodoResult> => completeTodoInvoker(request),
     deleteTodo: async (request: TodoRequest): Promise<TodosOverview> => deleteTodoInvoker(request),
     openSource: async (request: TodoRequest): Promise<boolean> => openSourceInvoker(request),
+    listAttachments: async (request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>> =>
+      listAttachmentsInvoker(request),
+    chooseAttachments: async (request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>> =>
+      chooseAttachmentsInvoker(request),
+    addAttachment: async (request: AddTodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>> =>
+      addAttachmentInvoker(request),
+    removeAttachment: async (request: TodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>> =>
+      removeAttachmentInvoker(request),
+    openAttachment: async (request: OpenTodoAttachmentRequest): Promise<OpenNoteAttachmentResult> =>
+      openAttachmentInvoker(request),
+    saveAttachmentAs: async (request: TodoAttachmentRequest): Promise<boolean> => saveAttachmentAsInvoker(request),
     showQuickAdd: async (): Promise<boolean> => showQuickAddInvoker(undefined),
     closeQuickAdd: async (): Promise<boolean> => closeQuickAddInvoker(undefined),
     getQuickAddShortcut: async (): Promise<QuickAddShortcutState> => getQuickAddShortcutInvoker(undefined),

@@ -54,14 +54,14 @@ export class MicrosoftTodoProvider extends TodoSyncProvider {
     TodoField.Due,
     TodoField.Reminder,
     TodoField.Repeat,
-    TodoField.Flagged,
+    TodoField.HighPriority,
     TodoField.Completed,
     TodoField.Tags,
     TodoField.Steps,
   ]);
   public readonly limits: string =
-    'Priority, start dates, due times and sections stay in Orbit: To Do has nowhere to keep them. ' +
-    'To Do’s only importance is its Important star, which is Orbit’s flag.';
+    'To Do’s Important star is Orbit’s high priority; medium and low stay in Orbit, as To Do has only the star. ' +
+    'The flag, start dates, due times and sections stay in Orbit too: To Do has nowhere to keep them.';
   public readonly managesRepeats: boolean = true;
 
   public constructor(

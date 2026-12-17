@@ -64,7 +64,7 @@ import { TodosStore } from '../../services/todos-store';
 /**
  * The to-dos part: lists on the left, the to-dos showing in the middle, the open to-do on the
  * right. Keyboard: N adds, / searches, ↑↓ (or J K) move, Space completes, ⌥↑↓ reorders, Delete
- * deletes, Esc closes, ⌘1–⌘7 pick the smart lists.
+ * deletes, Esc closes, ⌘1–⌘8 pick the smart lists.
  */
 /** How long the Undo for a deletion is offered before the to-do is deleted. */
 const undoDelay: number = 8000;
@@ -82,6 +82,8 @@ const undoDelay: number = 8000;
 })
 export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly paneSizes: WritableSignal<ReadonlyArray<number>> = signal<ReadonlyArray<number>>([240, 440]);
+  /** The sidebar entry a dragged to-do is over, which lights up. */
+  protected readonly dropTarget: WritableSignal<TodoQuery | undefined> = signal<TodoQuery | undefined>(undefined);
   protected readonly today: Signal<string>;
   protected readonly lists: Signal<ReadonlyArray<TodoListSummary>>;
   protected readonly counts: Signal<SmartListCounts>;
@@ -484,7 +486,7 @@ export class TodosPage implements OnInit, AfterViewInit, OnDestroy {
       this.handled(event, (): void => {
         this.listPane().focusSearch();
       });
-    } else if (/^[1-7]$/.test(key)) {
+    } else if (/^[1-8]$/.test(key)) {
       const entry: SmartListEntry | undefined = smartListEntries[Number(key) - 1];
       if (entry !== undefined) {
         this.handled(event, (): void => {

@@ -58,6 +58,35 @@ test('connects an AI, switches an agent on and chats with it', async (): Promise
   }
 });
 
+test('sends a text file with a question, and says why a picture or a PDF is not added', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(orbit, 'mail', 'Hello');
+    await expect(orbit.window.getByTestId('message-assistant')).toHaveText('You said: Hello');
+
+    const picker: Locator = orbit.window.getByTestId('file-picker');
+    await picker.setInputFiles({ name: 'chart.png', mimeType: 'image/png', buffer: Buffer.from('89504e47', 'hex') });
+    // Ollama's models may not see pictures, so Orbit says so rather than sending one.
+    await expect(orbit.window.getByText(/can’t look at pictures, so “chart\.png” wasn’t added/)).toBeVisible();
+    await picker.setInputFiles({ name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+    await expect(orbit.window.getByText(/can’t read the text out of PDFs/)).toBeVisible();
+    await picker.setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('Lunch at noon') });
+    await expect(orbit.window.getByTestId('file-chip')).toHaveText(/notes\.md/);
+
+    await orbit.window.getByTestId('composer').locator('textarea').fill('What do my notes say?');
+    await orbit.window.getByTestId('send').click();
+
+    await expect(orbit.window.getByTestId('message-file')).toHaveText(/notes\.md/);
+    const answer: Locator = orbit.window.getByTestId('message-assistant').last();
+    await expect(answer).toContainText('The user added the file “notes.md”');
+    await expect(answer).toContainText('Lunch at noon');
+    await expect(orbit.window.getByTestId('file-chip')).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('keeps conversations and connections across a restart', async (): Promise<void> => {
   const first: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
   await addOllamaConnection(first);
@@ -112,6 +141,24 @@ test('shows an answer formatted, with a table, coloured code and a link that ope
 
     await answer.locator('[data-orbit-href="https://example.com/orbit"]').click();
     await expect(orbit.window).toHaveURL(/\/browser$/);
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('starts a new message from an email address in an answer', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(orbit, 'todos', 'Write to [Ada](mailto:ada@example.com?subject=Engines&bcc=spy@evil.example).');
+    const answer: Locator = orbit.window.getByTestId('message-assistant');
+    await answer.locator('[data-orbit-mailto]').click();
+    await expect(orbit.window).toHaveURL(/\/mail/);
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog.getByLabel('Subject')).toHaveValue('Engines');
+    // A blind copy in the link is never carried: the one address is the only one in any field.
+    await expect(dialog.getByTestId('address-chip')).toHaveCount(1);
+    await expect(dialog.getByTestId('address-chip')).toContainText('ada@example.com');
   } finally {
     await orbit.dispose();
   }

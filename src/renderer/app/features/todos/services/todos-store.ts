@@ -6,6 +6,7 @@ import type { ImportTodosResult } from '@shared/todos/import-todos-result';
 import { buildQuickAddRequest } from '@shared/todos/build-quick-add-request';
 import type { CreateTodoRequest } from '@shared/todos/create-todo-request';
 import { isTodoOpen } from '@shared/todos/is-todo-open';
+import { addDays } from '@shared/todos/add-days';
 import { localDateOf } from '@shared/todos/local-date-of';
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import { SmartListKind } from '@shared/todos/smart-list-kind';
@@ -35,9 +36,19 @@ import type { SectionMove } from '../models/section-move';
 import type { TodoArrangement } from '../models/todo-arrangement';
 import type { TodoDrop } from '../models/todo-drop';
 import type { TodoGroup } from '../models/todo-group';
+import { dueOnChanges } from '../utils/due-on-changes';
 import { groupBySection } from '../utils/group-by-section';
 
-const noCounts: SmartListCounts = { today: 0, overdue: 0, upcoming: 0, flagged: 0, completed: 0, anytime: 0, all: 0 };
+const noCounts: SmartListCounts = {
+  today: 0,
+  overdue: 0,
+  tomorrow: 0,
+  upcoming: 0,
+  flagged: 0,
+  completed: 0,
+  anytime: 0,
+  all: 0,
+};
 
 /**
  * The to-dos part's state for one window: the sidebar, the list showing, the open to-do and the
@@ -312,8 +323,9 @@ export class TodosStore {
   }
 
   /**
-   * Acts on a to-do dropped onto the sidebar: a list moves it there, Today makes it due today
-   * (keeping its time), Flagged flags it.
+   * Acts on a to-do dropped onto the sidebar: a list moves it there, Today or Tomorrow makes it due
+   * that day (keeping its time, and bringing a later start date back to it), Flagged flags it. The
+   * change goes through like any edit, so a linked list sends it to the service.
    */
   public async drop(drop: TodoDrop): Promise<void> {
     const todo: Todo | undefined = this.todosState().find((candidate: Todo): boolean => candidate.id === drop.todoId);
@@ -322,7 +334,9 @@ export class TodosStore {
     if (listId !== undefined && listId !== todo?.listId) {
       changes = { listId };
     } else if (smartList === SmartListKind.Today) {
-      changes = { due: { ...todo?.due, date: localDateOf(new Date()) } };
+      changes = dueOnChanges(todo, localDateOf(new Date()));
+    } else if (smartList === SmartListKind.Tomorrow) {
+      changes = dueOnChanges(todo, addDays(localDateOf(new Date()), 1));
     } else if (smartList === SmartListKind.Flagged && todo?.isFlagged !== true) {
       changes = { isFlagged: true };
     }
