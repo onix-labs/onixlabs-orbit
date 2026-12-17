@@ -33,6 +33,8 @@ import type { SearchEventsRequest } from '../calendar/requests/search-events-req
 import type { SearchEventsResult } from '../calendar/requests/search-events-result';
 import type { SavedPdfResult } from '../calendar/requests/saved-pdf-result';
 import type { SeriesRuleResult } from '../calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '../calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '../calendar/requests/restore-series-request';
 import type { SnoozeRequest } from '../calendar/requests/snooze-request';
 import type { SchedulesRequest } from '../calendar/requests/schedules-request';
 import type { SchedulesResult } from '../calendar/requests/schedules-result';
@@ -72,6 +74,10 @@ export interface CalendarApi {
   ensureRange(request: OccurrenceRangeRequest): Promise<void>;
   /** The repeat of the Outlook or Google series an occurrence belongs to. */
   getSeriesRule(request: EventRequest): Promise<SeriesRuleResult>;
+  /** Keeps the series an event belongs to as it is, before a change that ⌘Z may take back. */
+  keepSeries(request: EventRequest): Promise<KeptSeriesResult>;
+  /** Puts a kept series back as it was, and sends that to its account. */
+  restoreSeries(request: RestoreSeriesRequest): Promise<void>;
   /** The files attached to an event, asked of its account when it keeps them apart (Outlook). */
   listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>>;
   /** Opens an event's attachment safely: a PDF in Orbit's PDF window, never a program. */
