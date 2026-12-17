@@ -69,6 +69,7 @@ import { calendarMoveTodoContract } from '@shared/ipc/contracts/calendar-move-to
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchAccountsContract } from '@shared/ipc/contracts/calendar-search-accounts-contract';
 import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
@@ -151,6 +152,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     port,
     calendarSearchEventsContract,
   );
+  const searchAccounts: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
+    port,
+    calendarSearchAccountsContract,
+  );
   const ensureRange: Invoker<OccurrenceRangeRequest, undefined> = createInvoker(port, calendarEnsureRangeContract);
   const listReminders: Invoker<undefined, ReadonlyArray<ReminderItem>> = createInvoker(
     port,
@@ -197,6 +202,7 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
       await resolveUnsent(request);
     },
     searchEvents: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchEvents(request),
+    searchAccounts: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchAccounts(request),
     print: async (request: PrintCalendarRequest): Promise<void> => {
       await print(request);
     },

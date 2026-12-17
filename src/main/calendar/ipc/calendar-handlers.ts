@@ -45,6 +45,7 @@ import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchAccountsContract } from '@shared/ipc/contracts/calendar-search-accounts-contract';
 import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
@@ -83,6 +84,9 @@ export class CalendarHandlers {
     );
     registry.handle(calendarSearchEventsContract, async (request: SearchEventsRequest): Promise<SearchEventsResult> =>
       this.service.searchEvents(request.text, this.clock.now()),
+    );
+    registry.handle(calendarSearchAccountsContract, async (request: SearchEventsRequest): Promise<SearchEventsResult> =>
+      this.service.placeFound(await this.sync.searchAccounts(request.text), this.clock.now()),
     );
     registry.handle(calendarListInvitationsContract, async (): Promise<ReadonlyArray<CalendarOccurrence>> =>
       this.service.pendingInvitations(this.clock.now()),

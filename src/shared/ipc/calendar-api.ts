@@ -91,6 +91,11 @@ export interface CalendarApi {
   moveTodo(request: MoveTodoRequest): Promise<void>;
   /** Finds events by their title, location, notes or people, each once, nearest to now first. */
   searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult>;
+  /**
+   * Asks the accounts' servers for events beyond what this computer keeps. Their ids name nothing
+   * stored: open one by going to its day, which fetches that day from the account.
+   */
+  searchAccounts(request: SearchEventsRequest): Promise<SearchEventsResult>;
   /** Prints a view through the system's print dialog. */
   print(request: PrintCalendarRequest): Promise<void>;
   /** Keeps a view as a PDF where the user chooses. */

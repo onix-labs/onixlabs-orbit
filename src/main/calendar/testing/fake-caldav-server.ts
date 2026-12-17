@@ -143,9 +143,17 @@ export class FakeCalDavServer extends HttpClient {
     const wanted: ReadonlyArray<string> | undefined = body.includes('calendar-multiget')
       ? [...body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map((match: RegExpMatchArray): string => match[1] ?? '')
       : undefined;
+    // A search's text-match on SUMMARY: every word in the title, ignoring case.
+    const words: ReadonlyArray<string> = [...body.matchAll(/<c:text-match>([^<]*)<\/c:text-match>/g)].map(
+      (match: RegExpMatchArray): string => (match[1] ?? '').toLowerCase(),
+    );
     return xml(
       [...this.objects]
         .filter(([href]: [string, FakeCalDavObject]): boolean => wanted === undefined || wanted.includes(href))
+        .filter(([, object]: [string, FakeCalDavObject]): boolean => {
+          const summary: string = (/^SUMMARY[^:]*:(.*)$/m.exec(object.ics)?.[1] ?? '').toLowerCase();
+          return words.every((word: string): boolean => summary.includes(word));
+        })
         .map(([href, object]: [string, FakeCalDavObject]): string =>
           found(
             href,
