@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   Inject,
   type Signal,
   signal,
@@ -29,6 +30,8 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
+import type { StagedEventFileId } from '@shared/calendar/files/staged-event-file-id';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
@@ -36,6 +39,7 @@ import type { EventCategory } from '@shared/calendar/models/event-category';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
@@ -243,6 +247,21 @@ export class EventDialog {
   /** A whole Outlook or Google series stays in its calendar; one occurrence of it can move. */
   protected readonly isCalendarLocked: Signal<boolean>;
 
+  /** Files added in this window, sent once the event is saved (Outlook only). */
+  protected readonly pendingFiles: WritableSignal<ReadonlyArray<StagedEventFile>> = signal<
+    ReadonlyArray<StagedEventFile>
+  >([]);
+  /** The event's files the user removed here, taken off once it is saved. */
+  protected readonly removedFiles: WritableSignal<ReadonlyArray<EventAttachment>> = signal<
+    ReadonlyArray<EventAttachment>
+  >([]);
+  /** Files can be added and removed: an Outlook event the user may change, in its own calendar. */
+  protected readonly canChangeFiles: Signal<boolean>;
+  /** Why "Add files" is unavailable here, for a calendar that can't take them from Orbit. */
+  protected readonly cannotAddFilesReason: Signal<string | undefined>;
+  /** Whether the attachments part shows at all. */
+  protected readonly showsAttachments: Signal<boolean>;
+
   /** The email this event was made from, when its notes link to one. */
   protected readonly mailLink: Signal<MailMessageLink | undefined>;
 
@@ -250,6 +269,8 @@ export class EventDialog {
   private readonly picker: Signal<AttendeePicker | undefined> = viewChild(AttendeePicker);
   private readonly reply: Signal<InvitationReply | undefined> = viewChild(InvitationReply);
   private readonly customRule: RecurrenceRule | undefined;
+  /** Set once the window closes with Save, which hands the added files to the event. */
+  private isSaved: boolean = false;
 
   public constructor(
     formBuilder: NonNullableFormBuilder,
@@ -258,6 +279,7 @@ export class EventDialog {
     private readonly router: Router,
     private readonly notesSafety: EventNotesHtml,
     @Inject(DIALOG_DATA) private readonly data: EventDialogData,
+    destroyRef: DestroyRef,
   ) {
     const { event, occurrence, timeZone } = data;
     this.event = event;
@@ -489,6 +511,33 @@ export class EventDialog {
     this.isCalendarLocked = computed<boolean>(
       (): boolean => locksCalendar && enumMemberOf(Object.values(EditScope), scopeText()) === EditScope.Series,
     );
+    const isEditable: boolean = !this.isReadOnly && !this.isInvitation;
+    this.canChangeFiles = computed<boolean>(
+      (): boolean =>
+        isEditable &&
+        this.chosenSource() === CalendarSourceKind.Microsoft &&
+        (event === undefined || event.calendarId === this.calendarId()),
+    );
+    this.cannotAddFilesReason = computed<string | undefined>((): string | undefined =>
+      isEditable && this.chosenSource() === CalendarSourceKind.Google
+        ? 'Google Calendar only links files from Google Drive'
+        : undefined,
+    );
+    const hasFiles: boolean = event?.attachments !== undefined || event?.hasAttachments === true;
+    this.showsAttachments = computed<boolean>(
+      (): boolean =>
+        hasFiles ||
+        this.canChangeFiles() ||
+        this.cannotAddFilesReason() !== undefined ||
+        this.pendingFiles().length > 0,
+    );
+    // Files added and then left in a window closed without saving are let go at once.
+    destroyRef.onDestroy((): void => {
+      if (!this.isSaved) {
+        // Nothing waits for it: the window is already gone.
+        void this.releaseFiles();
+      }
+    });
     controls.scope.valueChanges.pipe(takeUntilDestroyed()).subscribe((scope: string): void => {
       if (event === undefined || !locksCalendar) {
         return;
@@ -586,11 +635,25 @@ export class EventDialog {
       return;
     }
     const scope: EditScope = this.scope();
+    const added: ReadonlyArray<StagedEventFile> = this.pendingFiles();
+    const removed: ReadonlyArray<EventAttachment> = this.removedFiles();
+    const changesFiles: boolean = added.length > 0 || removed.length > 0;
+    if (changesFiles && !this.canChangeFiles()) {
+      this.error.set(
+        'Files can be added only to Outlook events here. Remove the new files, or choose an Outlook calendar.',
+      );
+      return;
+    }
+    if (changesFiles && this.event?.isSeriesInstance === true && scope !== EditScope.Series) {
+      this.error.set('In Outlook, files go on the whole series. Choose All events to add or remove files.');
+      return;
+    }
     // An Outlook or Google series sends its repeat only when the user changed it.
     const repeatChanged: boolean | undefined =
       this.event?.isSeriesInstance === true && this.data.seriesRule !== undefined && scope === EditScope.Series
         ? !sameRecurrenceRule(draft.recurrence, this.data.seriesRule)
         : undefined;
+    this.isSaved = true;
     this.dialogRef.close({
       action: EventDialogAction.Save,
       save: {
@@ -599,8 +662,30 @@ export class EventDialog {
         occurrenceStart: scope === EditScope.Series ? undefined : this.data.occurrence?.occurrenceStart,
         draft: repeatChanged === false ? { ...draft, recurrence: undefined } : draft,
         repeatChanged,
+        ...(changesFiles
+          ? {
+              attachments: {
+                add: added.map((file: StagedEventFile): StagedEventFileId => file.id),
+                remove: removed,
+              },
+            }
+          : {}),
       },
     });
+  }
+
+  private async releaseFiles(): Promise<void> {
+    const ids: ReadonlyArray<StagedEventFileId> = this.pendingFiles().map(
+      (file: StagedEventFile): StagedEventFileId => file.id,
+    );
+    if (ids.length === 0) {
+      return;
+    }
+    try {
+      await this.bridge.calendar.releaseStagedFiles({ ids });
+    } catch {
+      // The main process lets go of them within a day anyway.
+    }
   }
 
   private spanAsTyped(): MeetingSpan | undefined {

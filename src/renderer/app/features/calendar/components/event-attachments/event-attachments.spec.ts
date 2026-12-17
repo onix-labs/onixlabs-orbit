@@ -1,4 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import type { ChosenEventFiles } from '@shared/calendar/files/chosen-event-files';
+import type { SaveAttachmentRequest } from '@shared/calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '@shared/calendar/files/save-attachment-result';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import { EventAttachmentRisk } from '@shared/calendar/models/event-attachment-risk';
@@ -32,6 +35,7 @@ describe('EventAttachments', (): void => {
   let fixture: ComponentFixture<EventAttachments>;
   let opened: Array<AttachmentRequest>;
   let external: Array<string>;
+  let saved: Array<SaveAttachmentRequest>;
 
   function buttons(): ReadonlyArray<HTMLButtonElement> {
     return Array.from(hostElement(fixture).querySelectorAll<HTMLButtonElement>('[data-testid="event-attachment"]'));
@@ -41,6 +45,11 @@ describe('EventAttachments', (): void => {
     const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
     opened = [];
     external = [];
+    saved = [];
+    bridge.calendar.saveAttachment = async (request: SaveAttachmentRequest): Promise<SaveAttachmentResult> => {
+      saved.push(request);
+      return Promise.resolve({ isSaved: true });
+    };
     bridge.calendar.listAttachments = async (_request: EventRequest): Promise<ReadonlyArray<EventAttachment>> =>
       Promise.resolve(files);
     bridge.calendar.openAttachment = async (request: AttachmentRequest): Promise<OpenAttachmentResult> => {
@@ -82,6 +91,53 @@ describe('EventAttachments', (): void => {
     hostElement(fixture).querySelector<HTMLButtonElement>('[data-testid="event-attachment-open-anyway"]')?.click();
     await flushAsync();
     expect(opened[1]).toEqual({ eventId: eventId(), attachmentId: 'a1', isConfirmed: true });
+  });
+
+  it('saves a copy of a file, and offers none for a link', async (): Promise<void> => {
+    const saves: ReadonlyArray<HTMLButtonElement> = Array.from(
+      hostElement(fixture).querySelectorAll<HTMLButtonElement>('[data-testid="event-attachment-save"]'),
+    );
+    expect(saves).toHaveLength(1);
+
+    saves[0]?.click();
+    await flushAsync();
+
+    expect(saved).toEqual([{ eventId: eventId(), attachmentId: 'a1' }]);
+  });
+
+  it('offers no adding or removing unless the event takes files', (): void => {
+    expect(hostElement(fixture).querySelector('[data-testid="event-attachments-add"]')).toBeNull();
+    expect(hostElement(fixture).querySelector('[data-testid="event-attachment-remove"]')).toBeNull();
+  });
+
+  it('marks a file to be removed on save, and keeps it again on request', async (): Promise<void> => {
+    fixture.componentRef.setInput('canChange', true);
+    fixture.detectChanges();
+    hostElement(fixture).querySelector<HTMLButtonElement>('[data-testid="event-attachment-remove"]')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.removed()).toEqual([files[0]]);
+    expect(hostElement(fixture).textContent).toContain('Removed when you save');
+
+    hostElement(fixture).querySelector<HTMLButtonElement>('[data-testid="event-attachment-keep"]')?.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.removed()).toEqual([]);
+  });
+
+  it('names chosen files it could not add, for being too large', async (): Promise<void> => {
+    const bridge: OrbitBridge = TestBed.inject(OrbitBridge);
+    bridge.calendar.chooseEventFiles = async (): Promise<ChosenEventFiles> =>
+      Promise.resolve({ files: [], refused: ['Video.mov'] });
+    fixture.componentRef.setInput('canChange', true);
+    fixture.detectChanges();
+    hostElement(fixture).querySelector<HTMLButtonElement>('[data-testid="event-attachments-add"]')?.click();
+    await flushAsync();
+    fixture.detectChanges();
+
+    expect(hostElement(fixture).querySelector('[data-testid="event-attachments-error"]')?.textContent).toContain(
+      'Video.mov can’t be added',
+    );
   });
 
   it('opens a link to a file kept elsewhere in the browser', async (): Promise<void> => {

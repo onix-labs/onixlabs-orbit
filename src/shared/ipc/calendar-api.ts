@@ -1,3 +1,10 @@
+import type { AppendStagedFileRequest } from '../calendar/files/append-staged-file-request';
+import type { ChosenEventFiles } from '../calendar/files/chosen-event-files';
+import type { ReleaseStagedFilesRequest } from '../calendar/files/release-staged-files-request';
+import type { SaveAttachmentRequest } from '../calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '../calendar/files/save-attachment-result';
+import type { StageDroppedFileRequest } from '../calendar/files/stage-dropped-file-request';
+import type { StagedEventFile } from '../calendar/files/staged-event-file';
 import type { EventAttachment } from '../calendar/models/event-attachment';
 import type { AttachmentRequest } from '../calendar/requests/attachment-request';
 import type { OpenAttachmentResult } from '../calendar/requests/open-attachment-result';
@@ -82,6 +89,15 @@ export interface CalendarApi {
   listAttachments(request: EventRequest): Promise<ReadonlyArray<EventAttachment>>;
   /** Opens an event's attachment safely: a PDF in Orbit's PDF window, never a program. */
   openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult>;
+  /** Saves a copy of an event's attachment where the user chooses, marked as downloaded. */
+  saveAttachment(request: SaveAttachmentRequest): Promise<SaveAttachmentResult>;
+  /** Shows the file chooser and keeps the files chosen, to add to an Outlook event when it is saved. */
+  chooseEventFiles(): Promise<ChosenEventFiles>;
+  /** Starts keeping a file dropped on the event window; its bytes follow with {@link appendStagedFile}. */
+  stageDroppedFile(request: StageDroppedFileRequest): Promise<StagedEventFile>;
+  appendStagedFile(request: AppendStagedFileRequest): Promise<void>;
+  /** Lets go of files added and then removed, or never saved. */
+  releaseStagedFiles(request: ReleaseStagedFilesRequest): Promise<void>;
   /** People to invite for what was typed, from those Mail knows. */
   suggestPeople(request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>>;
   /** The mail accounts that can send the invitations of a meeting on one of Orbit's own calendars. */

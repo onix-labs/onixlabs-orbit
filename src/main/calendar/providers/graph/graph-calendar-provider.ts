@@ -31,7 +31,11 @@ import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
 import type { EventRecord } from '../../storage/event-record';
 import { EventField } from '../../storage/event-field';
+import { EventFileError } from '../../attachments/event-file-error';
+import type { QueuedRemoval } from '../../storage/queued-removal';
 import { CalendarProvider } from '../calendar-provider';
+import type { OutgoingEventFile } from '../outgoing-event-file';
+import type { RemoteAttachmentTarget } from '../remote-attachment-target';
 import type { RemoteCalendar } from '../remote-calendar';
 import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
@@ -66,6 +70,8 @@ import { graphRemovedDtoSchema } from './graph-removed-dto-schema';
 import type { GraphAttachmentDto } from './graph-attachment-dto';
 import { graphAttachmentDtoSchema, graphAttachmentPageDtoSchema } from './graph-attachment-dto-schema';
 import type { GraphAttachmentPageDto } from './graph-attachment-page-dto';
+import { graphUploadSessionDtoSchema } from './graph-upload-session-dto-schema';
+import { isMicrosoftUploadAddress } from './is-microsoft-upload-address';
 import { mapGraphEvent } from './map-graph-event';
 import { readGraphDeltaState } from './read-graph-delta-state';
 import { writeGraphDeltaState } from './write-graph-delta-state';
@@ -78,6 +84,10 @@ function graphFilterTime(instant: number): string {
 }
 const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
 const maximumPages: number = 50;
+/** Graph takes a file in one request only below 3 MB; larger ones go through an upload session. */
+const smallAttachment: number = 3 * 1024 * 1024;
+/** Each piece of an upload: a multiple of 320 KiB, as Graph asks, and under its 4 MB limit. */
+const uploadChunk: number = 10 * 320 * 1024;
 /** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
 const fullSyncInterval: number = 24 * 60 * 60_000;
 const eventFields: string = [
@@ -580,6 +590,84 @@ export class GraphCalendarProvider extends CalendarProvider {
         return parsed.success ? [{ name: parsed.data.displayName, preset: parsed.data.color ?? 'none' }] : [];
       }),
     };
+  }
+
+  /**
+   * Adds a file to an event or series: one under 3 MB in a single request, a larger one through an
+   * upload session, a piece at a time, so it is never held whole.
+   */
+  public override async addAttachment(
+    account: Account,
+    _calendar: CalendarRecord,
+    target: RemoteAttachmentTarget,
+    file: OutgoingEventFile,
+  ): Promise<void> {
+    const attachments: string = `${base}/me/events/${encodeURIComponent(target.remoteId)}/attachments`;
+    if (file.size < smallAttachment) {
+      const bytes: Uint8Array = await file.read(0, file.size);
+      if (bytes.byteLength !== file.size) {
+        throw new EventFileError('The file to attach changed since it was added.');
+      }
+      await this.send(account, 'POST', attachments, {
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: file.name,
+        contentType: file.contentType,
+        contentBytes: Buffer.from(bytes).toString('base64'),
+      });
+      return;
+    }
+    const session: HttpResponse = await this.send(account, 'POST', `${attachments}/createUploadSession`, {
+      AttachmentItem: { attachmentType: 'file', name: file.name, size: file.size, contentType: file.contentType },
+    });
+    const uploadUrl: string = graphUploadSessionDtoSchema.parse(this.json(session)).uploadUrl;
+    if (!isMicrosoftUploadAddress(uploadUrl)) {
+      throw new CalendarHttpError('Microsoft gave an upload address Orbit doesn’t trust.', session.status);
+    }
+    for (let offset: number = 0; offset < file.size; offset += uploadChunk) {
+      const bytes: Uint8Array = await file.read(offset, Math.min(uploadChunk, file.size - offset));
+      if (bytes.byteLength === 0) {
+        throw new EventFileError('The file to attach changed since it was added.');
+      }
+      // The address carries its own authorisation: the account's token never goes with the file.
+      const response: HttpResponse = await this.http.send({
+        method: 'PUT',
+        url: uploadUrl,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes ${String(offset)}-${String(offset + bytes.byteLength - 1)}/${String(file.size)}`,
+        },
+        bytes,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        throw new CalendarHttpError(`Microsoft answered ${String(response.status)}.`, response.status);
+      }
+    }
+  }
+
+  /**
+   * Removes a file. On a series reached from an occurrence the series' own copy is found by its id,
+   * or failing that by its name and size; one already gone is left so.
+   */
+  public override async removeAttachment(
+    account: Account,
+    _calendar: CalendarRecord,
+    target: RemoteAttachmentTarget,
+    removal: QueuedRemoval,
+  ): Promise<void> {
+    const attachments: string = `${base}/me/events/${encodeURIComponent(target.remoteId)}/attachments`;
+    let id: string | undefined = removal.id;
+    if (target.isSeries) {
+      const response: HttpResponse = await this.send(account, 'GET', `${attachments}?$select=id,name,size`);
+      const listed: ReadonlyArray<GraphAttachmentDto> =
+        graphAttachmentPageDtoSchema.parse(this.json(response)).value ?? [];
+      id = (
+        listed.find((item: GraphAttachmentDto): boolean => item.id === removal.id) ??
+        listed.find((item: GraphAttachmentDto): boolean => item.name === removal.name && item.size === removal.size)
+      )?.id;
+    }
+    if (id !== undefined) {
+      await this.send(account, 'DELETE', `${attachments}/${encodeURIComponent(id)}`);
+    }
   }
 
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {
