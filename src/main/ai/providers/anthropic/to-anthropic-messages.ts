@@ -1,4 +1,6 @@
 import { AiProviderKind } from '@shared/ai/ai-provider-kind';
+import type { ChatFile } from '@shared/ai/chat-file';
+import { ChatFileKind } from '@shared/ai/chat-file-kind';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -13,6 +15,10 @@ type ContentBlock = Readonly<Record<string, unknown>>;
 interface AnthropicMessage {
   readonly role: string;
   readonly content: ReadonlyArray<ContentBlock>;
+}
+
+function isImage(file: ChatFile): boolean {
+  return file.kind === ChatFileKind.Image;
 }
 
 const replaySchema: ZodType<ReadonlyArray<ContentBlock>> = z.array(z.record(z.string(), z.unknown()));
@@ -47,7 +53,17 @@ function assistantContent(message: ChatMessage): ReadonlyArray<ContentBlock> {
 function contentOf(message: ChatMessage): AnthropicMessage {
   switch (message.role) {
     case ChatRole.User:
-      return { role: 'user', content: [{ type: 'text', text: message.text }] };
+      // Pictures go before the words, as Anthropic advises.
+      return {
+        role: 'user',
+        content: [
+          ...(message.files ?? []).filter(isImage).map((file: ChatFile): ContentBlock => ({
+            type: 'image',
+            source: { type: 'base64', media_type: file.mediaType, data: file.content },
+          })),
+          { type: 'text', text: message.text },
+        ],
+      };
     case ChatRole.Assistant:
       return { role: 'assistant', content: assistantContent(message) };
     case ChatRole.Tool:

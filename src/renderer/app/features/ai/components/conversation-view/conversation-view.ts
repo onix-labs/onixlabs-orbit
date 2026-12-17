@@ -3,12 +3,14 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   linkedSignal,
   signal,
   model,
   type ModelSignal,
   type Signal,
   untracked,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -18,6 +20,7 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Chip } from '@pebble/components/chip/chip';
+import { Icon } from '@pebble/components/icon/icon';
 import { Notice } from '@pebble/components/notice/notice';
 import { TextArea } from '@pebble/components/text-area/text-area';
 import { Intent } from '@pebble/core/intent';
@@ -25,6 +28,9 @@ import { PebbleToasts } from '@pebble/services/pebble-toasts';
 import type { ApprovalDecision } from '@shared/ai/approval-decision';
 import type { ApprovalRequest } from '@shared/ai/approval-request';
 import type { AttachedItem } from '@shared/ai/attached-item';
+import type { ChatFile } from '@shared/ai/chat-file';
+import { ChatFileKind } from '@shared/ai/chat-file-kind';
+import { chatFileLimits } from '@shared/ai/chat-file-limits';
 import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { ConversationId } from '@shared/ai/conversation-id';
 
@@ -33,6 +39,8 @@ import { AiPath } from '../../ai-path';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
 import { ModelMenu } from '../../services/model-menu';
+import type { QuestionFileReading } from '../../services/question-file-reading';
+import { readQuestionFile } from '../../services/read-question-file';
 import { SetupOffer } from '../../services/setup-offer';
 import { TranscriptItemKind } from '../../services/transcript-item-kind';
 import { UnfinishedReason } from '../../services/unfinished-reason';
@@ -77,6 +85,7 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
     Badge,
     Button,
     Chip,
+    Icon,
     ModelPicker,
     Notice,
     ReactiveFormsModule,
@@ -96,6 +105,11 @@ export class ConversationView {
   public readonly draft: ModelSignal<string | undefined> = model<string | undefined>(undefined);
 
   protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
+  protected readonly fileKinds: typeof ChatFileKind = ChatFileKind;
+  /** The pictures and text files added to the next question; cleared once it is asked. */
+  protected readonly files: WritableSignal<ReadonlyArray<ChatFile>> = signal<ReadonlyArray<ChatFile>>([]);
+  /** Whether files are being dragged over the question box. */
+  protected readonly isDraggingFiles: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly reasons: typeof UnfinishedReason = UnfinishedReason;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
@@ -119,6 +133,9 @@ export class ConversationView {
   protected readonly hasNoConnection: Signal<boolean>;
   /** Whether to show the first-run setup: offered until the user leaves it, while nothing is connected. */
   protected readonly isSetupShown: Signal<boolean>;
+  private readonly filePicker: Signal<ElementRef<HTMLInputElement>> = viewChild.required('filePicker', {
+    read: ElementRef<HTMLInputElement>,
+  });
 
   public constructor(
     protected readonly store: ChatStore,
@@ -203,13 +220,58 @@ export class ConversationView {
       return;
     }
     const attached: AttachedItem | undefined = this.attached();
+    const files: ReadonlyArray<ChatFile> = this.files();
     this.form.controls.text.setValue('');
     this.attached.set(undefined);
-    await this.store.send(text, attached);
+    this.files.set([]);
+    await this.store.send(text, attached, files.length === 0 ? undefined : files);
   }
 
   protected detach(): void {
     this.attached.set(undefined);
+  }
+
+  protected chooseFiles(): void {
+    this.filePicker().nativeElement.click();
+  }
+
+  protected async filesChosen(): Promise<void> {
+    const picker: HTMLInputElement = this.filePicker().nativeElement;
+    const chosen: ReadonlyArray<File> = [...(picker.files ?? [])];
+    // Emptied so the same file can be chosen again after it is removed.
+    picker.value = '';
+    await this.addFiles(chosen);
+  }
+
+  protected dragOver(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes('Files') === true) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      this.isDraggingFiles.set(true);
+    }
+  }
+
+  protected dragLeave(event: DragEvent): void {
+    const target: EventTarget | null = event.currentTarget;
+    if (!(target instanceof Node && event.relatedTarget instanceof Node && target.contains(event.relatedTarget))) {
+      this.isDraggingFiles.set(false);
+    }
+  }
+
+  protected async dropped(event: DragEvent): Promise<void> {
+    if (event.dataTransfer?.types.includes('Files') !== true) {
+      return;
+    }
+    // Otherwise the window would open the file in place of Orbit.
+    event.preventDefault();
+    this.isDraggingFiles.set(false);
+    await this.addFiles([...event.dataTransfer.files]);
+  }
+
+  protected removeFile(index: number): void {
+    this.files.update((files: ReadonlyArray<ChatFile>): ReadonlyArray<ChatFile> =>
+      files.filter((_file: ChatFile, at: number): boolean => at !== index),
+    );
   }
 
   protected async sendOnEnter(event: Event): Promise<void> {
@@ -256,5 +318,24 @@ export class ConversationView {
 
   protected async answer(approval: ApprovalRequest, decision: ApprovalDecision): Promise<void> {
     await this.state.answer(approval.id, decision);
+  }
+
+  private async addFiles(chosen: ReadonlyArray<File>): Promise<void> {
+    for (const file of chosen) {
+      if (this.files().length >= chatFileLimits.filesPerQuestion) {
+        this.toasts.show(
+          `A question can carry up to ${String(chatFileLimits.filesPerQuestion)} files, so “${file.name}” wasn’t added.`,
+          Intent.Warning,
+        );
+        return;
+      }
+      const reading: QuestionFileReading = await readQuestionFile(file, this.store.readsImages());
+      const added: ChatFile | undefined = reading.file;
+      if (added === undefined) {
+        this.toasts.show(reading.problem ?? `“${file.name}” wasn’t added.`, Intent.Warning);
+      } else {
+        this.files.update((files: ReadonlyArray<ChatFile>): ReadonlyArray<ChatFile> => [...files, added]);
+      }
+    }
   }
 }

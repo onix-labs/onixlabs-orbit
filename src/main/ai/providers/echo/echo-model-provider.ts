@@ -61,7 +61,14 @@ export class EchoModelProvider extends ModelProvider {
       yield* this.call(request, text);
       return;
     }
-    yield* this.say(`You said: ${text}`, signal);
+    // Pictures reach a provider beside the text, so the echo says how many came, for tests to see.
+    const pictures: number = last?.files?.length ?? 0;
+    yield* this.say(
+      pictures === 0
+        ? `You said: ${text}`
+        : `You said: ${text} (with ${String(pictures)} picture${pictures === 1 ? '' : 's'})`,
+      signal,
+    );
   }
 
   public async listModels(): Promise<ReadonlyArray<string>> {
