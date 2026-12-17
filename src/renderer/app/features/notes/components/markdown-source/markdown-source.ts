@@ -13,6 +13,7 @@ import {
 import { MarkdownSurface } from '../../editing/markdown-surface';
 import type { NotePictures } from '../../editing/note-pictures';
 import type { SurfaceHandlers } from '../../editing/surface-handlers';
+import { PdfLibrary } from '../../pdfs/pdf-library';
 import { AttachmentImages } from '../../services/attachment-images';
 
 /**
@@ -50,7 +51,7 @@ export class MarkdownSource implements OnDestroy {
   private surface: MarkdownSurface | undefined = undefined;
   private shownId: string | undefined = undefined;
 
-  public constructor(host: ElementRef<HTMLElement>, images: AttachmentImages) {
+  public constructor(host: ElementRef<HTMLElement>, images: AttachmentImages, pdfs: PdfLibrary) {
     effect((): void => {
       const text: string = this.text();
       const id: string = this.documentId();
@@ -64,6 +65,7 @@ export class MarkdownSource implements OnDestroy {
             label: this.label(),
             handlers: this.handlers(),
             pictures: images.pictures(),
+            pdfs,
           });
         } else {
           this.surface.show(text, id !== this.shownId);

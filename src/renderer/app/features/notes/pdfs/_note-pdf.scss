@@ -1,0 +1,113 @@
+// A PDF drawn inside a note (pdf-box.ts), in the editor and in the rendered note alike. The pages
+// box is 30rem tall and the bar 2.5rem, the heights the editor counts on before it is drawn.
+@mixin note-pdf {
+  .note-pdf {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0 0 var(--pebble-space-3);
+    overflow: hidden;
+    border: var(--pebble-border-width) solid var(--pebble-border);
+    border-radius: var(--pebble-radius-md);
+    background: var(--pebble-surface-alt);
+    line-height: 1.4;
+  }
+
+  .note-pdf__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--pebble-space-2);
+    height: 2.5rem;
+    padding: 0 var(--pebble-space-2) 0 var(--pebble-space-3);
+    border-bottom: var(--pebble-border-width) solid var(--pebble-border);
+    background: var(--pebble-surface);
+    font-size: var(--pebble-text-sm);
+    cursor: default;
+  }
+
+  .note-pdf__name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--pebble-heading);
+    font-weight: var(--pebble-weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .note-pdf__count {
+    flex: none;
+    color: var(--pebble-text-muted);
+  }
+
+  .note-pdf__open {
+    flex: none;
+    margin-left: auto;
+    padding: var(--pebble-space-1) var(--pebble-space-3);
+    border: var(--pebble-border-width) solid var(--pebble-border);
+    border-radius: var(--pebble-radius-sm);
+    background: var(--pebble-button-surface);
+    color: var(--pebble-text);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--pebble-button-surface-hover);
+    }
+  }
+
+  .note-pdf__pages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pebble-space-3);
+    height: 30rem;
+    padding: var(--pebble-space-3);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .note-pdf--loading .note-pdf__pages {
+    background: var(--pebble-well);
+  }
+
+  .note-pdf--unshowable .note-pdf__pages {
+    height: auto;
+  }
+
+  .note-pdf__page {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 8.5 / 11;
+    // Paper: a PDF's page is white whatever Orbit's theme, as in any PDF viewer.
+    background: #fff;
+    box-shadow: var(--pebble-shadow-sm);
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .note-pdf__notice {
+    margin: 0;
+    color: var(--pebble-text-muted);
+    font-size: var(--pebble-text-sm);
+  }
+
+  // As a missing picture shows (`.cm-lp-picture-missing`).
+  .note-pdf-missing {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 2rem;
+    margin: 0 0 var(--pebble-space-3);
+    padding: 0 var(--pebble-space-3);
+    border: var(--pebble-border-width) dashed var(--pebble-border-strong);
+    border-radius: var(--pebble-radius-sm);
+    color: var(--pebble-text-muted);
+    font-size: var(--pebble-text-sm);
+    overflow-wrap: anywhere;
+  }
+}

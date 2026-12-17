@@ -50,6 +50,7 @@ import { stopNotesMirrorContract } from '@shared/ipc/contracts/stop-notes-mirror
 import type { NotesMirrorStatus } from '@shared/notes/notes-mirror-status';
 import type { NotesMirrorStatusListener } from '@shared/notes/notes-mirror-status-listener';
 import { readAttachmentContract } from '@shared/ipc/contracts/read-attachment-contract';
+import { readNotePdfContract } from '@shared/ipc/contracts/read-note-pdf-contract';
 import { renameNotebookContract } from '@shared/ipc/contracts/rename-notebook-contract';
 import { restoreRevisionContract } from '@shared/ipc/contracts/restore-revision-contract';
 import { setNoteStateContract } from '@shared/ipc/contracts/set-note-state-contract';
@@ -58,6 +59,7 @@ import { updateNoteContract } from '@shared/ipc/contracts/update-note-contract';
 import type { NotesApi } from '@shared/ipc/notes-api';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request';
+import type { NotePdf } from '@shared/notes/note-pdf';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentData } from '@shared/notes/attachment-data';
 import type { AttachmentRequest } from '@shared/notes/attachment-request';
@@ -160,6 +162,7 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     openNoteAttachmentContract,
   );
   const previewAttachment: Invoker<AttachmentRequest, boolean> = createInvoker(port, previewNoteAttachmentContract);
+  const readPdf: Invoker<AttachmentRequest, NotePdf> = createInvoker(port, readNotePdfContract);
   const getAttachmentUsage: Invoker<undefined, AttachmentUsage> = createInvoker(port, attachmentUsageContract);
   return {
     listNotes: async (request: ListNotesRequest): Promise<ReadonlyArray<NoteSummary>> => listNotes(request),
@@ -205,6 +208,7 @@ export function createNotesApi(port: IpcRendererPort): NotesApi {
     openAttachment: async (request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult> =>
       openAttachment(request),
     previewAttachment: async (request: AttachmentRequest): Promise<boolean> => previewAttachment(request),
+    readPdf: async (request: AttachmentRequest): Promise<NotePdf> => readPdf(request),
     getAttachmentUsage: async (): Promise<AttachmentUsage> => getAttachmentUsage(undefined),
   };
 }
