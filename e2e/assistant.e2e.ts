@@ -117,6 +117,24 @@ test('shows an answer formatted, with a table, coloured code and a link that ope
   }
 });
 
+test('starts a new message from an email address in an answer', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
+  try {
+    await addOllamaConnection(orbit);
+    await chatWith(orbit, 'todos', 'Write to [Ada](mailto:ada@example.com?subject=Engines&bcc=spy@evil.example).');
+    const answer: Locator = orbit.window.getByTestId('message-assistant');
+    await answer.locator('[data-orbit-mailto]').click();
+    await expect(orbit.window).toHaveURL(/\/mail/);
+    const dialog: Locator = orbit.window.getByTestId('compose-dialog');
+    await expect(dialog.getByLabel('Subject')).toHaveValue('Engines');
+    // A blind copy in the link is never carried: the one address is the only one in any field.
+    await expect(dialog.getByTestId('address-chip')).toHaveCount(1);
+    await expect(dialog.getByTestId('address-chip')).toContainText('ada@example.com');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 test('stops at the step limit, says so, and carries on when asked', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch(undefined, fakeAi);
   try {
