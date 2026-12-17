@@ -18,6 +18,16 @@ import { graphMailScopes } from './graph-scopes';
 const graphOrigin: string = 'https://graph.microsoft.com';
 const graphBase: string = `${graphOrigin}/v1.0`;
 
+/** A request body as it is sent: its text, and the type that says how to read it. */
+interface GraphBody {
+  readonly text: string;
+  readonly contentType: string;
+}
+
+function jsonBody(body: unknown): GraphBody | undefined {
+  return body === undefined ? undefined : { text: JSON.stringify(body), contentType: 'application/json' };
+}
+
 /**
  * Calls Microsoft Graph for one account. Paging links Graph returns are followed only when they
  * point back at Graph, so the account's token is never sent anywhere else.
@@ -63,16 +73,31 @@ export class GraphClient {
   }
 
   public async post<TBody>(path: string, body: unknown, schema: ZodType<TBody>): Promise<TBody> {
-    const response: HttpResponse = await this.request(HttpMethod.Post, path, body, {});
+    const response: HttpResponse = await this.request(HttpMethod.Post, path, jsonBody(body), {});
     return parseJsonBody(response, schema, 'Microsoft Graph response');
   }
 
   public async postWithoutAnswer(path: string, body: unknown): Promise<void> {
-    await this.request(HttpMethod.Post, path, body, {});
+    await this.request(HttpMethod.Post, path, jsonBody(body), {});
+  }
+
+  /**
+   * Sends a whole RFC 5322 message as it is, the way `sendMail` takes MIME: base64 text, sent as
+   * `text/plain`.
+   * @param path The path.
+   * @param mime The message, with CRLF line endings.
+   */
+  public async postMime(path: string, mime: string): Promise<void> {
+    await this.request(
+      HttpMethod.Post,
+      path,
+      { text: Buffer.from(mime, 'utf8').toString('base64'), contentType: 'text/plain' },
+      {},
+    );
   }
 
   public async patch(path: string, body: unknown): Promise<void> {
-    await this.request(HttpMethod.Patch, path, body, {});
+    await this.request(HttpMethod.Patch, path, jsonBody(body), {});
   }
 
   public async delete(path: string): Promise<void> {
@@ -82,7 +107,7 @@ export class GraphClient {
   private async request(
     method: HttpMethod,
     pathOrUrl: string,
-    body: unknown,
+    body: GraphBody | undefined,
     headers: Readonly<Record<string, string>>,
     asBytes: boolean = false,
     signal?: AbortSignal,
@@ -95,10 +120,10 @@ export class GraphClient {
         headers: {
           authorization: `Bearer ${token}`,
           accept: 'application/json',
-          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(body === undefined ? {} : { 'content-type': body.contentType }),
           ...headers,
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body?.text,
         ...(asBytes ? { asBytes } : {}),
         ...(signal === undefined ? {} : { signal }),
       });

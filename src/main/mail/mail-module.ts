@@ -187,6 +187,7 @@ export class MailModule extends FeatureModule {
         (): void => {
           this.scheduler?.requestSoon();
         },
+        context.logger,
       ),
     );
     const contacts: MailContactStore = new MailContactStore(context.database, now);
