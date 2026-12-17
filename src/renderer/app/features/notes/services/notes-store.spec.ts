@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
 import { AttachmentImages } from './attachment-images';
+import { EditorMode } from './editor-mode';
 import { NotesStore } from './notes-store';
 
 describe('NotesStore', (): void => {
@@ -18,12 +19,33 @@ describe('NotesStore', (): void => {
   let store: NotesStore;
 
   beforeEach(async (): Promise<void> => {
+    localStorage.clear();
     bridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({
       providers: [{ provide: OrbitBridge, useValue: bridge }, NotesStore, AttachmentImages],
     });
     store = TestBed.inject(NotesStore);
     await store.start();
+  });
+
+  function freshStore(): NotesStore {
+    return TestBed.runInInjectionContext(
+      (): NotesStore => new NotesStore(bridge, TestBed.inject(AttachmentImages), TestBed.inject(PebbleToasts)),
+    );
+  }
+
+  it('opens notes in Write view until another view is chosen, and keeps that choice for next time', (): void => {
+    expect(store.mode()).toBe(EditorMode.Write);
+    store.setMode(EditorMode.Split);
+    expect(store.mode()).toBe(EditorMode.Split);
+    expect(freshStore().mode()).toBe(EditorMode.Split);
+    store.setMode(EditorMode.Preview);
+    expect(freshStore().mode()).toBe(EditorMode.Preview);
+  });
+
+  it('opens in Write view when the view kept is not one it knows', (): void => {
+    localStorage.setItem('orbit.notes.editorMode', 'sideways');
+    expect(freshStore().mode()).toBe(EditorMode.Write);
   });
 
   function titles(): ReadonlyArray<string> {

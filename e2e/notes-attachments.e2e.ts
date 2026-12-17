@@ -1,6 +1,7 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
+import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
 // A PDF dropped on a note: kept, drawn inside the note with its pages (in the editor and the
@@ -30,7 +31,7 @@ test('keeps a PDF dropped on a note, shows its pages in the note, and opens it f
     await expect(orbit.window.getByTestId('attachment-usage')).toContainText('1 attached file');
 
     // In the rendered note: the PDF itself, its page drawn by PDF.js on a canvas, not a chip.
-    const preview: Locator = orbit.window.getByTestId('note-preview');
+    const preview: Locator = await notePreview(orbit.window);
     const box: Locator = preview.getByTestId('note-pdf');
     await expect(box.locator('.note-pdf__name')).toHaveText('Plan.pdf');
     await expect(box.getByTestId('note-pdf-count')).toHaveText('1 page');

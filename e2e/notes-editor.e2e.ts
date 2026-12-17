@@ -1,6 +1,7 @@
 import { expect, type Locator, type Request, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
+import { chooseNoteView, notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
 // The notes editor (#69): formatting shown as you type, the Markdown kept exactly, pasted web
@@ -73,8 +74,9 @@ test('pastes web content as clean Markdown, never running or fetching anything',
     await orbit.window.getByTestId('note-title').click();
     // CodeMirror's own spacers around widgets are empty <img class="cm-widgetBuffer">s.
     await expect(body.locator('script, iframe, style, img:not(.cm-widgetBuffer)')).toHaveCount(0);
-    await expect(orbit.window.getByTestId('note-preview').locator('img, script, iframe')).toHaveCount(0);
-    await expect(orbit.window.getByTestId('note-preview')).toContainText('<img src=x onerror=window.hacked=1>');
+    const preview: Locator = await notePreview(orbit.window);
+    await expect(preview.locator('img, script, iframe')).toHaveCount(0);
+    await expect(preview).toContainText('<img src=x onerror=window.hacked=1>');
     expect(await orbit.window.evaluate((): unknown => Reflect.get(window, 'hacked'))).toBeUndefined();
     expect(fetched.filter((url: string): boolean => url.includes('tracker.example'))).toEqual([]);
   } finally {
@@ -180,6 +182,19 @@ async function measureTyping(orbit: OrbitApp, keys: string): Promise<TypingCost>
   };
 }
 
+/** Waits until the window has drawn and has nothing left to do, so what comes next is timed alone. */
+async function settled(orbit: OrbitApp): Promise<void> {
+  await orbit.window.evaluate(async (): Promise<void> => {
+    for (let pass: number = 0; pass < 2; pass++) {
+      await new Promise<void>((resolve: () => void): void => {
+        requestAnimationFrame((): void => {
+          requestIdleCallback((): void => resolve(), { timeout: 2000 });
+        });
+      });
+    }
+  });
+}
+
 test('stays quick to type in a 10,000-word note', async (): Promise<void> => {
   test.setTimeout(180_000);
   const orbit: OrbitApp = await OrbitApp.launch();
@@ -201,21 +216,29 @@ test('stays quick to type in a 10,000-word note', async (): Promise<void> => {
     await orbit.window.keyboard.press('End');
 
     const keys: string = ' and then some more words typed one key at a time'.repeat(3);
-    const costs: Array<string> = [];
-    for (const mode of ['split', 'write']) {
-      await orbit.window.getByTestId(`segment-${mode}`).check({ force: true });
+    const measured: Array<readonly [string, TypingCost]> = [];
+    for (const mode of ['split', 'write'] as const) {
+      await chooseNoteView(orbit.window, mode);
+      if (mode === 'split') {
+        // Typing is timed once the whole note has been drawn beside the editor, not while it is.
+        await expect(orbit.window.getByTestId('note-preview').locator('h2').last()).toHaveText(/^Part \d+$/);
+      }
+      await settled(orbit);
       await noteBody(orbit.window).focus();
-      const cost: TypingCost = await measureTyping(orbit, keys);
-      costs.push(
+      measured.push([mode, await measureTyping(orbit, keys)]);
+    }
+    const costs: ReadonlyArray<string> = measured.map(
+      ([mode, cost]: readonly [string, TypingCost]): string =>
         `${mode}: ${cost.perKey.toFixed(1)} ms a key, frames p95 ${cost.p95Frame.toFixed(1)} ms, longest ${cost.longestFrame.toFixed(1)} ms`,
-      );
+    );
+    const report: string = `Typing ${String(keys.length)} keys in a ${String(words)}-word note. ${costs.join('; ')}`;
+    test.info().annotations.push({ type: 'typing', description: report });
+    console.log(report);
+    for (const [, cost] of measured) {
       // Generous bounds for a busy container (measured: under 10 ms a key, frames every 17 ms).
       expect(cost.perKey).toBeLessThan(40);
       expect(cost.p95Frame).toBeLessThan(50);
     }
-    const report: string = `Typing ${String(keys.length)} keys in a ${String(words)}-word note. ${costs.join('; ')}`;
-    test.info().annotations.push({ type: 'typing', description: report });
-    console.log(report);
   } finally {
     await orbit.dispose();
   }
