@@ -11,6 +11,7 @@ import type { SettingsStore } from '../settings/settings-store';
 import type { Database } from '../storage/database';
 import type { WebSessions } from '../web/web-sessions';
 import type { AccountsSlot } from './accounts-slot';
+import type { AttachmentsSlot } from './attachments-slot';
 import type { AppWindows } from '../windows/app-windows';
 import type { AppBadgeTotals } from '../dock/app-badge-totals';
 import type { DefaultApps } from '../system/default-apps';
@@ -37,6 +38,11 @@ export interface FeatureContext {
    * `provideAccounts`; parts that start later read it from here.
    */
   readonly accounts: AccountsSlot;
+  /**
+   * The store of attached files. Provided by the notes module, which owns it, through `provide`;
+   * other parts (to-dos) read it when they attach, open or tidy files.
+   */
+  readonly attachments: AttachmentsSlot;
   readonly webSessions: WebSessions;
   /** Where parts add items to the application menu, which the browser owns. */
   readonly menu: AppMenuExtensions;

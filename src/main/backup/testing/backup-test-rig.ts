@@ -8,6 +8,7 @@ import type { LogEntry } from '../../logging/log-entry';
 import { AttachmentStore } from '../../notes/attachments/attachment-store';
 import { NodeNoteFiles } from '../../notes/files/node-note-files';
 import { notesMigrations } from '../../notes/notes-migrations';
+import { todosMigrations } from '../../todos/todos-migrations';
 import { NotesNotifier } from '../../notes/notes-notifier';
 import { NotesService } from '../../notes/notes-service';
 import { NoteStore } from '../../notes/storage/note-store';
@@ -80,7 +81,7 @@ export class BackupTestRig {
   /** Opens (or reopens, as a start does) the database file and migrates it. */
   public async open(): Promise<void> {
     this.database = new InProcessDatabase(this.paths.databasePath);
-    await new Migrator(this.database, [...orbitMigrations, ...notesMigrations]).migrate();
+    await new Migrator(this.database, [...orbitMigrations, ...notesMigrations, ...todosMigrations]).migrate();
     this.notes = this.notesOver(this.database);
     this.backups = this.backupsOver(this.database);
   }
