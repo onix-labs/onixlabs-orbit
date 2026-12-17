@@ -703,7 +703,8 @@ service is deleted in Orbit, unless Orbit changed it since the last sync: then i
 one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
 holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
-Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
+Tomorrow, Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘8). There is no separate Someday list:
+Anytime holds what has no due day. A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
 day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
 Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
@@ -711,8 +712,10 @@ weeks on chosen weekdays, months or years on the day or on its weekday of the mo
 Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative
 patterns and end-date ranges. The sidebar lists the tags on open to-dos; a tag
 shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
-`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today it becomes
-due today, onto Flagged it is flagged. A list can have sections (`todo_sections`, `todos.section_id`,
+`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today or Tomorrow it
+becomes due that day (keeping its time, and a later start date comes back to that day), onto
+Flagged it is flagged. The entry under the drag lights up. A day drop is an ordinary due-date edit,
+so a linked list sends it to Reminders or To Do; the calendar takes no to-do drops from here. A list can have sections (`todo_sections`, `todos.section_id`,
 Orbit's own, not synced): added, renamed, folded and moved up or down from their menus, with to-dos
 dragged between them. They travel in JSON exports, as a `section` column in CSV and as `##`
 headings in Markdown.
