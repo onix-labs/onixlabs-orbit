@@ -712,6 +712,7 @@ Tomorrow, Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘8). There is 
 Anytime holds what has no due day. A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
 day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
+Tomorrow shows the day ahead as it will be, so a to-do starting tomorrow is in it as well as Anytime.
 Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
 weeks on chosen weekdays, months or years on the day or on its weekday of the month ("the first
 Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative

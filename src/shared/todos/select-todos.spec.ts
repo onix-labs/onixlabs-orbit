@@ -75,20 +75,25 @@ describe('selectTodos', (): void => {
       todo('Starts later, due today', { due: { date: today }, startDate: '2026-11-22' }),
       todo('Started, due later', { due: { date: '2026-11-30' }, startDate: today }),
       todo('Starts later, due tomorrow', { due: { date: '2026-11-21' }, startDate: '2026-11-21' }),
+      todo('Starts after tomorrow, due tomorrow', { due: { date: '2026-11-21' }, startDate: '2026-11-22' }),
       todo('No date'),
     ];
 
     expect(titles(selectTodos(waiting, { smartList: SmartListKind.Today }, today))).toEqual([]);
     expect(titles(selectTodos(waiting, { smartList: SmartListKind.Upcoming }, today))).toEqual(['Started, due later']);
-    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Tomorrow }, today))).toEqual([]);
+    expect(titles(selectTodos(waiting, { smartList: SmartListKind.Tomorrow }, today))).toEqual([
+      'Starts later, due tomorrow',
+    ]);
     expect(titles(selectTodos(waiting, { smartList: SmartListKind.Anytime }, today))).toEqual([
       'Starts later, due today',
       'Starts later, due tomorrow',
+      'Starts after tomorrow, due tomorrow',
       'No date',
     ]);
     expect(titles(selectTodos(waiting, { smartList: SmartListKind.Today }, '2026-11-22'))).toEqual([
       'Starts later, due today',
       'Starts later, due tomorrow',
+      'Starts after tomorrow, due tomorrow',
     ]);
   });
 
