@@ -10,6 +10,8 @@ import { AccountDirectory } from '../../accounts/account-directory';
 export class FakeAccountDirectory extends AccountDirectory {
   public readonly tokenRequests: Array<ReadonlyArray<string>> = [];
   public readonly refused: Array<AccountId> = [];
+  /** Scopes no account granted, as for an account connected before Orbit asked for them. */
+  public readonly ungrantedScopes: Set<string> = new Set<string>();
 
   public constructor(
     private readonly accounts: ReadonlyArray<Account>,
@@ -50,6 +52,10 @@ export class FakeAccountDirectory extends AccountDirectory {
    */
   public async removed(accountId: AccountId): Promise<void> {
     await this.announceRemoved(accountId);
+  }
+
+  public override async hasGrantedScope(_accountId: AccountId, scope: string): Promise<boolean> {
+    return Promise.resolve(!this.ungrantedScopes.has(scope));
   }
 
   public async getAccessToken(accountId: AccountId, scopes: ReadonlyArray<string>): Promise<string> {

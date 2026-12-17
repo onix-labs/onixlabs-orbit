@@ -6,6 +6,7 @@ import { HttpMethod } from '../../net/http-method';
 import type { HttpResponse } from '../../net/http-response';
 import { parseJsonBody } from '../../net/parse-json-body';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
+import { hasGrantedScope } from './has-granted-scope';
 import type { OAuthErrorResponseDto } from './oauth-error-response-dto';
 import { oauthErrorResponseSchema } from './oauth-error-response-schema';
 import { OAuthGrantRefusedError } from './oauth-grant-refused-error';
@@ -62,10 +63,23 @@ export class OAuthClient {
     );
   }
 
-  public async refresh(config: OAuthProviderConfig, refreshToken: string): Promise<OAuthTokens> {
+  /**
+   * @param config The provider.
+   * @param refreshToken The refresh token.
+   * @param grantedScope The scopes the account granted, separated by spaces: a scope Orbit added
+   * later is named only when granted, so an account connected before it stays signed in.
+   * @returns Returns the fresh tokens.
+   */
+  public async refresh(
+    config: OAuthProviderConfig,
+    refreshToken: string,
+    grantedScope: string = '',
+  ): Promise<OAuthTokens> {
     const fields: Record<string, string> = { grant_type: 'refresh_token', refresh_token: refreshToken };
     if (config.scopeOnRefresh) {
-      fields['scope'] = config.scopes.join(' ');
+      fields['scope'] = config.scopes
+        .filter((scope: string): boolean => !config.laterScopes.includes(scope) || hasGrantedScope(grantedScope, scope))
+        .join(' ');
     }
     return this.requestTokens(config, fields, refreshToken);
   }

@@ -9,6 +9,7 @@
               type="button"
               class="agenda-entry"
               [class]="entry.colorClass"
+              [style.--calendar-color]="entry.occurrence.categoryColor"
               [attr.data-occurrence]="entry.key"
               (click)="open.emit(entry.occurrence)"
               (contextmenu)="showMenu($event, entry.occurrence)"

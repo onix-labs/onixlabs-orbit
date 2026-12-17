@@ -15,6 +15,11 @@ export interface OAuthProviderConfig {
   /** Google gives desktop apps a "secret" that is not really one; Microsoft public clients have none. */
   readonly clientSecret: string | undefined;
   readonly scopes: ReadonlyArray<string>;
+  /**
+   * Those of {@link scopes} added after accounts were connected, which a refresh names only once
+   * the account granted them (see `microsoftLaterScopes`).
+   */
+  readonly laterScopes: ReadonlyArray<string>;
   readonly redirectHost: LoopbackHost;
   /** Extra query parameters for the sign-in page. */
   readonly authorizeParameters: Readonly<Record<string, string>>;

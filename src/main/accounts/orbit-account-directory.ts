@@ -10,6 +10,7 @@ import type { AccountPasswordStore } from './account-password-store';
 import { AccountSignInRequiredError } from './account-sign-in-required-error';
 import type { AccountStore } from './account-store';
 import type { AccountTokenStore } from './account-token-store';
+import { hasGrantedScope } from './oauth/has-granted-scope';
 import type { OAuthClient } from './oauth/oauth-client';
 import { OAuthGrantRefusedError } from './oauth/oauth-grant-refused-error';
 import type { OAuthProviderConfig } from './oauth/oauth-provider-config';
@@ -143,6 +144,15 @@ export class OrbitAccountDirectory extends AccountDirectory {
     return (await this.refresh(account, tokens)).accessToken;
   }
 
+  public override async hasGrantedScope(accountId: AccountId, scope: string): Promise<boolean> {
+    const account: ConnectedAccount | undefined = await this.accounts.get(accountId);
+    if (account === undefined || account.provider === AccountProvider.Pretend) {
+      return false;
+    }
+    const tokens: StoredTokens | undefined = this.tokens.get(accountId) ?? (await this.tokenStore.read(accountId));
+    return tokens !== undefined && hasGrantedScope(tokens.scope, scope);
+  }
+
   /**
    * Keeps fresh tokens from a sign-in, so the first request does not read them back.
    * @param accountId The account.
@@ -183,7 +193,7 @@ export class OrbitAccountDirectory extends AccountDirectory {
     }
     let fresh: OAuthTokens;
     try {
-      fresh = await this.client.refresh(config, tokens.refreshToken);
+      fresh = await this.client.refresh(config, tokens.refreshToken, tokens.scope);
     } catch (error: unknown) {
       if (error instanceof OAuthGrantRefusedError) {
         await this.lapse(account.id);
