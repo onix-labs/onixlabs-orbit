@@ -1,6 +1,7 @@
 import { isoDateToUtc } from '@shared/todos/iso-date-to-utc';
 import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import type { Todo } from '@shared/todos/todo';
+import { TodoPriority } from '@shared/todos/todo-priority';
 import { weekdayOf } from '@shared/todos/weekday-of';
 
 import { TodoField } from '../todo-field';
@@ -10,7 +11,8 @@ const everyField: ReadonlySet<TodoField> = new Set<TodoField>(Object.values(Todo
 /**
  * Writes an Orbit to-do as the body of a Graph task request. Only the fields To Do keeps are sent,
  * and of those only the ones asked for, so a change to one never writes over another (To Do's own
- * formatting of the notes, say). Orbit's flag becomes To Do's "Important"; steps go on their own,
+ * formatting of the notes, say). Orbit's high priority becomes To Do's "Important" and any other
+ * priority "normal" (To Do shows only the star, so its "low" is never used); steps go on their own,
  * as checklist items.
  * @param todo The to-do.
  * @param fields The fields to send; every one for a new task.
@@ -27,8 +29,8 @@ export function todoToGraphTask(
   if (fields.has(TodoField.Notes)) {
     body['body'] = { content: todo.notes, contentType: 'text' };
   }
-  if (fields.has(TodoField.Flagged)) {
-    body['importance'] = todo.isFlagged ? 'high' : 'normal';
+  if (fields.has(TodoField.HighPriority)) {
+    body['importance'] = todo.priority === TodoPriority.High ? 'high' : 'normal';
   }
   if (fields.has(TodoField.Completed)) {
     body['status'] = todo.completedAt === undefined ? 'notStarted' : 'completed';

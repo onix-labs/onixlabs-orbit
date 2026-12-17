@@ -154,7 +154,7 @@ describe('MicrosoftTodoProvider', (): void => {
         due: { date: '2026-12-01' },
         reminderAt: '2026-11-30T09:00:00.000Z',
         repeat: { frequency: RepeatFrequency.Weekly, interval: 2, weekdays: [Weekday.Monday] },
-        isFlagged: true,
+        isHighPriority: true,
         completedAt: '2026-11-20T08:00:00.000Z',
         tags: ['Red-category'],
         steps: [{ title: 'Photos', isCompleted: true }],

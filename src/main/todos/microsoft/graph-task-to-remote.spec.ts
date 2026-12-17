@@ -6,6 +6,15 @@ import type { RemoteTodo } from '../sync/remote-todo';
 import { graphTaskToRemote } from './graph-task-to-remote';
 
 describe('graphTaskToRemote', (): void => {
+  it('reads only "high" importance as high priority', (): void => {
+    const read: ReadonlyArray<boolean | undefined> = ['high', 'normal', 'low', undefined].map(
+      (importance: string | undefined): boolean | undefined =>
+        graphTaskToRemote(importance === undefined ? { id: 't0' } : { id: 't0', importance }).isHighPriority,
+    );
+
+    expect(read).toEqual([true, false, false, false]);
+  });
+
   it('reads a due day set east of UTC as that day, not the evening before', (): void => {
     // 15 April set in To Do in UTC+2 comes back from Graph as 14 April 22:00 UTC.
     const remote: RemoteTodo = graphTaskToRemote(
