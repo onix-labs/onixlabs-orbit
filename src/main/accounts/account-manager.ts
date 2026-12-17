@@ -18,7 +18,7 @@ import { ICloudCheckOutcome } from './icloud/icloud-check-outcome';
 import type { CredentialCheckResult } from './icloud/credential-check-result';
 import type { ICloudCredentialCheck } from './icloud/icloud-credential-check';
 import type { IdTokenClaims } from './oauth/id-token-claims';
-import { microsoftLaterScopes } from './oauth/microsoft-later-scopes';
+import { laterScopesFor } from './oauth/later-scopes-for';
 import type { OAuthClient } from './oauth/oauth-client';
 import { OAuthGrantRefusedError } from './oauth/oauth-grant-refused-error';
 import type { OAuthProviderConfig } from './oauth/oauth-provider-config';
@@ -223,17 +223,16 @@ export class AccountManager {
     this.directory.accountsChanged();
   }
 
-  /** Marks the Microsoft accounts that signed in before Orbit asked for a scope it now uses. */
+  /** Marks the Microsoft and Google accounts that signed in before Orbit asked for a scope it now uses. */
   private async withPermissions(accounts: ReadonlyArray<ConnectedAccount>): Promise<ReadonlyArray<ConnectedAccount>> {
     return Promise.all(
       accounts.map(async (account: ConnectedAccount): Promise<ConnectedAccount> => {
-        if (account.provider !== AccountProvider.Microsoft || account.needsSignIn) {
+        const later: ReadonlyArray<string> = laterScopesFor(account.provider);
+        if (later.length === 0 || account.needsSignIn) {
           return account;
         }
         const granted: ReadonlyArray<boolean> = await Promise.all(
-          microsoftLaterScopes.map(async (scope: string): Promise<boolean> =>
-            this.directory.hasGrantedScope(account.id, scope),
-          ),
+          later.map(async (scope: string): Promise<boolean> => this.directory.hasGrantedScope(account.id, scope)),
         );
         return granted.every((isGranted: boolean): boolean => isGranted)
           ? account

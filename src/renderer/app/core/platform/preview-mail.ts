@@ -1,4 +1,5 @@
 import type { DefaultBrowserState } from '@shared/browser/default-browser-state';
+import { PreviewMailboxSettings } from './preview-mailbox-settings';
 import type { HeldSendRef } from '@shared/mail/held-send-ref';
 import type { ScheduledMail } from '@shared/mail/scheduled-mail';
 import type { CancelScheduledRequest } from '@shared/mail/cancel-scheduled-request';
@@ -96,6 +97,7 @@ export class PreviewMail implements MailApi {
   public readonly mailbox: PretendMailbox = new PretendMailbox(pretendAccount, new Date());
   /** Makes the next send fail this way, as if offline or signed out; for tests. */
   public nextSendFailure: MailSendFailure | undefined = undefined;
+  public readonly mailboxSettings: PreviewMailboxSettings = new PreviewMailboxSettings();
 
   private readonly trustedSenders: Set<string> = new Set<string>();
   private readonly staged: Map<string, StageAttachmentRequest> = new Map<string, StageAttachmentRequest>();

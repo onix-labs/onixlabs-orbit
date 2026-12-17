@@ -1,5 +1,6 @@
 import { AccountProvider } from '@shared/accounts/account-provider';
 
+import { googleLaterScopes } from './google-later-scopes';
 import { googleScopes } from './google-scopes';
 import { LoopbackHost } from './loopback-host';
 import type { OAuthProviderConfig } from './oauth-provider-config';
@@ -20,7 +21,7 @@ export function createGoogleOAuthConfig(clientId: string, clientSecret: string):
     clientId,
     clientSecret,
     scopes: googleScopes,
-    laterScopes: [],
+    laterScopes: googleLaterScopes,
     redirectHost: LoopbackHost.Ipv4,
     authorizeParameters: { access_type: 'offline', prompt: 'consent select_account' },
     scopeOnRefresh: false,

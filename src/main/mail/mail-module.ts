@@ -90,6 +90,9 @@ import { MailCrossPartHandlers } from './cross-part/mail-cross-part-handlers';
 import { MailInvitations } from './cross-part/mail-invitations';
 import type { MailSearchMode } from './cache/mail-search-mode';
 import { MailHandlers } from './mail-handlers';
+import { MailboxSettingsFactory } from './mailbox-settings/mailbox-settings-factory';
+import { MailboxSettingsHandlers } from './mailbox-settings/mailbox-settings-handlers';
+import { MailboxSettingsService } from './mailbox-settings/mailbox-settings-service';
 import { mailMigrations } from './mail-migrations';
 import { pretendOlderCount } from './pretend/pretend-older-count';
 import { MailService } from './mail-service';
@@ -351,6 +354,9 @@ export class MailModule extends FeatureModule {
       async (): Promise<number> => (await composeSettings.read()).undoSendSeconds,
     ).register(context.ipc);
     new MailLaterHandlers(service).register(context.ipc);
+    new MailboxSettingsHandlers(
+      new MailboxSettingsService(directory, new MailboxSettingsFactory(http, directory), context.logger, now),
+    ).register(context.ipc);
     // Email links from other apps (Orbit as the Mac's mail app) start a message; nothing more.
     const mailLinks: IncomingMailLinks = new IncomingMailLinks(
       new ElectronMailLinkComposer(context.windows, context.events, context.logger),

@@ -154,6 +154,27 @@ describe('AccountManager', (): void => {
     expect(listed?.needsNewPermission).toBeUndefined();
   });
 
+  it('offers a reconnect to a Google account without Gmail settings, and not once granted', async (): Promise<void> => {
+    await settings.update({ googleClientId: 'x.apps.googleusercontent.com', googleClientSecret: 'secret' });
+    replyWithTokens('ada@gmail.example', 'openid https://mail.google.com/');
+    await manager.add(AccountProvider.Google);
+    const before: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+    replyWithTokens(
+      'ada@gmail.example',
+      'openid https://mail.google.com/ https://www.googleapis.com/auth/gmail.settings.basic',
+    );
+
+    await manager.reconnect(accountId('account-new'));
+
+    const after: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+    expect(before?.needsNewPermission).toBe(true);
+    expect(after?.needsNewPermission).toBeUndefined();
+  });
+
   it('never offers the reconnect to the pretend account', async (): Promise<void> => {
     expect((await manager.list())[0]?.needsNewPermission).toBeUndefined();
   });
