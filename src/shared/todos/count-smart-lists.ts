@@ -15,6 +15,7 @@ export function countSmartLists(todos: ReadonlyArray<Todo>, today: string): Smar
   return {
     [SmartListKind.Today]: count(SmartListKind.Today),
     [SmartListKind.Overdue]: count(SmartListKind.Overdue),
+    [SmartListKind.Tomorrow]: count(SmartListKind.Tomorrow),
     [SmartListKind.Upcoming]: count(SmartListKind.Upcoming),
     [SmartListKind.Flagged]: count(SmartListKind.Flagged),
     [SmartListKind.Completed]: count(SmartListKind.Completed),

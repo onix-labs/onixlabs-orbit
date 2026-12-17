@@ -183,6 +183,7 @@
                 role="listitem"
                 cdkDrag
                 [cdkDragData]="todo"
+                (cdkDragMoved)="dragMoved($event)"
                 (cdkDragEnded)="dragEnded(todo, $event)"
                 [todo]="todo"
                 [today]="today()"

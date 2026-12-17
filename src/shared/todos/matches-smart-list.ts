@@ -1,3 +1,4 @@
+import { addDays } from './add-days';
 import { hasTodoStarted } from './has-todo-started';
 import { isTodoOpen } from './is-todo-open';
 import { SmartListKind } from './smart-list-kind';
@@ -17,6 +18,8 @@ export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string)
       return isDated && todo.due !== undefined && todo.due.date <= today;
     case SmartListKind.Overdue:
       return isDated && todo.due !== undefined && todo.due.date < today;
+    case SmartListKind.Tomorrow:
+      return isDated && todo.due?.date === addDays(today, 1);
     case SmartListKind.Upcoming:
       return isDated && todo.due !== undefined && todo.due.date > today;
     case SmartListKind.Anytime:

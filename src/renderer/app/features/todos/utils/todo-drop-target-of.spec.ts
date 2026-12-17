@@ -13,10 +13,14 @@ describe('todoDropKey and todoDropTargetOf', (): void => {
     expect(todoDropTargetOf(todoDropKey({ smartList: SmartListKind.Today }))).toEqual({
       smartList: SmartListKind.Today,
     });
+    expect(todoDropTargetOf(todoDropKey({ smartList: SmartListKind.Tomorrow }))).toEqual({
+      smartList: SmartListKind.Tomorrow,
+    });
   });
 
   it('refuses smart lists that take no drops, and keys that are not targets', (): void => {
     expect(todoDropTargetOf('smart:completed')).toBeUndefined();
+    expect(todoDropTargetOf('smart:upcoming')).toBeUndefined();
     expect(todoDropTargetOf('list:nope')).toBeUndefined();
     expect(todoDropTargetOf('garbage')).toBeUndefined();
   });
