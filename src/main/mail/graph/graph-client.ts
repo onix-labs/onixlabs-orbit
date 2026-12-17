@@ -9,6 +9,7 @@ import type { HttpResponse } from '../../net/http-response';
 import { parseJsonBody } from '../../net/parse-json-body';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
+import { MailboxPermissionMissingError } from '../errors/mailbox-permission-missing-error';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import { readRetryAfter } from '../errors/read-retry-after';
 import type { AuthorizedSend } from '../providers/authorized-send';
@@ -107,6 +108,10 @@ export class GraphClient {
     }
     if (response.status === 404) {
       throw new MailNotFoundError('Microsoft Graph could not find it.');
+    }
+    // Graph answers a token without the scope (mailbox settings, say) with ErrorAccessDenied.
+    if (response.status === 403 && /accessdenied/i.test(response.body)) {
+      throw new MailboxPermissionMissingError('Microsoft Graph refused: the account lacks a permission.');
     }
     if (response.status >= 400) {
       throw new UnexpectedResponseError(`Microsoft Graph answered ${String(response.status)}.`, response.status);
