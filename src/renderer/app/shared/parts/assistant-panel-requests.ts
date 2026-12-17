@@ -3,6 +3,7 @@ import type { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AttachedItem } from '@shared/ai/attached-item';
 
 import type { AssistantPanelRequest } from './assistant-panel-request';
+import type { PreparedQuestion } from './prepared-question';
 
 /**
  * Carries a part's "Ask" to the assistant's side panel: the shell opens the panel on each one, and
@@ -25,9 +26,10 @@ export class AssistantPanelRequests {
    * Asks for the assistant beside the part.
    * @param part The part, whose agent answers.
    * @param item What the user has open, or `undefined` when nothing is.
-   * @param question A question written for the user, which they can change before sending.
+   * @param question A question written for the user: sent at once, or left in the box for them to
+   * change before sending, as it says.
    */
-  public ask(part: OrbitPartName, item: AttachedItem | undefined, question?: string): void {
+  public ask(part: OrbitPartName, item: AttachedItem | undefined, question?: PreparedQuestion): void {
     this.waiting.set({ part, item, question });
     this.count.update((count: number): number => count + 1);
   }

@@ -29,10 +29,12 @@ import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import type { ConversationId } from '@shared/ai/conversation-id';
 
 import { AppPath } from '../../../../app-path';
+import type { PreparedQuestion } from '../../../../shared/parts/prepared-question';
 import { AiPath } from '../../ai-path';
 import { AssistantState } from '../../services/assistant-state';
 import { ChatStore } from '../../services/chat-store';
 import { ModelMenu } from '../../services/model-menu';
+import { PrivateSharingConsent } from '../../services/private-sharing-consent';
 import { SetupOffer } from '../../services/setup-offer';
 import { TranscriptItemKind } from '../../services/transcript-item-kind';
 import { UnfinishedReason } from '../../services/unfinished-reason';
@@ -92,8 +94,11 @@ const unfinishedNotices: ReadonlyMap<UnfinishedReason, UnfinishedNotice> = new M
 export class ConversationView {
   /** What the next question is about, handed over by a part's Ask button; cleared once it is asked. */
   public readonly attached: ModelSignal<AttachedItem | undefined> = model<AttachedItem | undefined>(undefined);
-  /** A question a part wrote for the user (Translate Page's): put in the box, then let go. */
-  public readonly draft: ModelSignal<string | undefined> = model<string | undefined>(undefined);
+  /**
+   * A question a part wrote: put in the box, then let go, and sent at once when it says so
+   * (Translate Page's). One that cannot go yet (no AI set up) stays in the box.
+   */
+  public readonly draft: ModelSignal<PreparedQuestion | undefined> = model<PreparedQuestion | undefined>(undefined);
 
   protected readonly kinds: typeof TranscriptItemKind = TranscriptItemKind;
   protected readonly reasons: typeof UnfinishedReason = UnfinishedReason;
@@ -119,17 +124,26 @@ export class ConversationView {
   protected readonly hasNoConnection: Signal<boolean>;
   /** Whether to show the first-run setup: offered until the user leaves it, while nothing is connected. */
   protected readonly isSetupShown: Signal<boolean>;
+  /**
+   * Whether the private window's note is up: the first question sent from a private window waits
+   * for the user to agree that it, and the page attached, goes to the AI service.
+   */
+  protected readonly isPrivateNoteShown: WritableSignal<boolean> = signal<boolean>(false);
+  /** The AI service the agent answers through, as the private window's note names it. */
+  protected readonly serviceName: Signal<string>;
 
   public constructor(
     protected readonly store: ChatStore,
     private readonly state: AssistantState,
     private readonly toasts: PebbleToasts,
     private readonly setup: SetupOffer,
+    private readonly consent: PrivateSharingConsent,
     models: ModelMenu,
     formBuilder: NonNullableFormBuilder,
   ) {
     this.hasNoConnection = computed<boolean>((): boolean => models.isLoaded() && models.connections().length === 0);
     this.isSetupShown = computed<boolean>((): boolean => this.hasNoConnection() && !setup.isClosed());
+    this.serviceName = computed<string>((): string => store.connectionLabel() ?? 'the AI service you connected');
     this.form = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     this.editForm = formBuilder.group<ComposerFormControls>({ text: formBuilder.control<string>('') });
     // Opening another conversation leaves any rewording behind.
@@ -153,11 +167,14 @@ export class ConversationView {
     );
     // The form lives outside the signal graph, so the written question is copied into it once.
     effect((): void => {
-      const text: string | undefined = this.draft();
-      if (text !== undefined) {
+      const question: PreparedQuestion | undefined = this.draft();
+      if (question !== undefined) {
         untracked((): void => {
-          this.form.controls.text.setValue(text);
+          this.form.controls.text.setValue(question.text);
           this.draft.set(undefined);
+          if (question.send) {
+            void this.send();
+          }
         });
       }
     });
@@ -202,10 +219,26 @@ export class ConversationView {
     if (text.trim() === '' || !this.store.canChat() || this.store.running()) {
       return;
     }
+    if (this.store.isPrivate && !this.consent.isGiven()) {
+      this.isPrivateNoteShown.set(true);
+      return;
+    }
+    this.isPrivateNoteShown.set(false);
     const attached: AttachedItem | undefined = this.attached();
     this.form.controls.text.setValue('');
     this.attached.set(undefined);
     await this.store.send(text, attached);
+  }
+
+  /** The user agreed to the private window's note: the question goes, and later ones go unasked. */
+  protected async sendPrivately(): Promise<void> {
+    this.consent.give();
+    await this.send();
+  }
+
+  /** The user would rather not: the question and what is attached stay, unsent. */
+  protected keepPrivate(): void {
+    this.isPrivateNoteShown.set(false);
   }
 
   protected detach(): void {

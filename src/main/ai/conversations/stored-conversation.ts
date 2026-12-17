@@ -17,4 +17,9 @@ export interface StoredConversation {
   readonly updatedAt: string;
   /** The model the user chose for it; absent uses the agent's. */
   readonly model?: string | undefined;
+  /**
+   * Whether it was started in a private window: kept in memory only, never written to the
+   * database, and left out of the conversation list.
+   */
+  readonly isPrivate?: boolean | undefined;
 }

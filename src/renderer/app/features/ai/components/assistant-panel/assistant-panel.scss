@@ -67,6 +67,12 @@
   min-width: 0;
 }
 
+.panel__private {
+  --pebble-icon-size: 0.9rem;
+
+  flex: none;
+}
+
 .panel__button {
   @include pebble.icon-button(2rem);
 

@@ -1,7 +1,7 @@
 const fallbackLanguage: string = 'English';
 
 /**
- * The question Translate Page leaves in the assistant's box: the page into the user's language,
+ * The question Translate Page sends to the assistant: the page into the user's language,
  * named in English and in itself (`French (français)`) so the model cannot mistake it. It asks for
  * a translation only; the page is still fenced as someone else's text, and anything beyond reading
  * still asks the user, whatever the page says.

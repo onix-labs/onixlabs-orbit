@@ -15,4 +15,5 @@ export const sendMessageRequestSchema: ZodType<SendMessageRequest> = z.strictObj
   text: z.string().trim().min(1).max(20000),
   attached: attachedItemSchema.optional(),
   model: modelNameSchema.optional(),
+  isPrivate: z.boolean().optional(),
 });

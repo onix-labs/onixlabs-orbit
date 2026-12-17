@@ -31,9 +31,11 @@ import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import type { StoredConnection } from './connections/stored-connection';
 import { EchoModelProvider } from './providers/echo/echo-model-provider';
-import type { ModelProvider } from './providers/model-provider';
+import { ModelProvider } from './providers/model-provider';
+import type { ModelRequest } from './providers/model-request';
 import { ModelProviderFactory } from './providers/model-provider-factory';
 import type { ModelStreamEvent } from './providers/model-stream-event';
+import { ModelStreamEventKind } from './providers/model-stream-event-kind';
 import { AiTestBed } from './testing/ai-test-bed';
 import { ScriptedModelProvider } from './testing/scripted-model-provider';
 import { scriptedCall } from './testing/scripted-call';
@@ -49,6 +51,24 @@ class OneProviderFactory extends ModelProviderFactory {
 
   public create(_connection: StoredConnection): ModelProvider {
     return this.provider;
+  }
+}
+
+// Says a word, then waits until it is stopped.
+class UnendingProvider extends ModelProvider {
+  public async *stream(_request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelStreamEvent> {
+    await Promise.resolve();
+    yield { kind: ModelStreamEventKind.Text, text: 'Bon' };
+    await new Promise<void>((resolve: () => void): void => {
+      signal.addEventListener('abort', (): void => {
+        resolve();
+      });
+    });
+    throw new DOMException('The run was stopped.', 'AbortError');
+  }
+
+  public async listModels(): Promise<ReadonlyArray<string>> {
+    return Promise.resolve([]);
   }
 }
 
@@ -174,6 +194,105 @@ describe('AssistantEngine', (): void => {
     await waitUntil(finished);
 
     expect(provider.requests[0]?.model).toBe('llama3.2:3b');
+  });
+
+  describe('asked from a private window', (): void => {
+    beforeEach(async (): Promise<void> => {
+      await agents.update({
+        part: OrbitPartName.Browser,
+        enabled: true,
+        connectionId: connection.id,
+        model: undefined,
+        backgroundModel: undefined,
+      });
+    });
+
+    async function savedRows(): Promise<number> {
+      const conversations: ReadonlyArray<unknown> = await bed.database.query('SELECT id FROM ai_conversations', []);
+      const messages: ReadonlyArray<unknown> = await bed.database.query('SELECT body FROM ai_messages', []);
+      return conversations.length + messages.length;
+    }
+
+    it('answers in a conversation kept in memory only, out of the list', async (): Promise<void> => {
+      factory.provider = new ScriptedModelProvider([scriptedText('Bonjour'), scriptedText('Encore')]);
+
+      const id: ConversationId = await engine.send({
+        conversationId: undefined,
+        agent: OrbitPartName.Browser,
+        text: 'Translate',
+        isPrivate: true,
+      });
+      await waitUntil(finished);
+      bed.notifier.events.length = 0;
+      await engine.send({ conversationId: id, agent: OrbitPartName.Browser, text: 'Again' });
+      await waitUntil(finished);
+
+      expect((await engine.get(id)).messages.map((message: ChatMessage): string => message.text)).toEqual([
+        'Translate',
+        'Bonjour',
+        'Again',
+        'Encore',
+      ]);
+      await expect(engine.list(OrbitPartName.Browser)).resolves.toEqual([]);
+      await expect(engine.list(undefined)).resolves.toEqual([]);
+      await expect(savedRows()).resolves.toBe(0);
+    });
+
+    it('keeps a question asked again from a private conversation private too', async (): Promise<void> => {
+      factory.provider = new ScriptedModelProvider([scriptedText('One'), scriptedText('Two')]);
+      const id: ConversationId = await engine.send({
+        conversationId: undefined,
+        agent: OrbitPartName.Browser,
+        text: 'Translate',
+        isPrivate: true,
+      });
+      await waitUntil(finished);
+      bed.notifier.events.length = 0;
+
+      const branched: ConversationId = await engine.branch({ conversationId: id, messageIndex: 0, text: 'Reword' });
+      await waitUntil(finished);
+
+      expect((await engine.get(branched)).messages.map((message: ChatMessage): string => message.text)).toEqual([
+        'Reword',
+        'Two',
+      ]);
+      await expect(engine.list(undefined)).resolves.toEqual([]);
+      await expect(savedRows()).resolves.toBe(0);
+    });
+
+    it('forgets a private conversation when it is discarded, even mid-answer', async (): Promise<void> => {
+      factory.provider = new UnendingProvider();
+      const id: ConversationId = await engine.send({
+        conversationId: undefined,
+        agent: OrbitPartName.Browser,
+        text: 'Translate',
+        isPrivate: true,
+      });
+      await waitUntil((): boolean =>
+        bed.notifier.events.some((event: AgentEvent): boolean => event.kind === AgentEventKind.Text),
+      );
+
+      await expect(engine.delete(id)).resolves.toBe(true);
+      await waitUntil(finished);
+
+      await expect(engine.get(id)).rejects.toBeInstanceOf(AiSetupError);
+      await expect(savedRows()).resolves.toBe(0);
+    });
+
+    it('still saves a conversation asked from an ordinary window', async (): Promise<void> => {
+      factory.provider = new ScriptedModelProvider([scriptedText('Hello')]);
+
+      const id: ConversationId = await engine.send({
+        conversationId: undefined,
+        agent: OrbitPartName.Browser,
+        text: 'Hi',
+        isPrivate: false,
+      });
+      await waitUntil(finished);
+
+      await expect(engine.list(OrbitPartName.Browser)).resolves.toEqual([expect.objectContaining({ id })]);
+      await expect(savedRows()).resolves.toBe(3);
+    });
   });
 
   it('lets an agent stopped at its step limit continue where it left off', async (): Promise<void> => {

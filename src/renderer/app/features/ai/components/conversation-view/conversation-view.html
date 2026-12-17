@@ -191,6 +191,34 @@
   }
 </div>
 
+@if (isPrivateNoteShown()) {
+  <pebble-notice [intent]="info" heading="This is a private window" data-testid="private-note">
+    What you send, and the page if one is attached, goes to {{ serviceName() }}, the AI service this agent uses. This
+    conversation isn’t saved: it goes when you close it or the window.
+    <button
+      type="button"
+      pebble-button
+      pebbleNoticeActions
+      [variant]="primary"
+      [size]="small"
+      data-testid="private-note-send"
+      (click)="sendPrivately()"
+    >
+      Send
+    </button>
+    <button
+      type="button"
+      pebble-button
+      pebbleNoticeActions
+      [variant]="ghost"
+      [size]="small"
+      data-testid="private-note-cancel"
+      (click)="keepPrivate()"
+    >
+      Not now
+    </button>
+  </pebble-notice>
+}
 @if (attached(); as item) {
   <div class="assistant__attachment">
     <span class="assistant__attachment-label">About</span>

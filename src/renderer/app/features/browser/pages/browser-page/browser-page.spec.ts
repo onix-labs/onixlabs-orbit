@@ -94,7 +94,7 @@ describe('BrowserPage', (): void => {
     expect(queryByTestId(fixture, 'find-bar')).toBeDefined();
   });
 
-  it('asks for the assistant beside the page, with a question for its translation, when the menu asks', async (): Promise<void> => {
+  it('asks the assistant beside the page for its translation at once, when the menu asks', async (): Promise<void> => {
     const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
 
     bridge.browser.sendShellCommand({ command: ShellCommand.TranslatePage });
@@ -104,7 +104,8 @@ describe('BrowserPage', (): void => {
     const request: AssistantPanelRequest | undefined = requests.take();
     expect(request?.part).toBe(OrbitPartName.Browser);
     expect(request?.item).toMatchObject({ kind: AttachmentKind.Page });
-    expect(request?.question).toMatch(/^Translate this page into .+\. Keep its headings and lists/);
+    expect(request?.question?.text).toMatch(/^Translate this page into .+\. Keep its headings and lists/);
+    expect(request?.question?.send).toBe(true);
   });
 
   it('does not translate again when the browser page is made anew', async (): Promise<void> => {
