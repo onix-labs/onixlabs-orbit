@@ -16,10 +16,52 @@ function compact(instant: Date): string {
     .replace(/\.\d{3}/, '');
 }
 
+/** An iCalendar UTC time (`20261218T120000Z`) as an instant. */
+function instantOf(text: string): number {
+  const match: RegExpExecArray | null = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(text);
+  return match === null
+    ? Number.NaN
+    : Date.UTC(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        Number(match[4]),
+        Number(match[5]),
+        Number(match[6]),
+      );
+}
+
+function calendarObject(uid: string, title: string, start: Date): string {
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Orbit tests//EN',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${compact(new Date())}`,
+    `DTSTART:${compact(start)}`,
+    `DTEND:${compact(new Date(start.getTime() + 3_600_000))}`,
+    `SUMMARY:${title}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
+}
+
+/** One event on the stand-in server. */
+interface FakeEvent {
+  readonly name: string;
+  readonly title: string;
+  readonly start: number;
+  readonly ics: string;
+}
+
 /**
  * A stand-in CalDAV server for the end-to-end tests, as iCloud or as any other calendar server:
- * one account with one calendar, "Family", holding one event tomorrow. It answers only the right
- * password, and records whether any request came without it, and what Orbit wrote back.
+ * one account with one calendar, "Family", holding one event tomorrow, and when asked, one more
+ * two years ago, beyond what Orbit keeps. It answers calendar-query with the events in its
+ * time-range whose title holds each text-match. It answers only the right password, and records
+ * whether any request came without it, and what Orbit wrote back.
  */
 export class FakeCalDavServer {
   /** The requests that came without the right password. */
@@ -32,25 +74,33 @@ export class FakeCalDavServer {
     public readonly url: string,
   ) {}
 
-  public static async start(email: string, password: string, eventTitle: string): Promise<FakeCalDavServer> {
+  public static async start(
+    email: string,
+    password: string,
+    eventTitle: string,
+    olderTitle?: string,
+  ): Promise<FakeCalDavServer> {
     const expected: string = `Basic ${Buffer.from(`${email}:${password}`, 'utf8').toString('base64')}`;
     const start: Date = new Date(Date.now() + 86_400_000);
     start.setUTCHours(12, 0, 0, 0);
-    const end: Date = new Date(start.getTime() + 3_600_000);
-    const event: string = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Orbit tests//EN',
-      'BEGIN:VEVENT',
-      'UID:family-dinner@e2e.example',
-      `DTSTAMP:${compact(new Date())}`,
-      `DTSTART:${compact(start)}`,
-      `DTEND:${compact(end)}`,
-      `SUMMARY:${eventTitle}`,
-      'END:VEVENT',
-      'END:VCALENDAR',
-      '',
-    ].join('\r\n');
+    const events: Array<FakeEvent> = [
+      {
+        name: 'dinner.ics',
+        title: eventTitle,
+        start: start.getTime(),
+        ics: calendarObject('family-dinner@e2e.example', eventTitle, start),
+      },
+    ];
+    if (olderTitle !== undefined) {
+      const older: Date = new Date(Date.now() - 730 * 86_400_000);
+      older.setUTCHours(9, 0, 0, 0);
+      events.push({
+        name: 'older.ics',
+        title: olderTitle,
+        start: older.getTime(),
+        ics: calendarObject('older@e2e.example', olderTitle, older),
+      });
+    }
     let fake: FakeCalDavServer | undefined;
     const server: Server = createServer((request: IncomingMessage, response: ServerResponse): void => {
       const chunks: Array<Buffer> = [];
@@ -96,12 +146,28 @@ export class FakeCalDavServer {
         } else if (request.method === 'PROPFIND' && path === '/1234/calendars/family/') {
           body = multistatus(found('/1234/calendars/family/', '<cs:getctag>ctag-1</cs:getctag>'));
         } else if (request.method === 'REPORT' && path === '/1234/calendars/family/') {
-          const data: string = event.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+          const query: string = Buffer.concat(chunks).toString('utf8');
+          const range: RegExpExecArray | null = /<c:time-range start="([^"]+)" end="([^"]+)"/.exec(query);
+          const from: number = range === null ? Number.NEGATIVE_INFINITY : instantOf(range[1] ?? '');
+          const to: number = range === null ? Number.POSITIVE_INFINITY : instantOf(range[2] ?? '');
+          const words: ReadonlyArray<string> = [...query.matchAll(/<c:text-match>([^<]*)<\/c:text-match>/g)].map(
+            (match: RegExpMatchArray): string => (match[1] ?? '').toLowerCase(),
+          );
           body = multistatus(
-            found(
-              '/1234/calendars/family/dinner.ics',
-              `<d:getetag>"e1"</d:getetag><c:calendar-data>${data}</c:calendar-data>`,
-            ),
+            events
+              .filter(
+                (item: FakeEvent): boolean =>
+                  item.start >= from &&
+                  item.start < to &&
+                  words.every((word: string): boolean => item.title.toLowerCase().includes(word)),
+              )
+              .map((item: FakeEvent): string =>
+                found(
+                  `/1234/calendars/family/${item.name}`,
+                  `<d:getetag>"${item.name}"</d:getetag><c:calendar-data>${item.ics.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</c:calendar-data>`,
+                ),
+              )
+              .join(''),
           );
         }
         if (body === undefined) {

@@ -357,6 +357,7 @@ export enum IpcChannel {
   CalendarCompleteTodo = 'calendar:complete-todo',
   CalendarMoveTodo = 'calendar:move-todo',
   CalendarSearchEvents = 'calendar:search-events',
+  CalendarSearchAccounts = 'calendar:search-accounts',
   CalendarPrint = 'calendar:print',
   CalendarSavePdf = 'calendar:save-pdf',
   CalendarChanged = 'calendar:changed',

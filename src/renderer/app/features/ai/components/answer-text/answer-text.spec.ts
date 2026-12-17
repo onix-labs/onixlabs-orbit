@@ -1,5 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router, type UrlTree } from '@angular/router';
 import type { TabState } from '@shared/browser/tab-state';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -17,7 +17,13 @@ describe('AnswerText', (): void => {
   beforeEach(async (): Promise<void> => {
     bridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: AppPath.Browser, children: [] }]), { provide: OrbitBridge, useValue: bridge }],
+      providers: [
+        provideRouter([
+          { path: AppPath.Browser, children: [] },
+          { path: AppPath.Mail, children: [] },
+        ]),
+        { provide: OrbitBridge, useValue: bridge },
+      ],
     });
     fixture = TestBed.createComponent(AnswerText);
     fixture.componentRef.setInput('text', 'Try [Orbit](https://onixlabs.io).\n\n```sh\nnpm test\n```');
@@ -41,5 +47,18 @@ describe('AnswerText', (): void => {
 
     const tabs: ReadonlyArray<TabState> = (await bridge.browser.getState()).tabs;
     expect(tabs.some((tab: TabState): boolean => tab.url.startsWith('https://onixlabs.io'))).toBe(true);
+  });
+
+  it('starts a new message in mail from an email address', async (): Promise<void> => {
+    fixture.componentRef.setInput('text', 'Write to [Ada](mailto:ada@example.com?subject=Hi).');
+    await fixture.whenStable();
+
+    hostElement(fixture).querySelector<HTMLElement>('[data-orbit-mailto]')?.click();
+    await fixture.whenStable();
+
+    const router: Router = TestBed.inject(Router);
+    const url: UrlTree = router.parseUrl(router.url);
+    expect(url.root.children['primary']?.toString()).toBe(AppPath.Mail);
+    expect(url.queryParams).toEqual({ compose: 'new', mailto: 'mailto:ada@example.com?subject=Hi' });
   });
 });
