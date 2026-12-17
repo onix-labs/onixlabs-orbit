@@ -62,7 +62,7 @@ import { ElectronMenuBarHost } from './electron-menu-bar-host';
 import { MenuBarPresence } from './menu-bar-presence';
 import { themeSourceFor } from './theme-source-for';
 
-// How long quitting waits for the parts to stop.
+// How long quitting waits for the parts to stop, and then for the windows' last saves.
 const stopTimeout: number = 5000;
 
 /**
@@ -72,12 +72,16 @@ export class Application {
   private readonly usesDevServer: boolean = !app.isPackaged && process.argv.includes('--dev-server');
   private readonly logger: AppLogger = this.createLogger();
   private database: Database | undefined = undefined;
+  private ipc: IpcRegistry | undefined = undefined;
   private windows: AppWindows | undefined = undefined;
   private menuBar: MenuBarPresence | undefined = undefined;
   private readonly modules: ReadonlyArray<FeatureModule> = createFeatureModules();
   /** Set once the parts have stopped, after which quitting goes ahead. */
   private hasStopped: boolean = false;
   private stopping: Promise<void> | undefined = undefined;
+  /** Set once the database has closed, after the windows have gone. */
+  private hasClosed: boolean = false;
+  private closing: Promise<void> | undefined = undefined;
   private readonly incomingLinks: IncomingLinks = new IncomingLinks(this.logger);
   private readonly incomingFiles: IncomingFiles = new IncomingFiles(this.logger);
 
@@ -128,6 +132,7 @@ export class Application {
       new TrustedSenderPolicy(trustedOrigins),
       this.logger,
     );
+    this.ipc = ipc;
     const events: EventPublisher = new EventPublisher(new ElectronRendererBroadcaster());
     const appInfo: AppInfo = this.appInfo();
     new AppHandlers(
@@ -214,15 +219,35 @@ export class Application {
         app.quit();
       }
     });
-    // Quitting waits for the parts to stop (to write what they hold and close the database), but
-    // no longer than a few seconds: a stuck part must not keep Orbit from quitting.
+    // Quitting waits for the parts to stop (to write what they hold), but no longer than a few
+    // seconds: a stuck part must not keep Orbit from quitting.
     app.on('before-quit', (event: Electron.Event): void => {
       if (this.hasStopped) {
         return;
       }
       event.preventDefault();
-      this.stopping ??= this.stopWithin(stopTimeout).finally((): void => {
+      this.stopping ??= this.within(
+        stopTimeout,
+        async (): Promise<void> => this.stop(),
+        'every part had stopped',
+      ).finally((): void => {
         this.hasStopped = true;
+        app.quit();
+      });
+    });
+    // Then the windows close, and send what they still hold as they go (the open note's last
+    // typing). The database stays open for those saves, and closes once they are written.
+    app.on('will-quit', (event: Electron.Event): void => {
+      if (this.hasClosed) {
+        return;
+      }
+      event.preventDefault();
+      this.closing ??= this.within(
+        stopTimeout,
+        async (): Promise<void> => this.close(),
+        'the last saves were written',
+      ).finally((): void => {
+        this.hasClosed = true;
         app.quit();
       });
     });
@@ -342,18 +367,24 @@ export class Application {
     });
   }
 
-  private async stopWithin(milliseconds: number): Promise<void> {
+  /**
+   * Runs a step of quitting, but no longer than given.
+   * @param milliseconds How long it may take.
+   * @param step The step.
+   * @param done What the step finishes, for the log: "Quit before …".
+   */
+  private async within(milliseconds: number, step: () => Promise<void>, done: string): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined = undefined;
     const timeout: Promise<void> = new Promise<void>((resolve: () => void): void => {
       timer = setTimeout((): void => {
-        this.logger.warn('app', `Quit before every part had stopped (after ${String(milliseconds)} ms).`);
+        this.logger.warn('app', `Quit before ${done} (after ${String(milliseconds)} ms).`);
         resolve();
       }, milliseconds);
     });
     try {
       await Promise.race([
-        this.stop().catch((error: unknown): void => {
-          this.logger.error('app', 'A part failed to stop.', error);
+        step().catch((error: unknown): void => {
+          this.logger.error('app', `Quit before ${done}.`, error);
         }),
         timeout,
       ]);
@@ -365,6 +396,12 @@ export class Application {
   private async stop(): Promise<void> {
     this.menuBar?.dispose();
     await Promise.all(this.modules.map(async (module: FeatureModule): Promise<void> => module.stop()));
+  }
+
+  // Once the windows have gone: what they sent as they closed is written, then the log and the
+  // database close.
+  private async close(): Promise<void> {
+    await this.ipc?.settled();
     await this.logger.flush();
     await this.database?.close();
     this.database = undefined;
