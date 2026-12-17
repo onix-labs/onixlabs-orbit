@@ -7,7 +7,9 @@ import { drawSelection, EditorView, keymap, placeholder, type ViewUpdate } from 
 
 import type { CaretLine } from './caret-line';
 import type { CaretPoint } from './caret-point';
+import type { NotePdfs } from '../pdfs/note-pdfs';
 import { codeLanguageFor, stopWaitingForLanguages } from './code-languages';
+import { notePdfs } from './inline-pdfs';
 import { notePictures, noPictures, setNotePictures } from './inline-pictures';
 import { lineSeparatorOf } from './line-separator-of';
 import { livePreview, wikiLinkAt } from './live-preview';
@@ -26,6 +28,8 @@ export interface SurfaceOptions {
   readonly handlers: SurfaceHandlers;
   /** The note's pictures known so far; more arrive through {@link MarkdownSurface.setPictures}. */
   readonly pictures?: NotePictures;
+  /** Where the note's PDFs are read from, to draw their pages; without it they stay links. */
+  readonly pdfs?: NotePdfs;
 }
 
 /**
@@ -283,6 +287,7 @@ export class MarkdownSurface {
         // Kept from note to note: a new note's state starts with the attributes already set.
         this.attributes.of(EditorView.contentAttributes.of(this.currentAttributes)),
         notePictures(this.currentPictures),
+        notePdfs(this.options.pdfs),
         this.editable.of(this.editableExtension()),
         this.language.of(this.markdown()),
         syntaxHighlighting(noteHighlightStyle),

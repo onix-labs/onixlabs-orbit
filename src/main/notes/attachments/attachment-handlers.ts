@@ -4,10 +4,12 @@ import { chooseAttachmentsContract } from '@shared/ipc/contracts/choose-attachme
 import { getAttachmentContract } from '@shared/ipc/contracts/get-attachment-contract';
 import { openNoteAttachmentContract } from '@shared/ipc/contracts/open-note-attachment-contract';
 import { previewNoteAttachmentContract } from '@shared/ipc/contracts/preview-note-attachment-contract';
+import { readNotePdfContract } from '@shared/ipc/contracts/read-note-pdf-contract';
 import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentRequest } from '@shared/notes/attachment-request';
 import type { AttachmentUsage } from '@shared/notes/attachment-usage';
+import type { NotePdf } from '@shared/notes/note-pdf';
 import type { OpenNoteAttachmentRequest } from '@shared/notes/open-note-attachment-request';
 import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 
@@ -20,7 +22,7 @@ import type { AttachmentStore } from './attachment-store';
 /**
  * Answers the windows' requests about notes' files: attaching them (dropped, or chosen in the file
  * chooser, which the main process shows and reads so no path comes from a window), describing
- * one for its chip, opening or previewing one, and the room they all take.
+ * one for its chip, opening or previewing one, reading a PDF for the note to draw, and the room they all take.
  */
 export class AttachmentHandlers {
   public constructor(
@@ -48,6 +50,9 @@ export class AttachmentHandlers {
     );
     registry.handle(previewNoteAttachmentContract, async (request: AttachmentRequest): Promise<boolean> =>
       this.opener.preview(request.id),
+    );
+    registry.handle(readNotePdfContract, async (request: AttachmentRequest): Promise<NotePdf> =>
+      this.opener.readPdf(request.id),
     );
     registry.handle(attachmentUsageContract, async (): Promise<AttachmentUsage> => this.attachments.usage());
   }

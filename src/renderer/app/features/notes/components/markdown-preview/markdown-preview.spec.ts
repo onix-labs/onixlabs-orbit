@@ -1,11 +1,15 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Attachment } from '@shared/notes/attachment';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { flushAsync } from '../../../../../../testing/flush-async';
 import { hostElement } from '../../../../../../testing/host-element';
+import { ManualIntersectionObserver } from '../../../../../../testing/manual-intersection-observer';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { PdfEngine } from '../../pdfs/pdf-engine';
+import { FakePdfEngine } from '../../pdfs/testing/fake-pdf-engine';
 import { AttachmentImages } from '../../services/attachment-images';
 import { MarkdownPreview } from './markdown-preview';
 
@@ -14,10 +18,25 @@ describe('MarkdownPreview', (): void => {
   let fixture: ComponentFixture<MarkdownPreview>;
   let toggled: Array<number>;
   let opened: Array<string>;
+  let engine: FakePdfEngine;
+
+  async function settle(): Promise<void> {
+    await fixture.whenStable();
+    await flushAsync();
+    await fixture.whenStable();
+  }
 
   beforeEach(async (): Promise<void> => {
+    ManualIntersectionObserver.install();
     bridge = new PreviewOrbitBridge();
-    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, AttachmentImages] });
+    engine = new FakePdfEngine(2);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: OrbitBridge, useValue: bridge },
+        { provide: PdfEngine, useValue: engine },
+        AttachmentImages,
+      ],
+    });
     fixture = TestBed.createComponent(MarkdownPreview);
     fixture.componentRef.setInput(
       'body',
@@ -32,6 +51,10 @@ describe('MarkdownPreview', (): void => {
       opened.push(title);
     });
     await fixture.whenStable();
+  });
+
+  afterEach((): void => {
+    ManualIntersectionObserver.uninstall();
   });
 
   it('renders the Markdown', (): void => {
@@ -75,26 +98,68 @@ describe('MarkdownPreview', (): void => {
     expect(queryByTestId(fixture, 'note-images-notice')).toBeUndefined();
   });
 
-  it('shows an attached file as a chip with its name and size, and previews a PDF from it', async (): Promise<void> => {
-    const pdf: Attachment = await bridge.notes.addFileAttachment({
-      fileName: 'Plan.pdf',
-      bytes: new TextEncoder().encode('%PDF-1.4 and some more'),
+  it('shows an attached file among text as a chip with its name and size, and opens it', async (): Promise<void> => {
+    const file: Attachment = await bridge.notes.addFileAttachment({
+      fileName: 'Minutes.txt',
+      bytes: new TextEncoder().encode('Agreed on the plan.'),
     });
-    fixture.componentRef.setInput('body', `[Plan.pdf](attachment:${pdf.id})`);
-    await fixture.whenStable();
-    await new Promise<void>((resolve: () => void): void => {
-      setTimeout(resolve, 0);
-    });
-    await fixture.whenStable();
+    fixture.componentRef.setInput('body', `See [Minutes.txt](attachment:${file.id}) first.`);
+    await settle();
     const chip: HTMLAnchorElement | null = hostElement(fixture).querySelector('a.attachment-chip');
-    expect(chip?.textContent).toBe('Plan.pdf22 bytes');
-    expect(chip?.classList.contains('attachment-chip--pdf')).toBe(true);
+    expect(chip?.textContent).toBe('Minutes.txt19 bytes');
 
     chip?.click();
     await fixture.whenStable();
 
-    expect(bridge.notes.previewed).toEqual([pdf.id]);
+    expect(bridge.notes.opened).toEqual([file.id]);
     expect(bridge.openedLinks).toEqual([]);
+  });
+
+  it('shows a PDF inside the note, its pages once in view, and opens it full size', async (): Promise<void> => {
+    const pdf: Attachment = await bridge.notes.addFileAttachment({
+      fileName: 'Plan.pdf',
+      bytes: new TextEncoder().encode('%PDF-1.4 and some more'),
+    });
+    fixture.componentRef.setInput('body', `# Plan\n\n[Plan.pdf](attachment:${pdf.id})`);
+    await settle();
+    const box: HTMLElement | undefined = queryByTestId(fixture, 'note-pdf');
+    expect(box?.querySelector('.note-pdf__name')?.textContent).toBe('Plan.pdf');
+    expect(hostElement(fixture).querySelector('a.attachment-chip')).toBeNull();
+    expect(engine.opened).toHaveLength(0);
+
+    ManualIntersectionObserver.show(box === undefined ? [] : [box]);
+    await flushAsync();
+    expect(queryByTestId(fixture, 'note-pdf-count')?.textContent).toBe('2 pages');
+
+    queryByTestId(fixture, 'note-pdf-open')?.click();
+    await flushAsync();
+    expect(bridge.notes.previewed).toEqual([pdf.id]);
+  });
+
+  it('keeps its PDFs drawn as the note is rendered again', async (): Promise<void> => {
+    const pdf: Attachment = await bridge.notes.addFileAttachment({
+      fileName: 'Plan.pdf',
+      bytes: new TextEncoder().encode('%PDF-1.4'),
+    });
+    fixture.componentRef.setInput('body', `[Plan.pdf](attachment:${pdf.id})`);
+    await settle();
+    const box: HTMLElement | undefined = queryByTestId(fixture, 'note-pdf');
+
+    fixture.componentRef.setInput('body', `Before\n\n[Plan.pdf](attachment:${pdf.id})`);
+    await settle();
+
+    expect(queryByTestId(fixture, 'note-pdf')).toBe(box);
+  });
+
+  it('shows a PDF the notes no longer keep as missing', async (): Promise<void> => {
+    fixture.componentRef.setInput('body', `[Old.pdf](attachment:${'d'.repeat(64)}.pdf)`);
+    await settle();
+    const box: HTMLElement | undefined = queryByTestId(fixture, 'note-pdf');
+
+    ManualIntersectionObserver.show(box === undefined ? [] : [box]);
+    await flushAsync();
+
+    expect(box?.textContent).toBe('PDF not found: Old.pdf');
   });
 
   it('hides pictures again when it shows another note', async (): Promise<void> => {

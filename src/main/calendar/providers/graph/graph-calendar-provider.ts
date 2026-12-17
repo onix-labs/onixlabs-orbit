@@ -18,6 +18,10 @@ import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { AccessTokenSource } from '../../../accounts/access-token-source';
+import { mailboxSettingsScope } from '../../../accounts/oauth/mailbox-settings-scope';
+import { CategoryListOutcome } from '../../categories/category-list-outcome';
+import type { RemoteCategory } from '../../categories/remote-category';
+import type { RemoteCategoryList } from '../../categories/remote-category-list';
 import { CalendarAuthError } from '../../http/calendar-auth-error';
 import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
@@ -43,6 +47,8 @@ import { graphSchedulesDtoSchema } from './graph-schedules-dto-schema';
 import { personScheduleOfGraph } from './person-schedule-of-graph';
 import { colorOfGraphCalendar } from './color-of-graph-calendar';
 import type { GraphCalendarDto } from './graph-calendar-dto';
+import type { GraphCategoryDto } from './graph-category-dto';
+import { graphCategoryDtoSchema } from './graph-category-dto-schema';
 import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
 import { graphEventBody } from './graph-event-body';
 import type { GraphEventDto } from './graph-event-dto';
@@ -542,6 +548,38 @@ export class GraphCalendarProvider extends CalendarProvider {
       return undefined;
     }
     return Uint8Array.from(Buffer.from(parsed.contentBytes, 'base64'));
+  }
+
+  /**
+   * Outlook's category list. It needs the mailbox settings permission, which accounts connected
+   * before Orbit asked for it lack: those aren't asked at all, and a refusal (an organisation may
+   * forbid it) is an outcome, never a reason to sign the account out.
+   */
+  public override async fetchCategories(account: Account): Promise<RemoteCategoryList> {
+    if (!(await this.tokens.hasGrantedScope(account.id, mailboxSettingsScope))) {
+      return { outcome: CategoryListOutcome.NotGranted, categories: [] };
+    }
+    const token: string = await this.tokens.getAccessToken(account.id, [mailboxSettingsScope]);
+    const response: HttpResponse = await this.http.send({
+      method: 'GET',
+      url: `${base}/me/outlook/masterCategories?$select=displayName,color`,
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      body: undefined,
+    });
+    if (response.status === 403) {
+      return { outcome: CategoryListOutcome.Refused, categories: [] };
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new CalendarHttpError(`Microsoft answered ${String(response.status)} for the categories.`, response.status);
+    }
+    const page: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+    return {
+      outcome: CategoryListOutcome.Listed,
+      categories: page.value.flatMap((item: unknown): ReadonlyArray<RemoteCategory> => {
+        const parsed: ZodSafeParseResult<GraphCategoryDto> = graphCategoryDtoSchema.safeParse(item);
+        return parsed.success ? [{ name: parsed.data.displayName, preset: parsed.data.color ?? 'none' }] : [];
+      }),
+    };
   }
 
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {

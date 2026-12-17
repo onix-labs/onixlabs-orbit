@@ -29,6 +29,7 @@ export function createTestSync(
     outbox: bed.outbox,
     unsent: bed.unsent,
     fetchedRanges: new FetchedRangeStore(bed.database),
+    categories: bed.categories,
     notices: bed.notices,
     accounts: bed.accounts,
     providers,

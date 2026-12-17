@@ -12,6 +12,7 @@
                 type="button"
                 class="search-entry"
                 [class]="entry.colorClass"
+                [style.--calendar-color]="entry.occurrence.categoryColor"
                 data-testid="calendar-search-result"
                 (click)="open.emit(entry.occurrence)"
               >

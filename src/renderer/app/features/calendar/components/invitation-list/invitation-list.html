@@ -4,7 +4,7 @@
   </h2>
   <ul class="invitations__list">
     @for (row of rows(); track row.occurrence.eventId + row.occurrence.start) {
-      <li class="invitation" [class]="row.colorClass">
+      <li class="invitation" [class]="row.colorClass" [style.--calendar-color]="row.occurrence.categoryColor">
         <button type="button" class="invitation__open" (click)="open.emit(row.occurrence)">
           <span class="invitation__title">{{ row.occurrence.title }}</span>
           <span class="invitation__when">{{ row.when }}</span>
