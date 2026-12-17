@@ -39,6 +39,7 @@ describe('CalendarActions', (): void => {
     );
     expect(effects).toEqual({
       'calendar.list-events': ActionEffect.Read,
+      'calendar.read-event': ActionEffect.Read,
       'calendar.find-free-time': ActionEffect.Read,
       'calendar.add-event': ActionEffect.Change,
       'calendar.book-meeting': ActionEffect.Book,
@@ -61,6 +62,31 @@ describe('CalendarActions', (): void => {
       timeZone: 'Europe/London',
       events: [{ title: 'Focus time', start: '2026-11-24T13:00:00.000Z', calendarName: 'Orbit', hasAttendees: false }],
     });
+  });
+
+  it('reads one event in full, and one date of a repeating one', async (): Promise<void> => {
+    const added: unknown = await action('calendar.add-event').invoke({
+      title: 'Stand-up',
+      start: '2026-11-24T09:00:00Z',
+      end: '2026-11-24T09:15:00Z',
+      location: 'Room 4',
+      notes: 'Bring numbers',
+      repeat: { frequency: 'DAILY' },
+    });
+    const eventId: unknown = Reflect.get(Object(added), 'eventId');
+
+    await expect(action('calendar.read-event').invoke({ eventId })).resolves.toMatchObject({
+      title: 'Stand-up',
+      calendarName: 'Orbit',
+      location: 'Room 4',
+      notes: 'Bring numbers',
+      start: '2026-11-24T09:00:00.000Z',
+      isRecurring: true,
+      attendees: [],
+    });
+    await expect(
+      action('calendar.read-event').invoke({ eventId, occurrenceStart: '2026-11-26T09:00:00Z' }),
+    ).resolves.toMatchObject({ start: '2026-11-26T09:00:00Z', end: '2026-11-26T09:15:00.000Z' });
   });
 
   it('never lets add-event invite anyone', async (): Promise<void> => {

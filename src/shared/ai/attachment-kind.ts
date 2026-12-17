@@ -5,4 +5,6 @@ export enum AttachmentKind {
   Email = 'email',
   Page = 'page',
   Note = 'note',
+  Event = 'event',
+  Todo = 'todo',
 }

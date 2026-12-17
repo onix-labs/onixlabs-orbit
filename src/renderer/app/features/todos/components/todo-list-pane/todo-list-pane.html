@@ -40,7 +40,7 @@
         <pebble-icon name="dots" />
       </button>
     }
-    <app-assistant-launcher [part]="assistantPart" />
+    <app-assistant-launcher [part]="assistantPart" [attach]="openTodo()" />
   </header>
   <ng-template #tagMenu>
     <pebble-menu>

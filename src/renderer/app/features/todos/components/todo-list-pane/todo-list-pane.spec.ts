@@ -1,5 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { createTodoListId } from '@shared/todos/create-todo-list-id';
 import { createTodoSectionId } from '@shared/todos/create-todo-section-id';
 import type { Todo } from '@shared/todos/todo';
@@ -8,6 +10,8 @@ import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PreviewTodos } from '../../../../core/platform/preview-todos';
+import type { AssistantPanelRequest } from '../../../../shared/parts/assistant-panel-request';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import type { TodoCompletion } from '../../models/todo-completion';
 import { TodoListPane } from './todo-list-pane';
@@ -98,6 +102,23 @@ describe('TodoListPane', (): void => {
 
     expect(tab.defaultPrevented).toBe(true);
     expect(input.value).toBe('Slides /Work ');
+  });
+
+  it('asks about the open to-do, attaching it', async (): Promise<void> => {
+    const open: Todo | undefined = todos[0];
+    fixture.componentRef.setInput('openTodoId', open?.id);
+    await fixture.whenStable();
+
+    queryByTestId(fixture, 'ask-todos')?.click();
+
+    const request: AssistantPanelRequest | undefined = TestBed.inject(AssistantPanelRequests).take();
+    expect(request?.part).toBe(OrbitPartName.Todos);
+    expect(request?.item).toEqual({
+      kind: AttachmentKind.Todo,
+      id: open?.id,
+      accountId: undefined,
+      title: open?.title,
+    });
   });
 
   it('reports a tick', (): void => {

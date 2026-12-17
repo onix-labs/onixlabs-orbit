@@ -59,6 +59,7 @@
       [view]="view()"
       [isSyncing]="isSyncing()"
       [query]="searchQuery()"
+      [attach]="lookedAt()"
       (queryChange)="search($event)"
       (today)="goToday()"
       (previous)="step(-1)"

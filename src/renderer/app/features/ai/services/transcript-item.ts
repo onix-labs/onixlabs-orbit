@@ -1,4 +1,5 @@
 import type { ChatAttachment } from '@shared/ai/chat-attachment';
+import type { ChatFile } from '@shared/ai/chat-file';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 
@@ -19,4 +20,6 @@ export interface TranscriptItem {
   readonly incomplete: boolean;
   /** What the user attached to their message; only user lines carry one. */
   readonly attachment?: ChatAttachment | undefined;
+  /** The pictures and text files the user added to their message; only user lines carry them. */
+  readonly files?: ReadonlyArray<ChatFile> | undefined;
 }
