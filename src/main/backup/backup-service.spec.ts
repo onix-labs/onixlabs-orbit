@@ -7,8 +7,12 @@ import { BackupFrequency } from '@shared/backup/backup-frequency';
 import type { BackupOverview } from '@shared/backup/backup-overview';
 import { BackupReason } from '@shared/backup/backup-reason';
 import { DatabaseHealth } from '@shared/backup/database-health';
+import type { Attachment } from '@shared/notes/attachment';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { AttachmentStore } from '../notes/attachments/attachment-store';
+import { NodeNoteFiles } from '../notes/files/node-note-files';
+import { NotesRowMapper } from '../notes/storage/notes-row-mapper';
 import { SecretStore } from '../secrets/secret-store';
 import { Database } from '../storage/database';
 import type { SqliteRow } from '../storage/sqlite-row';
@@ -79,6 +83,31 @@ describe('BackupService', (): void => {
     const kept: ReadonlyArray<string> = await readdir(join(rig.paths.defaultBackupFolder, 'attachments'));
     expect(kept).toHaveLength(1);
     expect(kept[0]).toMatch(/^[0-9a-f]{64}\.png$/);
+  });
+
+  it('keeps a to-do’s files beside the backups too, as they share the notes’ store', async (): Promise<void> => {
+    const store: AttachmentStore = new AttachmentStore(
+      rig.database,
+      new NodeNoteFiles(),
+      rig.paths.attachmentsFolder,
+      new NotesRowMapper(),
+      rig.clock,
+    );
+    const file: Attachment = await store.addBytes('Quote.pdf', Buffer.from('%PDF-1.7 quote'));
+    await rig.database.transaction([
+      {
+        sql: `INSERT INTO todo_attachments (todo_id, attachment_id, file_name, media_type, size, added_at)
+          VALUES ('todo-1', ?, 'Quote.pdf', 'application/pdf', 14, '2026-11-22T09:00:00.000Z')`,
+        parameters: [file.id],
+      },
+    ]);
+
+    const backup: BackupEntry = await rig.backups.backUp(BackupReason.Manual);
+
+    expect(await readdir(join(rig.paths.defaultBackupFolder, 'attachments'))).toEqual([file.id]);
+    // The list of files the backup needs, which a restore puts back.
+    const manifest: string = await readFile(join(rig.paths.defaultBackupFolder, `${backup.name}.json`), 'utf8');
+    expect(JSON.parse(manifest)).toEqual([file.id]);
   });
 
   it('keeps only the newest backups, and the pictures they still need', async (): Promise<void> => {

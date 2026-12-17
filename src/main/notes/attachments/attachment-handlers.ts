@@ -15,13 +15,9 @@ import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachmen
 
 import type { IpcInvocation } from '../../ipc/ipc-invocation';
 import type { IpcRegistry } from '../../ipc/ipc-registry';
-import { NotesError } from '../notes-error';
-import type { AttachmentChooser } from './attachment-chooser';
+import type { SharedAttachments } from '../../files/shared-attachments';
 import type { AttachmentOpener } from './attachment-opener';
 import type { AttachmentStore } from './attachment-store';
-
-/** The most files one trip to the file chooser attaches. */
-const mostChosen: number = 20;
 
 /**
  * Answers the windows' requests about notes' files: attaching them (dropped, or chosen in the file
@@ -32,7 +28,7 @@ export class AttachmentHandlers {
   public constructor(
     private readonly attachments: AttachmentStore,
     private readonly opener: AttachmentOpener,
-    private readonly chooser: AttachmentChooser,
+    private readonly shared: SharedAttachments,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -42,7 +38,7 @@ export class AttachmentHandlers {
     registry.handle(
       chooseAttachmentsContract,
       async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<Attachment>> =>
-        this.choose(sender.senderId),
+        this.shared.choose(sender.senderId),
     );
     registry.handle(getAttachmentContract, async (request: AttachmentRequest): Promise<Attachment | undefined> =>
       this.attachments.get(request.id),
@@ -59,26 +55,5 @@ export class AttachmentHandlers {
       this.opener.readPdf(request.id),
     );
     registry.handle(attachmentUsageContract, async (): Promise<AttachmentUsage> => this.attachments.usage());
-  }
-
-  // Files too large (or folders) are left out; only when none could be kept does the window hear why.
-  private async choose(senderId: number): Promise<ReadonlyArray<Attachment>> {
-    const paths: ReadonlyArray<string> = (await this.chooser.choose(senderId)).slice(0, mostChosen);
-    const kept: Array<Attachment> = [];
-    let refused: NotesError | undefined = undefined;
-    for (const path of paths) {
-      try {
-        kept.push(await this.attachments.attachFile(path));
-      } catch (error: unknown) {
-        if (!(error instanceof NotesError)) {
-          throw error;
-        }
-        refused = error;
-      }
-    }
-    if (kept.length === 0 && refused !== undefined) {
-      throw refused;
-    }
-    return kept;
   }
 }
