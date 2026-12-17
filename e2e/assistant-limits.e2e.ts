@@ -36,6 +36,30 @@ async function writeNote(orbit: OrbitApp, text: string): Promise<void> {
   await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
 }
 
+/**
+ * Keeps the desktop notifications Orbit shows instead of handing them to the system, so a test can
+ * see and click them.
+ */
+async function keepNotifications(orbit: OrbitApp): Promise<void> {
+  await orbit.application.evaluate(({ Notification }): void => {
+    const shown: Array<Electron.Notification> = [];
+    Reflect.set(globalThis, 'orbitShownNotifications', shown);
+    Notification.isSupported = (): boolean => true;
+    Notification.prototype.show = function (this: Electron.Notification): void {
+      shown.push(this);
+    };
+  });
+}
+
+async function shownNotifications(orbit: OrbitApp): Promise<ReadonlyArray<string>> {
+  return orbit.application.evaluate((): ReadonlyArray<string> => {
+    const shown: unknown = Reflect.get(globalThis, 'orbitShownNotifications');
+    return Array.isArray(shown)
+      ? shown.map((notification: unknown): string => String(Reflect.get(Object(notification), 'title')))
+      : [];
+  });
+}
+
 test('a conversation pushed past a small limit keeps working, and says it was shortened', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_FAKE_AI: '1', ORBIT_FAKE_AI_MESSAGE_TOKENS: '100' });
   try {
@@ -60,6 +84,7 @@ test('a conversation pushed past a small limit keeps working, and says it was sh
 test('a flood of background work stops at the budget, and the pause is shown', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch(undefined, { ORBIT_FAKE_AI: '1', ORBIT_FAKE_AI_FAST_WAKE: '1' });
   try {
+    await keepNotifications(orbit);
     await addClaude(orbit);
     await switchOn(orbit, 'notes');
     // A budget of one token: the first wake's one call uses it up.
@@ -88,6 +113,18 @@ test('a flood of background work stops at the budget, and the pause is shown', a
     // Wakes that would have followed are passed over: only the first ever called the AI.
     await orbit.window.waitForTimeout(3000);
     await expect(orbit.window.locator('[data-testid^="conversation-"]').filter({ hasText: 'Woken' })).toHaveCount(1);
+
+    // The pause was told once as a desktop notification; clicking it opens Usage.
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> => shownNotifications(orbit))
+      .toEqual(['Background agents paused']);
+    await orbit.application.evaluate((): void => {
+      const shown: unknown = Reflect.get(globalThis, 'orbitShownNotifications');
+      if (Array.isArray(shown)) {
+        Reflect.apply(Reflect.get(shown[0], 'emit'), shown[0], ['click']);
+      }
+    });
+    await expect(orbit.window).toHaveURL(/\/assistant\/usage$/);
   } finally {
     await orbit.dispose();
   }

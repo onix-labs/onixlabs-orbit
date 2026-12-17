@@ -1,4 +1,6 @@
 import { AiProviderKind } from '@shared/ai/ai-provider-kind';
+import type { ChatFile } from '@shared/ai/chat-file';
+import { ChatFileKind } from '@shared/ai/chat-file-kind';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
@@ -27,10 +29,27 @@ function replayed(message: ChatMessage): ReadonlyArray<InputItem> | undefined {
   }
 }
 
+// Plain text unless the message carries pictures, which go as input_image parts beside the words.
+function userContent(message: ChatMessage): string | ReadonlyArray<InputItem> {
+  const images: ReadonlyArray<ChatFile> = (message.files ?? []).filter(
+    (file: ChatFile): boolean => file.kind === ChatFileKind.Image,
+  );
+  if (images.length === 0) {
+    return message.text;
+  }
+  return [
+    { type: 'input_text', text: message.text },
+    ...images.map((file: ChatFile): InputItem => ({
+      type: 'input_image',
+      image_url: `data:${file.mediaType};base64,${file.content}`,
+    })),
+  ];
+}
+
 function itemsOf(message: ChatMessage): ReadonlyArray<InputItem> {
   switch (message.role) {
     case ChatRole.User:
-      return [{ role: 'user', content: message.text }];
+      return [{ role: 'user', content: userContent(message) }];
     case ChatRole.Assistant: {
       const replay: ReadonlyArray<InputItem> | undefined = replayed(message);
       if (replay !== undefined) {

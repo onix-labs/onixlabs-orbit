@@ -8,7 +8,9 @@ import {
   Inject,
   type OnInit,
   type Signal,
+  signal,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
@@ -20,6 +22,7 @@ import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
@@ -89,12 +92,18 @@ import { YearGrid } from '../../components/year-grid/year-grid';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
+import { attachedEvent } from '../../editing/attached-event';
 import { buildEventMenu } from '../../editing/build-event-menu';
 import { calendarItemPrefix } from '../../editing/calendar-item-prefix';
 import { describeOccurrence } from '../../editing/describe-occurrence';
 import { draftOfEvent } from '../../editing/draft-of-event';
 import { EventMenuItem } from '../../editing/event-menu-item';
 import { isSingleEvent } from '../../editing/is-single-event';
+import { isKeptWhole } from '../../editing/is-kept-whole';
+import { saveUndoRefusal } from '../../editing/save-undo-refusal';
+import { deleteUndoRefusal } from '../../editing/delete-undo-refusal';
+import type { CalendarHistoryEntry } from '../../editing/calendar-history-entry';
+import { CalendarStepKind } from '../../editing/calendar-step-kind';
 import { quickAddDraft } from '../../editing/quick-add-draft';
 import { QuickAdd } from '../../components/quick-add/quick-add';
 import { occurrenceKey } from '../../editing/occurrence-key';
@@ -134,7 +143,7 @@ const tick: number = 30_000;
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: { '(document:keydown)': 'onKey($event)', '(focusin)': 'lookAt($event)' },
 })
 export class CalendarPage implements OnInit {
   protected readonly views: typeof CalendarViewKind = CalendarViewKind;
@@ -166,8 +175,14 @@ export class CalendarPage implements OnInit {
   protected readonly searchQuery: Signal<string>;
   protected readonly searchResult: Signal<SearchEventsResult>;
   protected readonly isSearching: Signal<boolean>;
+  protected readonly isSearchingAccounts: Signal<boolean>;
   protected readonly isSearchActive: Signal<boolean>;
   protected readonly searchError: Signal<string | undefined>;
+  /** The event being looked at, which the "Ask" button attaches, while it is still on screen. */
+  protected readonly lookedAt: Signal<AttachedItem | undefined>;
+  private readonly lookedAtOccurrence: WritableSignal<CalendarOccurrence | undefined> = signal<
+    CalendarOccurrence | undefined
+  >(undefined);
 
   private readonly toolbar: Signal<CalendarToolbar> = viewChild.required(CalendarToolbar);
 
@@ -202,8 +217,18 @@ export class CalendarPage implements OnInit {
     this.searchQuery = searcher.query;
     this.searchResult = searcher.result;
     this.isSearching = searcher.isSearching;
+    this.isSearchingAccounts = searcher.isSearchingAccounts;
     this.isSearchActive = searcher.isActive;
     this.searchError = searcher.error;
+    this.lookedAt = computed<AttachedItem | undefined>((): AttachedItem | undefined => {
+      const looked: CalendarOccurrence | undefined = this.lookedAtOccurrence();
+      const key: string | undefined = looked === undefined ? undefined : occurrenceKey(looked);
+      return attachedEvent(
+        [...store.visibleOccurrences(), ...store.invitations()].find(
+          (occurrence: CalendarOccurrence): boolean => occurrenceKey(occurrence) === key,
+        ),
+      );
+    });
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.startMinute = computed<number | undefined>((): number | undefined => {
       const hour: number | undefined = store.settings().startHour;
@@ -305,10 +330,23 @@ export class CalendarPage implements OnInit {
 
   /** Goes to the result's day and opens it; the search steps aside so the day shows. */
   protected async openSearchResult(occurrence: CalendarOccurrence): Promise<void> {
+    const isFromAccount: boolean = this.searcher.isFromAccount(occurrence);
+    const day: CivilDate = occurrenceDay(occurrence.start, this.timeZone());
     this.searcher.clear();
-    this.store.goTo(occurrenceDay(occurrence.start, this.timeZone()));
+    this.store.goTo(day);
     this.store.setView(CalendarViewKind.Day);
-    await this.openOccurrence(occurrence);
+    if (!isFromAccount) {
+      await this.openOccurrence(occurrence);
+      return;
+    }
+    // Found on an account's server beyond the days kept here: its day is fetched, as going to any
+    // such day does, and the event opens as any other, to read or change.
+    const kept: CalendarOccurrence | undefined = await this.store.findKept(occurrence, day);
+    if (kept === undefined) {
+      this.toasts.show('Orbit could not fetch that event from your account.', Intent.Warning);
+      return;
+    }
+    await this.openOccurrence(kept);
   }
 
   protected setView(view: CalendarViewKind): void {
@@ -428,7 +466,16 @@ export class CalendarPage implements OnInit {
     await this.openDialog({ start: formatCivilDate(date), end: formatCivilDate(addDays(date, 1)), isAllDay: true });
   }
 
+  /** Notes the event the keyboard moved to, so "Ask" knows which one the user is looking at. */
+  protected lookAt(event: FocusEvent): void {
+    const occurrence: CalendarOccurrence | undefined = this.occurrenceOf(this.occurrenceElementOf(event.target));
+    if (occurrence !== undefined) {
+      this.lookedAtOccurrence.set(occurrence);
+    }
+  }
+
   protected async openOccurrence(occurrence: CalendarOccurrence): Promise<void> {
+    this.lookedAtOccurrence.set(occurrence);
     let event: CalendarEvent;
     try {
       event = await this.store.getEvent(occurrence.eventId);
@@ -460,17 +507,17 @@ export class CalendarPage implements OnInit {
       return;
     }
     const isOccurrence: boolean = occurrence.isRecurring;
-    const saved: CalendarEvent | undefined = await this.store.changeEvent(
-      {
-        eventId: event.id,
-        // Dragging moves the one occurrence the user grabbed, never the whole series.
-        scope: isOccurrence ? EditScope.Occurrence : EditScope.Series,
-        occurrenceStart: isOccurrence ? occurrence.occurrenceStart : undefined,
-        draft: draftOfEvent(event, times),
-      },
-      draftOfEvent(event, occurrence),
-      `Move ${event.title}`,
-    );
+    const request: SaveEventRequest = {
+      eventId: event.id,
+      // Dragging moves the one occurrence the user grabbed, never the whole series.
+      scope: isOccurrence ? EditScope.Occurrence : EditScope.Series,
+      occurrenceStart: isOccurrence ? occurrence.occurrenceStart : undefined,
+      draft: draftOfEvent(event, times),
+    };
+    const label: string = `Move ${event.title}`;
+    const saved: CalendarEvent | undefined = isKeptWhole(event)
+      ? await this.store.changeSeries(request, label)
+      : await this.store.changeEvent(request, draftOfEvent(event, occurrence), label);
     if (saved !== undefined) {
       this.showUndoable(`Moved ${event.title}`, Intent.Success);
     }
@@ -506,16 +553,18 @@ export class CalendarPage implements OnInit {
   }
 
   protected async undo(): Promise<void> {
-    const label: string | undefined = await this.store.undo();
-    if (label !== undefined) {
-      this.toasts.show(`Undone: ${label}`, Intent.Neutral);
+    const entry: CalendarHistoryEntry | undefined = await this.store.undo();
+    if (entry?.undo.kind === CalendarStepKind.Refuse) {
+      this.toasts.show(`Can’t undo ${entry.label}. ${entry.undo.reason ?? ''}`.trim(), Intent.Warning);
+    } else if (entry !== undefined) {
+      this.toasts.show(`Undone: ${entry.label}`, Intent.Neutral);
     }
   }
 
   protected async redo(): Promise<void> {
-    const label: string | undefined = await this.store.redo();
-    if (label !== undefined) {
-      this.toasts.show(`Redone: ${label}`, Intent.Neutral);
+    const entry: CalendarHistoryEntry | undefined = await this.store.redo();
+    if (entry !== undefined) {
+      this.toasts.show(`Redone: ${entry.label}`, Intent.Neutral);
     }
   }
 
@@ -723,9 +772,9 @@ export class CalendarPage implements OnInit {
 
   /**
    * Saves what the event window asked for, so that ⌘Z can take it back: a new event is deleted
-   * again, and a change puts the event (or the one date) back as it was. Changing "this and
-   * following" dates, or a whole series an account expands, splits or rewrites the series in ways a
-   * single save can't put back, so those can't be undone.
+   * again, and a change puts the event (or the one date) back as it was. A series Orbit keeps whole
+   * is put back exactly, whatever part changed. An Outlook or Google series can't always be: see
+   * {@link saveUndoRefusal}; then ⌘Z says why instead.
    */
   private async saveFromDialog(
     request: SaveEventRequest,
@@ -739,31 +788,71 @@ export class CalendarPage implements OnInit {
       }
       return;
     }
-    const canUndo: boolean =
-      request.scope !== EditScope.Following && !(event.isSeriesInstance && request.scope === EditScope.Series);
-    const before: EventDraft | undefined = !canUndo
-      ? undefined
-      : draftOfEvent(event, request.scope === EditScope.Occurrence && occurrence !== undefined ? occurrence : event);
-    if ((await this.store.changeEvent(request, before, `Change ${event.title}`)) === undefined) {
+    const label: string = `Change ${event.title}`;
+    if (isKeptWhole(event)) {
+      if ((await this.store.changeSeries(request, label)) !== undefined) {
+        this.showUndoable('Event saved', Intent.Success);
+      }
       return;
     }
-    if (canUndo) {
+    const times: EventTimes = request.scope === EditScope.Occurrence && occurrence !== undefined ? occurrence : event;
+    const refusal: string | undefined =
+      event.isSeriesInstance && !event.isInvitation
+        ? saveUndoRefusal(request, times, event.calendarId, this.accountName(event))
+        : undefined;
+    if (refusal !== undefined) {
+      if ((await this.store.saveEvent(request)) !== undefined) {
+        this.store.refuseUndo(label, refusal);
+        this.toasts.show('Event saved', Intent.Success);
+      }
+      return;
+    }
+    if ((await this.store.changeEvent(request, draftOfEvent(event, times), label)) !== undefined) {
       this.showUndoable('Event saved', Intent.Success);
-    } else {
-      this.toasts.show('Event saved', Intent.Success);
     }
   }
 
-  /** Deletes what the event window asked; a single event can be made again with ⌘Z. */
+  /**
+   * Deletes what the event window asked: a single event is made again by ⌘Z, and a series Orbit
+   * keeps whole is put back as it was. What is deleted from an Outlook or Google series can't be.
+   */
   private async deleteFromDialog(request: DeleteEventRequest, event: CalendarEvent | undefined): Promise<void> {
-    const before: EventDraft | undefined =
-      event === undefined || !isSingleEvent(event) ? undefined : draftOfEvent(event, event);
-    if (await this.store.deleteEvent(request, before, `Delete ${event?.title ?? 'event'}`)) {
-      if (before === undefined) {
-        this.toasts.show('Event deleted', Intent.Neutral);
-      } else {
+    const label: string = `Delete ${event?.title ?? 'event'}`;
+    if (event !== undefined && isKeptWhole(event)) {
+      if (await this.store.deleteSeries(request, label)) {
         this.showUndoable('Event deleted', Intent.Neutral);
       }
+      return;
+    }
+    const before: EventDraft | undefined =
+      event === undefined || !isSingleEvent(event) ? undefined : draftOfEvent(event, event);
+    if (await this.store.deleteEvent(request, before, label)) {
+      if (before !== undefined) {
+        this.showUndoable('Event deleted', Intent.Neutral);
+        return;
+      }
+      this.store.refuseUndo(
+        label,
+        event?.isSeriesInstance === true
+          ? deleteUndoRefusal(request.scope, this.accountName(event))
+          : 'Orbit can’t bring back a deleted invitation.',
+      );
+      this.toasts.show('Event deleted', Intent.Neutral);
+    }
+  }
+
+  /** What the user calls the account an event is in, for saying what it can't do. */
+  private accountName(event: CalendarEvent): string {
+    const source: CalendarSourceKind | undefined = this.calendars().find(
+      (calendar: CalendarSummary): boolean => calendar.id === event.calendarId,
+    )?.source;
+    switch (source) {
+      case CalendarSourceKind.Microsoft:
+        return 'Outlook';
+      case CalendarSourceKind.Google:
+        return 'Google Calendar';
+      default:
+        return 'Your account';
     }
   }
 
@@ -832,37 +921,22 @@ export class CalendarPage implements OnInit {
   }
 
   /**
-   * Deletes an event, asking first when it repeats; only the one occurrence goes, and that can't
-   * be undone. A single event can be made again with ⌘Z.
+   * Deletes an event, asking first when it repeats; only the one occurrence goes. ⌘Z makes a single
+   * event again, and puts back the date of a series Orbit keeps whole; Outlook and Google can't
+   * bring back a deleted date, so the question says so.
    */
   private async deleteOccurrence(occurrence: CalendarOccurrence): Promise<void> {
     if (occurrence.isReadOnly || occurrence.isInvitation) {
-      return;
-    }
-    if (occurrence.isRecurring) {
-      const confirmed: boolean = await this.confirm.ask({
-        heading: `Delete “${occurrence.title}” on this day?`,
-        message:
-          'It repeats: only this one is deleted, and that can’t be undone. To delete them all, open it and choose All events.',
-        confirmLabel: 'Delete',
-        destructive: true,
-      });
-      if (
-        confirmed &&
-        (await this.store.remove({
-          eventId: occurrence.eventId,
-          scope: EditScope.Occurrence,
-          occurrenceStart: occurrence.occurrenceStart,
-        }))
-      ) {
-        this.toasts.show(`Deleted ${occurrence.title}`, Intent.Neutral);
-      }
       return;
     }
     let event: CalendarEvent;
     try {
       event = await this.store.getEvent(occurrence.eventId);
     } catch {
+      return;
+    }
+    if (occurrence.isRecurring) {
+      await this.deleteOneDate(occurrence, event);
       return;
     }
     const answer: NotifyAttendeesAnswer | undefined = await this.askToNotify(event, 'delete', 0);
@@ -877,6 +951,37 @@ export class CalendarPage implements OnInit {
       )
     ) {
       this.showUndoable(`Deleted ${event.title}`, Intent.Neutral);
+    }
+  }
+
+  private async deleteOneDate(occurrence: CalendarOccurrence, event: CalendarEvent): Promise<void> {
+    const canUndo: boolean = isKeptWhole(event);
+    const confirmed: boolean = await this.confirm.ask({
+      heading: `Delete “${occurrence.title}” on this day?`,
+      message: canUndo
+        ? 'It repeats: only this one is deleted. To delete them all, open it and choose All events.'
+        : 'It repeats: only this one is deleted, and that can’t be undone. To delete them all, open it and choose All events.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    const request: DeleteEventRequest = {
+      eventId: occurrence.eventId,
+      scope: EditScope.Occurrence,
+      occurrenceStart: occurrence.occurrenceStart,
+    };
+    const label: string = `Delete ${occurrence.title}`;
+    if (canUndo) {
+      if (await this.store.deleteSeries(request, label)) {
+        this.showUndoable(`Deleted ${occurrence.title}`, Intent.Neutral);
+      }
+      return;
+    }
+    if (await this.store.remove(request)) {
+      this.store.refuseUndo(label, deleteUndoRefusal(EditScope.Occurrence, this.accountName(event)));
+      this.toasts.show(`Deleted ${occurrence.title}`, Intent.Neutral);
     }
   }
 
@@ -934,11 +1039,16 @@ export class CalendarPage implements OnInit {
     } catch {
       return;
     }
-    const saved: CalendarEvent | undefined = await this.store.changeEvent(
-      { eventId: event.id, scope: EditScope.Series, draft: { ...draftOfEvent(event, event), calendarId: calendar.id } },
-      draftOfEvent(event, event),
-      `Move ${event.title} to ${calendar.name}`,
-    );
+    const request: SaveEventRequest = {
+      eventId: event.id,
+      scope: EditScope.Series,
+      draft: { ...draftOfEvent(event, event), calendarId: calendar.id },
+    };
+    const label: string = `Move ${event.title} to ${calendar.name}`;
+    // A series goes whole, made anew in the other calendar; ⌘Z puts the original back as it was.
+    const saved: CalendarEvent | undefined = isKeptWhole(event)
+      ? await this.store.changeSeries(request, label)
+      : await this.store.changeEvent(request, draftOfEvent(event, event), label);
     if (saved !== undefined) {
       this.showUndoable(`Moved ${event.title} to ${calendar.name}`, Intent.Success);
     }

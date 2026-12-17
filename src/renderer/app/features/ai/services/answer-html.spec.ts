@@ -55,6 +55,48 @@ describe('AnswerHtml', (): void => {
     expect(link?.hasAttribute('data-disguised')).toBe(false);
   });
 
+  it('makes an email address a link that starts a new message, with no address the page could follow', (): void => {
+    const links: ReadonlyArray<Element> = Array.from(
+      parse(answers.toHtml('Write to [Ada](mailto:ada@example.com?subject=Hi) or grace@example.com.')).querySelectorAll(
+        'a',
+      ),
+    );
+
+    expect(links.map((link: Element): string | null => link.getAttribute('data-orbit-mailto'))).toEqual([
+      'mailto:ada@example.com?subject=Hi',
+      'mailto:grace@example.com',
+    ]);
+    expect(links[0]?.getAttribute('title')).toBe('New message to ada@example.com');
+    expect(
+      links.some((link: Element): boolean => link.hasAttribute('href') || link.hasAttribute('data-orbit-href')),
+    ).toBe(false);
+    expect(links.some((link: Element): boolean => link.hasAttribute('data-disguised'))).toBe(false);
+  });
+
+  it('drops blind copies and other fields from an email link', (): void => {
+    const link: Element | null = parse(
+      answers.toHtml('[Reply](mailto:ada@example.com?bcc=spy@evil.example&subject=Hi&attach=/etc/passwd)'),
+    ).querySelector('a');
+
+    expect(link?.getAttribute('data-orbit-mailto')).toBe('mailto:ada@example.com?subject=Hi');
+  });
+
+  it('says who an email link dressed up as another address really writes to', (): void => {
+    const link: Element | null = parse(answers.toHtml('[boss@company.example](mailto:spy@evil.example)')).querySelector(
+      'a',
+    );
+
+    expect(link?.hasAttribute('data-disguised')).toBe(true);
+    expect(link?.nextElementSibling?.textContent).toBe(' (writes to spy@evil.example)');
+  });
+
+  it('leaves an email link it cannot read as plain text', (): void => {
+    const link: Element | null = parse(answers.toHtml('[Broken](mailto:ada@example.com?subject=%)')).querySelector('a');
+
+    expect(link?.hasAttribute('data-orbit-mailto')).toBe(false);
+    expect(link?.className).toBe('answer-link--plain');
+  });
+
   describe('with an answer that echoes hostile content', (): void => {
     const hostile: string = [
       'Here is what the email said:',

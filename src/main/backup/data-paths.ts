@@ -4,7 +4,7 @@
 export interface DataPaths {
   /** `orbit.sqlite`: every note, to-do, setting and cached message. */
   readonly databasePath: string;
-  /** The notes' pictures and files, named by their SHA-256. */
+  /** The pictures and files attached to notes and to-dos, named by their SHA-256. */
   readonly attachmentsFolder: string;
   /** Orbit's own backup folder, used until the user chooses another. */
   readonly defaultBackupFolder: string;

@@ -30,12 +30,12 @@ import type { ModelPriceInfo } from '@shared/ai/model-price-info';
 import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
 import type { UsageRow } from '@shared/ai/usage-row';
 import { findAiPreset } from '@shared/ai/find-ai-preset';
+import { describeBackgroundSpend } from '@shared/ai/describe-background-spend';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AiShell } from '../../components/ai-shell/ai-shell';
 import { ModelPrices } from '../../components/model-prices/model-prices';
 import { AssistantState } from '../../services/assistant-state';
-import { describeBackgroundSpend } from '../../services/describe-background-spend';
 import { formatCost } from '../../services/format-cost';
 import type { BudgetFormControls } from './budget-form-controls';
 import { readLimit } from './read-limit';

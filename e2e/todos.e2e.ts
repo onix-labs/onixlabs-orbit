@@ -1,6 +1,11 @@
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { OrbitUi } from './orbit-ui';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 /** Chooses an item of the application menu, as a click on it in the menu bar would. */
@@ -110,6 +115,53 @@ test('opens a to-do in the detail pane and adds a step', async (): Promise<void>
     await expect(orbit.window.getByTestId('no-todo-open')).toBeVisible();
   } finally {
     await orbit.dispose();
+  }
+});
+
+test('attaches files to a to-do, keeps them across a restart, saves a copy and takes one off', async (): Promise<void> => {
+  const folder: string = await realpath(await mkdtemp(join(tmpdir(), 'orbit-e2e-todo-files-')));
+  const quote: string = join(folder, 'Quote.pdf');
+  await writeFile(quote, '%PDF-1.4\n%%EOF\n');
+  const first: OrbitApp = await OrbitApp.launch();
+  await first.window.getByTestId('part-todos').click();
+  await first.window.getByTestId('list-To-dos').click();
+  const quickAdd: Locator = first.window.getByTestId('quick-add').locator('input');
+  await quickAdd.fill('Pay the builder');
+  await quickAdd.press('Enter');
+  await first.window.getByTestId('open-Pay the builder').click();
+  await new OrbitUi(first).chooseInFileDialogs(quote);
+  await first.window.getByTestId('todo-attach').click();
+  const files: Locator = first.window.getByTestId('todo-attachment');
+  await expect(files).toHaveCount(1);
+  await expect(files.first()).toContainText('Quote.pdf');
+  await expect(files.first()).toContainText('bytes');
+  await first.window.getByTestId('todo-attachments').evaluate((area: Element): void => {
+    const dropped: DataTransfer = new DataTransfer();
+    dropped.items.add(new File(['Kitchen plan'], 'Plan.txt', { type: 'text/plain' }));
+    area.dispatchEvent(new DragEvent('drop', { dataTransfer: dropped, bubbles: true, cancelable: true }));
+  });
+  await expect(files).toHaveCount(2);
+  await first.close();
+
+  const second: OrbitApp = await OrbitApp.launch(first.dataFolder);
+  try {
+    await second.window.getByTestId('part-todos').click();
+    await second.window.getByTestId('list-To-dos').click();
+    await second.window.getByTestId('open-Pay the builder').click();
+    const kept: Locator = second.window.getByTestId('todo-attachment');
+    await expect(kept).toHaveCount(2);
+    await expect(kept.nth(1)).toContainText('Plan.txt');
+
+    const copy: string = join(folder, 'Plan copy.txt');
+    await new OrbitUi(second).chooseInFileDialogs(copy);
+    await kept.nth(1).getByTestId('todo-attachment-save').click();
+    await expect.poll(async (): Promise<string> => readFile(copy, 'utf8').catch((): string => '')).toBe('Kitchen plan');
+
+    await kept.first().getByTestId('todo-attachment-remove').click();
+    await expect(kept).toHaveCount(1);
+    await expect(kept.first()).toContainText('Plan.txt');
+  } finally {
+    await second.dispose();
   }
 });
 

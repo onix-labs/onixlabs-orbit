@@ -48,7 +48,8 @@
     padding-left: var(--pebble-space-5);
   }
 
-  a[data-orbit-href] {
+  a[data-orbit-href],
+  a[data-orbit-mailto] {
     color: var(--pebble-info);
     text-decoration: underline;
     cursor: pointer;

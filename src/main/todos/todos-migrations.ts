@@ -119,4 +119,20 @@ export const todosMigrations: ReadonlyArray<Migration> = [
       'ALTER TABLE todos ADD COLUMN section_id TEXT',
     ],
   },
+  {
+    version: 406,
+    description: 'To-dos: files attached to each, kept in the store notes use (local only, never synced)',
+    statements: [
+      `CREATE TABLE todo_attachments (
+        todo_id TEXT NOT NULL,
+        attachment_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        media_type TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (todo_id, attachment_id)
+      )`,
+      'CREATE INDEX todo_attachments_by_attachment ON todo_attachments (attachment_id)',
+    ],
+  },
 ];

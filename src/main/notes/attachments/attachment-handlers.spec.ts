@@ -21,6 +21,8 @@ import { NotesTestBed } from '../testing/notes-test-bed';
 import { AttachmentChooser } from './attachment-chooser';
 import { AttachmentHandlers } from './attachment-handlers';
 import { AttachmentOpener } from './attachment-opener';
+import { AttachmentSavePicker } from './attachment-save-picker';
+import { NoteSharedAttachments } from './note-shared-attachments';
 
 const appWindow: IpcInvocation = { senderId: 7, senderUrl: 'app://orbit/', isTopFrame: true };
 
@@ -58,6 +60,12 @@ class ChosenFiles extends AttachmentChooser {
   }
 }
 
+class NoSavePicker extends AttachmentSavePicker {
+  public async pick(_suggestedName: string, _senderId: number): Promise<string | undefined> {
+    return Promise.resolve(undefined);
+  }
+}
+
 class NoQuarantine extends FileQuarantine {
   public async mark(_path: string): Promise<void> {
     return Promise.resolve();
@@ -73,16 +81,17 @@ describe('AttachmentHandlers', (): void => {
     bed = await NotesTestBed.create();
     port = new MemoryIpcMainPort();
     chooser = new ChosenFiles();
+    const opener: AttachmentOpener = new AttachmentOpener(
+      bed.attachments,
+      bed.files,
+      new RecordingAttachmentViewer(),
+      new RecordingFileOpener(),
+      new NoQuarantine(),
+    );
     new AttachmentHandlers(
       bed.attachments,
-      new AttachmentOpener(
-        bed.attachments,
-        bed.files,
-        new RecordingAttachmentViewer(),
-        new RecordingFileOpener(),
-        new NoQuarantine(),
-      ),
-      chooser,
+      opener,
+      new NoteSharedAttachments(bed.attachments, opener, chooser, new NoSavePicker(), bed.files, new NoQuarantine()),
     ).register(new IpcRegistry(port, new TrustedSenderPolicy(['app://orbit']), createSilentLogger()));
   });
 

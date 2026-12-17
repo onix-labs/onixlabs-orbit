@@ -128,4 +128,123 @@ describe('CalendarSync with another CalDAV server', (): void => {
 
     expect(server.object('dinner.ics')?.ics).toContain('SUMMARY:Dinner at Sam’s');
   });
+
+  describe('undoing a change to a series already sent', (): void => {
+    const weekly: string = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:club@fastmail.example',
+      'SUMMARY:Book club',
+      'DTSTART;TZID=Europe/London:20261106T190000',
+      'DTEND;TZID=Europe/London:20261106T200000',
+      'RRULE:FREQ=WEEKLY;COUNT=4',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    async function series(): Promise<CalendarEvent> {
+      server.put('club.ics', weekly);
+      await sync.syncNow();
+      const [first] = await bed.service.listOccurrences(
+        Date.parse('2026-11-01T00:00:00Z'),
+        Date.parse('2027-01-01T00:00:00Z'),
+      );
+      return bed.service.getEvent(first?.eventId ?? bed.ids.eventId());
+    }
+
+    const asItWas: ReadonlyArray<string> = [
+      '2026-11-06 Book club',
+      '2026-11-13 Book club',
+      '2026-11-20 Book club',
+      '2026-11-27 Book club',
+    ];
+
+    function puts(): ReadonlyArray<HttpRequest> {
+      return server.requests.filter((request: HttpRequest): boolean => request.method === 'PUT');
+    }
+
+    it('writes the series back without the changed date', async (): Promise<void> => {
+      const event: CalendarEvent = await series();
+      const keptId: string | undefined = await bed.service.keepSeries(event.id);
+      const changed: CalendarEvent = await bed.service.saveEvent({
+        eventId: event.id,
+        scope: EditScope.Occurrence,
+        occurrenceStart: '2026-11-13T19:00:00.000Z',
+        draft: draftOfEvent(event, {
+          title: 'Book club (at Sam’s)',
+          start: '2026-11-13T19:00:00.000Z',
+          end: '2026-11-13T20:00:00.000Z',
+        }),
+      });
+      await sync.syncNow();
+      expect(server.object('club.ics')?.ics).toContain('RECURRENCE-ID');
+
+      await bed.service.restoreSeries(keptId ?? '', changed.id);
+      await sync.syncNow();
+
+      expect(server.object('club.ics')?.ics).not.toContain('RECURRENCE-ID');
+      expect(server.object('club.ics')?.ics).not.toContain('at Sam’s');
+      expect(await titles()).toEqual(asItWas);
+    });
+
+    it('writes back the dates "this and following" took away, and deletes the series split off', async (): Promise<void> => {
+      const event: CalendarEvent = await series();
+      const keptId: string | undefined = await bed.service.keepSeries(event.id);
+      const split: CalendarEvent = await bed.service.saveEvent({
+        eventId: event.id,
+        scope: EditScope.Following,
+        occurrenceStart: '2026-11-20T19:00:00.000Z',
+        draft: draftOfEvent(event, {
+          title: 'Book club (new room)',
+          start: '2026-11-20T19:00:00.000Z',
+          end: '2026-11-20T20:00:00.000Z',
+        }),
+      });
+      await sync.syncNow();
+      const created: HttpRequest | undefined = puts().find((request: HttpRequest): boolean =>
+        (request.body ?? '').includes('new room'),
+      );
+      expect(created).toBeDefined();
+
+      await bed.service.restoreSeries(keptId ?? '', split.id);
+      await sync.syncNow();
+
+      expect(server.object('club.ics')?.ics).toContain('RRULE:FREQ=WEEKLY;COUNT=4');
+      expect(
+        server.requests.some(
+          (request: HttpRequest): boolean => request.method === 'DELETE' && request.url === created?.url,
+        ),
+      ).toBe(true);
+      expect(await titles()).toEqual(asItWas);
+    });
+
+    it('makes a deleted series again', async (): Promise<void> => {
+      const event: CalendarEvent = await series();
+      const keptId: string | undefined = await bed.service.keepSeries(event.id);
+      await bed.service.deleteEvent({ eventId: event.id, scope: EditScope.Series });
+      await sync.syncNow();
+      expect(server.object('club.ics')).toBeUndefined();
+
+      await bed.service.restoreSeries(keptId ?? '');
+      await sync.syncNow();
+
+      expect(puts().at(-1)?.body).toContain('RRULE:FREQ=WEEKLY;COUNT=4');
+      expect(puts().at(-1)?.headers['If-None-Match']).toBe('*');
+      expect(await titles()).toEqual(asItWas);
+    });
+
+    it('never sends a deletion taken back before it was sent', async (): Promise<void> => {
+      const event: CalendarEvent = await series();
+      const keptId: string | undefined = await bed.service.keepSeries(event.id);
+      await bed.service.deleteEvent({ eventId: event.id, scope: EditScope.Series });
+
+      await bed.service.restoreSeries(keptId ?? '');
+      await sync.syncNow();
+
+      expect(server.requests.some((request: HttpRequest): boolean => request.method === 'DELETE')).toBe(false);
+      expect(server.object('club.ics')?.ics).toContain('RRULE:FREQ=WEEKLY;COUNT=4');
+      expect(await titles()).toEqual(asItWas);
+    });
+  });
 });

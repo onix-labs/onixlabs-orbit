@@ -16,6 +16,8 @@ import { AttachmentHandlers } from './attachments/attachment-handlers';
 import { AttachmentOpener } from './attachments/attachment-opener';
 import { AttachmentStore } from './attachments/attachment-store';
 import { ElectronAttachmentChooser } from './attachments/electron-attachment-chooser';
+import { ElectronAttachmentSavePicker } from './attachments/electron-attachment-save-picker';
+import { NoteSharedAttachments } from './attachments/note-shared-attachments';
 import { ElectronNotesDialogs } from './dialogs/electron-notes-dialogs';
 import { NoteExporter } from './export/note-exporter';
 import { NodeNoteFiles } from './files/node-note-files';
@@ -47,8 +49,9 @@ import { TrashPurger } from './trash-purger';
 
 /**
  * The notes part: Orbit keeps its own copy of every note in its database, with pictures and other
- * attached files under the user's data (`notes/attachments`), and everything can be exported as plain files, or
- * kept in step as plain files in a folder the user chooses.
+ * attached files under the user's data (`notes/attachments`, which to-dos' files share), and
+ * everything can be exported as plain files, or kept in step as plain files in a folder the user
+ * chooses.
  */
 export class NotesModule extends FeatureModule {
   public readonly name: string = 'notes';
@@ -114,17 +117,25 @@ export class NotesModule extends FeatureModule {
     });
     new NotesActions(service).register(context.actions);
     new NoteWithPicturesAction(service).register(context.actions);
-    new AttachmentHandlers(
+    const quarantine: XattrFileQuarantine = new XattrFileQuarantine(process.platform, context.logger);
+    const opener: AttachmentOpener = new AttachmentOpener(
       attachments,
-      new AttachmentOpener(
-        attachments,
-        files,
-        new ElectronAttachmentViewer(),
-        new ShellFileOpener(),
-        new XattrFileQuarantine(process.platform, context.logger),
-      ),
+      files,
+      new ElectronAttachmentViewer(),
+      new ShellFileOpener(),
+      quarantine,
+    );
+    const shared: NoteSharedAttachments = new NoteSharedAttachments(
+      attachments,
+      opener,
       new ElectronAttachmentChooser(),
-    ).register(context.ipc);
+      new ElectronAttachmentSavePicker(),
+      files,
+      quarantine,
+    );
+    new AttachmentHandlers(attachments, opener, shared).register(context.ipc);
+    // The to-dos part attaches files to the same store, so one clean-up and one backup cover both.
+    context.attachments.provide(shared);
     const mirror: NotesMirror = new NotesMirror(
       new MirrorStore(context.database),
       notes,

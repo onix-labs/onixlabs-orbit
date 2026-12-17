@@ -67,6 +67,15 @@ import type { TodosOverview } from '@shared/todos/todos-overview';
 import type { UpdateTodoListRequest } from '@shared/todos/update-todo-list-request';
 import type { UpdateTodoRequest } from '@shared/todos/update-todo-request';
 import { Weekday } from '@shared/todos/weekday';
+import type { AddFileAttachmentRequest } from '@shared/notes/add-file-attachment-request';
+import type { AttachmentId } from '@shared/notes/attachment-id';
+import { isAttachmentId } from '@shared/notes/is-attachment-id';
+import { NoteAttachmentRisk } from '@shared/notes/note-attachment-risk';
+import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
+import type { AddTodoAttachmentRequest } from '@shared/todos/add-todo-attachment-request';
+import type { OpenTodoAttachmentRequest } from '@shared/todos/open-todo-attachment-request';
+import type { TodoAttachment } from '@shared/todos/todo-attachment';
+import type { TodoAttachmentRequest } from '@shared/todos/todo-attachment-request';
 
 const previewAccountText: string = 'account-preview';
 const previewAccount: AccountId | undefined = isAccountId(previewAccountText) ? previewAccountText : undefined;
@@ -140,6 +149,16 @@ export class PreviewTodos implements TodosApi {
   public readonly deletedAtService: Array<TodoListId> = [];
   /** Sources opened, for tests; the preview has no Mail or browser to show them in. */
   public readonly openedSources: Array<TodoId> = [];
+  /** The files the file chooser hands over next; none by default, as if the user cancelled. */
+  public toChoose: ReadonlyArray<AddFileAttachmentRequest> = [];
+  /** Files opened and saved, for tests. */
+  public readonly openedAttachments: Array<AttachmentId> = [];
+  public readonly savedAttachments: Array<AttachmentId> = [];
+  private readonly attachments: Map<TodoId, ReadonlyArray<TodoAttachment>> = new Map<
+    TodoId,
+    ReadonlyArray<TodoAttachment>
+  >();
+  private attachmentCount: number = 0;
 
   public async deleteList(request: DeleteTodoListRequest): Promise<TodosOverview> {
     if (request.alsoAtService === true) {
@@ -238,8 +257,74 @@ export class PreviewTodos implements TodosApi {
     return Promise.resolve(true);
   }
 
+  public async listAttachments(request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>> {
+    return Promise.resolve(this.attachments.get(request.todoId) ?? []);
+  }
+
+  public async chooseAttachments(request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>> {
+    for (const file of this.toChoose) {
+      await this.addAttachment({ todoId: request.todoId, fileName: file.fileName, bytes: file.bytes });
+    }
+    return this.listAttachments(request);
+  }
+
+  public async addAttachment(request: AddTodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>> {
+    const isPdf: boolean = request.bytes[0] === 0x25 && request.bytes[1] === 0x50;
+    const extension: string = /\.([a-z0-9]{1,10})$/i.exec(request.fileName)?.[1]?.toLowerCase() ?? 'bin';
+    this.attachmentCount += 1;
+    const id: string = `${this.attachmentCount.toString(16).padStart(64, 'e')}.${extension}`;
+    if (!isAttachmentId(id)) {
+      throw new Error('Could not make an attachment id.');
+    }
+    const kept: ReadonlyArray<TodoAttachment> = this.attachments.get(request.todoId) ?? [];
+    this.attachments.set(request.todoId, [
+      ...kept,
+      {
+        id,
+        fileName: request.fileName,
+        mediaType: isPdf ? 'application/pdf' : 'application/octet-stream',
+        size: request.bytes.byteLength,
+        addedAt: new Date().toISOString(),
+      },
+    ]);
+    return this.listAttachments(request);
+  }
+
+  public async removeAttachment(request: TodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>> {
+    this.attachments.set(
+      request.todoId,
+      (this.attachments.get(request.todoId) ?? []).filter(
+        (attachment: TodoAttachment): boolean => attachment.id !== request.attachmentId,
+      ),
+    );
+    return this.listAttachments(request);
+  }
+
+  /** Programs ask first, as in the main process. */
+  public async openAttachment(request: OpenTodoAttachmentRequest): Promise<OpenNoteAttachmentResult> {
+    const attachment: TodoAttachment | undefined = this.attachmentOf(request);
+    if (attachment === undefined) {
+      throw new Error('That file is not attached to the to-do.');
+    }
+    const isProgram: boolean = /\.(exe|app|dmg|pkg|sh)$/i.test(attachment.fileName);
+    if (isProgram && !request.isConfirmed) {
+      return Promise.resolve({ isOpened: false, risk: NoteAttachmentRisk.Dangerous });
+    }
+    this.openedAttachments.push(attachment.id);
+    return Promise.resolve(isProgram ? { isOpened: true, risk: NoteAttachmentRisk.Dangerous } : { isOpened: true });
+  }
+
+  public async saveAttachmentAs(request: TodoAttachmentRequest): Promise<boolean> {
+    const attachment: TodoAttachment | undefined = this.attachmentOf(request);
+    if (attachment !== undefined) {
+      this.savedAttachments.push(attachment.id);
+    }
+    return Promise.resolve(attachment !== undefined);
+  }
+
   public async deleteTodo(request: TodoRequest): Promise<TodosOverview> {
     this.todos = this.todos.filter((todo: Todo): boolean => todo.id !== request.todoId);
+    this.attachments.delete(request.todoId);
     this.changed();
     return Promise.resolve(this.overview());
   }
@@ -465,6 +550,12 @@ export class PreviewTodos implements TodosApi {
     return (): void => {
       this.listeners.delete(listener);
     };
+  }
+
+  private attachmentOf(request: TodoAttachmentRequest): TodoAttachment | undefined {
+    return (this.attachments.get(request.todoId) ?? []).find(
+      (attachment: TodoAttachment): boolean => attachment.id === request.attachmentId,
+    );
   }
 
   private overview(): TodosOverview {
