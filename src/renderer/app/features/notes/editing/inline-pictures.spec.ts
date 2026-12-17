@@ -1,7 +1,7 @@
 import { EditorSelection } from '@codemirror/state';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import { isAttachmentId } from '@shared/notes/is-attachment-id';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FoundPicture } from './found-picture';
 import { findPictures } from './inline-pictures';
@@ -59,7 +59,24 @@ describe('inline pictures', (): void => {
     );
   }
 
+  /**
+   * Focuses the editor as a person would, and waits for CodeMirror to tell the state (it does so
+   * a moment later). jsdom never reports the document as focused, so it is told to.
+   */
+  async function focusOn(surface: MarkdownSurface): Promise<void> {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    surface.focus();
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 20);
+    });
+  }
+
   afterEach((): void => {
+    vi.restoreAllMocks();
     for (const surface of surfaces.splice(0)) {
       surface.view.dom.parentElement?.remove();
       surface.destroy();
@@ -74,15 +91,31 @@ describe('inline pictures', (): void => {
     expect(surface.view.contentDOM.textContent).not.toContain('attachment:');
   });
 
-  it('shows the Markdown on the caret line, with the picture still below it', (): void => {
+  it('shows the Markdown on the caret line, with the picture still below it', async (): Promise<void> => {
     const text: string = `# Trip\n\n![Chart](attachment:${chart})\n\nAfter`;
     const surface: MarkdownSurface = open(text);
 
+    await focusOn(surface);
     surface.view.dispatch({ selection: EditorSelection.cursor(text.indexOf(')') + 1) });
 
     expect(surface.view.contentDOM.textContent).toContain(`![Chart](attachment:${chart})`);
     expect(images(surface)).toEqual([chartUrl]);
     expect(surface.text()).toBe(text);
+  });
+
+  it('shows the picture alone again when the editor loses focus, the caret still on its line', async (): Promise<void> => {
+    const text: string = `# Trip\n\n![Chart](attachment:${chart})\n\nAfter`;
+    const surface: MarkdownSurface = open(text);
+    await focusOn(surface);
+    surface.view.dispatch({ selection: EditorSelection.cursor(text.indexOf(')') + 1) });
+    expect(surface.view.contentDOM.textContent).toContain('![Chart]');
+
+    surface.view.contentDOM.blur();
+    await settle();
+
+    expect(surface.view.state.selection.main.head).toBe(text.indexOf(')') + 1);
+    expect(surface.view.contentDOM.textContent).not.toContain('![Chart]');
+    expect(images(surface)).toEqual([chartUrl]);
   });
 
   it('hides a picture Markdown in a line with other text, showing the picture below the line', (): void => {
@@ -154,14 +187,14 @@ describe('inline pictures', (): void => {
     ]);
   });
 
-  it('stays quick while typing in a note with hundreds of pictures', (): void => {
+  it('stays quick while typing in a note with hundreds of pictures', async (): Promise<void> => {
     const text: string = Array.from(
       { length: 600 },
       (_unused: unknown, index: number): string =>
         `## Picture ${String(index)}\n\nSome words about it.\n\n![Chart ${String(index)}](attachment:${chart})\n`,
     ).join('\n');
     const surface: MarkdownSurface = open(text);
-    surface.focus();
+    await focusOn(surface);
     surface.view.dispatch({ selection: EditorSelection.cursor(Math.floor(text.length / 2)) });
     const timings: Array<number> = [];
     for (let index: number = 0; index < 100; index++) {

@@ -1,12 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import {
-  type EditorSelection,
-  type EditorState,
-  type Extension,
-  type Range,
-  StateField,
-  type Transaction,
-} from '@codemirror/state';
+import { type EditorState, type Extension, type Range, StateField, type Transaction } from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -16,6 +9,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 
+import { focusChanged, isRevealed } from './editor-focus';
 import { inlinePdfs } from './inline-pdfs';
 import { inlinePictures } from './inline-pictures';
 import { BulletWidget, CheckboxWidget, RuleWidget, TableWidget } from './preview-widgets';
@@ -303,12 +297,6 @@ function isInCode(state: EditorState, at: number): boolean {
   return false;
 }
 
-function touches(selection: EditorSelection, from: number, to: number): boolean {
-  return selection.ranges.some(
-    (range: { readonly from: number; readonly to: number }): boolean => range.from <= to && range.to >= from,
-  );
-}
-
 /** Tables away from the caret, drawn as tables. Block widgets must come from the state, not a view plugin. */
 function tables(state: EditorState): DecorationSet {
   const ranges: Array<Range<Decoration>> = [];
@@ -317,7 +305,7 @@ function tables(state: EditorState): DecorationSet {
       if (node.name === 'Table') {
         const from: number = state.doc.lineAt(node.from).from;
         const to: number = state.doc.lineAt(node.to).to;
-        if (!touches(state.selection, from, to)) {
+        if (!isRevealed(state, from, to)) {
           const widget: TableWidget = new TableWidget(state.doc.sliceString(from, to));
           ranges.push(Decoration.replace({ widget, block: true }).range(from, to));
         }
@@ -334,6 +322,7 @@ const tableField: StateField<DecorationSet> = StateField.define<DecorationSet>({
   update: (value: DecorationSet, transaction: Transaction): DecorationSet =>
     transaction.docChanged ||
     transaction.selection !== undefined ||
+    focusChanged(transaction) ||
     syntaxTree(transaction.startState) !== syntaxTree(transaction.state)
       ? tables(transaction.state)
       : value,

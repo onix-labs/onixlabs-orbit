@@ -1,17 +1,10 @@
 import { syntaxTree } from '@codemirror/language';
-import {
-  type EditorSelection,
-  type EditorState,
-  type Extension,
-  Facet,
-  type Range,
-  StateField,
-  type Transaction,
-} from '@codemirror/state';
+import { type EditorState, type Extension, Facet, type Range, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
 import { isAttachmentId } from '@shared/notes/is-attachment-id';
 
 import type { NotePdfs } from '../pdfs/note-pdfs';
+import { focusChanged, isRevealed } from './editor-focus';
 import type { FoundPdf } from './found-pdf';
 import type { InlinePdfState } from './inline-pdf-state';
 import { PdfWidget } from './pdf-widget';
@@ -91,12 +84,6 @@ function linkAt(state: EditorState, at: number): SyntaxNode | undefined {
   return link;
 }
 
-function touches(selection: EditorSelection, from: number, to: number): boolean {
-  return selection.ranges.some(
-    (range: { readonly from: number; readonly to: number }): boolean => range.from <= to && range.to >= from,
-  );
-}
-
 function byLine(state: EditorState, found: ReadonlyArray<FoundPdf>): ReadonlyArray<ReadonlyArray<FoundPdf>> {
   const groups: Array<Array<FoundPdf>> = [];
   let lastLine: number = -1;
@@ -139,7 +126,7 @@ function decorate(state: EditorState, found: ReadonlyArray<FoundPdf>): Decoratio
     const from: number = state.doc.lineAt(first.from).from;
     const to: number = state.doc.lineAt(last.to).to;
     const widget: PdfWidget = new PdfWidget(group, pdfs);
-    if (!touches(state.selection, from, to) && isOnlyPdfs(state, from, to, group)) {
+    if (!isRevealed(state, from, to) && isOnlyPdfs(state, from, to, group)) {
       ranges.push(Decoration.replace({ widget, block: true }).range(from, to));
     } else {
       ranges.push(Decoration.widget({ widget, block: true, side: 1 }).range(to));
@@ -159,7 +146,7 @@ const inlinePdfField: StateField<InlinePdfState> = StateField.define<InlinePdfSt
     if (transaction.docChanged || syntaxTree(transaction.startState) !== syntaxTree(transaction.state)) {
       return stateOf(transaction.state);
     }
-    if (transaction.selection !== undefined && value.found.length > 0) {
+    if ((transaction.selection !== undefined || focusChanged(transaction)) && value.found.length > 0) {
       return { found: value.found, decorations: decorate(transaction.state, value.found) };
     }
     return value;

@@ -9,6 +9,7 @@ import type { CaretLine } from './caret-line';
 import type { CaretPoint } from './caret-point';
 import type { NotePdfs } from '../pdfs/note-pdfs';
 import { codeLanguageFor, stopWaitingForLanguages } from './code-languages';
+import { editorFocus } from './editor-focus';
 import { notePdfs } from './inline-pdfs';
 import { notePictures, noPictures, setNotePictures } from './inline-pictures';
 import { lineSeparatorOf } from './line-separator-of';
@@ -54,6 +55,7 @@ export class MarkdownSurface {
   private isEditable: boolean = true;
   private isLivePreview: boolean;
   private isSyncing: boolean = false;
+  private isFocused: boolean = false;
   private readonly languagesLoaded: () => void = (): void => {
     this.view.dispatch({ effects: this.language.reconfigure(this.markdown()) });
   };
@@ -286,6 +288,8 @@ export class MarkdownSurface {
         EditorView.contentAttributes.of({ 'aria-label': this.options.label, spellcheck: 'true', autocapitalize: 'on' }),
         // Kept from note to note: a new note's state starts with the attributes already set.
         this.attributes.of(EditorView.contentAttributes.of(this.currentAttributes)),
+        // A note opened while typing starts focused, so the caret's line shows its Markdown.
+        editorFocus(this.isFocused),
         notePictures(this.currentPictures),
         notePdfs(this.options.pdfs),
         this.editable.of(this.editableExtension()),
@@ -298,6 +302,9 @@ export class MarkdownSurface {
         EditorView.updateListener.of((update: ViewUpdate): void => {
           if (update.docChanged && !this.isSyncing) {
             handlers.changed(update.state.sliceDoc());
+          }
+          if (update.focusChanged) {
+            this.isFocused = update.view.hasFocus;
           }
           if (update.selectionSet || update.docChanged) {
             handlers.caretMoved();
