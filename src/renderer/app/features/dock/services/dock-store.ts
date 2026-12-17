@@ -112,6 +112,14 @@ export class DockStore {
   }
 
   public async move(request: MoveDockAppRequest): Promise<void> {
+    // Shown in its new place at once, so a dropped app doesn't jump back while the move is kept.
+    const state: DockState = this.current();
+    const moving: DockAppState | undefined = state.apps.find((app: DockAppState): boolean => app.id === request.appId);
+    if (moving !== undefined) {
+      const others: Array<DockAppState> = state.apps.filter((app: DockAppState): boolean => app !== moving);
+      others.splice(Math.min(request.toIndex, others.length), 0, moving);
+      this.current.set({ ...state, apps: others });
+    }
     this.current.set(await this.bridge.dock.moveApp(request));
   }
 

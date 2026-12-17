@@ -32,6 +32,8 @@
   --pebble-icon-size: 1.5rem;
 
   text-decoration: none;
+  // Dragging moves the app along the strip, so the browser's own link and picture dragging is off.
+  -webkit-user-drag: none;
   display: flex;
   flex: none;
   align-items: center;
@@ -49,6 +51,10 @@
   transition:
     background-color var(--pebble-transition),
     color var(--pebble-transition);
+
+  img {
+    -webkit-user-drag: none;
+  }
 
   // Hovering an inactive button previews the active look: the panel's surface, a little translucent.
   &:hover {
@@ -72,4 +78,22 @@
     color: var(--pebble-heading);
     box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
   }
+}
+
+// The app being dragged follows the pointer with the active look, so it reads as picked up.
+.dock__item.cdk-drag-preview .dock__app {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-dark);
+
+  background: var(--pebble-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-lg);
+}
+
+.dock__item.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+
+.dock__apps.cdk-drop-list-dragging .dock__item:not(.cdk-drag-placeholder) {
+  transition: transform 200ms ease;
 }

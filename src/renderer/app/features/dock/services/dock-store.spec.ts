@@ -40,6 +40,19 @@ describe('DockStore', (): void => {
     expect(store.totalUnread()).toBe(4);
   });
 
+  it('shows a moved app in its new place before the main process answers', async (): Promise<void> => {
+    const whatsApp: DockAppState = await dock('WhatsApp');
+    await dock('Notion');
+    await dock('Slack');
+    const names: () => ReadonlyArray<string> = (): ReadonlyArray<string> =>
+      store.apps().map((app: DockAppState): string => app.name);
+
+    const moved: Promise<void> = store.move({ appId: whatsApp.id, toIndex: 2 });
+    expect(names()).toEqual(['Notion', 'Slack', 'WhatsApp']);
+    await moved;
+    expect(names()).toEqual(['Notion', 'Slack', 'WhatsApp']);
+  });
+
   it('switches from the browser to the app shown last, and back', async (): Promise<void> => {
     await dock('WhatsApp');
     const notion: DockAppState = await dock('Notion');

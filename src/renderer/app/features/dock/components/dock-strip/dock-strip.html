@@ -1,9 +1,10 @@
 <section class="dock" aria-label="Docked apps" data-testid="dock-strip">
-  <ul class="dock__apps">
+  <ul class="dock__apps" cdkDropList cdkDropListLockAxis="y" (cdkDropListDropped)="onDropped($event)">
     @for (app of apps(); track app.id) {
-      <li>
+      <li class="dock__item" cdkDrag cdkDragPreviewContainer="parent" [cdkDragData]="app">
         <a
           class="dock__app"
+          draggable="false"
           [routerLink]="['/', appsPath, app.id]"
           routerLinkActive="dock__app--active"
           [attr.aria-label]="labelOf(app)"

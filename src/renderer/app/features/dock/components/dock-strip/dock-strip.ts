@@ -1,3 +1,4 @@
+import { CdkDrag, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, type OnInit, type Signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
@@ -13,11 +14,11 @@ import { DockAppIcon } from '../dock-app-icon/dock-app-icon';
  * The dock's section of the shell's side strip: the docked apps with their unread counts, a button
  * to add one, and the one button that switches between browser mode and app mode (also ⇧⌘M). An
  * app's right-click menu (drawn over the page by the main process) reloads it, takes it home, opens
- * its page in a browser tab or removes it.
+ * its page in a browser tab or removes it. Apps are reordered by dragging them up or down the strip.
  */
 @Component({
   selector: 'app-dock-strip',
-  imports: [RouterLink, RouterLinkActive, DockAppIcon],
+  imports: [CdkDrag, CdkDropList, RouterLink, RouterLinkActive, DockAppIcon],
   templateUrl: './dock-strip.html',
   styleUrl: './dock-strip.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +46,14 @@ export class DockStrip implements OnInit {
       return `${app.name}, ${String(app.unreadCount)} unread`;
     }
     return app.hasUnread ? `${app.name}, unread items` : app.name;
+  }
+
+  protected async onDropped(
+    event: CdkDragDrop<ReadonlyArray<DockAppState>, ReadonlyArray<DockAppState>, DockAppState>,
+  ): Promise<void> {
+    if (event.currentIndex !== event.previousIndex) {
+      await this.store.move({ appId: event.item.data.id, toIndex: event.currentIndex });
+    }
   }
 
   protected async showMenu(event: MouseEvent, app: DockAppState): Promise<void> {

@@ -134,6 +134,56 @@ test('takes a chosen picture as an app’s icon, and goes back to the site’s',
   }
 });
 
+test('reorders apps by dragging them in the side strip, without opening the one dragged', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'First', site.url);
+    await dockByAddress(orbit.window, 'Second', site.url);
+    const first: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('dock-app-First');
+    const second: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('dock-app-Second');
+    // Second, added last, is showing.
+    await expect(second).toHaveClass(/dock__app--active/);
+    const shown: string = orbit.window.url();
+    const from: Awaited<ReturnType<typeof first.boundingBox>> = await first.boundingBox();
+    const to: Awaited<ReturnType<typeof second.boundingBox>> = await second.boundingBox();
+    if (from === null || to === null) {
+      throw new Error('The side strip has no apps to drag.');
+    }
+    // As with the grip below: just after a page opens the pointer can land on the page's root, so
+    // nudge it until the app itself reports being under the pointer.
+    await first.evaluate((element: Element): void => {
+      element.addEventListener('mousemove', (): void => element.setAttribute('data-pointer-over', ''));
+    });
+    await expect
+      .poll(async (): Promise<boolean> => {
+        await orbit.window.mouse.move(from.x + from.width / 2 + 1, from.y + from.height / 2);
+        await orbit.window.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+        return first.evaluate((element: Element): boolean => element.hasAttribute('data-pointer-over'));
+      })
+      .toBe(true);
+    await orbit.window.mouse.down();
+    // The drag only starts once the pointer has moved a little, so it moves in steps.
+    await orbit.window.mouse.move(from.x + from.width / 2, to.y + to.height * 0.75, { steps: 12 });
+    await orbit.window.mouse.up();
+
+    const strip: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('dock-strip');
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> =>
+        strip
+          .locator('[data-testid^="dock-app-"]')
+          .evaluateAll((links: ReadonlyArray<Element>): ReadonlyArray<string> =>
+            links.map((link: Element): string => link.getAttribute('data-testid') ?? ''),
+          ),
+      )
+      .toEqual(['dock-app-Second', 'dock-app-First']);
+    expect(orbit.window.url()).toBe(shown);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
 test('reorders apps by dragging the grip on the apps page', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
