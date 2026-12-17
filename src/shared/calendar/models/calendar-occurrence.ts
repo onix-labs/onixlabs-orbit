@@ -31,6 +31,11 @@ export interface CalendarOccurrence {
   readonly color: CalendarColor;
   /** The event's labels, shown beside its title. */
   readonly categories?: ReadonlyArray<string> | undefined;
+  /**
+   * The colour of its first category that has one (`#rrggbb`), from the account's category list,
+   * drawn instead of {@link color} when the event has no colour of its own.
+   */
+  readonly categoryColor?: string | undefined;
   readonly isReadOnly: boolean;
   /** The user changed it, but the change could not be saved to their account. */
   readonly isUnsaved?: boolean | undefined;

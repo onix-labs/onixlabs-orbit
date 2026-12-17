@@ -6,6 +6,7 @@ import { CalendarColor } from './calendar-color';
 import { calendarIdSchema } from './calendar-id-schema';
 import { CalendarSourceKind } from './calendar-source-kind';
 import type { CalendarSummary } from './calendar-summary';
+import { eventCategorySchema } from './event-category-schema';
 
 /**
  * Checks a {@link CalendarSummary}.
@@ -21,4 +22,5 @@ export const calendarSummarySchema: ZodType<CalendarSummary> = z.strictObject({
   isReadOnly: z.boolean(),
   lastSyncedAt: z.string().max(40).optional(),
   syncError: z.string().max(500).optional(),
+  categories: z.array(eventCategorySchema).max(500).optional(),
 });

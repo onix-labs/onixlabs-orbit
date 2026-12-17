@@ -50,6 +50,7 @@ import { GraphCalendarProvider } from './providers/graph/graph-calendar-provider
 import { SubscriptionFeed } from './providers/subscription/subscription-feed';
 import { ElectronReminderNotifier } from './reminders/electron-reminder-notifier';
 import { ReminderService } from './reminders/reminder-service';
+import { CategoryListStore } from './categories/category-list-store';
 import { CalendarSettingsStore } from './storage/calendar-settings-store';
 import { calendarMigrations } from './storage/calendar-migrations';
 import { CalendarStore } from './storage/calendar-store';
@@ -86,6 +87,7 @@ export class CalendarModule extends FeatureModule {
     const unsent: UnsentStore = new UnsentStore(context.database);
     const notices: NoticeStore = new NoticeStore(context.database);
     const settings: CalendarSettingsStore = new CalendarSettingsStore(context.database);
+    const categories: CategoryListStore = new CategoryListStore(context.database);
     await settings.load();
     const ids: IdSource = new IdSource();
     const clock: SystemClock = new SystemClock();
@@ -107,6 +109,7 @@ export class CalendarModule extends FeatureModule {
       unsent,
       files,
       settings,
+      categories,
       notices,
       accounts,
       ids,
@@ -156,6 +159,7 @@ export class CalendarModule extends FeatureModule {
       unsent,
       files,
       fetchedRanges: new FetchedRangeStore(context.database),
+      categories,
       notices,
       accounts,
       providers,

@@ -55,6 +55,7 @@ describe('TodoService', (): void => {
     expect(overview.counts).toEqual({
       today: 1,
       overdue: 1,
+      tomorrow: 0,
       upcoming: 1,
       flagged: 1,
       completed: 1,

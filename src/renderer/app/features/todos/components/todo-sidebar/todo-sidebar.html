@@ -1,7 +1,8 @@
 <nav class="sidebar" aria-label="To-do lists" data-testid="todo-sidebar">
   <ul class="sidebar__group">
     @for (entry of smartLists; track entry.kind) {
-      <li [attr.data-todo-drop]="takesDrops(entry.kind) ? dropKeyOf(smartTarget(entry.kind)) : null">
+      @let smartKey = takesDrops(entry.kind) ? dropKeyOf(smartTarget(entry.kind)) : null;
+      <li [attr.data-todo-drop]="smartKey" [class.sidebar__drop--aimed]="smartKey !== null && smartKey === aimedKey()">
         <button
           type="button"
           pebble-nav-item
@@ -20,7 +21,8 @@
   <h2 class="sidebar__heading">Lists</h2>
   <ul class="sidebar__group">
     @for (list of lists(); track list.id) {
-      <li [attr.data-todo-drop]="dropKeyOf(listTarget(list))">
+      @let listKey = dropKeyOf(listTarget(list));
+      <li [attr.data-todo-drop]="listKey" [class.sidebar__drop--aimed]="listKey === aimedKey()">
         <button
           type="button"
           pebble-nav-item

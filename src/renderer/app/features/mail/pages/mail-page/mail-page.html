@@ -448,6 +448,7 @@
             </button>
           </pebble-notice>
         }
+        <app-auto-reply-banner />
         @for (account of store.lapsedAccounts(); track account.id) {
           <pebble-notice class="mail__notice" heading="Sign in again" [intent]="warning">
             {{ account.email }} needs you to sign in again before Orbit can fetch its mail.
@@ -544,6 +545,8 @@
             (savePdf)="store.savePdf($event)"
             (viewSource)="viewSource(message)"
             (unsubscribe)="unsubscribe(message)"
+            [canBlockSender]="canBlockSender(message)"
+            (blockSender)="blockSender(message)"
             (snooze)="snooze()"
             (togglePin)="store.togglePinned(message)"
             [isPinned]="store.isPinned(message)"

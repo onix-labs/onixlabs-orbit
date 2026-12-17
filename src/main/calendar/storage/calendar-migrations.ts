@@ -157,4 +157,16 @@ export const calendarMigrations: ReadonlyArray<Migration> = [
         SELECT k.seq, ${searchText('e.data')} FROM calendar_events e JOIN calendar_search_keys k ON k.event_id = e.id`,
     ],
   },
+  {
+    version: 306,
+    description: 'Each account’s category list (Outlook’s categories and their colours)',
+    statements: [
+      `CREATE TABLE calendar_category_lists (
+        account_id TEXT PRIMARY KEY,
+        outcome TEXT NOT NULL,
+        categories TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];

@@ -35,6 +35,7 @@ import type { StagedEventFileId } from '@shared/calendar/files/staged-event-file
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { EventCategory } from '@shared/calendar/models/event-category';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
@@ -205,6 +206,8 @@ export class EventDialog {
   protected readonly keepsCategories: Signal<boolean>;
   /** The colours the chosen calendar can give an event (none in Outlook). */
   protected readonly eventColors: Signal<ReadonlyArray<CalendarColor>>;
+  /** The categories the chosen calendar's account keeps (Outlook's list), with colours, to offer. */
+  protected readonly knownCategories: Signal<ReadonlyArray<EventCategory>>;
   protected readonly myResponse: string;
   protected readonly calendarOptions: ReadonlyArray<SelectOption>;
   protected readonly attendees: WritableSignal<ReadonlyArray<AttendeeDraft>>;
@@ -470,6 +473,10 @@ export class EventDialog {
     this.keepsCategories = computed<boolean>((): boolean => keepsCategories(chosenSource()));
     this.eventColors = computed<ReadonlyArray<CalendarColor>>((): ReadonlyArray<CalendarColor> =>
       eventColorsFor(chosenSource()),
+    );
+    this.knownCategories = computed<ReadonlyArray<EventCategory>>(
+      (): ReadonlyArray<EventCategory> =>
+        data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.categories ?? [],
     );
     this.moreReminderLimit = computed<number>((): number =>
       moreReminderLimit(data.calendars.find((item: CalendarSummary): boolean => item.id === this.calendarId())?.source),

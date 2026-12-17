@@ -72,6 +72,8 @@ import type { SaveEventRequest } from '@shared/calendar/requests/save-event-requ
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '@shared/calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '@shared/calendar/requests/restore-series-request';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -126,6 +128,8 @@ export class PreviewCalendar implements CalendarApi {
   private settings: CalendarSettings = { ...defaultCalendarSettings, timeZone: '' };
   private readonly listeners: Set<CalendarChangeListener> = new Set<CalendarChangeListener>();
   private nextId: number = 1;
+  /** Series kept before a change, each its events as they were. */
+  private readonly kept: Map<string, ReadonlyArray<CalendarEvent>> = new Map<string, ReadonlyArray<CalendarEvent>>();
   private readonly zone: string = systemTimeZone();
 
   public constructor(private readonly now: number = Date.now()) {
@@ -363,6 +367,38 @@ export class PreviewCalendar implements CalendarApi {
     return Promise.resolve({});
   }
 
+  /** The preview keeps every series whole, as Orbit does its own calendar's. */
+  public async keepSeries(request: EventRequest): Promise<KeptSeriesResult> {
+    const event: CalendarEvent = this.find(request.eventId);
+    if (event.isSeriesInstance || event.isInvitation) {
+      return Promise.resolve({});
+    }
+    const keptId: string = `kept-${String(this.nextId++)}`;
+    this.kept.set(
+      keptId,
+      this.events.filter((item: CalendarEvent): boolean => this.isSameSeries(item, event)),
+    );
+    return Promise.resolve({ keptId });
+  }
+
+  public async restoreSeries(request: RestoreSeriesRequest): Promise<void> {
+    const kept: ReadonlyArray<CalendarEvent> | undefined = this.kept.get(request.keptId);
+    const first: CalendarEvent | undefined = kept?.[0];
+    if (kept === undefined || first === undefined) {
+      throw new Error('This change can no longer be undone.');
+    }
+    const made: CalendarEvent | undefined = this.events.find(
+      (item: CalendarEvent): boolean => item.id === request.madeEventId,
+    );
+    this.events = this.events.filter(
+      (item: CalendarEvent): boolean =>
+        !this.isSameSeries(item, first) && (made === undefined || !this.isSameSeries(item, made)),
+    );
+    this.events.push(...kept);
+    this.changed('event');
+    await Promise.resolve();
+  }
+
   /** People Mail would suggest; tests may change them. */
   public people: ReadonlyArray<CalendarPerson> = [
     { email: 'ada@example.com', name: 'Ada Lovelace' },
@@ -576,6 +612,11 @@ export class PreviewCalendar implements CalendarApi {
     });
   }
 
+  /** The preview has no accounts: their servers find nothing. */
+  public async searchAccounts(_request: SearchEventsRequest): Promise<SearchEventsResult> {
+    return Promise.resolve({ upcoming: [], past: [] });
+  }
+
   public async print(request: PrintCalendarRequest): Promise<void> {
     this.printed.push(request);
     await Promise.resolve();
@@ -665,6 +706,10 @@ export class PreviewCalendar implements CalendarApi {
       throw new Error('The event does not exist.');
     }
     return event;
+  }
+
+  private isSameSeries(item: CalendarEvent, event: CalendarEvent): boolean {
+    return item.uid === event.uid && item.calendarId === event.calendarId;
   }
 
   private async replace(event: CalendarEvent): Promise<CalendarEvent> {

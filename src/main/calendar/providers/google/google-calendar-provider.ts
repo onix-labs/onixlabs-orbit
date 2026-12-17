@@ -26,6 +26,7 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSearch } from '../remote-search';
 import type { RemoteSeriesEnd } from '../remote-series-end';
 import { endedBefore } from '../../series/ended-before';
 import type { RemoteWrite } from '../remote-write';
@@ -167,6 +168,42 @@ export class GoogleCalendarProvider extends CalendarProvider {
 
   public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     return { ...(await this.fetchWindow(account, calendar, window)), syncToken: undefined };
+  }
+
+  /**
+   * Google's own search (`q`), over each span with series expanded, earliest first (Google sorts
+   * no other way). Google matches whole words in the title, notes, place and people.
+   */
+  public override async searchEvents(
+    account: Account,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<RemoteEvent>> {
+    if (search.words.length === 0) {
+      return [];
+    }
+    const listings: ReadonlyArray<GoogleListing> = await Promise.all(
+      search.spans.map(async (span: SyncWindow): Promise<GoogleListing> =>
+        this.list(
+          account,
+          calendar,
+          {
+            q: search.words.join(' '),
+            singleEvents: 'true',
+            orderBy: 'startTime',
+            timeMin: formatInstant(span.start),
+            timeMax: formatInstant(span.end),
+            maxResults: String(search.limit),
+          },
+          1,
+        ),
+      ),
+    );
+    return listings.flatMap((listing: GoogleListing): ReadonlyArray<RemoteEvent> =>
+      listing.items
+        .filter(isMappableGoogleEvent)
+        .map((item: GoogleEventDto): RemoteEvent => mapGoogleEvent(item, listing.context, this.fallbackTimeZone())),
+    );
   }
 
   public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {
@@ -394,12 +431,13 @@ export class GoogleCalendarProvider extends CalendarProvider {
     account: Account,
     calendar: CalendarRecord,
     parameters: Readonly<Record<string, string>>,
+    pages: number = maximumPages,
   ): Promise<GoogleListing> {
     const items: Array<GoogleEventDto> = [];
     let context: GoogleCalendarContext = { timeZone: '', defaultReminders: [] };
     let pageToken: string | undefined;
-    for (let page: number = 0; page < maximumPages; page++) {
-      const query: URLSearchParams = new URLSearchParams({ ...parameters, maxResults: '2500' });
+    for (let page: number = 0; page < pages; page++) {
+      const query: URLSearchParams = new URLSearchParams({ maxResults: '2500', ...parameters });
       if (pageToken !== undefined) {
         query.set('pageToken', pageToken);
       }

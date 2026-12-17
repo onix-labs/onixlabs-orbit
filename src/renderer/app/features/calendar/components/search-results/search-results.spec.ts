@@ -84,5 +84,16 @@ describe('SearchResults', (): void => {
     const fixture: ComponentFixture<SearchResults> = await shown([], []);
 
     expect(hostElement(fixture).textContent).toContain('Nothing matches');
+    expect(queryByTestId(fixture, 'calendar-search-accounts')).toBeUndefined();
+  });
+
+  it('says the accounts are being asked, under what this computer found, and not yet that nothing matches', async (): Promise<void> => {
+    const fixture: ComponentFixture<SearchResults> = await shown([], []);
+
+    fixture.componentRef.setInput('isSearchingAccounts', true);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'calendar-search-accounts')?.textContent).toContain('Searching your accounts…');
+    expect(hostElement(fixture).textContent).not.toContain('Nothing matches');
   });
 });

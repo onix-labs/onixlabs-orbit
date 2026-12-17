@@ -73,7 +73,20 @@ export class PreviewAccounts implements AccountsApi {
     );
   }
 
-  public async reconnect(_request: AccountRequest): Promise<SignInResult> {
+  /** The accounts asked to sign in again, for tests. */
+  public readonly reconnected: Array<AccountRequest> = [];
+
+  /**
+   * Puts an account in the list as if it were connected, for tests and screenshots.
+   * @param account The account.
+   */
+  public seed(account: ConnectedAccount): void {
+    this.accounts = [...this.accounts.filter((other: ConnectedAccount): boolean => other.id !== account.id), account];
+    this.changed();
+  }
+
+  public async reconnect(request: AccountRequest): Promise<SignInResult> {
+    this.reconnected.push(request);
     return Promise.resolve({
       outcome: SignInOutcome.Failed,
       account: undefined,

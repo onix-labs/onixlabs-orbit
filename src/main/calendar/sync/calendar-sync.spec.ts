@@ -56,6 +56,7 @@ describe('CalendarSync', (): void => {
       unsent: bed.unsent,
       files: bed.files,
       fetchedRanges: new FetchedRangeStore(bed.database),
+      categories: bed.categories,
       notices: bed.notices,
       accounts: bed.accounts,
       providers: new Map<AccountProvider, CalendarProvider>([[AccountProvider.Microsoft, provider]]),

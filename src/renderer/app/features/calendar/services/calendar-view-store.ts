@@ -38,6 +38,7 @@ import type { EventDraft } from '@shared/calendar/models/event-draft';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { CalendarHistory } from '../editing/calendar-history';
+import type { CalendarHistoryEntry } from '../editing/calendar-history-entry';
 import type { CalendarStep } from '../editing/calendar-step';
 import { CalendarStepKind } from '../editing/calendar-step-kind';
 import type { CalendarStepOutcome } from '../editing/calendar-step-outcome';
@@ -218,6 +219,40 @@ export class CalendarViewStore {
     return this.bridge.calendar.getEvent({ eventId });
   }
 
+  /**
+   * The kept copy of an event a search found on an account's server: its day is fetched from the
+   * account, as going to any day beyond the kept window does, and the event found among that day's.
+   * @param found The occurrence the search showed.
+   * @param day Its day, in the calendar's zone.
+   * @returns Returns the kept occurrence, or `undefined` when the account can't be reached or the
+   * event is no longer there.
+   */
+  public async findKept(found: CalendarOccurrence, day: CivilDate): Promise<CalendarOccurrence | undefined> {
+    const zone: string = this.timeZone();
+    const range: OccurrenceRangeRequest = {
+      start: new Date(startOfDay(day, zone)).toISOString(),
+      end: new Date(startOfDay(addDays(day, 1), zone)).toISOString(),
+    };
+    try {
+      await this.bridge.calendar.ensureRange(range);
+      const kept: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences(range);
+      const inCalendar: ReadonlyArray<CalendarOccurrence> = kept.filter(
+        (occurrence: CalendarOccurrence): boolean => occurrence.calendarId === found.calendarId,
+      );
+      // Outlook gives each occurrence of a series its own UID, so one found as its series is
+      // known by its title and time instead.
+      return (
+        inCalendar.find((occurrence: CalendarOccurrence): boolean => occurrence.uid === found.uid) ??
+        inCalendar.find(
+          (occurrence: CalendarOccurrence): boolean =>
+            occurrence.title === found.title && Date.parse(occurrence.start) === Date.parse(found.start),
+        )
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The repeat of an Outlook or Google series; `undefined` when it can't be fetched (offline). */
   public async getSeriesRule(eventId: CalendarEventId): Promise<RecurrenceRule | undefined> {
     try {
@@ -266,10 +301,12 @@ export class CalendarViewStore {
   ): Promise<CalendarEvent | undefined> {
     const saved: CalendarEvent | undefined = await this.saveEvent(request);
     if (saved !== undefined && before !== undefined) {
-      // Changing one date of a series Orbit expands makes a changed copy of that date, which is
-      // then an event of its own; an account's own occurrence keeps naming itself by its date.
-      const scope: EditScope = saved.isSeriesInstance ? EditScope.Occurrence : EditScope.Series;
-      const occurrenceStart: string | undefined = saved.isSeriesInstance ? request.occurrenceStart : undefined;
+      // An account's own occurrence keeps naming itself by its date; a change to its whole series
+      // is taken back as it was made, through the occurrence, and sends the repeat only as it did.
+      const isWholeSeries: boolean = saved.isSeriesInstance && request.scope === EditScope.Series;
+      const scope: EditScope = saved.isSeriesInstance && !isWholeSeries ? EditScope.Occurrence : EditScope.Series;
+      const occurrenceStart: string | undefined =
+        saved.isSeriesInstance && !isWholeSeries ? request.occurrenceStart : undefined;
       // One date of a series never carries the series' repeat.
       const isOneDate: boolean = request.scope === EditScope.Occurrence;
       this.history.record({
@@ -279,7 +316,8 @@ export class CalendarViewStore {
           eventId: saved.id,
           scope,
           occurrenceStart,
-          draft: isOneDate ? { ...before, recurrence: undefined } : before,
+          draft: isOneDate || isWholeSeries ? { ...before, recurrence: undefined } : before,
+          repeatChanged: isWholeSeries ? false : undefined,
         },
         redo: {
           kind: CalendarStepKind.Save,
@@ -287,10 +325,67 @@ export class CalendarViewStore {
           scope,
           occurrenceStart,
           draft: isOneDate ? { ...request.draft, recurrence: undefined } : request.draft,
+          repeatChanged: isWholeSeries ? request.repeatChanged : undefined,
         },
       });
     }
     return saved;
+  }
+
+  /**
+   * Changes a series Orbit keeps whole (on its own and CalDAV calendars): one date, this and the
+   * dates after it, or all of them. The series is kept as it was first, so ⌘Z puts back exactly
+   * that, its changed and deleted dates included, and sends it to the account like any change; a
+   * series the change split off or moved elsewhere goes again.
+   */
+  public async changeSeries(request: SaveEventRequest, label: string): Promise<CalendarEvent | undefined> {
+    const keptId: string | undefined =
+      request.eventId === undefined ? undefined : await this.keepSeries(request.eventId);
+    const saved: CalendarEvent | undefined = await this.saveEvent(request);
+    if (saved === undefined) {
+      return undefined;
+    }
+    if (keptId === undefined) {
+      this.history.recordRefusal(label, 'Orbit couldn’t keep a copy of this series to put back.');
+      return saved;
+    }
+    this.history.record({
+      label,
+      undo: { kind: CalendarStepKind.Restore, keptId, eventId: saved.id, scope: request.scope },
+      redo: {
+        kind: CalendarStepKind.Save,
+        eventId: request.eventId,
+        scope: request.scope,
+        occurrenceStart: request.occurrenceStart,
+        draft: request.draft,
+        repeatChanged: request.repeatChanged,
+      },
+    });
+    return saved;
+  }
+
+  /** Deletes one date, this and later dates, or all of a series Orbit keeps whole; as {@link changeSeries}. */
+  public async deleteSeries(request: DeleteEventRequest, label: string): Promise<boolean> {
+    const keptId: string | undefined = await this.keepSeries(request.eventId);
+    const deleted: boolean = await this.remove(request);
+    if (!deleted) {
+      return false;
+    }
+    if (keptId === undefined) {
+      this.history.recordRefusal(label, 'Orbit couldn’t keep a copy of this series to put back.');
+      return true;
+    }
+    this.history.record({
+      label,
+      undo: { kind: CalendarStepKind.Restore, keptId, scope: request.scope },
+      redo: {
+        kind: CalendarStepKind.Delete,
+        eventId: request.eventId,
+        scope: request.scope,
+        occurrenceStart: request.occurrenceStart,
+      },
+    });
+    return true;
   }
 
   /** Deletes an event. With what it was, the deletion can be undone by making it again. */
@@ -310,16 +405,22 @@ export class CalendarViewStore {
     return deleted;
   }
 
-  /** Takes back the last change; answers with what it was, or `undefined` when nothing was undone. */
-  public async undo(): Promise<string | undefined> {
-    return (await this.history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
-      ?.label;
+  /**
+   * Takes back the last change; answers with it, or `undefined` when nothing was undone. A change
+   * that can't be taken back is answered with too: its undo step says why.
+   */
+  public async undo(): Promise<CalendarHistoryEntry | undefined> {
+    return this.history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step));
   }
 
-  /** Makes the last change undone again; answers with what it was. */
-  public async redo(): Promise<string | undefined> {
-    return (await this.history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step)))
-      ?.label;
+  /** Makes the last change undone again; answers with it. */
+  public async redo(): Promise<CalendarHistoryEntry | undefined> {
+    return this.history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => this.runStep(step));
+  }
+
+  /** Remembers a change made that ⌘Z can't take back, and why, so that ⌘Z says so. */
+  public refuseUndo(label: string, reason: string): void {
+    this.history.recordRefusal(label, reason);
   }
 
   public async remove(request: DeleteEventRequest): Promise<boolean> {
@@ -579,7 +680,29 @@ export class CalendarViewStore {
     }
   }
 
+  /** Keeps a series as it is before a change; `undefined` when it can't be put back whole. */
+  private async keepSeries(eventId: CalendarEventId): Promise<string | undefined> {
+    try {
+      return (await this.bridge.calendar.keepSeries({ eventId })).keptId;
+    } catch {
+      return undefined;
+    }
+  }
+
   private async runStep(step: CalendarStep): Promise<CalendarStepOutcome> {
+    if (step.kind === CalendarStepKind.Refuse) {
+      return { isDone: false };
+    }
+    if (step.kind === CalendarStepKind.Restore) {
+      const keptId: string | undefined = step.keptId;
+      return {
+        isDone:
+          keptId !== undefined &&
+          (await this.attempt('Orbit could not undo the change.', async (): Promise<void> => {
+            await this.bridge.calendar.restoreSeries({ keptId, madeEventId: step.eventId });
+          })),
+      };
+    }
     if (step.kind === CalendarStepKind.Delete) {
       return {
         isDone:
@@ -595,6 +718,7 @@ export class CalendarViewStore {
       scope: step.scope,
       occurrenceStart: step.occurrenceStart,
       draft: step.draft,
+      repeatChanged: step.repeatChanged,
     });
     return { isDone: saved !== undefined, eventId: saved?.id };
   }

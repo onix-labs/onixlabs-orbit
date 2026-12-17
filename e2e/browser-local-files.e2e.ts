@@ -11,9 +11,12 @@ const picture: Buffer = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 
 // A page that tries what a local page shouldn't manage: a picture beside it (allowed), one above its
 // folder and a hidden one beside it (refused), reading a file beside it (Chromium refuses), and
-// Orbit's own pages (no such scheme in the browser).
-const page: string = `<!doctype html><html><head><meta charset="utf-8"><title>Local page</title></head><body>
-<h1>Local page</h1>
+// Orbit's own pages (no such scheme in the browser). Its style and script sit in a folder beside it,
+// as a saved page keeps them, and must work with Electron's GrantFileProtocolExtraPrivileges fuse
+// off, as it is in the packaged app and in the e2e container (scripts/e2e-docker.mjs).
+const page: string = `<!doctype html><html><head><meta charset="utf-8"><title>Local page</title>
+<link rel="stylesheet" href="page_files/style.css"><script src="page_files/script.js"></script></head><body>
+<h1>Local page</h1><p id="script-state">waiting</p>
 <img id="beside" src="beside.gif"><img id="above" src="../above.gif"><img id="hidden" src=".hidden.gif">
 <p id="beside-state">waiting</p><p id="above-state">waiting</p><p id="hidden-state">waiting</p>
 <p id="read-state">waiting</p><p id="orbit-state">waiting</p>
@@ -36,8 +39,13 @@ const page: string = `<!doctype html><html><head><meta charset="utf-8"><title>Lo
 test('opens a local page the user opened, showing only the files beside it', async (): Promise<void> => {
   const folder: string = await mkdtemp(join(tmpdir(), 'orbit-local-'));
   const site: string = join(folder, 'site');
-  await mkdir(site);
+  await mkdir(join(site, 'page_files'), { recursive: true });
   await Promise.all([
+    writeFile(join(site, 'page_files', 'style.css'), 'h1 { color: rgb(0, 128, 0); }'),
+    writeFile(
+      join(site, 'page_files', 'script.js'),
+      "addEventListener('DOMContentLoaded', () => { document.getElementById('script-state').textContent = 'ran'; });",
+    ),
     writeFile(join(site, 'page.html'), page),
     writeFile(join(site, 'next.html'), '<!doctype html><title>Next</title><h1>Next page</h1>'),
     writeFile(join(site, 'beside.gif'), picture),
@@ -51,6 +59,8 @@ test('opens a local page the user opened, showing only the files beside it', asy
   try {
     const local: Page = await ui.webPage('page.html');
     await expect(local.locator('h1')).toHaveText('Local page');
+    await expect(local.locator('h1')).toHaveCSS('color', 'rgb(0, 128, 0)');
+    await expect(local.locator('#script-state')).toHaveText('ran');
     await expect(local.locator('#beside-state')).toHaveText('loaded');
     await expect(local.locator('#above-state')).toHaveText('refused');
     await expect(local.locator('#hidden-state')).toHaveText('refused');

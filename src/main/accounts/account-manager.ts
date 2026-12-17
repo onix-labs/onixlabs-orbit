@@ -18,6 +18,7 @@ import { ICloudCheckOutcome } from './icloud/icloud-check-outcome';
 import type { CredentialCheckResult } from './icloud/credential-check-result';
 import type { ICloudCredentialCheck } from './icloud/icloud-credential-check';
 import type { IdTokenClaims } from './oauth/id-token-claims';
+import { laterScopesFor } from './oauth/later-scopes-for';
 import type { OAuthClient } from './oauth/oauth-client';
 import { OAuthGrantRefusedError } from './oauth/oauth-grant-refused-error';
 import type { OAuthProviderConfig } from './oauth/oauth-provider-config';
@@ -68,7 +69,7 @@ export class AccountManager {
   }
 
   public async list(): Promise<ReadonlyArray<ConnectedAccount>> {
-    return this.store.list();
+    return this.withPermissions(await this.store.list());
   }
 
   /**
@@ -215,11 +216,29 @@ export class AccountManager {
   }
 
   public async notifyChanged(): Promise<void> {
-    const accounts: ReadonlyArray<ConnectedAccount> = await this.store.list();
+    const accounts: ReadonlyArray<ConnectedAccount> = await this.list();
     for (const listener of this.changeListeners) {
       listener(accounts);
     }
     this.directory.accountsChanged();
+  }
+
+  /** Marks the Microsoft and Google accounts that signed in before Orbit asked for a scope it now uses. */
+  private async withPermissions(accounts: ReadonlyArray<ConnectedAccount>): Promise<ReadonlyArray<ConnectedAccount>> {
+    return Promise.all(
+      accounts.map(async (account: ConnectedAccount): Promise<ConnectedAccount> => {
+        const later: ReadonlyArray<string> = laterScopesFor(account.provider);
+        if (later.length === 0 || account.needsSignIn) {
+          return account;
+        }
+        const granted: ReadonlyArray<boolean> = await Promise.all(
+          later.map(async (scope: string): Promise<boolean> => this.directory.hasGrantedScope(account.id, scope)),
+        );
+        return granted.every((isGranted: boolean): boolean => isGranted)
+          ? account
+          : { ...account, needsNewPermission: true };
+      }),
+    );
   }
 
   private async addPretend(): Promise<SignInResult> {

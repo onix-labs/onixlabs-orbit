@@ -48,7 +48,11 @@ class FakeCalendar {
     if (this.isFailing) {
       return Promise.resolve({ isDone: false });
     }
-    if (step.kind === CalendarStepKind.Create) {
+    if (step.kind === CalendarStepKind.Restore) {
+      return Promise.resolve({ isDone: true });
+    }
+    // "This and following" splits off a new series, with an id of its own.
+    if (step.kind === CalendarStepKind.Create || step.scope === EditScope.Following) {
       this.next += 1;
       return Promise.resolve({ isDone: true, eventId: eventId(`event-${String(this.next)}`) });
     }
@@ -117,6 +121,62 @@ describe('CalendarHistory', (): void => {
       'save event-11',
       'delete event-11',
     ]);
+  });
+
+  it('says a change can’t be undone without running anything, then undoes the one before', async (): Promise<void> => {
+    const history: CalendarHistory = new CalendarHistory();
+    const calendar: FakeCalendar = new FakeCalendar();
+    history.record(move(eventId('event-1')));
+    history.recordRefusal('Delete Standup', 'Outlook can’t bring it back.');
+
+    const refused: CalendarHistoryEntry | undefined = await history.undo(
+      async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step),
+    );
+
+    expect(refused?.undo.kind).toBe(CalendarStepKind.Refuse);
+    expect(refused?.undo.reason).toBe('Outlook can’t bring it back.');
+    expect(calendar.steps).toEqual([]);
+    expect(history.redoLabel).toBeUndefined();
+    expect(history.undoLabel).toBe('Move Lunch');
+  });
+
+  it('puts a split series back, and follows the series split off anew when redone', async (): Promise<void> => {
+    const history: CalendarHistory = new CalendarHistory();
+    const calendar: FakeCalendar = new FakeCalendar();
+    history.record({
+      label: 'Change Lunch',
+      undo: {
+        kind: CalendarStepKind.Restore,
+        keptId: 'kept-1',
+        eventId: eventId('event-5'),
+        scope: EditScope.Following,
+      },
+      redo: {
+        kind: CalendarStepKind.Save,
+        eventId: eventId('event-1'),
+        scope: EditScope.Following,
+        occurrenceStart: '09:00',
+        draft: draft('09:00'),
+      },
+    });
+    history.record(move(eventId('event-5')));
+
+    await history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+    await history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+    await history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+    await history.redo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+    await history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+    await history.undo(async (step: CalendarStep): Promise<CalendarStepOutcome> => calendar.run(step));
+
+    expect(calendar.steps.map((step: CalendarStep): string => `${step.kind} ${step.eventId ?? ''}`)).toEqual([
+      'save event-5',
+      'restore event-5',
+      'save event-1',
+      'save event-11',
+      'save event-11',
+      'restore event-11',
+    ]);
+    expect(calendar.steps[1]?.keptId).toBe('kept-1');
   });
 
   it('drops a change that could not be undone', async (): Promise<void> => {

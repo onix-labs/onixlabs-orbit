@@ -170,6 +170,32 @@ test('makes a custom repeat, then changes this and following occurrences only', 
     await expect(dialog).toHaveCount(0);
     await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(2);
     await expect(agenda.getByText('Swimming (new pool)', { exact: true })).toHaveCount(2);
+
+    // ⌘Z puts the series back whole, and ⇧⌘Z splits it again.
+    await orbit.window.keyboard.press('ControlOrMeta+z');
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(4);
+    await expect(agenda.getByText('Swimming (new pool)', { exact: true })).toHaveCount(0);
+    await orbit.window.keyboard.press('ControlOrMeta+Shift+z');
+    await expect(agenda.getByText('Swimming (new pool)', { exact: true })).toHaveCount(2);
+    await orbit.window.keyboard.press('ControlOrMeta+z');
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(4);
+
+    // Deleting one swim, then all of them, is taken back the same way.
+    await agenda.getByText('Swimming', { exact: true }).nth(1).click();
+    await dialog.getByTestId('segment-occurrence').check({ force: true });
+    await dialog.getByTestId('event-delete').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(3);
+    await orbit.window.keyboard.press('ControlOrMeta+z');
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(4);
+
+    await agenda.getByText('Swimming', { exact: true }).first().click();
+    await dialog.getByTestId('segment-series').check({ force: true });
+    await dialog.getByTestId('event-delete').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(0);
+    await orbit.window.keyboard.press('ControlOrMeta+z');
+    await expect(agenda.getByText('Swimming', { exact: true })).toHaveCount(4);
     expect(orbit.problems.seen).toEqual([]);
   } finally {
     await orbit.dispose();

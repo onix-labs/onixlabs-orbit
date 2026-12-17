@@ -18,6 +18,10 @@ import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { AccessTokenSource } from '../../../accounts/access-token-source';
+import { mailboxSettingsScope } from '../../../accounts/oauth/mailbox-settings-scope';
+import { CategoryListOutcome } from '../../categories/category-list-outcome';
+import type { RemoteCategory } from '../../categories/remote-category';
+import type { RemoteCategoryList } from '../../categories/remote-category-list';
 import { CalendarAuthError } from '../../http/calendar-auth-error';
 import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
@@ -37,6 +41,7 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSearch } from '../remote-search';
 import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
@@ -46,6 +51,8 @@ import { graphSchedulesDtoSchema } from './graph-schedules-dto-schema';
 import { personScheduleOfGraph } from './person-schedule-of-graph';
 import { colorOfGraphCalendar } from './color-of-graph-calendar';
 import type { GraphCalendarDto } from './graph-calendar-dto';
+import type { GraphCategoryDto } from './graph-category-dto';
+import { graphCategoryDtoSchema } from './graph-category-dto-schema';
 import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
 import { graphEventBody } from './graph-event-body';
 import type { GraphEventDto } from './graph-event-dto';
@@ -70,6 +77,11 @@ import { readGraphDeltaState } from './read-graph-delta-state';
 import { writeGraphDeltaState } from './write-graph-delta-state';
 
 const base: string = 'https://graph.microsoft.com/v1.0';
+
+/** A moment as `$filter` compares `start/dateTime`: UTC (asked for in the Prefer header), unmarked. */
+function graphFilterTime(instant: number): string {
+  return new Date(instant).toISOString().slice(0, 19);
+}
 const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
 const maximumPages: number = 50;
 /** Graph takes a file in one request only below 3 MB; larger ones go through an upload session. */
@@ -166,6 +178,62 @@ export class GraphCalendarProvider extends CalendarProvider {
 
   public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     return this.fetchView(account, calendar, window);
+  }
+
+  /**
+   * Graph has no text search for events: `$search` works on messages and people only, and
+   * `calendarView` (which expands series) takes no text filter. `/events` takes
+   * `$filter=contains(subject,…)`, so Outlook is searched by title, with `start/dateTime` keeping
+   * to the spans asked for. It lists single events and series masters, a master by its first date;
+   * a master comes with its repeat, so Orbit places its nearest occurrence itself.
+   */
+  public override async searchEvents(
+    account: Account,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<RemoteEvent>> {
+    if (search.words.length === 0 || search.spans.length === 0) {
+      return [];
+    }
+    const words: string = search.words
+      .map((word: string): string => `contains(subject,'${word.replace(/'/g, "''")}')`)
+      .join(' and ');
+    const spans: string = search.spans
+      .map(
+        (span: SyncWindow): string =>
+          `(start/dateTime ge '${graphFilterTime(span.start)}' and start/dateTime lt '${graphFilterTime(span.end)}')`,
+      )
+      .join(' or ');
+    const query: URLSearchParams = new URLSearchParams({
+      $filter: `${words} and (${spans})`,
+      $top: String(search.limit * search.spans.length),
+      $select: `${eventFields},recurrence`,
+    });
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events?${query.toString()}`,
+    );
+    const page: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+    return page.value.flatMap((item: unknown): ReadonlyArray<RemoteEvent> => {
+      const parsed: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      if (!parsed.success || parsed.data.isCancelled === true) {
+        return [];
+      }
+      const event: RemoteEvent = mapGraphEvent(parsed.data, this.fallbackTimeZone());
+      const recurrence: ZodSafeParseResult<GraphRecurrenceDto> = graphRecurrenceDtoSchema.safeParse(
+        typeof item === 'object' && item !== null && 'recurrence' in item ? item.recurrence : undefined,
+      );
+      if (parsed.data.type !== 'seriesMaster' || !recurrence.success) {
+        return [event];
+      }
+      const rule: RecurrenceRule | undefined = graphRecurrenceRuleOf(
+        recurrence.data,
+        parsed.data.isAllDay === true,
+        this.zoneOf(parsed.data),
+      );
+      return [{ ...event, data: { ...event.data, recurrence: rule } }];
+    });
   }
 
   /**
@@ -490,6 +558,38 @@ export class GraphCalendarProvider extends CalendarProvider {
       return undefined;
     }
     return Uint8Array.from(Buffer.from(parsed.contentBytes, 'base64'));
+  }
+
+  /**
+   * Outlook's category list. It needs the mailbox settings permission, which accounts connected
+   * before Orbit asked for it lack: those aren't asked at all, and a refusal (an organisation may
+   * forbid it) is an outcome, never a reason to sign the account out.
+   */
+  public override async fetchCategories(account: Account): Promise<RemoteCategoryList> {
+    if (!(await this.tokens.hasGrantedScope(account.id, mailboxSettingsScope))) {
+      return { outcome: CategoryListOutcome.NotGranted, categories: [] };
+    }
+    const token: string = await this.tokens.getAccessToken(account.id, [mailboxSettingsScope]);
+    const response: HttpResponse = await this.http.send({
+      method: 'GET',
+      url: `${base}/me/outlook/masterCategories?$select=displayName,color`,
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      body: undefined,
+    });
+    if (response.status === 403) {
+      return { outcome: CategoryListOutcome.Refused, categories: [] };
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new CalendarHttpError(`Microsoft answered ${String(response.status)} for the categories.`, response.status);
+    }
+    const page: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+    return {
+      outcome: CategoryListOutcome.Listed,
+      categories: page.value.flatMap((item: unknown): ReadonlyArray<RemoteCategory> => {
+        const parsed: ZodSafeParseResult<GraphCategoryDto> = graphCategoryDtoSchema.safeParse(item);
+        return parsed.success ? [{ name: parsed.data.displayName, preset: parsed.data.color ?? 'none' }] : [];
+      }),
+    };
   }
 
   /**

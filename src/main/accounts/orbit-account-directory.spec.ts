@@ -98,6 +98,39 @@ describe('OrbitAccountDirectory', (): void => {
     expect((await tokens.read(outlook))?.refreshToken).toBe('refresh-2');
   });
 
+  it('keeps an account connected before mailbox settings signed in, not naming them on refresh', async (): Promise<void> => {
+    now = 10_000;
+    await tokens.save(outlook, {
+      accessToken: 'old-access',
+      refreshToken: 'refresh-1',
+      expiresAt: 5_000,
+      scope: 'openid https://graph.microsoft.com/Calendars.ReadWrite',
+    });
+    http.reply({
+      method: HttpMethod.Post,
+      url: /token$/,
+      body: { access_token: 'new-access', refresh_token: 'refresh-2', expires_in: 3600, token_type: 'Bearer' },
+    });
+
+    await expect(directory.getAccessToken(outlook, [])).resolves.toBe('new-access');
+
+    expect(new URLSearchParams(http.sent[0]?.body ?? '').get('scope')).not.toContain('MailboxSettings');
+    await expect(directory.hasGrantedScope(outlook, 'MailboxSettings.ReadWrite')).resolves.toBe(false);
+    expect((await accounts.get(outlook))?.needsSignIn).toBe(false);
+  });
+
+  it('says which scopes an account granted', async (): Promise<void> => {
+    await tokens.save(outlook, {
+      accessToken: 'old-access',
+      refreshToken: 'refresh-1',
+      expiresAt: 5_000,
+      scope: 'openid https://graph.microsoft.com/MailboxSettings.ReadWrite',
+    });
+
+    await expect(directory.hasGrantedScope(outlook, 'MailboxSettings.ReadWrite')).resolves.toBe(true);
+    await expect(directory.hasGrantedScope(pretendAccount.id, 'MailboxSettings.ReadWrite')).resolves.toBe(false);
+  });
+
   it('marks the account as needing sign-in when the refresh token is refused', async (): Promise<void> => {
     now = 10_000;
     http.reply({ method: HttpMethod.Post, url: /token$/, status: 400, body: { error: 'invalid_grant' } });

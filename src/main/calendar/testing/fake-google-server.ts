@@ -158,10 +158,23 @@ export class FakeGoogleServer extends HttpClient {
     }
     const from: number = Date.parse(url.searchParams.get('timeMin') ?? '');
     const to: number = Date.parse(url.searchParams.get('timeMax') ?? '');
-    const items: ReadonlyArray<Record<string, unknown>> = this.everything().filter(
-      (event: Record<string, unknown>): boolean =>
-        event['status'] !== 'cancelled' && instantOf(event['start']) < to && instantOf(event['end']) > from,
-    );
+    // A search (`q`) finds events with every word in their title, notes or place, as Google's does.
+    const words: ReadonlyArray<string> = (url.searchParams.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const limit: number = Number(url.searchParams.get('maxResults') ?? '2500');
+    const items: ReadonlyArray<Record<string, unknown>> = this.everything()
+      .filter(
+        (event: Record<string, unknown>): boolean =>
+          event['status'] !== 'cancelled' &&
+          instantOf(event['start']) < to &&
+          instantOf(event['end']) > from &&
+          words.every((word: string): boolean =>
+            ['summary', 'description', 'location'].some((key: string): boolean => {
+              const value: unknown = event[key];
+              return typeof value === 'string' && value.toLowerCase().includes(word);
+            }),
+          ),
+      )
+      .slice(0, limit);
     return json(200, { items, nextSyncToken, timeZone: 'Europe/London' });
   }
 

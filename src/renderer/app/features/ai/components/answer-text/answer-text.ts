@@ -18,7 +18,8 @@ import { AnswerHtml } from '../../services/answer-html';
 
 /**
  * An agent's answer, formatted from its Markdown: headings, lists, tables, links and coloured code
- * with a copy button. Links open in a new tab of Orbit's browser. Not encapsulated: the rendered
+ * with a copy button. Links open in a new tab of Orbit's browser, and email addresses start a new
+ * message in Orbit's mail. Not encapsulated: the rendered
  * HTML carries no Angular attributes, so its styles are scoped by the `.answer-text` class instead.
  */
 @Component({
@@ -65,6 +66,15 @@ export class AnswerText {
       event.preventDefault();
       await this.bridge.browser.newTab({ input: link.getAttribute('data-orbit-href') ?? '' });
       await this.router.navigate(['/', AppPath.Browser]);
+      return;
+    }
+    // Mail starts a new message from `compose=new` and `mailto=`, as for a link in a web page.
+    const mail: Element | null = target.closest('[data-orbit-mailto]');
+    if (mail !== null) {
+      event.preventDefault();
+      await this.router.navigate(['/', AppPath.Mail], {
+        queryParams: { compose: 'new', mailto: mail.getAttribute('data-orbit-mailto') ?? '' },
+      });
     }
   }
 }
