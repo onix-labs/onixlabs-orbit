@@ -1,7 +1,7 @@
 import { EditorSelection } from '@codemirror/state';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import { isAttachmentId } from '@shared/notes/is-attachment-id';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotePdfs } from '../pdfs/note-pdfs';
 import { RecordingPdfs } from '../pdfs/testing/recording-pdfs';
@@ -56,7 +56,24 @@ describe('inline PDFs', (): void => {
     );
   }
 
+  /**
+   * Focuses the editor as a person would, and waits for CodeMirror to tell the state (it does so
+   * a moment later). jsdom never reports the document as focused, so it is told to.
+   */
+  async function focusOn(surface: MarkdownSurface): Promise<void> {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    surface.focus();
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 20);
+    });
+  }
+
   afterEach((): void => {
+    vi.restoreAllMocks();
     for (const surface of surfaces.splice(0)) {
       surface.view.dom.parentElement?.remove();
       surface.destroy();
@@ -91,16 +108,17 @@ describe('inline PDFs', (): void => {
     expect(surface.view.contentDOM.textContent).not.toContain('attachment:');
   });
 
-  it('keeps the Markdown on the caret’s line, with the PDF still below it', (): void => {
+  it('keeps the Markdown on the caret’s line, with the PDF still below it', async (): Promise<void> => {
     const text: string = `# Trip\n\n[Plan.pdf](attachment:${plan})\n\nAfter`;
     const surface: MarkdownSurface = open(text);
 
+    await focusOn(surface);
     surface.view.dispatch({ selection: EditorSelection.cursor(text.indexOf('](') - 1) });
 
     const lines: ReadonlyArray<string> = [...surface.view.contentDOM.querySelectorAll('.cm-line')].map(
       (line: Element): string => line.textContent,
     );
-    expect(lines).toContain('Plan.pdf');
+    expect(lines).toContain(`[Plan.pdf](attachment:${plan})`);
     expect(shown(surface)).toEqual(['Plan.pdf']);
   });
 

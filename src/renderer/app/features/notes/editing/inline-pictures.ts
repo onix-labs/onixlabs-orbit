@@ -1,6 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
 import {
-  type EditorSelection,
   type EditorState,
   type Extension,
   type Range,
@@ -12,6 +11,7 @@ import {
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
 import type { AttachmentId } from '@shared/notes/attachment-id';
 
+import { focusChanged, isRevealed } from './editor-focus';
 import type { FoundPicture } from './found-picture';
 import type { InlinePictureState } from './inline-picture-state';
 import type { NotePictures } from './note-pictures';
@@ -119,12 +119,6 @@ function describe(image: SyntaxNode, text: string): FoundPicture | undefined {
   };
 }
 
-function touches(selection: EditorSelection, from: number, to: number): boolean {
-  return selection.ranges.some(
-    (range: { readonly from: number; readonly to: number }): boolean => range.from <= to && range.to >= from,
-  );
-}
-
 /**
  * The pictures grouped by the lines they sit on (a picture whose description wraps spans several).
  * @param state The editor's state.
@@ -171,7 +165,7 @@ function decorate(state: EditorState, found: ReadonlyArray<FoundPicture>): Decor
     const from: number = state.doc.lineAt(first.from).from;
     const to: number = state.doc.lineAt(last.to).to;
     const widget: PictureWidget = new PictureWidget(shown);
-    if (!touches(state.selection, from, to)) {
+    if (!isRevealed(state, from, to)) {
       if (isOnlyPictures(state, from, to, shownFound)) {
         ranges.push(Decoration.replace({ widget, block: true }).range(from, to));
         continue;
@@ -209,7 +203,7 @@ const inlinePictureField: StateField<InlinePictureState> = StateField.define<Inl
     }
     const picturesChanged: boolean =
       transaction.startState.field(notePicturesField, false) !== transaction.state.field(notePicturesField, false);
-    if (transaction.selection !== undefined || picturesChanged) {
+    if (transaction.selection !== undefined || focusChanged(transaction) || picturesChanged) {
       return { found: value.found, decorations: decorate(transaction.state, value.found) };
     }
     return value;
