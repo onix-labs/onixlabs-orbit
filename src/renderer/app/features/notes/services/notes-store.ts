@@ -44,6 +44,20 @@ const pageSize: number = 200;
 const largestPage: number = 1000;
 const everyday: NoteFilter = { scope: NoteScope.All, notebookId: undefined, tag: undefined };
 
+/** Where the editor view chosen (Write, Split or Preview) is kept between launches. */
+const modeKey: string = 'orbit.notes.editorMode';
+const modeOrder: ReadonlyArray<EditorMode> = [EditorMode.Write, EditorMode.Split, EditorMode.Preview];
+
+// The view chosen last time; Write when none was, or what was kept can't be read.
+function readMode(): EditorMode {
+  try {
+    const kept: string | null = localStorage.getItem(modeKey);
+    return modeOrder.find((mode: EditorMode): boolean => mode === kept) ?? EditorMode.Write;
+  } catch {
+    return EditorMode.Write;
+  }
+}
+
 /**
  * The notes screen's state: the sidebar's notebooks, tags and pinned notes, the list as filtered,
  * searched and sorted, and the open note with its draft. The main process owns the notes; this
@@ -71,7 +85,8 @@ export class NotesStore {
   public readonly templates: Signal<ReadonlyArray<NoteTemplate>>;
   /** Whether Orbit runs on a Mac, where Apple Notes can be imported. */
   public readonly isMac: Signal<boolean>;
-  public readonly mode: WritableSignal<EditorMode> = signal<EditorMode>(EditorMode.Split);
+  /** How the editor shows a note: Write unless another view was chosen, which is kept for next time. */
+  public readonly mode: Signal<EditorMode>;
   public readonly isFocused: WritableSignal<boolean> = signal<boolean>(false);
 
   public readonly notebookTree: Signal<ReadonlyArray<NotebookNode>> = computed<ReadonlyArray<NotebookNode>>(
@@ -95,6 +110,7 @@ export class NotesStore {
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
   private readonly openings: WritableSignal<number> = signal<number>(0);
   private readonly onMac: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly chosenMode: WritableSignal<EditorMode> = signal<EditorMode>(readMode());
   private readonly allTemplates: WritableSignal<ReadonlyArray<NoteTemplate>> = signal<ReadonlyArray<NoteTemplate>>([]);
   private unsubscribe: Unsubscribe | undefined = undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -125,6 +141,20 @@ export class NotesStore {
     this.isOpening = computed<boolean>((): boolean => this.openings() > 0);
     this.templates = this.allTemplates.asReadonly();
     this.isMac = this.onMac.asReadonly();
+    this.mode = this.chosenMode.asReadonly();
+  }
+
+  /**
+   * Shows the note in a view; kept for next time.
+   * @param mode Write, Split or Preview.
+   */
+  public setMode(mode: EditorMode): void {
+    this.chosenMode.set(mode);
+    try {
+      localStorage.setItem(modeKey, mode);
+    } catch {
+      // Kept for this run only.
+    }
   }
 
   public async start(): Promise<void> {

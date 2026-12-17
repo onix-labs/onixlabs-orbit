@@ -1,6 +1,7 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
+import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
 // A PDF dropped on a note: kept, shown as a chip with its size, and previewed in a window of its own.
@@ -26,7 +27,7 @@ test('keeps a PDF dropped on a note, shows it as a chip, and previews it', async
 
     await expectNoteBody(orbit.window, /^# Plans\n\n\[Plan\.pdf\]\(attachment:[0-9a-f]{64}\.pdf\)$/);
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
-    const chip: Locator = orbit.window.getByTestId('note-preview').locator('a.attachment-chip');
+    const chip: Locator = (await notePreview(orbit.window)).locator('a.attachment-chip');
     await expect(chip).toContainText('Plan.pdf');
     await expect(chip).toContainText('bytes');
     await expect(orbit.window.getByTestId('attachment-usage')).toContainText('1 attached file');

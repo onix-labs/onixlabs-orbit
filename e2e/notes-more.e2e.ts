@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody } from './note-body';
+import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
@@ -39,7 +40,7 @@ test('starts a note from a template, and keeps a note as a template', async (): 
     await orbit.window.getByTestId('new-from-template').click();
     await orbit.window.getByTestId('template-Meeting notes').click();
     await expectNoteBody(orbit.window, /^# Meeting: \w+/);
-    await expect(orbit.window.getByTestId('note-preview').locator('h2')).toHaveText(['Agenda', 'Notes', 'Actions']);
+    await expect((await notePreview(orbit.window)).locator('h2')).toHaveText(['Agenda', 'Notes', 'Actions']);
 
     await fillNoteBody(orbit.window, '# Weekly review\n\n## Wins\n\n## Next week\n');
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');

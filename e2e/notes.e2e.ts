@@ -1,6 +1,7 @@
 import { expect, type Locator, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody } from './note-body';
+import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
 test('writes a note that is still there after a restart, and finds it by search', async (): Promise<void> => {
@@ -14,7 +15,10 @@ test('writes a note that is still there after a restart, and finds it by search'
   await body.click();
   await body.pressSequentially('# Groceries\n- [ ] Milk\nEggs');
   await expect(first.window.getByTestId('save-state')).toHaveText('Saved');
-  await expect(first.window.getByTestId('note-preview').locator('h1')).toHaveText('Groceries');
+  // Notes open in Write view; the rendered note shows beside the editor once Split is chosen.
+  await expect(first.window.getByTestId('segment-write')).toBeChecked();
+  await expect(first.window.getByTestId('note-preview')).toHaveCount(0);
+  await expect((await notePreview(first.window)).locator('h1')).toHaveText('Groceries');
   await expect(first.window.getByTestId('note-Groceries')).toBeVisible();
   await first.close();
 
@@ -22,6 +26,9 @@ test('writes a note that is still there after a restart, and finds it by search'
   try {
     await second.window.getByTestId('part-notes').click();
     await expectNoteBody(second.window, '# Groceries\n- [ ] Milk\n- [ ] Eggs');
+    // The view chosen is kept for next time.
+    await expect(second.window.getByTestId('segment-split')).toBeChecked();
+    await expect(second.window.getByTestId('note-preview').locator('h1')).toHaveText('Groceries');
     await second.window.getByTestId('note-search').locator('input').fill('eggs');
     await expect(second.window.getByTestId('note-Groceries')).toBeVisible();
     await second.window.getByTestId('note-search').locator('input').fill('nothing like this');
@@ -47,7 +54,7 @@ test('links notes with [[ and moves a note to the trash and back', async (): Pro
     await body.press('Enter');
     await expectNoteBody(orbit.window, '# Monday\n\nRead [[Project plan]]');
 
-    await orbit.window.getByTestId('note-preview').getByText('Project plan').click();
+    await (await notePreview(orbit.window)).getByText('Project plan').click();
     await expect(orbit.window.getByTestId('note-title')).toHaveAttribute('placeholder', 'Project plan');
     await expect(orbit.window.getByTestId('backlinks')).toContainText('Monday');
 

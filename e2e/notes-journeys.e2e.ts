@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, type Locator, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody } from './note-body';
+import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 
@@ -25,7 +26,7 @@ test('writes Markdown in a new notebook, kept across a restart', async (): Promi
     '# Standup\n\nShip **the release** and *rest*.\n\n- Notes\n- Calendar\n\n[Orbit](https://orbit.example)',
   );
   await expect(first.window.getByTestId('save-state')).toHaveText('Saved');
-  const preview: Locator = first.window.getByTestId('note-preview');
+  const preview: Locator = await notePreview(first.window);
   await expect(preview.locator('h1')).toHaveText('Standup');
   await expect(preview.locator('strong')).toHaveText('the release');
   await expect(preview.locator('em')).toHaveText('rest');
@@ -39,7 +40,7 @@ test('writes Markdown in a new notebook, kept across a restart', async (): Promi
     await second.window.getByTestId('notebook-Work').click();
     await second.window.getByTestId('note-Standup').click();
     await expectNoteBody(second.window, /Ship \*\*the release\*\*/);
-    await expect(second.window.getByTestId('note-preview').locator('strong')).toHaveText('the release');
+    await expect((await notePreview(second.window)).locator('strong')).toHaveText('the release');
   } finally {
     await second.dispose();
   }
@@ -61,7 +62,7 @@ test('imports a folder of Markdown files, keeping their links', async (): Promis
     await expect(orbit.window.getByTestId('note-Pancakes')).toBeVisible();
     await orbit.window.getByTestId('note-Shopping').click();
     await expectNoteBody(orbit.window, /Everything for \[\[Pancakes\]\]/);
-    await orbit.window.getByTestId('note-preview').getByText('Pancakes').click();
+    await (await notePreview(orbit.window)).getByText('Pancakes').click();
     await expectNoteBody(orbit.window, /Flour, eggs, milk/);
     await expect(orbit.window.getByTestId('backlinks')).toContainText('Shopping');
     // Search finds the imported text.

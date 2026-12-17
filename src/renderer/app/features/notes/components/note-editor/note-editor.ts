@@ -249,7 +249,7 @@ export class NoteEditor {
   protected setMode(value: string): void {
     const mode: EditorMode | undefined = modeValues.find((each: EditorMode): boolean => each.valueOf() === value);
     if (mode !== undefined) {
-      this.store.mode.set(mode);
+      this.store.setMode(mode);
     }
   }
 

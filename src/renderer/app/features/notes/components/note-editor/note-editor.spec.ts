@@ -12,6 +12,7 @@ import { queryEditorByTestId, typeInto } from '../../../../../../testing/query-e
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { AttachmentImages } from '../../services/attachment-images';
+import { EditorMode } from '../../services/editor-mode';
 import { NotesStore } from '../../services/notes-store';
 import { NoteEditor } from './note-editor';
 
@@ -20,6 +21,7 @@ describe('NoteEditor', (): void => {
   let store: NotesStore;
 
   beforeEach(async (): Promise<void> => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }, NotesStore, AttachmentImages],
     });
@@ -49,9 +51,17 @@ describe('NoteEditor', (): void => {
     view.contentDOM.dispatchEvent(event);
   }
 
-  it('shows the open note, its word count and the preview', (): void => {
+  it('shows the open note and its word count in Write view, and the preview beside it in Split', async (): Promise<void> => {
     expect(editor().state.doc.toString()).toContain('# Welcome to Notes');
     expect(queryByTestId(fixture, 'word-count')?.textContent).toMatch(/\d+ words/);
+    expect(store.mode()).toBe(EditorMode.Write);
+    expect(queryByTestId(fixture, 'note-preview')).toBeUndefined();
+
+    queryByTestId(fixture, 'segment-split')?.click();
+    await fixture.whenStable();
+    expect(store.mode()).toBe(EditorMode.Split);
+    expect(localStorage.getItem('orbit.notes.editorMode')).toBe('split');
+    expect(editor().state.doc.toString()).toContain('# Welcome to Notes');
     expect(queryByTestId(fixture, 'note-preview')?.querySelector('h1')?.textContent).toBe('Welcome to Notes');
   });
 
@@ -90,6 +100,8 @@ describe('NoteEditor', (): void => {
   });
 
   it('ticks a checklist item clicked in the preview', async (): Promise<void> => {
+    store.setMode(EditorMode.Split);
+    await fixture.whenStable();
     const box: HTMLInputElement | null | undefined = queryByTestId(fixture, 'note-preview')?.querySelector(
       'input[data-task-index="1"]',
     );

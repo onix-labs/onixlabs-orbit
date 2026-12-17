@@ -1,6 +1,7 @@
 import { expect, type Locator, type Request, test } from '@playwright/test';
 
 import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
+import { chooseNoteView, notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
 // The notes editor (#69): formatting shown as you type, the Markdown kept exactly, pasted web
@@ -73,8 +74,9 @@ test('pastes web content as clean Markdown, never running or fetching anything',
     await orbit.window.getByTestId('note-title').click();
     // CodeMirror's own spacers around widgets are empty <img class="cm-widgetBuffer">s.
     await expect(body.locator('script, iframe, style, img:not(.cm-widgetBuffer)')).toHaveCount(0);
-    await expect(orbit.window.getByTestId('note-preview').locator('img, script, iframe')).toHaveCount(0);
-    await expect(orbit.window.getByTestId('note-preview')).toContainText('<img src=x onerror=window.hacked=1>');
+    const preview: Locator = await notePreview(orbit.window);
+    await expect(preview.locator('img, script, iframe')).toHaveCount(0);
+    await expect(preview).toContainText('<img src=x onerror=window.hacked=1>');
     expect(await orbit.window.evaluate((): unknown => Reflect.get(window, 'hacked'))).toBeUndefined();
     expect(fetched.filter((url: string): boolean => url.includes('tracker.example'))).toEqual([]);
   } finally {
@@ -144,8 +146,8 @@ test('stays quick to type in a 10,000-word note', async (): Promise<void> => {
 
     const keys: string = ' and then some more words typed one key at a time'.repeat(3);
     const costs: Array<string> = [];
-    for (const mode of ['split', 'write']) {
-      await orbit.window.getByTestId(`segment-${mode}`).check({ force: true });
+    for (const mode of ['split', 'write'] as const) {
+      await chooseNoteView(orbit.window, mode);
       await noteBody(orbit.window).focus();
       const cost: TypingCost = await measureTyping(orbit, keys);
       costs.push(
