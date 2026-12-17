@@ -1,7 +1,7 @@
-import type { BackgroundSpend } from '@shared/ai/background-spend';
-import { BudgetUnit } from '@shared/ai/budget-unit';
 import { describe, expect, it } from 'vitest';
 
+import type { BackgroundSpend } from './background-spend';
+import { BudgetUnit } from './budget-unit';
 import { describeBackgroundSpend } from './describe-background-spend';
 
 const little: BackgroundSpend = { tokens: 14_200, cost: 0.0856, costIsEstimate: true };

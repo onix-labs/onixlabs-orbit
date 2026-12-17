@@ -26,4 +26,9 @@ export enum MenuCommand {
    * open, the assistant's own page opens instead.
    */
   ToggleAssistantPanel = 'toggle-assistant-panel',
+  /**
+   * Not on a menu: the notice that background agents paused, clicked, opens the assistant's Usage
+   * page, where the budget is set.
+   */
+  ShowBackgroundBudget = 'show-background-budget',
 }

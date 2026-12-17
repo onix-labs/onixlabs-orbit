@@ -1,7 +1,7 @@
-import type { BackgroundBudget } from '@shared/ai/background-budget';
-import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
-import type { BackgroundSpend } from '@shared/ai/background-spend';
-import { BudgetUnit } from '@shared/ai/budget-unit';
+import type { BackgroundBudget } from './background-budget';
+import type { BackgroundBudgetStatus } from './background-budget-status';
+import type { BackgroundSpend } from './background-spend';
+import { BudgetUnit } from './budget-unit';
 
 const tokens: Intl.NumberFormat = new Intl.NumberFormat('en');
 
