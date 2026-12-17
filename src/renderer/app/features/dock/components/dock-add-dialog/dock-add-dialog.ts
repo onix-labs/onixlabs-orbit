@@ -77,11 +77,14 @@ export class DockAddDialog {
       return;
     }
     const name: string = this.form.controls.name.value.trim() || new URL(homeUrl).hostname;
+    // The tab's icon belongs to the tab's address; once another address is typed, the site's own is fetched.
+    const tabUrl: string | undefined = this.currentTab === undefined ? undefined : toHomeUrl(this.currentTab.url);
+    const iconUrl: string | undefined = homeUrl === tabUrl ? this.iconUrl : undefined;
     this.dialogRef.close({
       name: name.slice(0, 80),
       homeUrl,
       copyBrowserSignIn: this.form.controls.copySignIn.value,
-      ...(this.iconUrl === undefined ? {} : { iconUrl: this.iconUrl }),
+      ...(iconUrl === undefined ? {} : { iconUrl }),
     });
   }
 }

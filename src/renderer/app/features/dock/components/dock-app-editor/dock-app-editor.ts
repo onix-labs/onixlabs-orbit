@@ -79,7 +79,8 @@ export class DockAppEditor {
     this.chosenIconUrl = undefined;
     this.useSiteIcon = true;
     this.iconError.set(undefined);
-    this.iconUrl.set(this.app.hasChosenIcon ? undefined : this.app.iconUrl);
+    // The icon kept may be a wrong one, caught from another site, so it is fetched again from the site.
+    this.iconUrl.set(undefined);
   }
 
   protected cancel(): void {
@@ -102,7 +103,7 @@ export class DockAppEditor {
       userAgent,
       isMuted: this.form.controls.isMuted.value,
       ...(this.chosenIconUrl === undefined ? {} : { chosenIconUrl: this.chosenIconUrl }),
-      ...(this.useSiteIcon && this.app.hasChosenIcon ? { useSiteIcon: true } : {}),
+      ...(this.useSiteIcon ? { useSiteIcon: true } : {}),
     });
   }
 }

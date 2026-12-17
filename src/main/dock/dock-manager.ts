@@ -24,6 +24,7 @@ import { DockPageObserver } from './dock-page-observer';
 import type { DockPageReports } from './dock-page-reports';
 import type { DockServices } from './dock-services';
 import type { DockSession } from './dock-session';
+import { isOnSite } from './is-on-site';
 import { parseTitleCount } from './parse-title-count';
 import { summariseUnread } from './summarise-unread';
 import type { UnreadSummary } from './unread-summary';
@@ -88,7 +89,7 @@ export class DockManager implements DockPageReports {
     }
     entry.page.load(record.homeUrl);
     if (record.iconUrl?.startsWith('https:') === true) {
-      void this.cacheIcon(entry, record.iconUrl);
+      void this.cacheIcon(entry, record.iconUrl, false);
     }
     this.changed();
     return this.stateOf(entry);
@@ -112,8 +113,9 @@ export class DockManager implements DockPageReports {
       entry.session.setUserAgent(record.userAgent);
       entry.page.reload(false);
     }
-    if (useSiteIcon && entry.pageState.faviconUrl !== undefined) {
-      void this.cacheIcon(entry, entry.pageState.faviconUrl);
+    if (useSiteIcon) {
+      entry.hasSiteIcon = false;
+      this.refreshSiteIcon(entry, entry.pageState);
     }
     return this.changed();
   }
@@ -377,6 +379,7 @@ export class DockManager implements DockPageReports {
       hostWindowId: undefined,
       bounds: undefined,
       isFetchingIcon: false,
+      hasSiteIcon: false,
     };
     page.observe(
       new DockPageObserver(
@@ -414,14 +417,25 @@ export class DockManager implements DockPageReports {
       entry.notificationCount = 0;
     }
     entry.titleCount = titleCount;
-    if (entry.record.iconUrl === undefined && state.faviconUrl !== undefined) {
-      void this.cacheIcon(entry, state.faviconUrl);
-    }
+    this.refreshSiteIcon(entry, state);
     this.changed();
   }
 
+  // An app with no icon takes the first one any page offers. Once a page on the app's own site shows,
+  // its icon replaces that, once each launch: so an icon caught from a sign-in page on another site,
+  // or from the tab the app was docked from, doesn't stick, and a site's new icon is picked up.
+  private refreshSiteIcon(entry: DockEntry, state: PageViewState): void {
+    if (state.faviconUrl === undefined || entry.hasSiteIcon) {
+      return;
+    }
+    const isHomeSite: boolean = isOnSite(state.url, entry.record.homeUrl);
+    if (isHomeSite || entry.record.iconUrl === undefined) {
+      void this.cacheIcon(entry, state.faviconUrl, isHomeSite);
+    }
+  }
+
   // Keeps the site's icon, so the dock shows it at once on the next launch and without the network.
-  private async cacheIcon(entry: DockEntry, url: string): Promise<void> {
+  private async cacheIcon(entry: DockEntry, url: string, isHomeSite: boolean): Promise<void> {
     if (entry.isFetchingIcon || !this.takesSiteIcon(entry)) {
       return;
     }
@@ -430,8 +444,11 @@ export class DockManager implements DockPageReports {
       const iconUrl: string | undefined = await entry.session.fetchIcon(url);
       // The user may have chosen an icon, or removed the app, while it downloaded.
       if (iconUrl !== undefined && this.entries.includes(entry) && this.takesSiteIcon(entry)) {
-        await this.save(entry, { ...entry.record, iconUrl });
-        this.changed();
+        entry.hasSiteIcon = isHomeSite;
+        if (iconUrl !== entry.record.iconUrl) {
+          await this.save(entry, { ...entry.record, iconUrl });
+          this.changed();
+        }
       }
     } catch (error: unknown) {
       this.services.logger.debug('dock', `Could not fetch ${entry.record.name}'s icon: ${String(error)}`);

@@ -100,6 +100,40 @@ test('renames, mutes and removes an app from the apps page', async (): Promise<v
   }
 });
 
+test('takes a chosen picture as an app’s icon, and goes back to the site’s', async (): Promise<void> => {
+  // A 1×1 PNG.
+  const picture: Buffer = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    const icon: ReturnType<Page['locator']> = orbit.window.getByTestId('dock-app-Test chat').locator('img');
+    await chooseFromSidebarMenu(orbit.window, 'menu-app-settings');
+
+    await orbit.window.getByTestId('dock-edit-Test chat').click();
+    let editor: ReturnType<Page['getByRole']> = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
+    await editor
+      .getByTestId('dock-editor-icon-file')
+      .setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: picture });
+    await expect(editor.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(icon).toHaveAttribute('src', /^data:image\/png;base64,/);
+
+    // The test site offers no icon, so going back to the site's leaves the app's initial.
+    await orbit.window.getByTestId('dock-edit-Test chat').click();
+    editor = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
+    await editor.getByTestId('dock-editor-site-icon').click();
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(icon).toHaveCount(0);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
 test('reorders apps by dragging the grip on the apps page', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();

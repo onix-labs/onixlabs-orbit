@@ -23,4 +23,6 @@ export interface DockEntry {
   /** Where the page is drawn in its window while it shows. */
   bounds: PageBounds | undefined;
   isFetchingIcon: boolean;
+  /** The icon has been taken from a page on the app's own site since it started. */
+  hasSiteIcon: boolean;
 }

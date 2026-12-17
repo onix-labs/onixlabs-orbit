@@ -66,6 +66,22 @@ describe('DockAddDialog', (): void => {
     });
   });
 
+  it('leaves the tab’s icon behind when another address is typed over it', async (): Promise<void> => {
+    const { loader, result }: OpenedDialog = open({
+      name: 'Google',
+      url: 'https://www.google.com/',
+      iconUrl: 'https://www.google.com/favicon.ico',
+    });
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const [name, address]: Array<TextFieldHarness> = await dialog.getAllHarnesses(TextFieldHarness);
+    await name?.setValue('Linear');
+    await address?.setValue('linear.app');
+    await dialog.clickAction('Add');
+    const request: AddDockAppRequest | undefined = await result;
+    expect(request).toMatchObject({ name: 'Linear', homeUrl: 'https://linear.app/' });
+    expect(request?.iconUrl).toBeUndefined();
+  });
+
   it('docks any address, adding https', async (): Promise<void> => {
     const { loader, result }: OpenedDialog = open(undefined);
     const dialog: DialogHarness = await loader.getHarness(DialogHarness);

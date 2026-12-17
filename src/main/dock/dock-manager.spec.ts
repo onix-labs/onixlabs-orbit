@@ -553,6 +553,53 @@ describe('DockManager', (): void => {
     expect(pageOf(0).session.fetchedIcons.at(-1)).toBe('https://web.whatsapp.com/other.png');
   });
 
+  it('replaces an icon caught from another site with its own site’s, once a page there shows', async (): Promise<void> => {
+    const settle: () => Promise<void> = async (): Promise<void> =>
+      new Promise<void>((resolve: () => void): void => {
+        setTimeout(resolve, 0);
+      });
+    await dock.add({
+      name: 'WhatsApp',
+      homeUrl: 'https://web.whatsapp.com/',
+      copyBrowserSignIn: false,
+      iconUrl: 'https://www.google.com/favicon.ico',
+    });
+    await settle();
+    expect(pageOf(0).session.fetchedIcons).toEqual(['https://www.google.com/favicon.ico']);
+
+    // A sign-in page on another site doesn't count; the app's own page does, once.
+    pageOf(0).report({
+      url: 'https://accounts.google.com/signin',
+      faviconUrl: 'https://accounts.google.com/favicon.ico',
+    });
+    await settle();
+    pageOf(0).session.icon = 'data:image/png;base64,V0hB';
+    pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/favicon.png' });
+    await settle();
+    pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/favicon-unread.png' });
+    await settle();
+
+    expect(pageOf(0).session.fetchedIcons).toEqual([
+      'https://www.google.com/favicon.ico',
+      'https://web.whatsapp.com/favicon.png',
+    ]);
+    expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,V0hB', hasChosenIcon: false });
+  });
+
+  it('fetches the site icon again when asked, even when none was chosen', async (): Promise<void> => {
+    const app: DockAppState = await addWhatsApp();
+    pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/favicon.png' });
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+
+    await dock.update({ appId: app.id, useSiteIcon: true });
+    expect(pageOf(0).session.fetchedIcons).toEqual([
+      'https://web.whatsapp.com/favicon.png',
+      'https://web.whatsapp.com/favicon.png',
+    ]);
+  });
+
   it('reorders apps and keeps the order across a restart', async (): Promise<void> => {
     await addWhatsApp();
     const notion: DockAppState = await dock.add({
