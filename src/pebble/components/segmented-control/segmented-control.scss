@@ -41,3 +41,26 @@
 .segmented__input {
   @include pebble.visually-hidden-input;
 }
+
+// `--pebble-segmented-show` (see the class): style queries read it as it is inherited, so the parent
+// a container query sets it on decides.
+@container style(--pebble-segmented-show: labels) {
+  .segmented__icon {
+    display: none;
+  }
+}
+
+@container style(--pebble-segmented-show: icons) {
+  .segmented__option--icon {
+    padding-inline: var(--pebble-space-2);
+  }
+
+  .segmented__option--icon .segmented__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
