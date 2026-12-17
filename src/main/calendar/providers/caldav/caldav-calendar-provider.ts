@@ -32,6 +32,7 @@ import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSearch } from '../remote-search';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
 import type { SyncWindow } from '../sync-window';
@@ -145,6 +146,36 @@ export class CalDavCalendarProvider extends CalendarProvider {
 
   public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     return this.fetchRangeWith(account, await this.sessionFor(account), calendar, window);
+  }
+
+  /**
+   * A calendar-query REPORT for each span with a `text-match` on SUMMARY for each word, so a CalDAV
+   * calendar is searched by title. A server that refuses the filter (it may, RFC 4791 section
+   * 7.7) is searched no further.
+   */
+  public override async searchEvents(
+    account: Account,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<RemoteEvent>> {
+    if (search.words.length === 0) {
+      return [];
+    }
+    const session: CalDavSession = await this.sessionFor(account);
+    const url: string = calendar.remoteId ?? '';
+    const found: ReadonlyArray<ReadonlyArray<RemoteEvent>> = await Promise.all(
+      search.spans.map(async (span: SyncWindow): Promise<ReadonlyArray<RemoteEvent>> => {
+        const response: HttpResponse = await this.request(
+          session,
+          'REPORT',
+          url,
+          calendarQueryBody(span, search.words),
+          { Depth: '1' },
+        );
+        return this.eventsOf(account, url, readMultistatus(response.body).slice(0, search.limit));
+      }),
+    );
+    return found.flat();
   }
 
   public async save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult> {

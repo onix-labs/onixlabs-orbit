@@ -218,6 +218,40 @@ export class CalendarViewStore {
     return this.bridge.calendar.getEvent({ eventId });
   }
 
+  /**
+   * The kept copy of an event a search found on an account's server: its day is fetched from the
+   * account, as going to any day beyond the kept window does, and the event found among that day's.
+   * @param found The occurrence the search showed.
+   * @param day Its day, in the calendar's zone.
+   * @returns Returns the kept occurrence, or `undefined` when the account can't be reached or the
+   * event is no longer there.
+   */
+  public async findKept(found: CalendarOccurrence, day: CivilDate): Promise<CalendarOccurrence | undefined> {
+    const zone: string = this.timeZone();
+    const range: OccurrenceRangeRequest = {
+      start: new Date(startOfDay(day, zone)).toISOString(),
+      end: new Date(startOfDay(addDays(day, 1), zone)).toISOString(),
+    };
+    try {
+      await this.bridge.calendar.ensureRange(range);
+      const kept: ReadonlyArray<CalendarOccurrence> = await this.bridge.calendar.listOccurrences(range);
+      const inCalendar: ReadonlyArray<CalendarOccurrence> = kept.filter(
+        (occurrence: CalendarOccurrence): boolean => occurrence.calendarId === found.calendarId,
+      );
+      // Outlook gives each occurrence of a series its own UID, so one found as its series is
+      // known by its title and time instead.
+      return (
+        inCalendar.find((occurrence: CalendarOccurrence): boolean => occurrence.uid === found.uid) ??
+        inCalendar.find(
+          (occurrence: CalendarOccurrence): boolean =>
+            occurrence.title === found.title && Date.parse(occurrence.start) === Date.parse(found.start),
+        )
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The repeat of an Outlook or Google series; `undefined` when it can't be fetched (offline). */
   public async getSeriesRule(eventId: CalendarEventId): Promise<RecurrenceRule | undefined> {
     try {

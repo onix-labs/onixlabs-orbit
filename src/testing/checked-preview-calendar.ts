@@ -58,6 +58,10 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
     return super.searchEvents(searchEventsRequestSchema.parse(request));
   }
 
+  public override async searchAccounts(request: SearchEventsRequest): Promise<SearchEventsResult> {
+    return super.searchAccounts(searchEventsRequestSchema.parse(request));
+  }
+
   public override async print(request: PrintCalendarRequest): Promise<void> {
     await super.print(printCalendarRequestSchema.parse(request));
   }

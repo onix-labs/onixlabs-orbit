@@ -166,6 +166,7 @@ export class CalendarPage implements OnInit {
   protected readonly searchQuery: Signal<string>;
   protected readonly searchResult: Signal<SearchEventsResult>;
   protected readonly isSearching: Signal<boolean>;
+  protected readonly isSearchingAccounts: Signal<boolean>;
   protected readonly isSearchActive: Signal<boolean>;
   protected readonly searchError: Signal<string | undefined>;
 
@@ -202,6 +203,7 @@ export class CalendarPage implements OnInit {
     this.searchQuery = searcher.query;
     this.searchResult = searcher.result;
     this.isSearching = searcher.isSearching;
+    this.isSearchingAccounts = searcher.isSearchingAccounts;
     this.isSearchActive = searcher.isActive;
     this.searchError = searcher.error;
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
@@ -305,10 +307,23 @@ export class CalendarPage implements OnInit {
 
   /** Goes to the result's day and opens it; the search steps aside so the day shows. */
   protected async openSearchResult(occurrence: CalendarOccurrence): Promise<void> {
+    const isFromAccount: boolean = this.searcher.isFromAccount(occurrence);
+    const day: CivilDate = occurrenceDay(occurrence.start, this.timeZone());
     this.searcher.clear();
-    this.store.goTo(occurrenceDay(occurrence.start, this.timeZone()));
+    this.store.goTo(day);
     this.store.setView(CalendarViewKind.Day);
-    await this.openOccurrence(occurrence);
+    if (!isFromAccount) {
+      await this.openOccurrence(occurrence);
+      return;
+    }
+    // Found on an account's server beyond the days kept here: its day is fetched, as going to any
+    // such day does, and the event opens as any other, to read or change.
+    const kept: CalendarOccurrence | undefined = await this.store.findKept(occurrence, day);
+    if (kept === undefined) {
+      this.toasts.show('Orbit could not fetch that event from your account.', Intent.Warning);
+      return;
+    }
+    await this.openOccurrence(kept);
   }
 
   protected setView(view: CalendarViewKind): void {

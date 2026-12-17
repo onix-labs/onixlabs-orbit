@@ -133,6 +133,35 @@ export class EventStore {
     return this.recordsOf(rows);
   }
 
+  /**
+   * Which of some server ids and UIDs a calendar already has rows for (as an event's own id, the
+   * id of its series, or its UID), so what a server finds is not shown twice.
+   * @param calendarId The calendar.
+   * @param keys Server ids and UIDs.
+   * @returns Returns those it has.
+   */
+  public async knownKeys(calendarId: CalendarId, keys: ReadonlyArray<string>): Promise<ReadonlySet<string>> {
+    if (keys.length === 0) {
+      return new Set<string>();
+    }
+    const placeholders: string = keys.map((): string => '?').join(', ');
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      `SELECT remote_id, series_remote_id, uid FROM calendar_events WHERE calendar_id = ?
+        AND (remote_id IN (${placeholders}) OR series_remote_id IN (${placeholders}) OR uid IN (${placeholders}))`,
+      [calendarId, ...keys, ...keys, ...keys],
+    );
+    const wanted: ReadonlySet<string> = new Set<string>(keys);
+    const known: Set<string> = new Set<string>();
+    for (const row of rows) {
+      for (const value of [row['remote_id'], row['series_remote_id'], row['uid']]) {
+        if (typeof value === 'string' && wanted.has(value)) {
+          known.add(value);
+        }
+      }
+    }
+    return known;
+  }
+
   /** The series and its changed occurrences: every row with the event's UID in its calendar. */
   public async series(calendarId: CalendarId, uid: string): Promise<ReadonlyArray<EventRecord>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
