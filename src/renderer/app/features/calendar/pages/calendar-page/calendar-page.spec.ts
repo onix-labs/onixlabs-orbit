@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -13,6 +14,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewCalendar } from '../../../../core/platform/preview-calendar';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { CheckedPreviewOrbitBridge } from '../../../../../../testing/checked-preview-orbit-bridge';
 import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -224,6 +226,18 @@ describe('CalendarPage', (): void => {
     await store.refresh();
     await fixture.whenStable();
   }
+
+  it('asks about the event the keyboard is on, attaching it', async (): Promise<void> => {
+    const requests: AssistantPanelRequests = TestBed.inject(AssistantPanelRequests);
+    queryByTestId(fixture, 'ask-calendar')?.click();
+    expect(requests.take()?.item).toBeUndefined();
+
+    eventButton('Lunch with Priya').focus();
+    await fixture.whenStable();
+    queryByTestId(fixture, 'ask-calendar')?.click();
+
+    expect(requests.take()?.item).toMatchObject({ kind: AttachmentKind.Event, title: 'Lunch with Priya' });
+  });
 
   it('deletes the event the keyboard is on with Delete', async (): Promise<void> => {
     const lunch: HTMLElement = eventButton('Lunch with Priya');

@@ -1,5 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
@@ -8,6 +9,7 @@ import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id'
 import { calendarOpenAttachmentContract } from '@shared/ipc/contracts/calendar-open-attachment-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { SaveLocationPicker } from '../../mail/attachments/save-location-picker';
 import { FileQuarantine } from '../../security/file-quarantine';
 import { RecordingAttachmentViewer } from '../../testing/recording-attachment-viewer';
 import { RecordingFileOpener } from '../../testing/recording-file-opener';
@@ -52,6 +54,19 @@ class MemorySource implements AttachmentSource {
   public async fetchAttachment(_eventId: CalendarEventId, attachmentId: string): Promise<Uint8Array | undefined> {
     this.fetched += 1;
     return Promise.resolve(this.files.get(attachmentId)?.[1]);
+  }
+}
+
+class ChosenPlace extends SaveLocationPicker {
+  public readonly asked: Array<readonly [string, number]> = [];
+
+  public constructor(private readonly folder: string | undefined) {
+    super();
+  }
+
+  public async pick(suggestedName: string, senderId: number): Promise<string | undefined> {
+    this.asked.push([suggestedName, senderId]);
+    return Promise.resolve(this.folder === undefined ? undefined : join(this.folder, suggestedName));
   }
 }
 
@@ -154,6 +169,33 @@ describe('EventAttachmentOpener', (): void => {
     await expect(opener.open(eventId(), link, false)).rejects.toThrow();
     const gone: string = source.add('Gone.txt', 'text/plain', undefined);
     await expect(opener.open(eventId(), gone, false)).rejects.toThrow();
+  });
+
+  it('saves a copy where the user chooses, marked as downloaded, and opens nothing', async (): Promise<void> => {
+    const id: string = source.add('setup.exe', 'application/octet-stream', program);
+    const folder: string = await mkdtemp(join(tmpdir(), 'orbit-save-'));
+    const picker: ChosenPlace = new ChosenPlace(folder);
+
+    await expect(opener.saveCopy(eventId(), id, picker, 7)).resolves.toEqual({ isSaved: true });
+
+    expect(picker.asked).toEqual([['setup.exe', 7]]);
+    expect(quarantine.marked).toEqual([join(folder, 'setup.exe')]);
+    expect(await readFile(join(folder, 'setup.exe'))).toEqual(Buffer.from(program));
+    expect(files.opened).toEqual([]);
+  });
+
+  it('saves nothing when the user cancels, or the file is too large', async (): Promise<void> => {
+    const id: string = source.add('Agenda.pdf', 'application/pdf', pdf);
+    const huge: string = source.add('Huge.zip', 'application/zip', undefined, { size: largestAttachment + 1 });
+    const cancelled: ChosenPlace = new ChosenPlace(undefined);
+
+    await expect(opener.saveCopy(eventId(), id, cancelled, 1)).resolves.toEqual({ isSaved: false });
+    await expect(opener.saveCopy(eventId(), huge, cancelled, 1)).resolves.toEqual({
+      isSaved: false,
+      isTooLarge: true,
+    });
+    expect(source.fetched).toBe(0);
+    expect(quarantine.marked).toEqual([]);
   });
 
   it('lets a window name an attachment only by its event and id', (): void => {

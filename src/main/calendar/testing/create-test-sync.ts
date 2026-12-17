@@ -15,18 +15,22 @@ import { ScriptedHttpClient } from './scripted-http-client';
  * A sync over a test bed's stores, with the providers a test chooses and no subscriptions.
  * @param bed The test bed.
  * @param providers The providers, by kind of account.
+ * @param scheduler What runs the sync's timers, for a test to run them.
  * @returns Returns the sync.
  */
 export function createTestSync(
   bed: CalendarTestBed,
   providers: ReadonlyMap<AccountProvider, CalendarProvider>,
+  scheduler: ManualScheduler = new ManualScheduler(),
 ): CalendarSync {
   return new CalendarSync({
     calendars: bed.calendars,
     events: bed.events,
     outbox: bed.outbox,
     unsent: bed.unsent,
+    files: bed.files,
     fetchedRanges: new FetchedRangeStore(bed.database),
+    categories: bed.categories,
     notices: bed.notices,
     accounts: bed.accounts,
     providers,
@@ -36,7 +40,7 @@ export function createTestSync(
     ),
     ids: bed.ids,
     clock: bed.clock,
-    scheduler: new ManualScheduler(),
+    scheduler,
     random: (): number => 0.5,
     logger: quietLogger(),
     changed: (reason: string): void => {

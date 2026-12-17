@@ -29,7 +29,7 @@ export class FetchHttpClient extends HttpClient {
       response = await fetch(request.url, {
         method: request.method,
         headers: request.headers,
-        body: request.body ?? null,
+        body: request.bytes ?? request.body ?? null,
         redirect: 'manual',
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeout)]),
       });

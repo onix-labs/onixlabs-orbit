@@ -36,6 +36,13 @@
   display: block;
 }
 
+.accounts__permission {
+  display: block;
+  margin-top: var(--pebble-space-1);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
 .accounts__actions,
 .accounts__add,
 .accounts__save {

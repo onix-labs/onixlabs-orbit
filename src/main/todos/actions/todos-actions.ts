@@ -23,6 +23,7 @@ import type { CompleteTodoActionInput } from './complete-todo-action-input';
 import type { CreateTodoActionInput } from './create-todo-action-input';
 import type { DueTodosActionInput } from './due-todos-action-input';
 import type { NoActionInput } from './no-action-input';
+import type { ReadTodoOutput } from './read-todo-output';
 import { selectDueTodos } from './select-due-todos';
 import { todoIdTextSchema } from './todo-id-text-schema';
 import { todoListIdTextSchema } from './todo-list-id-text-schema';
@@ -55,7 +56,7 @@ const queryInput: ZodType<TodoQuery> = z.strictObject({
     .enum(SmartListKind)
     .optional()
     .describe(
-      'today (overdue included), overdue, upcoming, flagged, anytime (no due day, or not started yet), completed or all (open).',
+      'today (overdue included), overdue, tomorrow, upcoming (tomorrow included), flagged, anytime (no due day, or not started yet), completed or all (open).',
     ),
   search: z.string().max(200).optional().describe('Words that must all appear in the title, notes, tags or steps.'),
   tag: todoTagSchema.optional(),
@@ -127,6 +128,16 @@ export class TodosActions {
       run: async (query: TodoQuery): Promise<ReadonlyArray<Todo>> =>
         (await this.todos.listTodos(query)).slice(0, listLimit),
     });
+    registry.register<TodoRequest, ReadTodoOutput>({
+      name: 'todos.read-todo',
+      part: OrbitPartName.Todos,
+      title: 'Read to-do',
+      description:
+        'Reads one to-do in full: its title, list, notes, due day and time, reminder, repeat, priority, flag, tags, steps and source.',
+      effect: ActionEffect.Read,
+      input: todoInput,
+      run: async (input: TodoRequest): Promise<ReadTodoOutput> => this.readTodo(input),
+    });
     registry.register<DueTodosActionInput, ReadonlyArray<Todo>>({
       name: 'todos.list-due-todos',
       part: OrbitPartName.Todos,
@@ -181,6 +192,12 @@ export class TodosActions {
         return input;
       },
     });
+  }
+
+  private async readTodo(input: TodoRequest): Promise<ReadTodoOutput> {
+    const todo: Todo = await this.todos.getTodo(input.todoId);
+    const lists: ReadonlyArray<TodoList> = await this.todos.lists();
+    return { ...todo, listName: lists.find((list: TodoList): boolean => list.id === todo.listId)?.name ?? '' };
   }
 
   private async firstListId(): Promise<TodoListId> {

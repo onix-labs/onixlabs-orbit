@@ -1,0 +1,25 @@
+:host {
+  display: block;
+}
+
+.auto-reply__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+}
+
+.auto-reply__times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pebble-space-3);
+}
+
+.auto-reply__muted {
+  margin: 0;
+  color: var(--pebble-text-muted);
+}
+
+.auto-reply__failure {
+  margin: 0;
+  color: var(--pebble-danger);
+}

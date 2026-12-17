@@ -22,7 +22,7 @@ export function keepsCategories(source: CalendarSourceKind | undefined): boolean
 
 /**
  * The colours an event of a kind of calendar can be given. Outlook colours an event only through
- * its categories, whose colours Orbit can't read without more access, so it offers none.
+ * its categories (offered with their colours from the account's list), so it offers none.
  * @param source The calendar's kind.
  * @returns Returns the colours; none hides the choice.
  */

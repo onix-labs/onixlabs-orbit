@@ -3,6 +3,7 @@ import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { DialogRef } from '@angular/cdk/dialog';
+import type { ComponentType } from '@angular/cdk/overlay';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -49,6 +50,10 @@ import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
 import { MailServerDialog } from '../mail-server-dialog/mail-server-dialog';
 import type { MailServerDialogData } from '../mail-server-dialog/mail-server-dialog-data';
 import { SignatureDialog } from '../signature-dialog/signature-dialog';
+import { AutoReplyDialog } from '../auto-reply-dialog/auto-reply-dialog';
+import type { MailboxDialogData } from '../auto-reply-dialog/mailbox-dialog-data';
+import { MailboxDialogResult } from '../auto-reply-dialog/mailbox-dialog-result';
+import { MailRulesDialog } from '../mail-rules-dialog/mail-rules-dialog';
 import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
 import { MailStorageSettingsPanel } from '../mail-storage-settings/mail-storage-settings-panel';
 import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
@@ -217,6 +222,35 @@ export class AccountsSettings implements OnInit {
     return account.capabilities.includes(AccountCapability.Mail);
   }
 
+  /** Outlook, Gmail and the pretend inbox keep out-of-office replies and rules Orbit can reach. */
+  protected hasMailboxSettings(account: ConnectedAccount): boolean {
+    return (
+      this.hasMail(account) &&
+      (account.provider === AccountProvider.Microsoft ||
+        account.provider === AccountProvider.Google ||
+        account.provider === AccountProvider.Pretend)
+    );
+  }
+
+  protected newPermissionText(account: ConnectedAccount): string {
+    return account.provider === AccountProvider.Google
+      ? 'Reconnect to change out-of-office replies and Gmail filters from Orbit. Mail and calendars work as they are.'
+      : 'Reconnect to show Outlook category colours, and to use out-of-office replies and rules. Mail and calendars work as they are.';
+  }
+
+  protected async editAutoReply(account: ConnectedAccount): Promise<void> {
+    await this.openMailboxDialog(
+      account,
+      AutoReplyDialog,
+      `Out of office for ${account.email}`,
+      'Out-of-office reply saved',
+    );
+  }
+
+  protected async editRules(account: ConnectedAccount): Promise<void> {
+    await this.openMailboxDialog(account, MailRulesDialog, `Rules for ${account.email}`, undefined);
+  }
+
   /** Sets the signature the account's new messages end with. */
   protected async editSignature(account: ConnectedAccount): Promise<void> {
     let signatures: ReadonlyArray<MailSignature>;
@@ -287,6 +321,31 @@ export class AccountsSettings implements OnInit {
 
   protected async openGoogleConsole(): Promise<void> {
     await this.bridge.app.openExternal({ url: googleCredentials });
+  }
+
+  // The out-of-office and rules windows close asking to reconnect when the account lacks the
+  // permission they need; that is the same sign-in as "Sign in" for a lapsed account.
+  private async openMailboxDialog<TDialog>(
+    account: ConnectedAccount,
+    component: ComponentType<TDialog>,
+    label: string,
+    savedMessage: string | undefined,
+  ): Promise<void> {
+    const ref: DialogRef<MailboxDialogResult, TDialog> = this.dialogs.open<
+      MailboxDialogResult,
+      MailboxDialogData,
+      TDialog
+    >(component, {
+      data: { accountId: account.id, email: account.email, provider: account.provider },
+      label,
+      width: '40rem',
+    });
+    const result: MailboxDialogResult | undefined = await firstValueFrom(ref.closed);
+    if (result === MailboxDialogResult.Reconnect) {
+      await this.reconnect(account);
+    } else if (result === MailboxDialogResult.Saved && savedMessage !== undefined) {
+      this.toasts.show(savedMessage, Intent.Success);
+    }
   }
 
   private async askForMailServer(data: MailServerDialogData): Promise<void> {

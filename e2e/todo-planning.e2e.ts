@@ -3,7 +3,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { OrbitApp } from './orbit-app';
 
 // Planning to-dos: the Overdue list and Today's overdue group, tags in the sidebar, start dates and
-// Anytime, month-pattern repeats with an end, and dragging a to-do onto the sidebar.
+// Anytime, month-pattern repeats with an end, and dragging a to-do onto the sidebar (a list, Today
+// or Tomorrow).
 
 async function openList(window: Page, name: string): Promise<void> {
   await window.getByTestId('part-todos').click();
@@ -48,6 +49,12 @@ async function setDue(window: Page, title: string, date: string): Promise<void> 
 
 /** Drags a row by small steps, as a person would, so the drag starts and passes over the target. */
 async function drag(window: Page, from: Locator, to: Locator): Promise<void> {
+  await dragOver(window, from, to);
+  await window.mouse.up();
+}
+
+/** Drags a row over the target and holds it there, not yet dropped. */
+async function dragOver(window: Page, from: Locator, to: Locator): Promise<void> {
   const start: Box | null = await from.boundingBox();
   const end: Box | null = await to.boundingBox();
   if (start === null || end === null) {
@@ -58,7 +65,6 @@ async function drag(window: Page, from: Locator, to: Locator): Promise<void> {
   await window.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2 + 10, { steps: 5 });
   await window.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 20 });
   await window.mouse.move(end.x + end.width / 2 + 2, end.y + end.height / 2, { steps: 2 });
-  await window.mouse.up();
 }
 
 test('groups overdue to-dos at the top of Today, and lists them in Overdue', async (): Promise<void> => {
@@ -186,6 +192,44 @@ test('drags a to-do onto another list, and onto Today to make it due today', asy
 
     await openList(orbit.window, 'Garden');
     await expect(orbit.window.getByTestId('todo-Mow the lawn')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});
+
+test('drags a to-do onto Tomorrow, lit up while over it, bringing a later start date back', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openList(orbit.window, 'To-dos');
+    await quickAdd(orbit.window, 'Book the vet');
+    await orbit.window.getByTestId('open-Book the vet').click();
+    await orbit.window.getByTestId('detail-due-date').locator('input').fill(localDate(9));
+    await orbit.window.getByTestId('detail-start-date').locator('input').fill(localDate(6));
+    await orbit.window.keyboard.press('Escape');
+
+    const tomorrow: Locator = orbit.window.locator('li', { has: orbit.window.getByTestId('smart-tomorrow') });
+    await dragOver(
+      orbit.window,
+      orbit.window.getByTestId('todo-Book the vet'),
+      orbit.window.getByTestId('smart-tomorrow'),
+    );
+    await expect(tomorrow).toHaveClass(/sidebar__drop--aimed/);
+    await orbit.window.mouse.up();
+    await expect(tomorrow).not.toHaveClass(/sidebar__drop--aimed/);
+    await expect(orbit.window.getByTestId('todo-Book the vet')).toContainText('Tomorrow');
+
+    await orbit.window.getByTestId('open-Book the vet').click();
+    await expect(orbit.window.getByTestId('detail-start-date').locator('input')).toHaveValue(localDate(1));
+    await orbit.window.keyboard.press('Escape');
+
+    await orbit.window.getByTestId('smart-tomorrow').click();
+    await expect(orbit.window.getByTestId('todo-heading')).toHaveText('Tomorrow');
+    await expect(orbit.window.getByTestId('todo-Book the vet')).toBeVisible();
+
+    await drag(orbit.window, orbit.window.getByTestId('todo-Book the vet'), orbit.window.getByTestId('smart-today'));
+    await expect(orbit.window.getByTestId('todo-Book the vet')).toHaveCount(0);
+    await orbit.window.getByTestId('smart-today').click();
+    await expect(orbit.window.getByTestId('todo-Book the vet')).toContainText('Today');
   } finally {
     await orbit.dispose();
   }

@@ -24,6 +24,13 @@
   list-style: none;
 }
 
+// The entry a dragged to-do is over lights up, as a bookmark folder does under a dragged bookmark.
+.sidebar__drop--aimed {
+  border-radius: var(--pebble-radius-md);
+  corner-shape: var(--pebble-corner-shape);
+  background: color-mix(in srgb, var(--pebble-heading) 14%, transparent);
+}
+
 .sidebar__heading {
   @include pebble.label;
 

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import type { SaveAttachmentResult } from '@shared/calendar/files/save-attachment-result';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import { EventAttachmentRisk } from '@shared/calendar/models/event-attachment-risk';
@@ -10,6 +11,8 @@ import { AttachmentRisk } from '../../files/attachment-risk';
 import type { AttachmentViewer } from '../../files/attachment-viewer';
 import type { FileOpener } from '../../files/file-opener';
 import { riskOfAttachment } from '../../files/risk-of-attachment';
+import type { SaveLocationPicker } from '../../mail/attachments/save-location-picker';
+import { safeFileName } from '../../mail/attachments/safe-file-name';
 import type { FileQuarantine } from '../../security/file-quarantine';
 import type { AttachmentSource } from './attachment-source';
 
@@ -88,5 +91,45 @@ export class EventAttachmentOpener {
       await this.opener.open(path);
     }
     return found === undefined ? { isOpened: true } : { isOpened: true, risk: EventAttachmentRisk.Mismatch };
+  }
+
+  /**
+   * Saves a copy where the user chooses (starting in Downloads), marked as from the internet as a
+   * download is, so the system checks it before anything in it runs. Nothing is opened.
+   * @param eventId The event.
+   * @param attachmentId The file.
+   * @param picker Asks the user where.
+   * @param senderId The window that asked, to show the save dialog over it.
+   * @returns Returns whether it was saved; not when the user cancelled or it is too large.
+   */
+  public async saveCopy(
+    eventId: CalendarEventId,
+    attachmentId: string,
+    picker: SaveLocationPicker,
+    senderId: number,
+  ): Promise<SaveAttachmentResult> {
+    const attachment: EventAttachment | undefined = (await this.source.listAttachments(eventId)).find(
+      (item: EventAttachment): boolean => item.id === attachmentId,
+    );
+    if (attachment === undefined || attachment.url !== undefined) {
+      throw new Error('That attachment can’t be saved here.');
+    }
+    if (attachment.size > largestAttachment) {
+      return { isSaved: false, isTooLarge: true };
+    }
+    const path: string | undefined = await picker.pick(safeFileName(attachment.name), senderId);
+    if (path === undefined) {
+      return { isSaved: false };
+    }
+    const bytes: Uint8Array | undefined = await this.source.fetchAttachment(eventId, attachmentId);
+    if (bytes === undefined) {
+      throw new Error('That attachment could not be fetched.');
+    }
+    if (bytes.byteLength > largestAttachment) {
+      return { isSaved: false, isTooLarge: true };
+    }
+    await this.write(path, bytes);
+    await this.quarantine.mark(path);
+    return { isSaved: true };
   }
 }

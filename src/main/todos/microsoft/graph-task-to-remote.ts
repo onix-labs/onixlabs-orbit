@@ -20,8 +20,8 @@ const places: ReadonlyMap<string, number> = new Map<string, number>([
 ]);
 
 /**
- * Reads a Microsoft To Do task in Orbit's terms. To Do's "Important" star is Orbit's flag; its due
- * days carry no time, so a time set in Orbit stays Orbit's.
+ * Reads a Microsoft To Do task in Orbit's terms. To Do's "Important" star is Orbit's high priority
+ * ("normal" and "low" are both not high); its due days carry no time, so a time set in Orbit stays Orbit's.
  * @param task The task, as Graph sent it (in UTC, which the transport asks for).
  * @param localZone The user's time zone, which To Do set the due day's midnight in.
  * @param steps Its checklist items, which Graph serves apart from the task.
@@ -42,7 +42,7 @@ export function graphTaskToRemote(
     due: toDue(task.dueDateTime, localZone),
     reminderAt: task.isReminderOn === true ? toInstant(task.reminderDateTime) : undefined,
     repeat: toRepeat(task.recurrence),
-    isFlagged: task.importance === 'high',
+    isHighPriority: task.importance?.toLowerCase() === 'high',
     completedAt: isCompleted ? (toInstant(task.completedDateTime) ?? updatedAt) : undefined,
     tags: (task.categories ?? []).map((name: string): string => name.trim().replace(/[\s#,]+/g, '-')).filter(Boolean),
     steps: steps.map((step: GraphChecklistItem): RemoteTodoStep => ({

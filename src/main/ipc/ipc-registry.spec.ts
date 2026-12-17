@@ -111,6 +111,38 @@ describe('IpcRegistry', (): void => {
     expect(result).toEqual({ ok: false, code: IpcErrorCode.Failed, message: 'The request failed.' });
   });
 
+  it('waits for the requests being answered, and for those that arrive meanwhile', async (): Promise<void> => {
+    const finishers: Array<() => void> = [];
+    registry.handle(
+      getSettingsContract,
+      async (): Promise<OrbitSettings> =>
+        new Promise<OrbitSettings>((resolve: (settings: OrbitSettings) => void): void => {
+          finishers.push((): void => {
+            resolve(defaultSettings);
+          });
+        }),
+    );
+    void port.invoke(getSettingsContract.channel, appWindow, undefined);
+    let isSettled: boolean = false;
+    const settling: Promise<void> = registry.settled().then((): void => {
+      isSettled = true;
+    });
+    // A second request comes in (a window's last save as it closes) before the first is answered.
+    void port.invoke(getSettingsContract.channel, appWindow, undefined);
+    finishers[0]?.();
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
+    expect(isSettled).toBe(false);
+    finishers[1]?.();
+    await settling;
+    expect(isSettled).toBe(true);
+  });
+
+  it('is settled at once when nothing is being answered', async (): Promise<void> => {
+    await expect(registry.settled()).resolves.toBeUndefined();
+  });
+
   it('refuses to register a channel twice', (): void => {
     registry.handle(getSettingsContract, async (): Promise<OrbitSettings> => Promise.resolve(defaultSettings));
     expect((): void => {

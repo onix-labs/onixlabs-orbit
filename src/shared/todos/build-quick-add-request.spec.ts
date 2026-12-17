@@ -34,9 +34,12 @@ describe('buildQuickAddRequest', (): void => {
     expect(buildQuickAddRequest('Slides /work', now, lists, { listId: lists[0]?.id })?.listId).toBe(lists[1]?.id);
   });
 
-  it('makes a line typed in Today due today, and one in Flagged flagged', (): void => {
+  it('makes a line typed in Today due today, one in Tomorrow due tomorrow, and one in Flagged flagged', (): void => {
     expect(buildQuickAddRequest('Water plants', now, lists, { smartList: SmartListKind.Today })?.todo.due).toEqual({
       date: '2026-11-20',
+    });
+    expect(buildQuickAddRequest('Post parcel', now, lists, { smartList: SmartListKind.Tomorrow })?.todo.due).toEqual({
+      date: '2026-11-21',
     });
     expect(buildQuickAddRequest('Taxes', now, lists, { smartList: SmartListKind.Flagged })?.todo.isFlagged).toBe(true);
   });

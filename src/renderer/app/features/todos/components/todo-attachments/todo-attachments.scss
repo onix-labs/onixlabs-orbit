@@ -1,0 +1,72 @@
+@use 'pebble/mixins' as pebble;
+
+:host {
+  display: block;
+  border-radius: var(--pebble-radius-md);
+}
+
+:host(.is-dropping) {
+  background: var(--pebble-surface-alt);
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.files__legend {
+  @include pebble.label;
+
+  margin-bottom: var(--pebble-space-2);
+  padding: 0;
+}
+
+.files__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.files__item {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  min-width: 0;
+}
+
+.files__open {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.files__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.files__size,
+.files__hint {
+  font-size: var(--pebble-text-xs);
+  color: var(--pebble-text-muted);
+  white-space: nowrap;
+}
+
+.files__hint {
+  white-space: normal;
+}
+
+.files__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}

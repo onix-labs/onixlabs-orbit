@@ -114,6 +114,18 @@ describe('MonthGrid drags', (): void => {
     return new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true, button: 0 });
   }
 
+  it('draws an event in its Outlook category’s colour, and others in their calendar’s', async (): Promise<void> => {
+    const chip: HTMLElement | null = hostElement(fixture).querySelector<HTMLElement>('.month-chip');
+    expect(chip?.style.getPropertyValue('--calendar-color')).toBe('');
+
+    fixture.componentRef.setInput('occurrences', [trip, { ...lunch, categoryColor: '#3e7bd6' }]);
+    await fixture.whenStable();
+
+    const tinted: HTMLElement | null = hostElement(fixture).querySelector<HTMLElement>('.month-chip');
+    expect(tinted?.style.getPropertyValue('--calendar-color')).toBe('#3e7bd6');
+    expect(tinted?.classList.contains('month-chip--blue')).toBe(true);
+  });
+
   it('draws an all-day event over several days as one bar', (): void => {
     const bars: NodeListOf<HTMLElement> = hostElement(fixture).querySelectorAll<HTMLElement>(
       '[data-testid="month-bar-event-2"]',

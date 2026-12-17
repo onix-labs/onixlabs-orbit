@@ -84,7 +84,7 @@ describe('AccountManager', (): void => {
     });
   });
 
-  function replyWithTokens(email: string): void {
+  function replyWithTokens(email: string, scope?: string): void {
     http.reply({
       method: HttpMethod.Post,
       url: /token$/,
@@ -93,6 +93,7 @@ describe('AccountManager', (): void => {
         refresh_token: 'refresh',
         expires_in: 3600,
         token_type: 'Bearer',
+        ...(scope === undefined ? {} : { scope }),
         id_token: createIdToken({ sub: '1', email, name: 'Ada Lovelace' }),
       },
     });
@@ -125,6 +126,57 @@ describe('AccountManager', (): void => {
       [],
     );
     expect(JSON.stringify(rows)).not.toContain('refresh');
+  });
+
+  it('offers a reconnect to an account that signed in before Orbit asked for mailbox settings', async (): Promise<void> => {
+    await settings.update({ microsoftClientId: '11111111-2222-3333-4444-555555555555' });
+    replyWithTokens('ada@outlook.example', 'openid https://graph.microsoft.com/Calendars.ReadWrite');
+    await manager.add(AccountProvider.Microsoft);
+
+    const listed: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+
+    expect(listed).toMatchObject({ needsSignIn: false, needsNewPermission: true });
+  });
+
+  it('stops offering the reconnect once the account granted mailbox settings', async (): Promise<void> => {
+    await settings.update({ microsoftClientId: '11111111-2222-3333-4444-555555555555' });
+    replyWithTokens('ada@outlook.example', 'openid https://graph.microsoft.com/Calendars.ReadWrite');
+    await manager.add(AccountProvider.Microsoft);
+    replyWithTokens('ada@outlook.example', 'openid https://graph.microsoft.com/MailboxSettings.ReadWrite');
+
+    await manager.reconnect(accountId('account-new'));
+
+    const listed: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+    expect(listed?.needsNewPermission).toBeUndefined();
+  });
+
+  it('offers a reconnect to a Google account without Gmail settings, and not once granted', async (): Promise<void> => {
+    await settings.update({ googleClientId: 'x.apps.googleusercontent.com', googleClientSecret: 'secret' });
+    replyWithTokens('ada@gmail.example', 'openid https://mail.google.com/');
+    await manager.add(AccountProvider.Google);
+    const before: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+    replyWithTokens(
+      'ada@gmail.example',
+      'openid https://mail.google.com/ https://www.googleapis.com/auth/gmail.settings.basic',
+    );
+
+    await manager.reconnect(accountId('account-new'));
+
+    const after: ConnectedAccount | undefined = (await manager.list()).find(
+      (account: ConnectedAccount): boolean => account.id === accountId('account-new'),
+    );
+    expect(before?.needsNewPermission).toBe(true);
+    expect(after?.needsNewPermission).toBeUndefined();
+  });
+
+  it('never offers the reconnect to the pretend account', async (): Promise<void> => {
+    expect((await manager.list())[0]?.needsNewPermission).toBeUndefined();
   });
 
   it('signs the same account in again rather than adding it twice', async (): Promise<void> => {

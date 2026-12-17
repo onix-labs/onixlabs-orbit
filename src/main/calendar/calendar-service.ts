@@ -1,4 +1,6 @@
 import type { Account } from '@shared/accounts/account';
+import type { EventAttachmentChanges } from '@shared/calendar/files/event-attachment-changes';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
@@ -11,6 +13,7 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventCategory } from '@shared/calendar/models/event-category';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
@@ -45,6 +48,9 @@ import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 
 import type { CalendarAccounts } from './calendar-accounts';
 import type { CalendarServiceDependencies } from './calendar-service-dependencies';
+import { categoryColorOf } from './categories/category-color-of';
+import { eventCategoriesOf } from './categories/event-categories-of';
+import type { StoredCategoryList } from './categories/stored-category-list';
 import type { BusyInterval } from './free-time/busy-interval';
 import { findFreeSlots } from './free-time/find-free-slots';
 import type { FindFreeTimeRequest } from './find-free-time-request';
@@ -59,6 +65,7 @@ import type { SearchHit } from './search/search-hit';
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
+import type { EventSearchMatch } from './storage/event-search-match';
 import { EventField } from './storage/event-field';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
@@ -66,6 +73,8 @@ import type { RepeatChange } from './storage/repeat-change';
 import { endedBefore } from './series/ended-before';
 import { occurrencesBefore } from './series/occurrences-before';
 import { onceRule } from './series/once-rule';
+import type { KeptSeries } from './storage/kept-series';
+import type { OutboxEntry } from './storage/outbox-entry';
 import type { UnsentRecord } from './storage/unsent-record';
 import { unsentSummary } from './storage/unsent-summary';
 import { unsentVersionOf } from './storage/unsent-version-of';
@@ -80,6 +89,10 @@ const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 const searchCandidates: number = 250;
 /** How many a search shows of those to come, and of those that have been. */
 const searchResults: number = 100;
+/** How many a search shows of those found on the accounts' servers, to come and that have been. */
+const accountResults: number = 50;
+/** How many series are kept for undoing, as many as the window's undo history holds and more. */
+const keptLimit: number = 100;
 
 function isRemote(calendar: CalendarRecord): boolean {
   return (
@@ -88,6 +101,19 @@ function isRemote(calendar: CalendarRecord): boolean {
     calendar.source === CalendarSourceKind.ICloud ||
     calendar.source === CalendarSourceKind.CalDav
   );
+}
+
+/** Whether Orbit keeps a calendar's series whole, expanding them itself: its own and CalDAV ones. */
+function keepsWholeSeries(calendar: CalendarRecord): boolean {
+  return (
+    calendar.source === CalendarSourceKind.Local ||
+    calendar.source === CalendarSourceKind.ICloud ||
+    calendar.source === CalendarSourceKind.CalDav
+  );
+}
+
+function isSeriesMaster(record: EventRecord): boolean {
+  return record.event.recurrence !== undefined && record.event.recurrenceId === undefined;
 }
 
 function sameStart(left: string | undefined, right: string | undefined): boolean {
@@ -106,6 +132,8 @@ function sameStart(left: string | undefined, right: string | undefined): boolean
  */
 export class CalendarService {
   private readonly deps: CalendarServiceDependencies;
+  /** Series kept before a change, by the id the window was given; the oldest go first. */
+  private readonly kept: Map<string, KeptSeries> = new Map<string, KeptSeries>();
 
   public constructor(dependencies: CalendarServiceDependencies) {
     this.deps = dependencies;
@@ -160,6 +188,7 @@ export class CalendarService {
   public async listCalendars(): Promise<ReadonlyArray<CalendarSummary>> {
     const records: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
     const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    const categories: ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>> = await this.categoriesByCalendar(records);
     return records.map((record: CalendarRecord): CalendarSummary => {
       let accountLabel: string = '';
       if (record.source === CalendarSourceKind.Subscribed) {
@@ -178,8 +207,33 @@ export class CalendarService {
         isReadOnly: record.isReadOnly || record.source === CalendarSourceKind.Subscribed,
         lastSyncedAt: record.lastSyncedAt,
         syncError: record.syncError,
+        categories: categories.get(record.id),
       };
     });
+  }
+
+  /**
+   * The category list of each Outlook calendar's account, with colours, by calendar. Only Outlook
+   * keeps such a list; other calendars have none.
+   */
+  private async categoriesByCalendar(
+    records: ReadonlyArray<CalendarRecord>,
+  ): Promise<ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>>> {
+    const lists: ReadonlyMap<string, StoredCategoryList> = await this.deps.categories.all();
+    const byCalendar: Map<CalendarId, ReadonlyArray<EventCategory>> = new Map<
+      CalendarId,
+      ReadonlyArray<EventCategory>
+    >();
+    for (const record of records) {
+      if (record.source !== CalendarSourceKind.Microsoft || record.accountId === undefined) {
+        continue;
+      }
+      const categories: ReadonlyArray<EventCategory> | undefined = eventCategoriesOf(lists.get(record.accountId));
+      if (categories !== undefined) {
+        byCalendar.set(record.id, categories);
+      }
+    }
+    return byCalendar;
   }
 
   /**
@@ -207,11 +261,15 @@ export class CalendarService {
       end,
     );
     const unsaved: ReadonlySet<CalendarEventId> = await this.deps.unsent.failedEventIds();
+    const categories: ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>> = await this.categoriesByCalendar(
+      calendars,
+    );
     return expandEvents(events, start, end, this.viewTimeZone()).map(
       (occurrence: ExpandedOccurrence): CalendarOccurrence => {
         const shown: CalendarOccurrence = toOccurrence(
           occurrence,
           colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+          categoryColorOf(occurrence.event.categories, categories.get(occurrence.event.calendarId)),
         );
         return unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown;
       },
@@ -237,7 +295,7 @@ export class CalendarService {
     const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
       calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
     );
-    const [matches, unsaved] = await Promise.all([
+    const [matches, unsaved, categories] = await Promise.all([
       this.deps.events.search(
         calendars.map((calendar: CalendarRecord): CalendarId => calendar.id),
         query,
@@ -245,7 +303,60 @@ export class CalendarService {
         searchCandidates,
       ),
       this.deps.unsent.failedEventIds(),
+      this.categoriesByCalendar(calendars),
     ]);
+    return this.resultOf(matches, colors, categories, unsaved, now, searchResults);
+  }
+
+  /**
+   * Places events a search found on the accounts' servers, beyond what this computer keeps, as the
+   * search of kept events places its own: each once, at its nearest date, nearest to now first.
+   * They are not kept; their ids name nothing stored.
+   * @param found The events, from `CalendarSync.searchAccounts`.
+   * @param now The moment, in milliseconds since the epoch.
+   * @returns Returns them, those in calendars switched off left out.
+   */
+  public async placeFound(found: ReadonlyArray<EventRecord>, now: number): Promise<SearchEventsResult> {
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => calendar.isVisible,
+    );
+    const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
+      calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
+    );
+    const zone: string = this.viewTimeZone();
+    const series: Map<string, Array<CalendarEvent>> = new Map<string, Array<CalendarEvent>>();
+    for (const record of found) {
+      if (!colors.has(record.event.calendarId)) {
+        continue;
+      }
+      const key: string = `${record.event.calendarId}|${record.seriesRemoteId ?? record.event.uid}`;
+      series.set(key, [...(series.get(key) ?? []), record.event]);
+    }
+    const matches: ReadonlyArray<EventSearchMatch> = [...series.values()].map(
+      (events: ReadonlyArray<CalendarEvent>): EventSearchMatch => ({
+        events,
+        earliest: Math.min(...events.map((event: CalendarEvent): number => eventTimeRange(event.start, zone))),
+        latest: undefined,
+      }),
+    );
+    return this.resultOf(
+      matches,
+      colors,
+      await this.categoriesByCalendar(calendars),
+      new Set<CalendarEventId>(),
+      now,
+      accountResults,
+    );
+  }
+
+  private resultOf(
+    matches: ReadonlyArray<EventSearchMatch>,
+    colors: ReadonlyMap<CalendarId, CalendarColor>,
+    categories: ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>>,
+    unsaved: ReadonlySet<CalendarEventId>,
+    now: number,
+    limit: number,
+  ): SearchEventsResult {
     const zone: string = this.viewTimeZone();
     const upcoming: Array<SearchHit> = [];
     const past: Array<SearchHit> = [];
@@ -257,6 +368,7 @@ export class CalendarService {
       const shown: CalendarOccurrence = toOccurrence(
         occurrence,
         colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+        categoryColorOf(occurrence.event.categories, categories.get(occurrence.event.calendarId)),
       );
       const hit: SearchHit = {
         occurrence: unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown,
@@ -267,8 +379,8 @@ export class CalendarService {
     upcoming.sort((left: SearchHit, right: SearchHit): number => left.start - right.start);
     past.sort((left: SearchHit, right: SearchHit): number => right.start - left.start);
     return {
-      upcoming: upcoming.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
-      past: past.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+      upcoming: upcoming.slice(0, limit).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+      past: past.slice(0, limit).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
     };
   }
 
@@ -293,9 +405,58 @@ export class CalendarService {
     return (await this.record(id)).event;
   }
 
+  /**
+   * Creates or changes an event, then queues the files added to it or removed from it in the event
+   * window, so they are sent after the event (a new one is on the account by then).
+   */
   public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent> {
     const calendar: CalendarRecord = await this.calendar(request.draft.calendarId);
     this.writable(calendar);
+    const changes: EventAttachmentChanges | undefined = request.attachments;
+    if (changes === undefined || (changes.add.length === 0 && changes.remove.length === 0)) {
+      return this.saveEventOnly(calendar, request);
+    }
+    await this.checkFileChanges(calendar, request);
+    const files: ReadonlyArray<StagedEventFile> = this.deps.files.claim(changes.add);
+    const saved: CalendarEvent = await this.saveEventOnly(calendar, request);
+    const scope: EditScope = request.eventId === undefined ? EditScope.Series : request.scope;
+    for (const attachment of changes.remove) {
+      await this.deps.outbox.add(calendar.id, saved.id, OutboxOperation.RemoveAttachment, {
+        scope,
+        removal: { id: attachment.id, name: attachment.name, size: attachment.size },
+      });
+    }
+    for (const file of files) {
+      await this.deps.outbox.add(calendar.id, saved.id, OutboxOperation.AddAttachment, { scope, file });
+    }
+    this.deps.requestSync();
+    return saved;
+  }
+
+  /**
+   * Files go only on Outlook events Orbit may change, and on an occurrence of a series only with
+   * "all events": Outlook keeps a series' files on the series.
+   */
+  private async checkFileChanges(calendar: CalendarRecord, request: SaveEventRequest): Promise<void> {
+    if (calendar.source !== CalendarSourceKind.Microsoft) {
+      throw new CalendarStoreError('Only Outlook events take files from Orbit.');
+    }
+    if (request.eventId === undefined) {
+      return;
+    }
+    const existing: EventRecord = await this.record(request.eventId);
+    if (existing.event.isInvitation) {
+      throw new CalendarStoreError('Only the organiser can change an invitation’s files.');
+    }
+    if (existing.event.calendarId !== calendar.id) {
+      throw new CalendarStoreError('Move the event first, then change its files.');
+    }
+    if (existing.event.isSeriesInstance && request.scope !== EditScope.Series) {
+      throw new CalendarStoreError('In Outlook, files go on the whole series. Choose All events to change them.');
+    }
+  }
+
+  private async saveEventOnly(calendar: CalendarRecord, request: SaveEventRequest): Promise<CalendarEvent> {
     if (request.eventId === undefined) {
       return this.create(calendar, request.draft, this.deps.ids.uid(), [], request.notifyAttendees);
     }
@@ -407,6 +568,109 @@ export class CalendarService {
         scope: event.isSeriesInstance ? request.scope : EditScope.Series,
         notifyAttendees: request.notifyAttendees,
       });
+      this.deps.requestSync();
+    }
+    this.deps.changed('event');
+  }
+
+  /**
+   * Keeps the series an event belongs to as it is now, so that the change about to be made to it
+   * can be undone exactly, its deleted dates and changed occurrences included.
+   * @param eventId The series, or one of its changed occurrences.
+   * @returns Returns what names what was kept, or `undefined` when Orbit can't put the event back
+   * whole: it isn't on a calendar whose series Orbit keeps (Outlook and Google keep their own), or
+   * the calendar is read-only.
+   */
+  public async keepSeries(eventId: CalendarEventId): Promise<string | undefined> {
+    const existing: EventRecord = await this.record(eventId);
+    const calendar: CalendarRecord = await this.calendar(existing.event.calendarId);
+    if (
+      !keepsWholeSeries(calendar) ||
+      calendar.isReadOnly ||
+      existing.event.isSeriesInstance ||
+      existing.event.isInvitation
+    ) {
+      return undefined;
+    }
+    const keptId: string = this.deps.ids.uid();
+    this.kept.set(keptId, {
+      calendarId: calendar.id,
+      uid: existing.event.uid,
+      records: await this.deps.events.series(calendar.id, existing.event.uid),
+    });
+    for (const id of [...this.kept.keys()].slice(0, Math.max(0, this.kept.size - keptLimit))) {
+      this.kept.delete(id);
+    }
+    return keptId;
+  }
+
+  /**
+   * Puts a kept series back as it was, under the ids it had, and sends it to the account whole (a
+   * CalDAV series is one object, so the server's copy becomes exactly what it was). A series the
+   * change deleted is made again; one deleted while the deletion is still waiting to be sent is
+   * simply not deleted.
+   * @param keptId What {@link keepSeries} answered.
+   * @param madeEventId The event the change made, deleted unless it is part of the series: the
+   * series split off by "this and following", or the one moved to another calendar.
+   */
+  public async restoreSeries(keptId: string, madeEventId?: CalendarEventId): Promise<void> {
+    const kept: KeptSeries | undefined = this.kept.get(keptId);
+    if (kept === undefined) {
+      throw new CalendarStoreError('This change can no longer be undone.');
+    }
+    const calendar: CalendarRecord = await this.calendar(kept.calendarId);
+    this.writable(calendar);
+    const ids: ReadonlySet<CalendarEventId> = new Set<CalendarEventId>(
+      kept.records.map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    const isOfSeries: (record: EventRecord) => boolean = (record: EventRecord): boolean =>
+      record.event.uid === kept.uid && record.event.calendarId === kept.calendarId;
+    const others: ReadonlyArray<EventRecord | undefined> = await Promise.all(
+      [...ids].map(async (id: CalendarEventId): Promise<EventRecord | undefined> => this.deps.events.get(id)),
+    );
+    const made: EventRecord | undefined =
+      madeEventId === undefined || ids.has(madeEventId) ? undefined : await this.deps.events.get(madeEventId);
+    // Everything is checked before anything changes, so a refused undo leaves the calendar alone.
+    if (
+      others.some((record: EventRecord | undefined): boolean => record !== undefined && !isOfSeries(record)) ||
+      (madeEventId !== undefined && !ids.has(madeEventId) && made === undefined)
+    ) {
+      throw new CalendarStoreError('This change can no longer be undone: the event has changed since.');
+    }
+    if (made !== undefined && !isOfSeries(made)) {
+      await this.deleteEvent({ eventId: made.event.id, scope: EditScope.Series });
+    }
+    const current: ReadonlyArray<EventRecord> = await this.deps.events.series(calendar.id, kept.uid);
+    const remote: boolean = isRemote(calendar);
+    // A series and its changed occurrences are one object on a CalDAV server, with one address.
+    const anchor: EventRecord | undefined =
+      current.find((record: EventRecord): boolean => record.remoteId !== undefined) ?? current[0];
+    let where: Pick<EventRecord, 'remoteId' | 'etag' | 'rawIcs'> | undefined = anchor;
+    if (anchor === undefined && remote) {
+      where = await this.takeBackDeletion(calendar, ids);
+    }
+    const restored: ReadonlyArray<EventRecord> = kept.records.map((record: EventRecord): EventRecord => ({
+      ...record,
+      event: { ...record.event, updatedAt: this.now() },
+      remoteId: where?.remoteId,
+      etag: where?.etag,
+      rawIcs: where?.rawIcs ?? record.rawIcs,
+      syncState: remote ? SyncState.Pending : SyncState.Synced,
+    }));
+    await this.deps.events.saveAll(
+      restored,
+      current
+        .filter((record: EventRecord): boolean => !ids.has(record.event.id))
+        .map((record: EventRecord): CalendarEventId => record.event.id),
+    );
+    const target: EventRecord | undefined = restored.find(isSeriesMaster) ?? restored[0];
+    if (remote && target !== undefined) {
+      await this.deps.outbox.add(
+        calendar.id,
+        target.event.id,
+        where === undefined ? OutboxOperation.Create : OutboxOperation.Update,
+        { scope: EditScope.Series },
+      );
       this.deps.requestSync();
     }
     this.deps.changed('event');
@@ -1134,6 +1398,27 @@ export class CalendarService {
     }
     this.deps.changed('event');
     return override;
+  }
+
+  /**
+   * Takes back the deletion of a series that is still waiting to be sent: the server never lost
+   * it, so it is written back where it is rather than made again.
+   * @returns Returns where the server keeps it, or `undefined` when the deletion was sent already.
+   */
+  private async takeBackDeletion(
+    calendar: CalendarRecord,
+    ids: ReadonlySet<CalendarEventId>,
+  ): Promise<Pick<EventRecord, 'remoteId' | 'etag'> | undefined> {
+    const waiting: ReadonlyArray<OutboxEntry> = (await this.deps.outbox.forCalendar(calendar.id)).filter(
+      (entry: OutboxEntry): boolean =>
+        entry.operation === OutboxOperation.Delete && ids.has(entry.eventId) && entry.payload.remoteId !== undefined,
+    );
+    const deletion: OutboxEntry | undefined = waiting[0];
+    if (deletion === undefined) {
+      return undefined;
+    }
+    await Promise.all(waiting.map(async (entry: OutboxEntry): Promise<void> => this.deps.outbox.remove(entry.id)));
+    return { remoteId: deletion.payload.remoteId, etag: deletion.payload.etag };
   }
 
   private async discardUnsent(record: UnsentRecord, current: EventRecord | undefined): Promise<void> {

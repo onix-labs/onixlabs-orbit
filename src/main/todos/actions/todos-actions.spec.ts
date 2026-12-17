@@ -31,11 +31,12 @@ describe('TodosActions', (): void => {
     new TodosActions(bed.service).register(registry);
   });
 
-  it('registers the seven actions with honest effects and JSON Schemas', (): void => {
+  it('registers the eight actions with honest effects and JSON Schemas', (): void => {
     const summaries: ReadonlyArray<ActionSummary> = registry.list(OrbitPartName.Todos);
     expect(summaries.map((summary: ActionSummary): [string, ActionEffect] => [summary.name, summary.effect])).toEqual([
       ['todos.list-lists', ActionEffect.Read],
       ['todos.list-todos', ActionEffect.Read],
+      ['todos.read-todo', ActionEffect.Read],
       ['todos.list-due-todos', ActionEffect.Read],
       ['todos.create-todo', ActionEffect.Change],
       ['todos.update-todo', ActionEffect.Change],
@@ -90,6 +91,20 @@ describe('TodosActions', (): void => {
     const due: unknown = await action('todos.list-due-todos').invoke({ from: '2026-12-14', to: '2026-12-20' });
 
     expect(due).toEqual([waiting]);
+  });
+
+  it('reads one to-do in full, with the name of its list', async (): Promise<void> => {
+    const todo: Todo = await bed.service.createTodo(list.id, {
+      title: 'Plan the trip',
+      notes: 'Ask about trains',
+      due: { date: '2026-12-18' },
+      steps: [{ title: 'Book hotel', isCompleted: false }],
+    });
+
+    const read: unknown = await action('todos.read-todo').invoke({ todoId: todo.id });
+
+    expect(read).toEqual({ ...todo, listName: 'Inbox' });
+    expect(read).toMatchObject({ notes: 'Ask about trains', steps: [{ title: 'Book hotel', isCompleted: false }] });
   });
 
   it('refuses a due span that runs backwards or is too long', async (): Promise<void> => {

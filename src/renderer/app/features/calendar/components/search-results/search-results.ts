@@ -39,6 +39,10 @@ export class SearchResults {
   public readonly isSearching: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
     transform: booleanAttribute,
   });
+  /** True while the accounts' servers are asked for events beyond those kept on this computer. */
+  public readonly isSearchingAccounts: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
+    transform: booleanAttribute,
+  });
   public readonly error: InputSignal<string | undefined> = input<string | undefined>(undefined);
   public readonly open: OutputEmitterRef<CalendarOccurrence> = output<CalendarOccurrence>();
 

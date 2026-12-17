@@ -15,4 +15,5 @@ export const connectedAccountSchema: ZodType<ConnectedAccount> = z.object({
   displayName: z.string().max(256),
   capabilities: z.array(z.enum(AccountCapability)),
   needsSignIn: z.boolean(),
+  needsNewPermission: z.boolean().optional(),
 });

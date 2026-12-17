@@ -18,6 +18,7 @@ const paths: Readonly<Record<MenuCommand, string>> = {
   [MenuCommand.TodaysNote]: 'notes',
   // The window shows the panel itself; with no window open, the assistant's page opens instead.
   [MenuCommand.ToggleAssistantPanel]: 'assistant',
+  [MenuCommand.ShowBackgroundBudget]: 'assistant/usage',
 };
 
 /**

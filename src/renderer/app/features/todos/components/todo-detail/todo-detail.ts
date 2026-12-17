@@ -58,11 +58,12 @@ import { RepeatEndChoice } from '../../../../shared/ui/repeat-builder/repeat-end
 import { repeatBuilderOf } from '../../utils/repeat-builder-of';
 import { repeatRuleOfBuilder } from '../../utils/repeat-rule-of-builder';
 import { describeSource } from '../../utils/describe-source';
+import { TodoAttachments } from '../todo-attachments/todo-attachments';
 import type { TodoDetailControls } from './todo-detail-controls';
 
 /**
  * Everything about the open to-do: title, notes, due day and time (in a time zone), start day, reminder,
- * repeat (with the repeat builder events use), priority, flag, list, tags and steps. Text fields save shortly after typing stops;
+ * repeat (with the repeat builder events use), priority, flag, list, tags, steps and files. Text fields save shortly after typing stops;
  * choices save at once.
  */
 @Component({
@@ -80,6 +81,7 @@ import type { TodoDetailControls } from './todo-detail-controls';
     TextArea,
     TextField,
     RepeatBuilder,
+    TodoAttachments,
   ],
   templateUrl: './todo-detail.html',
   styleUrl: './todo-detail.scss',

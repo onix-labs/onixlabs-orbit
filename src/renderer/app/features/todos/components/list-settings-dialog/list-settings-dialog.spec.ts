@@ -74,7 +74,7 @@ describe('ListSettingsDialog', (): void => {
     expect(inOverlay('link-status').textContent).toContain('Microsoft To Do');
     expect(inOverlay('link-status').textContent).toContain('Last synced');
     expect(inOverlay('link-waiting').textContent).toContain('Nothing is waiting');
-    expect(inOverlay('link-limits').textContent).toContain('Priority');
+    expect(inOverlay('link-limits').textContent).toContain('Important star is Orbit’s high priority');
     const options: ReadonlyArray<string> = [...inOverlay('link-service').querySelectorAll('option')].map(
       (option: HTMLOptionElement): string => option.textContent.trim(),
     );

@@ -16,7 +16,7 @@ describe('ModelPriceBook', (): void => {
 
   it('says where each price comes from, and when one is not known', async (): Promise<void> => {
     const prices: ReadonlyArray<ModelPriceInfo> = await bed.prices.describe(
-      ['claude-opus-5-5', 'grok-4.7', 'llama3.2:3b'],
+      ['claude-opus-5-5', 'grok-unlisted', 'llama3.2:3b'],
       new Set<string>(['llama3.2:3b']),
     );
 
@@ -26,10 +26,10 @@ describe('ModelPriceBook', (): void => {
         inputPerMillion: 4,
         outputPerMillion: 20,
         source: ModelPriceSource.Listed,
-        checkedOn: '2026-11',
+        checkedOn: '2026-12',
       },
       {
-        model: 'grok-4.7',
+        model: 'grok-unlisted',
         inputPerMillion: undefined,
         outputPerMillion: undefined,
         source: ModelPriceSource.Unknown,
@@ -56,11 +56,11 @@ describe('ModelPriceBook', (): void => {
   });
 
   it('estimates usage of an unlisted model at the price the user entered', async (): Promise<void> => {
-    await bed.prices.set({ model: 'grok-4.7', inputPerMillion: 3, outputPerMillion: 15 });
+    await bed.prices.set({ model: 'grok-unlisted', inputPerMillion: 3, outputPerMillion: 15 });
 
     await bed.usage.record({
       provider: AiPreset.Xai,
-      model: 'grok-4.7',
+      model: 'grok-unlisted',
       agent: OrbitPartName.Mail,
       usage: { inputTokens: 1_000_000, outputTokens: 0, cost: undefined },
       isBackground: false,

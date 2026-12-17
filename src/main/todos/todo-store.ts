@@ -49,7 +49,15 @@ const recordChangeSql: string = `INSERT INTO todo_changes (list_id, todo_id, rem
  * no longer understands fall back to safe defaults rather than breaking the list.
  */
 export class TodoStore {
-  public constructor(private readonly database: Database) {}
+  /**
+   * @param database Orbit's database.
+   * @param filesReleased Told after a deletion took files off to-dos, so the attachment store can
+   * delete those nothing else refers to.
+   */
+  public constructor(
+    private readonly database: Database,
+    private readonly filesReleased: () => void = (): void => undefined,
+  ) {}
 
   public async listLists(): Promise<ReadonlyArray<TodoList>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
@@ -82,14 +90,26 @@ export class TodoStore {
   }
 
   public async deleteList(listId: TodoListId): Promise<void> {
-    await this.database.transaction(
-      ['todo_changes', 'todo_remote_items', 'todo_list_links', 'todos', 'todo_sections']
-        .map((table: string): SqliteStatement => ({
+    const hadFiles: boolean = await this.hasFiles(
+      'SELECT 1 FROM todo_attachments WHERE todo_id IN (SELECT id FROM todos WHERE list_id = ?) LIMIT 1',
+      listId,
+    );
+    await this.database.transaction([
+      {
+        sql: 'DELETE FROM todo_attachments WHERE todo_id IN (SELECT id FROM todos WHERE list_id = ?)',
+        parameters: [listId],
+      },
+      ...['todo_changes', 'todo_remote_items', 'todo_list_links', 'todos', 'todo_sections'].map(
+        (table: string): SqliteStatement => ({
           sql: `DELETE FROM ${table} WHERE list_id = ?`,
           parameters: [listId],
-        }))
-        .concat([{ sql: 'DELETE FROM todo_lists WHERE id = ?', parameters: [listId] }]),
-    );
+        }),
+      ),
+      { sql: 'DELETE FROM todo_lists WHERE id = ?', parameters: [listId] },
+    ]);
+    if (hadFiles) {
+      this.filesReleased();
+    }
   }
 
   public async reorderLists(listIds: ReadonlyArray<TodoListId>, now: string): Promise<void> {
@@ -276,11 +296,32 @@ export class TodoStore {
    * @param recordChange Whether a linked list should delete the service's copy too.
    */
   public async deleteTodo(todo: Todo, now: string, recordChange: boolean): Promise<void> {
+    const hadFiles: boolean = await this.hasFiles('SELECT 1 FROM todo_attachments WHERE todo_id = ? LIMIT 1', todo.id);
     await this.database.transaction([
       ...(recordChange
         ? this.removalStatements(todo.listId, todo.id, now)
         : [this.unmapStatement(todo.listId, todo.id)]),
+      { sql: 'DELETE FROM todo_attachments WHERE todo_id = ?', parameters: [todo.id] },
       { sql: 'DELETE FROM todos WHERE id = ?', parameters: [todo.id] },
+    ]);
+    if (hadFiles) {
+      this.filesReleased();
+    }
+  }
+
+  /**
+   * Gives a to-do the files another has, such as the next occurrence of a repeating one.
+   * @param fromId The to-do whose files to share.
+   * @param toId The to-do that gets them.
+   * @param now When.
+   */
+  public async copyAttachments(fromId: TodoId, toId: TodoId, now: string): Promise<void> {
+    await this.database.transaction([
+      {
+        sql: `INSERT OR IGNORE INTO todo_attachments (todo_id, attachment_id, file_name, media_type, size, added_at)
+          SELECT ?, attachment_id, file_name, media_type, size, ? FROM todo_attachments WHERE todo_id = ?`,
+        parameters: [toId, now, fromId],
+      },
     ]);
   }
 
@@ -499,6 +540,10 @@ export class TodoStore {
     await this.database.transaction([
       { sql: 'UPDATE todos SET due_posted_at = ? WHERE id = ?', parameters: [at, todoId] },
     ]);
+  }
+
+  private async hasFiles(sql: string, id: string): Promise<boolean> {
+    return (await this.database.query(sql, [id])).length > 0;
   }
 
   private removalStatements(listId: TodoListId, todoId: TodoId, now: string): ReadonlyArray<SqliteStatement> {

@@ -19,5 +19,9 @@ export function unsentSummary(operation: OutboxOperation, title: string): string
       return `Answered ${named}`;
     case OutboxOperation.EndSeries:
       return `Ended ${named} early`;
+    case OutboxOperation.AddAttachment:
+      return `Added a file to ${named}`;
+    case OutboxOperation.RemoveAttachment:
+      return `Removed a file from ${named}`;
   }
 }

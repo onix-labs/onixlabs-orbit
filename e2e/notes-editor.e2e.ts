@@ -84,6 +84,64 @@ test('pastes web content as clean Markdown, never running or fetching anything',
   }
 });
 
+test('shows pictures in place: a dropped one at once, a missing one as a placeholder, none from the internet', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    const fetched: Array<string> = [];
+    orbit.window.on('request', (request: Request): void => {
+      fetched.push(request.url());
+    });
+    await orbit.window.getByTestId('part-notes').click();
+    await orbit.window.getByTestId('new-note').click();
+    const body: Locator = noteBody(orbit.window);
+    const gone: string = `${'0'.repeat(64)}.png`;
+    await fillNoteBody(
+      orbit.window,
+      `# Trip\n\n![Gone](attachment:${gone})\n\n![Pixel](https://tracker.example/pixel.png)\n\n`,
+    );
+    // A 300 by 150 picture dropped where the caret is, at the end.
+    await body.evaluate(async (area: Element): Promise<void> => {
+      const canvas: HTMLCanvasElement = document.createElement('canvas');
+      canvas.width = 300;
+      canvas.height = 150;
+      const context: CanvasRenderingContext2D | null = canvas.getContext('2d');
+      if (context !== null) {
+        context.fillStyle = '#3a7';
+        context.fillRect(0, 0, 300, 150);
+      }
+      const blob: Blob | null = await new Promise<Blob | null>((resolve: (blob: Blob | null) => void): void => {
+        canvas.toBlob(resolve, 'image/png');
+      });
+      const files: DataTransfer = new DataTransfer();
+      files.items.add(new File(blob === null ? [] : [blob], 'Map.png', { type: 'image/png' }));
+      area.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
+    });
+    await expectNoteBody(orbit.window, /\n\n!\[Map\]\(attachment:[0-9a-f]{64}\.png\)$/);
+
+    // On the caret's line: the Markdown, and the picture below it straight away.
+    const picture: Locator = body.locator('img.cm-lp-picture');
+    await expect(picture).toHaveCount(1);
+    await expect(picture).toHaveAttribute('alt', 'Map');
+    await expect
+      .poll(async (): Promise<number> => picture.evaluate((image: HTMLImageElement): number => image.naturalWidth))
+      .toBe(300);
+    await expect(body).toContainText('![Map](attachment:');
+
+    // Away from it: the picture alone, its shape kept; the missing one as a placeholder.
+    await orbit.window.getByTestId('note-title').click();
+    await expect(body).not.toContainText('![Map]');
+    await expect(picture).toHaveCount(1);
+    const box: { readonly width: number; readonly height: number } | null = await picture.boundingBox();
+    expect(Math.round((box?.width ?? 0) / (box?.height ?? 1))).toBe(2);
+    await expect(body.locator('.cm-lp-picture-missing')).toHaveText('Picture not found: Gone');
+    await expect(body).toContainText('https://tracker.example/pixel.png');
+    expect(fetched.filter((url: string): boolean => url.includes('tracker.example'))).toEqual([]);
+    await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
+  } finally {
+    await orbit.dispose();
+  }
+});
+
 /** What typing a run of keys cost: wall time per key, and the gaps between frames drawn meanwhile. */
 interface TypingCost {
   readonly perKey: number;

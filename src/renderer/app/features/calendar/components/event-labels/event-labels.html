@@ -1,15 +1,21 @@
 @if (showsCategories()) {
   <div class="labels__categories" data-testid="event-categories">
-    @if (categories().length > 0) {
+    @if (chosen().length > 0) {
       <ul class="labels__chips">
-        @for (name of categories(); track name) {
+        @for (category of chosen(); track category.name) {
           <li>
             <pebble-chip
               [removable]="!disabled()"
-              [removeLabel]="'Remove ' + name"
+              [removeLabel]="'Remove ' + category.name"
               data-testid="event-category"
-              (removed)="remove(name)"
-              >{{ name }}</pebble-chip
+              (removed)="remove(category.name)"
+              ><span
+                class="labels__dot"
+                [class.labels__dot--none]="!category.color"
+                [style.background-color]="category.color"
+                aria-hidden="true"
+              ></span
+              >{{ category.name }}</pebble-chip
             >
           </li>
         }
@@ -38,6 +44,31 @@
           Add
         </button>
       </div>
+      @if (offered().length > 0) {
+        <ul
+          class="labels__chips labels__offered"
+          aria-label="Your Outlook categories"
+          data-testid="event-category-offers"
+        >
+          @for (category of offered(); track category.name) {
+            <li>
+              <pebble-chip
+                selectable
+                [selected]="false"
+                [attr.data-testid]="'offer-category'"
+                (selectedChange)="pick(category.name)"
+                ><span
+                  class="labels__dot"
+                  [class.labels__dot--none]="!category.color"
+                  [style.background-color]="category.color"
+                  aria-hidden="true"
+                ></span
+                >{{ category.name }}</pebble-chip
+              >
+            </li>
+          }
+        </ul>
+      }
     }
   </div>
 }

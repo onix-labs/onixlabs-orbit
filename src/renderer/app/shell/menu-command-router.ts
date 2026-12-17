@@ -58,6 +58,7 @@ export class MenuCommandRouter {
   }
 
   private go(target: MenuCommandTarget): void {
-    void this.router.navigate(['/', target.path], { queryParams: target.query });
+    // A path may be nested (`assistant/usage`); each part is a segment of its own.
+    void this.router.navigate(['/', ...target.path.split('/')], { queryParams: target.query });
   }
 }

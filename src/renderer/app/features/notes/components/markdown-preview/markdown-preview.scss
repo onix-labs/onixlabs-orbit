@@ -1,3 +1,5 @@
+@use '../../pdfs/note-pdf';
+
 .markdown-preview {
   display: block;
   min-width: 0;
@@ -155,6 +157,8 @@
     border: none;
     border-top: var(--pebble-border-width) solid var(--pebble-border);
   }
+
+  @include note-pdf.note-pdf;
 
   img {
     max-width: 100%;

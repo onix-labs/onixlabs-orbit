@@ -7,8 +7,12 @@ import { powerMonitor } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import type { SharedAttachments } from '../files/shared-attachments';
 import type { Migration } from '../storage/migration';
 import { TodosActions } from './actions/todos-actions';
+import { TodoAttachmentHandlers } from './attachments/todo-attachment-handlers';
+import { TodoAttachmentStore } from './attachments/todo-attachment-store';
+import { TodoAttachments } from './attachments/todo-attachments';
 import { AppleRemindersProvider } from './apple/apple-reminders-provider';
 import { OsascriptJxaRunner } from './apple/osascript-jxa-runner';
 import { SystemClock } from './clock/system-clock';
@@ -37,7 +41,8 @@ import { TodosHandlers } from './todos-handlers';
 
 /**
  * The to-dos part: Orbit's own lists in SQLite, reminders, links to Microsoft To Do and Apple
- * Reminders, export and import, its messages and its actions.
+ * Reminders, attached files (in the store the notes part provides), export and import, its
+ * messages and its actions.
  */
 export class TodosModule extends FeatureModule {
   public readonly name: string = 'todos';
@@ -46,10 +51,14 @@ export class TodosModule extends FeatureModule {
   private reminders: TodoReminderScheduler | undefined = undefined;
   private syncs: TodoSyncScheduler | undefined = undefined;
   private quickAddShortcut: QuickAddShortcut | undefined = undefined;
+  private attachments: TodoAttachments | undefined = undefined;
 
   public async start(context: FeatureContext): Promise<void> {
     const clock: SystemClock = new SystemClock();
-    const store: TodoStore = new TodoStore(context.database);
+    // Files taken off to-dos (a to-do or list deleted, here or by a sync) go once nothing else uses them.
+    const store: TodoStore = new TodoStore(context.database, (): void => {
+      void this.attachments?.tidy();
+    });
     const accounts: TodoAccounts = new TodoAccounts(context.accounts);
     const providers: TodoSyncProviders = new TodoSyncProviders([
       new MicrosoftTodoProvider(
@@ -84,6 +93,17 @@ export class TodosModule extends FeatureModule {
       new TodoSourceOpener(context.actions, context.logger),
     ).register(context.ipc);
     new TodosActions(service).register(context.actions);
+    this.attachments = new TodoAttachments(
+      new TodoAttachmentStore(context.database),
+      store,
+      (): SharedAttachments => context.attachments.get(),
+      clock,
+      publish,
+      (error: unknown): void => {
+        context.logger.warn('todos', 'Could not delete files no to-do or note uses.', error);
+      },
+    );
+    new TodoAttachmentHandlers(this.attachments).register(context.ipc);
     new TodoSettingsHandlers(settings).register(context.ipc);
     const quickAdd: ElectronQuickAddWindow = new ElectronQuickAddWindow(context.windows, process.platform);
     this.quickAddShortcut = new QuickAddShortcut(

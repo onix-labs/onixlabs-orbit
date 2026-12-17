@@ -23,6 +23,8 @@ import type { TrustedSenderPolicy } from './trusted-sender-policy';
  */
 export class IpcRegistry {
   private readonly channels: Set<IpcChannel | PageChannel> = new Set<IpcChannel | PageChannel>();
+  /** The windows' requests being answered now. */
+  private readonly answering: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
   public constructor(
     private readonly ipcMain: IpcMainPort,
@@ -38,8 +40,18 @@ export class IpcRegistry {
     this.ipcMain.handle(
       contract.channel,
       async (invocation: IpcInvocation, payload: unknown): Promise<IpcResult<TResponse>> =>
-        this.answer(contract, handler, invocation, payload),
+        this.track(this.answer(contract, handler, invocation, payload)),
     );
+  }
+
+  /**
+   * Waits until no window's request is being answered, including any that arrive meanwhile:
+   * quitting waits for the last saves the windows send as they close.
+   */
+  public async settled(): Promise<void> {
+    while (this.answering.size > 0) {
+      await Promise.allSettled([...this.answering]);
+    }
   }
 
   /**
@@ -98,6 +110,15 @@ export class IpcRegistry {
       throw new Error(`${channel} is already registered.`);
     }
     this.channels.add(channel);
+  }
+
+  private async track<T>(answer: Promise<T>): Promise<T> {
+    this.answering.add(answer);
+    try {
+      return await answer;
+    } finally {
+      this.answering.delete(answer);
+    }
   }
 
   private async answer<TRequest, TResponse>(

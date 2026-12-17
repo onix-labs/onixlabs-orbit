@@ -1,4 +1,11 @@
-import { CdkDrag, type CdkDragDrop, type CdkDragEnd, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  type CdkDragDrop,
+  type CdkDragEnd,
+  type CdkDragMove,
+  CdkDropList,
+  CdkDropListGroup,
+} from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -31,6 +38,7 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { Todo } from '@shared/todos/todo';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
@@ -46,8 +54,11 @@ import type { TodoArrangement } from '../../models/todo-arrangement';
 import type { TodoDrop } from '../../models/todo-drop';
 import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
+import type { DragPoint } from '../../models/drag-point';
+import { attachedTodo } from '../../utils/attached-todo';
 import { groupBySection } from '../../utils/group-by-section';
 import { groupOverdue } from '../../utils/group-overdue';
+import { todoDropKey } from '../../utils/todo-drop-key';
 import { todoDropTargetOf } from '../../utils/todo-drop-target-of';
 import { TodoRow } from '../todo-row/todo-row';
 import { QuickAddBox } from '../quick-add-box/quick-add-box';
@@ -105,8 +116,10 @@ export class TodoListPane {
   public readonly completion: OutputEmitterRef<TodoCompletion> = output<TodoCompletion>();
   public readonly opened: OutputEmitterRef<TodoId> = output<TodoId>();
   public readonly reordered: OutputEmitterRef<ReorderMove> = output<ReorderMove>();
-  /** A row dragged out onto the sidebar: onto a list, Today or Flagged. */
+  /** A row dragged out onto the sidebar: onto a list, Today, Tomorrow or Flagged. */
   public readonly dropped: OutputEmitterRef<TodoDrop> = output<TodoDrop>();
+  /** The sidebar entry a dragged row is over and would drop on, or none, as the drag moves. */
+  public readonly dropAimed: OutputEmitterRef<TodoQuery | undefined> = output<TodoQuery | undefined>();
   public readonly searched: OutputEmitterRef<string> = output<string>();
   public readonly settings: OutputEmitterRef<void> = output();
   public readonly exported: OutputEmitterRef<TodoFileFormat> = output<TodoFileFormat>();
@@ -131,6 +144,15 @@ export class TodoListPane {
   protected readonly link: Signal<TodoListLink | undefined> = computed<TodoListLink | undefined>(
     (): TodoListLink | undefined => this.list()?.link,
   );
+  /** The open to-do, which the "Ask" button attaches to the question. */
+  protected readonly openTodo: Signal<AttachedItem | undefined> = computed<AttachedItem | undefined>(
+    (): AttachedItem | undefined => {
+      const id: TodoId | undefined = this.openTodoId();
+      return attachedTodo(
+        id === undefined ? undefined : [...this.todos(), ...this.done()].find((todo: Todo): boolean => todo.id === id),
+      );
+    },
+  );
   protected readonly groups: Signal<ReadonlyArray<TodoGroup>> = computed<ReadonlyArray<TodoGroup>>(
     (): ReadonlyArray<TodoGroup> => {
       if (this.list() !== undefined && this.sections().length > 0) {
@@ -139,6 +161,7 @@ export class TodoListPane {
       return this.separatesOverdue() ? groupOverdue(this.todos(), this.today()) : [{ key: 'all', todos: this.todos() }];
     },
   );
+  private aimedKey: string | undefined = undefined;
   private readonly quickAddBox: Signal<QuickAddBox> = viewChild.required(QuickAddBox);
   private readonly searchField: Signal<ElementRef<HTMLElement>> = viewChild.required('searchField', {
     read: ElementRef<HTMLElement>,
@@ -188,13 +211,31 @@ export class TodoListPane {
   // The sidebar is another component, so where a drag ends is found from the point it ended at; the
   // drag preview lets the pointer through, so the entry under it is the one aimed at.
   protected dragEnded(todo: Todo, event: CdkDragEnd): void {
-    const key: string | null | undefined = this.document
-      .elementFromPoint(event.dropPoint.x, event.dropPoint.y)
-      ?.closest('[data-todo-drop]')
-      ?.getAttribute('data-todo-drop');
-    const target: TodoQuery | undefined = key === null || key === undefined ? undefined : todoDropTargetOf(key);
+    this.aim(undefined);
+    const target: TodoQuery | undefined = this.dropTargetAt(event.dropPoint);
     if (target !== undefined) {
       this.dropped.emit({ todoId: todo.id, target });
+    }
+  }
+
+  protected dragMoved(event: CdkDragMove<Todo>): void {
+    this.aim(this.dropTargetAt(event.pointerPosition));
+  }
+
+  private dropTargetAt(point: DragPoint): TodoQuery | undefined {
+    const key: string | null | undefined = this.document
+      .elementFromPoint(point.x, point.y)
+      ?.closest('[data-todo-drop]')
+      ?.getAttribute('data-todo-drop');
+    return key === null || key === undefined ? undefined : todoDropTargetOf(key);
+  }
+
+  // A drag moves many times a second; the sidebar hears only when the entry under it changes.
+  private aim(target: TodoQuery | undefined): void {
+    const key: string | undefined = target === undefined ? undefined : todoDropKey(target);
+    if (key !== this.aimedKey) {
+      this.aimedKey = key;
+      this.dropAimed.emit(target);
     }
   }
 

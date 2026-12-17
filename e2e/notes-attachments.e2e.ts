@@ -4,9 +4,10 @@ import { expectNoteBody, fillNoteBody, noteBody } from './note-body';
 import { notePreview } from './note-view';
 import { OrbitApp } from './orbit-app';
 
-// A PDF dropped on a note: kept, shown as a chip with its size, and previewed in a window of its own.
+// A PDF dropped on a note: kept, drawn inside the note with its pages (in the editor and the
+// rendered note), and opened full size in a window of its own.
 
-test('keeps a PDF dropped on a note, shows it as a chip, and previews it', async (): Promise<void> => {
+test('keeps a PDF dropped on a note, shows its pages in the note, and opens it full size', async (): Promise<void> => {
   const orbit: OrbitApp = await OrbitApp.launch();
   try {
     await orbit.window.getByTestId('part-notes').click();
@@ -27,12 +28,24 @@ test('keeps a PDF dropped on a note, shows it as a chip, and previews it', async
 
     await expectNoteBody(orbit.window, /^# Plans\n\n\[Plan\.pdf\]\(attachment:[0-9a-f]{64}\.pdf\)$/);
     await expect(orbit.window.getByTestId('save-state')).toHaveText('Saved');
-    const chip: Locator = (await notePreview(orbit.window)).locator('a.attachment-chip');
-    await expect(chip).toContainText('Plan.pdf');
-    await expect(chip).toContainText('bytes');
     await expect(orbit.window.getByTestId('attachment-usage')).toContainText('1 attached file');
 
-    await chip.click();
+    // In the rendered note: the PDF itself, its page drawn by PDF.js on a canvas, not a chip.
+    const preview: Locator = await notePreview(orbit.window);
+    const box: Locator = preview.getByTestId('note-pdf');
+    await expect(box.locator('.note-pdf__name')).toHaveText('Plan.pdf');
+    await expect(box.getByTestId('note-pdf-count')).toHaveText('1 page');
+    await expect
+      .poll(async (): Promise<number> =>
+        box.locator('canvas').evaluate((canvas: HTMLCanvasElement): number => canvas.width),
+      )
+      .toBeGreaterThan(0);
+    await expect(preview.locator('a.attachment-chip')).toHaveCount(0);
+
+    // In the live-preview editor too, below the line the caret is on.
+    await expect(orbit.window.locator('.markdown-source [data-testid="note-pdf"]')).toBeVisible();
+
+    await box.getByTestId('note-pdf-open').click();
     await expect
       .poll(async (): Promise<boolean> =>
         orbit.application.evaluate(({ BrowserWindow }): boolean =>
