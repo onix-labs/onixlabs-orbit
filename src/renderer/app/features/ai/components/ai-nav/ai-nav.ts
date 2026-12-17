@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, type Signal } from '@angu
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NavItem } from '@pebble/components/nav-item/nav-item';
 import type { BackgroundBudgetStatus } from '@shared/ai/background-budget-status';
+import { describeBackgroundSpend } from '@shared/ai/describe-background-spend';
 
 import { AppPath } from '../../../../app-path';
 import { AiPath } from '../../ai-path';
 import { AssistantState } from '../../services/assistant-state';
-import { describeBackgroundSpend } from '../../services/describe-background-spend';
 import type { AiNavLink } from './ai-nav-link';
 import { aiNavLinks } from './ai-nav-links';
 
