@@ -74,6 +74,13 @@ the consent page, and return to Orbit. The same sign-in covers mail, calendars a
 | `Mail.Send` | To send mail and replies, only when you (or an agent you approved) choose Send |
 | `Calendars.ReadWrite` | To show your calendars, add and change events, and answer invitations |
 | `Tasks.ReadWrite` | To keep Microsoft To Do lists in step with Orbit's to-dos |
+| `MailboxSettings.ReadWrite` | To read your Outlook category list, so events show in their category's colour and the event window offers your categories; and to read and set out-of-office replies. Read and change are one permission, so one consent covers both |
+
+An account connected before Orbit asked for `MailboxSettings.ReadWrite` keeps working as it was:
+mail, calendars and To Do are unaffected, and events show in their calendar's colour. **Settings ›
+Accounts** shows a quiet **Reconnect** beside it; reconnecting opens Microsoft's consent page with
+the new permission, and the category colours arrive at the next sync. If your organisation refuses
+the permission, Orbit leaves the colours out and asks again a day later.
 
 If Microsoft later needs you to sign in again (a changed password, multi-factor authentication or
 a new consent), Orbit shows **Sign in again** for the account rather than failing in the background.

@@ -1,6 +1,7 @@
 import { AccountProvider } from '@shared/accounts/account-provider';
 
 import { LoopbackHost } from './loopback-host';
+import { microsoftLaterScopes } from './microsoft-later-scopes';
 import { microsoftScopes } from './microsoft-scopes';
 import type { OAuthProviderConfig } from './oauth-provider-config';
 
@@ -21,6 +22,7 @@ export function createMicrosoftOAuthConfig(clientId: string): OAuthProviderConfi
     clientId,
     clientSecret: undefined,
     scopes: microsoftScopes,
+    laterScopes: microsoftLaterScopes,
     redirectHost: LoopbackHost.Localhost,
     authorizeParameters: { response_mode: 'query', prompt: 'select_account' },
     scopeOnRefresh: true,

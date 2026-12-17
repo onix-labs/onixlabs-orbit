@@ -11,10 +11,29 @@
         <pebble-avatar pebbleListLeading [name]="account.displayName" />
         <span class="accounts__name">{{ account.displayName }}</span>
         <span class="accounts__email">{{ account.email }} · {{ nameOf(account.provider) }}</span>
+        @if (account.needsNewPermission && !account.needsSignIn) {
+          <span class="accounts__permission" [attr.data-testid]="'needs-permission-' + account.provider">
+            Reconnect to show Outlook category colours and use out-of-office replies. Mail and calendars work as they
+            are.
+          </span>
+        }
         <span pebbleListTrailing class="accounts__actions">
           @if (account.needsSignIn) {
             <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
             <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
+          } @else if (account.needsNewPermission) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Reconnect ' + account.email + ' to grant its new permission'"
+              [attr.data-testid]="'reconnect-' + account.provider"
+              [disabled]="signingIn() !== undefined"
+              (click)="reconnect(account)"
+            >
+              Reconnect
+            </button>
           }
           @if (hasMail(account)) {
             <button
