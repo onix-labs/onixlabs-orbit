@@ -20,7 +20,7 @@
     "test:watch": "ng test",
     "test:main": "vitest run --config vitest.main.config.mts",
     "test:e2e": "node scripts/e2e-docker.mjs",
-    "lint": "eslint .",
+    "lint": "NODE_OPTIONS=--max-old-space-size=4096 eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run build && npm test && npm run test:main",
