@@ -1,8 +1,10 @@
 import { signal, type WritableSignal } from '@angular/core';
 import type { CalendarEventId } from '@shared/calendar/models/calendar-event-id';
+import { EditScope } from '@shared/calendar/models/edit-scope';
 
 import type { CalendarHistoryEntry } from './calendar-history-entry';
 import type { CalendarStep } from './calendar-step';
+import { CalendarStepKind } from './calendar-step-kind';
 import type { CalendarStepOutcome } from './calendar-step-outcome';
 import type { CalendarStepRunner } from './calendar-step-runner';
 
@@ -39,10 +41,20 @@ export class CalendarHistory {
   }
 
   /**
+   * Remembers a change that can't be taken back, so that ⌘Z says why rather than quietly undoing
+   * the change before it.
+   */
+  public recordRefusal(label: string, reason: string): void {
+    const step: CalendarStep = { kind: CalendarStepKind.Refuse, scope: EditScope.Series, reason };
+    this.record({ label, undo: step, redo: step });
+  }
+
+  /**
    * Takes back the last change.
    * @param run Carries out the step.
    * @returns Returns the change taken back, or `undefined` when there was none or it failed (it is
-   * then forgotten: the event has probably changed or gone since).
+   * then forgotten: the event has probably changed or gone since). A change that can't be taken
+   * back is answered with, and forgotten, without anything being run: its undo step says why.
    */
   public async undo(run: CalendarStepRunner): Promise<CalendarHistoryEntry | undefined> {
     return this.step(true, run);
@@ -61,10 +73,13 @@ export class CalendarHistory {
     if (entry === undefined || this.isBusy) {
       return undefined;
     }
-    this.isBusy = true;
     from.set(from().slice(0, -1));
+    const step: CalendarStep = isUndo ? entry.undo : entry.redo;
+    if (step.kind === CalendarStepKind.Refuse) {
+      return entry;
+    }
+    this.isBusy = true;
     try {
-      const step: CalendarStep = isUndo ? entry.undo : entry.redo;
       const outcome: CalendarStepOutcome = await run(step);
       if (!outcome.isDone) {
         return undefined;

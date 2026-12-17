@@ -418,6 +418,8 @@ export class TodoService {
       updatedAt: now,
     };
     await this.store.saveTodo(next, this.allFieldsAt(now), true);
+    // The next one keeps the files, as it keeps the steps.
+    await this.store.copyAttachments(todo.id, next.id, now);
     return next;
   }
 

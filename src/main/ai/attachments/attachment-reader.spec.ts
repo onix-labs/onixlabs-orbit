@@ -19,6 +19,15 @@ interface NoteInput {
   readonly id: string;
 }
 
+interface EventInput {
+  readonly eventId: string;
+  readonly occurrenceStart?: string | undefined;
+}
+
+interface TodoInput {
+  readonly todoId: string;
+}
+
 describe('AttachmentReader', (): void => {
   let registry: ActionRegistry;
   let reader: AttachmentReader;
@@ -78,6 +87,55 @@ describe('AttachmentReader', (): void => {
 
     expect(reading.isUntrusted).toBe(true);
     expect(reading.attachment.content).toContain('{"id":"n1","text":"Groceries"}');
+  });
+
+  it('reads the date of a repeating event being looked at, fenced as calendar text', async (): Promise<void> => {
+    registry.register<EventInput, Readonly<Record<string, string>>>({
+      name: 'calendar.read-event',
+      part: OrbitPartName.Calendar,
+      title: 'Read an event',
+      description: 'Reads an event.',
+      effect: ActionEffect.Read,
+      input: z.strictObject({ eventId: z.string(), occurrenceStart: z.string().optional() }),
+      run: async (input: EventInput): Promise<Readonly<Record<string, string>>> =>
+        Promise.resolve({ title: 'Stand-up', start: input.occurrenceStart ?? 'series' }),
+    });
+
+    const reading: AttachmentReading = await reader.read({
+      kind: AttachmentKind.Event,
+      id: 'evt-1',
+      accountId: undefined,
+      title: 'Stand-up',
+      occurrenceStart: '2026-12-18T09:00:00Z',
+    });
+
+    expect(reading.isUntrusted).toBe(true);
+    expect(reading.attachment.kind).toBe(AttachmentKind.Event);
+    expect(reading.attachment.content).toMatch(/source=calendar\.read-event>>/);
+    expect(reading.attachment.content).toContain('"start":"2026-12-18T09:00:00Z"');
+  });
+
+  it('reads a to-do unfenced, since to-dos are the user’s own', async (): Promise<void> => {
+    registry.register<TodoInput, Readonly<Record<string, string>>>({
+      name: 'todos.read-todo',
+      part: OrbitPartName.Todos,
+      title: 'Read to-do',
+      description: 'Reads a to-do.',
+      effect: ActionEffect.Read,
+      input: z.strictObject({ todoId: z.string() }),
+      run: async (input: TodoInput): Promise<Readonly<Record<string, string>>> =>
+        Promise.resolve({ id: input.todoId, title: 'Plan the trip', listName: 'Inbox' }),
+    });
+
+    const reading: AttachmentReading = await reader.read({
+      kind: AttachmentKind.Todo,
+      id: 'todo-1',
+      accountId: undefined,
+      title: 'Plan the trip',
+    });
+
+    expect(reading.isUntrusted).toBe(false);
+    expect(reading.attachment.content).toBe('{"id":"todo-1","title":"Plan the trip","listName":"Inbox"}');
   });
 
   it('refuses an item whose part is not running', async (): Promise<void> => {

@@ -8,6 +8,7 @@ import type { ChatReplay } from '@shared/ai/chat-replay';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
+import { readsImages } from '@shared/ai/reads-images';
 import { RunFinishReason } from '@shared/ai/run-finish-reason';
 import type { Suggestion } from '@shared/ai/suggestion';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
@@ -141,6 +142,7 @@ export class AgentLoop {
             (message: ChatMessage): boolean => message.incomplete !== true,
           ),
           this.clock.timeZone(),
+          readsImages(run.preset),
         ),
         limit,
       );

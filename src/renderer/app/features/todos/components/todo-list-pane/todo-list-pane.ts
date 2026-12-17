@@ -38,6 +38,7 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { Todo } from '@shared/todos/todo';
 import { TodoFileFormat } from '@shared/todos/todo-file-format';
 import type { TodoId } from '@shared/todos/todo-id';
@@ -54,6 +55,7 @@ import type { TodoDrop } from '../../models/todo-drop';
 import type { TodoGroup } from '../../models/todo-group';
 import type { TodoCompletion } from '../../models/todo-completion';
 import type { DragPoint } from '../../models/drag-point';
+import { attachedTodo } from '../../utils/attached-todo';
 import { groupBySection } from '../../utils/group-by-section';
 import { groupOverdue } from '../../utils/group-overdue';
 import { todoDropKey } from '../../utils/todo-drop-key';
@@ -141,6 +143,15 @@ export class TodoListPane {
   protected readonly showDone: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly link: Signal<TodoListLink | undefined> = computed<TodoListLink | undefined>(
     (): TodoListLink | undefined => this.list()?.link,
+  );
+  /** The open to-do, which the "Ask" button attaches to the question. */
+  protected readonly openTodo: Signal<AttachedItem | undefined> = computed<AttachedItem | undefined>(
+    (): AttachedItem | undefined => {
+      const id: TodoId | undefined = this.openTodoId();
+      return attachedTodo(
+        id === undefined ? undefined : [...this.todos(), ...this.done()].find((todo: Todo): boolean => todo.id === id),
+      );
+    },
   );
   protected readonly groups: Signal<ReadonlyArray<TodoGroup>> = computed<ReadonlyArray<TodoGroup>>(
     (): ReadonlyArray<TodoGroup> => {

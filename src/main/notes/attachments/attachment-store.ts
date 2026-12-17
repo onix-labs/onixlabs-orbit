@@ -24,7 +24,14 @@ import { ImageTypes } from './image-types';
 const dataUrlPattern: RegExp = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]*={0,2})$/;
 
 /**
- * Files kept with the notes (pictures, PDFs, anything), named by their content's SHA-256 in one
+ * How long a newly kept file is spared by {@link AttachmentStore.removeUnused}: a file dropped on
+ * a note is kept before the note that refers to it is saved, and a clean-up started meanwhile (a
+ * to-do deleted) must not take it.
+ */
+const graceMilliseconds: number = 10 * 60 * 1000;
+
+/**
+ * Files kept with the notes and to-dos (pictures, PDFs, anything), named by their content's SHA-256 in one
  * folder under the user's data, with a row each for the name they came with and the kind their
  * bytes showed. The same file added twice is stored once; none may be larger than
  * `noteLimits.attachmentBytes`. Ids are checked against their pattern and the folder before any
@@ -33,6 +40,8 @@ const dataUrlPattern: RegExp = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/
  */
 export class AttachmentStore {
   private readonly types: ImageTypes = new ImageTypes();
+  /** When each file was last kept while Orbit runs, by id. */
+  private readonly keptAt: Map<string, number> = new Map<string, number>();
 
   public constructor(
     private readonly database: Database,
@@ -146,19 +155,30 @@ export class AttachmentStore {
   }
 
   /**
-   * Deletes the attachments no note or revision refers to any more, after notes leave the trash.
+   * Deletes the attachments nothing refers to any more: no note (in the trash or not), revision or
+   * template, and no to-do (the to-dos part keeps its files here too, in `todo_attachments`).
+   * Run after notes leave the trash and after to-dos or their files are deleted. A file kept in the
+   * last few minutes is spared, as what refers to it may not be saved yet.
    * @returns Returns how many went.
    */
   public async removeUnused(): Promise<number> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT a.id FROM notes_attachments a
        WHERE NOT EXISTS (SELECT 1 FROM notes n WHERE instr(n.body, a.id) > 0)
-       AND NOT EXISTS (SELECT 1 FROM notes_revisions r WHERE instr(r.body, a.id) > 0)`,
+       AND NOT EXISTS (SELECT 1 FROM notes_revisions r WHERE instr(r.body, a.id) > 0)
+       AND NOT EXISTS (SELECT 1 FROM notes_templates t WHERE instr(t.body, a.id) > 0)
+       AND NOT EXISTS (SELECT 1 FROM todo_attachments d WHERE d.attachment_id = a.id)`,
       [],
     );
+    const now: number = this.clock.now().getTime();
+    for (const [id, at] of this.keptAt) {
+      if (now - at >= graceMilliseconds) {
+        this.keptAt.delete(id);
+      }
+    }
     const ids: ReadonlyArray<string> = rows
       .map((row: SqliteRow): unknown => row['id'])
-      .filter((id: unknown): id is string => isAttachmentId(id));
+      .filter((id: unknown): id is string => isAttachmentId(id) && !this.keptAt.has(id));
     for (const id of ids) {
       await this.files.remove(this.pathOf(id));
     }
@@ -178,6 +198,7 @@ export class AttachmentStore {
     if (!isAttachmentId(id)) {
       throw new NotesError('That file cannot be attached.');
     }
+    this.keptAt.set(id, this.clock.now().getTime());
     const path: string = this.pathOf(id);
     if ((await this.files.stat(path)) === undefined) {
       await this.files.write(path, bytes);
