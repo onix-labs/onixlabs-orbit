@@ -142,7 +142,9 @@
       <p class="rules__failure" role="alert" data-testid="rules-failure">{{ text }}</p>
     }
   </div>
-  <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="close()">Close</button>
+  <button type="button" pebble-button pebbleDialogActions data-testid="rules-close" [variant]="ghost" (click)="close()">
+    Close
+  </button>
   @if (load(); as current) {
     @if (needsPermission(current)) {
       <button
