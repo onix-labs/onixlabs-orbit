@@ -231,6 +231,16 @@ export class BrowserWindows extends BrowserCommands {
       .filter((controller: BrowserWindowController): boolean => !controller.isPrivate);
   }
 
+  /**
+   * Every private window. Only for reading the page a private window attaches to its own question,
+   * never for agents to look through.
+   */
+  public privateOnes(): ReadonlyArray<BrowserWindowController> {
+    return [...this.entries.values()]
+      .map((entry: BrowserWindowEntry): BrowserWindowController => entry.controller)
+      .filter((controller: BrowserWindowController): boolean => controller.isPrivate);
+  }
+
   /** The ordinary window used last, if any. */
   public lastUsedOrdinary(): BrowserWindowController | undefined {
     const last: BrowserWindowEntry | undefined =

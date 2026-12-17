@@ -16,6 +16,8 @@ const readActions: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKind,
   [AttachmentKind.Page, 'browser.read-page'],
   [AttachmentKind.Note, 'notes.read-note'],
 ]);
+// A private window's page is read by the browser's internal action, which no agent can reach.
+const privatePageRead: string = 'browser.read-private-page';
 const nouns: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKind, string>([
   [AttachmentKind.Email, 'email'],
   [AttachmentKind.Page, 'page'],
@@ -26,7 +28,8 @@ const nouns: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKind, strin
  * Reads the item a question is about (the open email, the page on screen, the open note) through
  * its part's own read action, exactly as an agent would read it, and fences it as untrusted just as
  * that action's result is fenced. The user attached it, so it is read without the approval gate;
- * only reads are ever run here.
+ * only reads are ever run here. A page attached in a private window is read from that window's tab
+ * by the browser's internal action, since agents' own actions never see private windows.
  */
 export class AttachmentReader {
   public constructor(
@@ -34,9 +37,18 @@ export class AttachmentReader {
     private readonly ids: IdSource,
   ) {}
 
-  public async read(item: AttachedItem): Promise<AttachmentReading> {
+  /**
+   * Reads the item.
+   * @param item What the user attached.
+   * @param isPrivate Whether it was attached in a private window.
+   * @returns Returns it, written down and fenced for the agent.
+   */
+  public async read(item: AttachedItem, isPrivate: boolean): Promise<AttachmentReading> {
     const noun: string = nouns.get(item.kind) ?? 'item';
-    const action: RegisteredAction | undefined = this.registry.get(readActions.get(item.kind) ?? '');
+    const action: RegisteredAction | undefined =
+      isPrivate && item.kind === AttachmentKind.Page
+        ? this.registry.internal(privatePageRead)
+        : this.registry.get(readActions.get(item.kind) ?? '');
     if (action?.summary.effect !== ActionEffect.Read) {
       throw new AttachmentReadError(`The ${noun} cannot be attached right now.`);
     }

@@ -79,7 +79,9 @@ export class AssistantEngine extends WakeTarget {
     );
     // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
     const reading: AttachmentReading | undefined =
-      request.attached === undefined ? undefined : await this.attachments.read(request.attached);
+      request.attached === undefined
+        ? undefined
+        : await this.attachments.read(request.attached, request.isPrivate === true);
     let id: ConversationId;
     if (request.conversationId === undefined) {
       id = this.ids.conversation();

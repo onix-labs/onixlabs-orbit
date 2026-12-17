@@ -209,6 +209,9 @@ the page attached, goes to the AI service (`PrivateSharingConsent`, once per win
 it starts are private: the main process's `ConversationStore` keeps them in memory only, never in
 the database and out of the list, and the window's `ChatStore` discards them (stopping a run still
 answering) when the panel, the assistant's page or the window closes; any left go when Orbit quits.
+A page attached there is read by `browser.read-private-page`, an internal action
+(`ActionRegistry.registerInternal`) that only the attachment reader runs: agents' own actions still
+never list, read or touch a private window.
 The activity log still records actions a private conversation's agent took. View › Show
 Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
 assistant's own page. Whether it is open and its width are settings, so it comes back as left in
