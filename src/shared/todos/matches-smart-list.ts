@@ -19,7 +19,7 @@ export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string)
     case SmartListKind.Overdue:
       return isDated && todo.due !== undefined && todo.due.date < today;
     case SmartListKind.Tomorrow:
-      return isDated && todo.due?.date === addDays(today, 1);
+      return isDueTomorrow(todo, addDays(today, 1));
     case SmartListKind.Upcoming:
       return isDated && todo.due !== undefined && todo.due.date > today;
     case SmartListKind.Anytime:
@@ -31,4 +31,9 @@ export function matchesSmartList(todo: Todo, kind: SmartListKind, today: string)
     case SmartListKind.All:
       return isTodoOpen(todo);
   }
+}
+
+// Tomorrow shows the day ahead as it will be, so a to-do that starts tomorrow belongs there too.
+function isDueTomorrow(todo: Todo, tomorrow: string): boolean {
+  return isTodoOpen(todo) && hasTodoStarted(todo, tomorrow) && todo.due?.date === tomorrow;
 }
