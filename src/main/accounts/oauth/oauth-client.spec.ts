@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { HttpMethod } from '../../net/http-method';
+import type { HttpRequest } from '../../net/http-request';
 import { ScriptedHttpClient } from '../../net/scripted-http-client';
 import { createGoogleOAuthConfig } from './create-google-oauth-config';
 import { createMicrosoftOAuthConfig } from './create-microsoft-oauth-config';
 import { OAuthClient } from './oauth-client';
 import { OAuthGrantRefusedError } from './oauth-grant-refused-error';
+import type { OAuthProviderConfig } from './oauth-provider-config';
 import type { OAuthTokens } from './oauth-tokens';
 
 describe('OAuthClient', (): void => {
@@ -39,6 +41,35 @@ describe('OAuthClient', (): void => {
     );
     expect(tokens.refreshToken).toBe('rotated');
     expect(new URLSearchParams(http.sent[0]?.body ?? '').get('scope')).toContain('offline_access');
+  });
+
+  it('asks for mailbox settings at sign-in, so a new consent covers them', (): void => {
+    expect(createMicrosoftOAuthConfig('11111111-2222-3333-4444-555555555555').scopes).toContain(
+      'MailboxSettings.ReadWrite',
+    );
+  });
+
+  it('leaves a scope Orbit added later out of a refresh until the account granted it', async (): Promise<void> => {
+    const http: ScriptedHttpClient = new ScriptedHttpClient();
+    for (let index: number = 0; index < 2; index++) {
+      http.reply({
+        method: HttpMethod.Post,
+        url: /token$/,
+        body: { access_token: 'a', refresh_token: 'rotated', expires_in: 3600, token_type: 'Bearer' },
+      });
+    }
+    const client: OAuthClient = new OAuthClient(http, (): number => 0);
+    const config: OAuthProviderConfig = createMicrosoftOAuthConfig('11111111-2222-3333-4444-555555555555');
+
+    await client.refresh(config, 'old', 'openid https://graph.microsoft.com/Calendars.ReadWrite');
+    await client.refresh(config, 'old', 'openid https://graph.microsoft.com/MailboxSettings.ReadWrite');
+
+    const scopes: ReadonlyArray<string> = http.sent.map(
+      (request: HttpRequest): string => new URLSearchParams(request.body ?? '').get('scope') ?? '',
+    );
+    expect(scopes[0]).toContain('Calendars.ReadWrite');
+    expect(scopes[0]).not.toContain('MailboxSettings');
+    expect(scopes[1]).toContain('MailboxSettings.ReadWrite');
   });
 
   it('reports a refused refresh token', async (): Promise<void> => {

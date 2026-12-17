@@ -20,6 +20,7 @@ export function createGoogleOAuthConfig(clientId: string, clientSecret: string):
     clientId,
     clientSecret,
     scopes: googleScopes,
+    laterScopes: [],
     redirectHost: LoopbackHost.Ipv4,
     authorizeParameters: { access_type: 'offline', prompt: 'consent select_account' },
     scopeOnRefresh: false,
