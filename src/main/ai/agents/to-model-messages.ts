@@ -9,6 +9,8 @@ const attachedLeads: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKin
   [AttachmentKind.Email, 'The user attached the email they have open; “this” means it:'],
   [AttachmentKind.Page, 'The user attached the web page they are looking at; “this” means it:'],
   [AttachmentKind.Note, 'The user attached the note they have open; “this” means it:'],
+  [AttachmentKind.Event, 'The user attached the calendar event they are looking at; “this” means it:'],
+  [AttachmentKind.Todo, 'The user attached the to-do they have open; “this” means it:'],
 ]);
 
 /**

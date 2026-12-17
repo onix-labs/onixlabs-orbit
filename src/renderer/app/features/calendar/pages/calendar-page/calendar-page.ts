@@ -8,7 +8,9 @@ import {
   Inject,
   type OnInit,
   type Signal,
+  signal,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type ParamMap, Router } from '@angular/router';
@@ -20,6 +22,7 @@ import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import type { CalendarSettings } from '@shared/calendar/models/calendar-settings';
@@ -89,6 +92,7 @@ import { YearGrid } from '../../components/year-grid/year-grid';
 import type { TimeGridSelection } from '../../components/time-grid/time-grid-selection';
 import { listenForNewItem } from '../../../../shared/parts/listen-for-new-item';
 import { CalendarViewStore } from '../../services/calendar-view-store';
+import { attachedEvent } from '../../editing/attached-event';
 import { buildEventMenu } from '../../editing/build-event-menu';
 import { calendarItemPrefix } from '../../editing/calendar-item-prefix';
 import { describeOccurrence } from '../../editing/describe-occurrence';
@@ -134,7 +138,7 @@ const tick: number = 30_000;
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:keydown)': 'onKey($event)' },
+  host: { '(document:keydown)': 'onKey($event)', '(focusin)': 'lookAt($event)' },
 })
 export class CalendarPage implements OnInit {
   protected readonly views: typeof CalendarViewKind = CalendarViewKind;
@@ -168,6 +172,11 @@ export class CalendarPage implements OnInit {
   protected readonly isSearching: Signal<boolean>;
   protected readonly isSearchActive: Signal<boolean>;
   protected readonly searchError: Signal<string | undefined>;
+  /** The event being looked at, which the "Ask" button attaches, while it is still on screen. */
+  protected readonly lookedAt: Signal<AttachedItem | undefined>;
+  private readonly lookedAtOccurrence: WritableSignal<CalendarOccurrence | undefined> = signal<
+    CalendarOccurrence | undefined
+  >(undefined);
 
   private readonly toolbar: Signal<CalendarToolbar> = viewChild.required(CalendarToolbar);
 
@@ -204,6 +213,15 @@ export class CalendarPage implements OnInit {
     this.isSearching = searcher.isSearching;
     this.isSearchActive = searcher.isActive;
     this.searchError = searcher.error;
+    this.lookedAt = computed<AttachedItem | undefined>((): AttachedItem | undefined => {
+      const looked: CalendarOccurrence | undefined = this.lookedAtOccurrence();
+      const key: string | undefined = looked === undefined ? undefined : occurrenceKey(looked);
+      return attachedEvent(
+        [...store.visibleOccurrences(), ...store.invitations()].find(
+          (occurrence: CalendarOccurrence): boolean => occurrenceKey(occurrence) === key,
+        ),
+      );
+    });
     this.weekStart = computed<Weekday>((): Weekday => store.settings().weekStart);
     this.startMinute = computed<number | undefined>((): number | undefined => {
       const hour: number | undefined = store.settings().startHour;
@@ -428,7 +446,16 @@ export class CalendarPage implements OnInit {
     await this.openDialog({ start: formatCivilDate(date), end: formatCivilDate(addDays(date, 1)), isAllDay: true });
   }
 
+  /** Notes the event the keyboard moved to, so "Ask" knows which one the user is looking at. */
+  protected lookAt(event: FocusEvent): void {
+    const occurrence: CalendarOccurrence | undefined = this.occurrenceOf(this.occurrenceElementOf(event.target));
+    if (occurrence !== undefined) {
+      this.lookedAtOccurrence.set(occurrence);
+    }
+  }
+
   protected async openOccurrence(occurrence: CalendarOccurrence): Promise<void> {
+    this.lookedAtOccurrence.set(occurrence);
     let event: CalendarEvent;
     try {
       event = await this.store.getEvent(occurrence.eventId);

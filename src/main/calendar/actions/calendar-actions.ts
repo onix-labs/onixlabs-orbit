@@ -33,6 +33,9 @@ import type { ImportInvitationOutput } from './import-invitation-output';
 import type { ListEventsInput } from './list-events-input';
 import { listEventsInputSchema } from './list-events-input-schema';
 import type { ListEventsOutput } from './list-events-output';
+import type { ReadEventInput } from './read-event-input';
+import { readEventInputSchema } from './read-event-input-schema';
+import type { ReadEventOutput } from './read-event-output';
 import type { RespondInput } from './respond-input';
 import { respondInputSchema } from './respond-input-schema';
 import type { RespondOutput } from './respond-output';
@@ -65,6 +68,16 @@ export class CalendarActions {
       effect: ActionEffect.Read,
       input: listEventsInputSchema,
       run: async (input: ListEventsInput): Promise<ListEventsOutput> => this.listEvents(input),
+    });
+    registry.register<ReadEventInput, ReadEventOutput>({
+      name: 'calendar.read-event',
+      part: OrbitPartName.Calendar,
+      title: 'Read an event',
+      description:
+        "Reads one of the user's events in full: its title, times, time zone, location, meeting link, organiser, attendees and how they answered, and notes. For a repeating event, give occurrenceStart from list-events to read that date.",
+      effect: ActionEffect.Read,
+      input: readEventInputSchema,
+      run: async (input: ReadEventInput): Promise<ReadEventOutput> => this.readEvent(input),
     });
     registry.register<FreeTimeInput, FreeTimeOutput>({
       name: 'calendar.find-free-time',
@@ -194,6 +207,38 @@ export class CalendarActions {
         hasAttendees: occurrence.hasAttendees,
       })),
     };
+  }
+
+  private async readEvent(input: ReadEventInput): Promise<ReadEventOutput> {
+    const event: CalendarEvent = await this.service.getEvent(input.eventId);
+    const calendars: ReadonlyArray<CalendarSummary> = await this.service.listCalendars();
+    const isRecurring: boolean = event.recurrence !== undefined || event.isSeriesInstance;
+    const occurrenceStart: string | undefined = isRecurring ? input.occurrenceStart : undefined;
+    return {
+      eventId: event.id,
+      calendarName:
+        calendars.find((calendar: CalendarSummary): boolean => calendar.id === event.calendarId)?.name ?? '',
+      title: event.title,
+      start: occurrenceStart ?? event.start,
+      end: occurrenceStart === undefined ? event.end : this.shifted(event, occurrenceStart),
+      isAllDay: event.isAllDay,
+      timeZone: event.timeZone,
+      location: event.location,
+      onlineMeetingUrl: event.onlineMeetingUrl,
+      isRecurring,
+      occurrenceStart,
+      organizer: event.organizer,
+      attendees: event.attendees,
+      notes: event.notes,
+      isInvitation: event.isInvitation,
+      myResponse: event.myResponse,
+    };
+  }
+
+  /** The end of one occurrence of a series: as long after its start as the series' first is. */
+  private shifted(event: CalendarEvent, occurrenceStart: string): string {
+    const end: Date = new Date(Date.parse(occurrenceStart) + Date.parse(event.end) - Date.parse(event.start));
+    return event.isAllDay ? end.toISOString().slice(0, 10) : end.toISOString();
   }
 
   private async findFreeTime(input: FreeTimeInput): Promise<FreeTimeOutput> {
