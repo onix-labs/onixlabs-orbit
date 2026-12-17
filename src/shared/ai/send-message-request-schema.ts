@@ -18,4 +18,5 @@ export const sendMessageRequestSchema: ZodType<SendMessageRequest> = z.strictObj
   attached: attachedItemSchema.optional(),
   files: z.array(questionFileSchema).max(chatFileLimits.filesPerQuestion).optional(),
   model: modelNameSchema.optional(),
+  isPrivate: z.boolean().optional(),
 });

@@ -57,6 +57,9 @@ import type { AccountId } from '@shared/accounts/account-id';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { Account } from '@shared/accounts/account';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
+import { AccountProvider } from '@shared/accounts/account-provider';
+import { MailboxSettingsOutcome } from '@shared/mail/mailbox-settings/mailbox-settings-outcome';
+import type { MailboxSettingsResult } from '@shared/mail/mailbox-settings/mailbox-settings-result';
 import { ComposeMode } from '@shared/mail/compose-mode';
 import type { ComposeSettings } from '@shared/mail/compose-settings';
 import type { MailAttachment } from '@shared/mail/mail-attachment';
@@ -77,6 +80,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
 import { AppPath } from '../../../../app-path';
+import { AutoReplyBanner } from '../../components/auto-reply-banner/auto-reply-banner';
 import { ComposeDialog } from '../../components/compose-dialog/compose-dialog';
 import { MailSidebar } from '../../components/mail-sidebar/mail-sidebar';
 import type { ListViewport } from '../../components/message-list/list-viewport';
@@ -128,6 +132,7 @@ const nearEndPixels: number = 1200;
   selector: 'app-mail-page',
   imports: [
     AssistantLauncher,
+    AutoReplyBanner,
     ReactiveFormsModule,
     RouterLink,
     Button,
@@ -802,6 +807,57 @@ export class MailPage implements OnInit {
       if (isSure) {
         await this.links.open(way.web);
       }
+    }
+  }
+
+  /** Outlook, Gmail and the pretend inbox can block a sender with a rule of their own. */
+  protected canBlockSender(message: MailMessage): boolean {
+    const provider: AccountProvider | undefined = this.store
+      .accounts()
+      .find((account: ConnectedAccount): boolean => account.id === message.accountId)?.provider;
+    return (
+      message.from.address !== '' &&
+      (provider === AccountProvider.Microsoft ||
+        provider === AccountProvider.Google ||
+        provider === AccountProvider.Pretend)
+    );
+  }
+
+  /**
+   * Blocks the sender, after asking, with a rule kept by the account's service that bins their
+   * mail as it arrives. It shows with the account's rules, where it can be removed.
+   */
+  protected async blockSender(message: MailMessage): Promise<void> {
+    const address: string = message.from.address;
+    const isSure: boolean = await this.confirm.ask({
+      heading: `Block ${address}?`,
+      message:
+        'Orbit adds a rule to this account that deletes their mail as it arrives. You can remove it under Settings › Accounts › Rules.',
+      confirmLabel: 'Block',
+      destructive: true,
+    });
+    if (!isSure) {
+      return;
+    }
+    try {
+      const result: MailboxSettingsResult = await this.bridge.mail.mailboxSettings.blockSender({
+        accountId: message.accountId,
+        address,
+      });
+      switch (result.outcome) {
+        case MailboxSettingsOutcome.Saved:
+          this.toasts.show(`Blocked ${address}`, Intent.Success);
+          return;
+        case MailboxSettingsOutcome.NeedsPermission:
+          this.toasts.show('Reconnect this account in Settings › Accounts to let Orbit add rules.', Intent.Warning);
+          return;
+        case MailboxSettingsOutcome.Refused:
+        case MailboxSettingsOutcome.Failed:
+          this.toasts.show(result.message ?? 'The sender wasn’t blocked. Try again in a moment.', Intent.Danger);
+          return;
+      }
+    } catch {
+      this.toasts.show('The sender wasn’t blocked. Try again in a moment.', Intent.Danger);
     }
   }
 

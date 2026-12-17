@@ -76,6 +76,10 @@ const steps = [
   'stamp=node_modules/.e2e-docker-lock',
   'if ! cmp -s package-lock.json "$stamp"; then npm ci --no-audit --no-fund && cp package-lock.json "$stamp"; fi',
   'npx install-electron',
+  // The packaged app has GrantFileProtocolExtraPrivileges off (electron-builder.yml); the suite runs
+  // Electron from node_modules, so the same fuse is turned off there, and `file:` pages behave as
+  // they will for the user.
+  'npx electron-fuses write --app node_modules/electron/dist/electron GrantFileProtocolExtraPrivileges=off',
   'npm run build',
   `xvfb-run --auto-servernum --server-args='-screen 0 1600x1000x24' -- npx playwright test ${playwright}`,
 ].join('\n');

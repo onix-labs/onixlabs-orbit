@@ -201,7 +201,18 @@ strip; anything two parts use lives in `app/shared/` (the assistant's Ask button
 assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
 part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
 panel, and the panel takes the request (that agent, the item as the question's chip, and any
-question the part wrote, such as Translate Page's, in the box). View › Show
+question the part wrote: left in the box, or sent at once in a new conversation when the part says
+so, as Translate Page does). In a private window (`PrivateWindow`, read from the window's
+`private=1` address as it starts) the panel is marked private, never reopens or remembers a
+conversation, and the first question sent in that window waits for the user to agree that it, and
+the page attached, goes to the AI service (`PrivateSharingConsent`, once per window). Conversations
+it starts are private: the main process's `ConversationStore` keeps them in memory only, never in
+the database and out of the list, and the window's `ChatStore` discards them (stopping a run still
+answering) when the panel, the assistant's page or the window closes; any left go when Orbit quits.
+A page attached there is read by `browser.read-private-page`, an internal action
+(`ActionRegistry.registerInternal`) that only the attachment reader runs: agents' own actions still
+never list, read or touch a private window.
+The activity log still records actions a private conversation's agent took. View › Show
 Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
 assistant's own page. Whether it is open and its width are settings, so it comes back as left in
 every window, and the browser's page (a view over the window) follows its tile's size, so nothing
@@ -385,9 +396,10 @@ window reports.
   live page, so the page goes to the browser agent instead. The menus send `ShellCommand.TranslatePage`
   to the window's page, which hands the active tab (as an attached page) and a question asking for
   it in the user's language (`translationQuestion`, from `navigator.language`) to
-  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page.
-  The user reads both and sends, through their own AI connection; with none set up, the assistant
-  says so and links to its Connections settings. The page is read by `browser.read-page` and fenced
+  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page and is sent at
+  once, through the user's own AI connection; with none set up, the question waits in the box and
+  the assistant says so and links to its Connections settings. In a private window it is sent once
+  the user agrees to the private note, and the conversation isn't saved. The page is read by `browser.read-page` and fenced
   as untrusted like any attached page, so the conversation asks before anything beyond reading,
   whatever the page says.
 - **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from
@@ -426,8 +438,13 @@ window reports.
   file loading is never used there: it serves only an opened file and the files in its folder and
   below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
   never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
-  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
-  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  following symbolic links. Electron's `GrantFileProtocolExtraPrivileges` fuse is deliberately off
+  in the packaged app (`electron-builder.yml`; the e2e container turns it off too), so a `file:`
+  page has only what Chrome gives it: opening one in a tab and its pictures, styles and classic
+  scripts still work, and Orbit's handler still answers every request (Electron intercepts `file`
+  whatever the fuse), but it can't `fetch` other files, register a service worker, or run a module
+  script (`type="module"`, refused by Chromium's CORS check, as in Chrome). Run from source the fuse
+  is on and Electron would let a page `fetch` other files, so every local file is also served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
   XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
   (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
   pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
@@ -707,6 +724,7 @@ Tomorrow, Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘8). There is 
 Anytime holds what has no due day. A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
 day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
+Tomorrow shows the day ahead as it will be, so a to-do starting tomorrow is in it as well as Anytime.
 Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
 weeks on chosen weekdays, months or years on the day or on its weekday of the month ("the first
 Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative

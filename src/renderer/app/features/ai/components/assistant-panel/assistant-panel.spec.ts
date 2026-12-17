@@ -4,12 +4,15 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AttachedItem } from '@shared/ai/attached-item';
 import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { AssistantPanelWidths } from '@shared/models/assistant-panel-widths';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { PrivateTestWindow } from '../../../../../../testing/private-test-window';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
+import { PrivateWindow } from '../../../../core/platform/private-window';
 import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
+import { PrivateSharingConsent } from '../../services/private-sharing-consent';
 import { AssistantPanel } from './assistant-panel';
 
 const email: AttachedItem = { kind: AttachmentKind.Email, id: 'm1', accountId: 'a1', title: 'Quarterly numbers' };
@@ -99,9 +102,9 @@ describe('AssistantPanel', (): void => {
   it('puts a question the part wrote in the box, with the page attached, to send or change', async (): Promise<void> => {
     configure(new PreviewOrbitBridge());
     const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Mail);
-    const question: string = 'Translate this page into British English.';
+    const question: string = 'What does this page say about pricing?';
 
-    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, question);
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: question, send: false });
     await settle(fixture);
 
     expect(agentShown(fixture)).toBe(OrbitPartName.Browser);
@@ -113,6 +116,119 @@ describe('AssistantPanel', (): void => {
     TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page);
     await settle(fixture);
     expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe(question);
+  });
+
+  it('sends a question the part says goes at once, with the page, in a new conversation', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    configure(bridge);
+    const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Browser);
+    type(fixture, 'Hello');
+    queryByTestId(fixture, 'send')?.click();
+    await settle(fixture);
+    const question: string = 'Translate this page into British English.';
+
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: question, send: true });
+    await settle(fixture);
+
+    expect(queryByTestId(fixture, 'message-user')?.textContent).toBe(question);
+    expect(queryByTestId(fixture, 'message-attachment')?.textContent).toContain('Orbit docs');
+    expect(queryByTestId(fixture, 'attachment-chip')).toBeUndefined();
+    expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe('');
+    await expect(bridge.ai.listConversations({ agent: OrbitPartName.Browser })).resolves.toHaveLength(2);
+    expect(queryByTestId(fixture, 'panel-private')).toBeUndefined();
+  });
+
+  it('keeps a question to send in the box when the agent cannot answer yet', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    configure(bridge);
+    await bridge.ai.updateAgent({
+      part: OrbitPartName.Browser,
+      enabled: false,
+      connectionId: undefined,
+      model: undefined,
+      backgroundModel: undefined,
+    });
+    const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Mail);
+    const question: string = 'Translate this page into British English.';
+
+    TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: question, send: true });
+    await settle(fixture);
+
+    expect(queryByTestId(fixture, 'agent-off')).toBeDefined();
+    expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe(question);
+    expect(queryByTestId(fixture, 'attachment-chip')?.textContent).toContain('Orbit docs');
+    expect(queryByTestId(fixture, 'message-user')).toBeUndefined();
+  });
+
+  describe('in a private window', (): void => {
+    function configurePrivate(bridge: PreviewOrbitBridge): void {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: OrbitBridge, useValue: bridge },
+          { provide: PrivateWindow, useClass: PrivateTestWindow },
+        ],
+      });
+    }
+
+    it('is marked private, and asks before the first question goes to the AI service', async (): Promise<void> => {
+      const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+      configurePrivate(bridge);
+      const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Mail);
+      const question: string = 'Translate this page into British English.';
+      expect(queryByTestId(fixture, 'panel-private')?.textContent).toContain('Private');
+
+      TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: question, send: true });
+      await settle(fixture);
+
+      expect(queryByTestId(fixture, 'private-note')?.textContent).toContain('isn’t saved');
+      expect(queryByTestId(fixture, 'message-user')).toBeUndefined();
+      expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe(question);
+
+      queryByTestId(fixture, 'private-note-send')?.click();
+      await settle(fixture);
+
+      expect(queryByTestId(fixture, 'private-note')).toBeUndefined();
+      expect(queryByTestId(fixture, 'message-user')?.textContent).toBe(question);
+      expect(queryByTestId(fixture, 'message-attachment')?.textContent).toContain('Orbit docs');
+      await expect(bridge.ai.listConversations({ agent: undefined })).resolves.toEqual([]);
+
+      // Agreed once, later questions in the window go without asking.
+      TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: question, send: true });
+      await settle(fixture);
+      expect(queryByTestId(fixture, 'private-note')).toBeUndefined();
+      expect(queryByTestId(fixture, 'message-user')?.textContent).toBe(question);
+    });
+
+    it('keeps the question and the page, unsent, when the user would rather not', async (): Promise<void> => {
+      configurePrivate(new PreviewOrbitBridge());
+      const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Browser);
+
+      TestBed.inject(AssistantPanelRequests).ask(OrbitPartName.Browser, page, { text: 'Translate it', send: true });
+      await settle(fixture);
+      queryByTestId(fixture, 'private-note-cancel')?.click();
+      await settle(fixture);
+
+      expect(queryByTestId(fixture, 'private-note')).toBeUndefined();
+      expect(queryByTestId(fixture, 'message-user')).toBeUndefined();
+      expect(queryByTestId(fixture, 'composer')?.querySelector('textarea')?.value).toBe('Translate it');
+      expect(queryByTestId(fixture, 'attachment-chip')?.textContent).toContain('Orbit docs');
+    });
+
+    it('forgets its conversations when it closes', async (): Promise<void> => {
+      const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+      configurePrivate(bridge);
+      TestBed.inject(PrivateSharingConsent).give();
+      const fixture: ComponentFixture<AssistantPanel> = await create(OrbitPartName.Browser);
+      type(fixture, 'Hello');
+      queryByTestId(fixture, 'send')?.click();
+      await settle(fixture);
+      const remove: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.ai, 'deleteConversation');
+
+      fixture.destroy();
+
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('widens with the arrow keys on its edge, within its limits, and reports the width', async (): Promise<void> => {

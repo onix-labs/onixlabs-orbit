@@ -81,7 +81,9 @@ export class AssistantEngine extends WakeTarget {
     );
     // Read before anything is saved, so an item that cannot be read leaves no half-asked question.
     const reading: AttachmentReading | undefined =
-      request.attached === undefined ? undefined : await this.attachments.read(request.attached);
+      request.attached === undefined
+        ? undefined
+        : await this.attachments.read(request.attached, request.isPrivate === true);
     const files: ReadonlyArray<ChatFile> = keepFiles(request.files ?? [], agent.preset, (): string => this.ids.nonce());
     // A file from disk, like an attached email or page, may be someone else's words.
     const isUntrusted: boolean = (reading?.isUntrusted ?? false) || files.length > 0;
@@ -99,6 +101,8 @@ export class AssistantEngine extends WakeTarget {
         isShortened: false,
         updatedAt: '',
         model: request.model,
+        // Asked from a private window: kept in memory only, never saved to the history.
+        isPrivate: request.isPrivate === true,
       });
     } else {
       id = request.conversationId;
@@ -179,6 +183,8 @@ export class AssistantEngine extends WakeTarget {
       isShortened: false,
       updatedAt: '',
       model,
+      // A private conversation's branch stays private.
+      isPrivate: source.isPrivate === true,
     });
     for (const message of earlier) {
       await this.conversations.append(id, message);
@@ -225,7 +231,11 @@ export class AssistantEngine extends WakeTarget {
   }
 
   public async delete(id: ConversationId): Promise<boolean> {
-    if (this.running.has(id)) {
+    // A private conversation goes when its window or panel closes, even mid-answer: the run is
+    // stopped, and what it still writes goes nowhere.
+    if (this.conversations.isPrivate(id)) {
+      this.stop(id);
+    } else if (this.running.has(id)) {
       return false;
     }
     await this.conversations.delete(id);

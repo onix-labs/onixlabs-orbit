@@ -8,6 +8,9 @@ import { DialogHarness } from '@pebble/components/dialog-shell/testing/dialog-ha
 import { SelectHarness } from '@pebble/components/select/testing/select-harness';
 import { TextFieldHarness } from '@pebble/components/text-field/testing/text-field-harness';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
+import { isStagedEventFileId } from '@shared/calendar/files/is-staged-event-file-id';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
+import type { StagedEventFileId } from '@shared/calendar/files/staged-event-file-id';
 import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
@@ -52,6 +55,7 @@ describe('EventDialog', (): void => {
   let loader: HarnessLoader;
   let calendars: ReadonlyArray<CalendarSummary>;
   let preview: PreviewCalendar;
+  let bridge: PreviewOrbitBridge;
 
   function open(data: Partial<EventDialogData>): DialogRef<EventDialogResult, EventDialog> {
     const first: CalendarSummary | undefined = calendars[0];
@@ -74,11 +78,9 @@ describe('EventDialog', (): void => {
   }
 
   beforeEach(async (): Promise<void> => {
+    bridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({
-      providers: [
-        provideRouter([{ path: 'mail', children: [] }]),
-        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
-      ],
+      providers: [provideRouter([{ path: 'mail', children: [] }]), { provide: OrbitBridge, useValue: bridge }],
     });
     const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
     loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
@@ -550,7 +552,126 @@ describe('EventDialog', (): void => {
       save: { eventId: event.id, scope: EditScope.Following, occurrenceStart: standup.occurrenceStart },
     });
   });
+
+  describe('files', (): void => {
+    const agenda: StagedEventFile = {
+      id: stagedId('1'),
+      name: 'Agenda.pdf',
+      contentType: 'application/pdf',
+      size: 2048,
+    };
+
+    function withSource(source: CalendarSourceKind): void {
+      calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+        index === 0 ? { ...calendar, source } : calendar,
+      );
+    }
+
+    async function addChosen(): Promise<void> {
+      bridge.calendar.filesToChoose = [agenda];
+      document.querySelector<HTMLButtonElement>('[data-testid="event-attachments-add"]')?.click();
+      await flushAsync();
+    }
+
+    it('adds chosen files to a new Outlook event, sent with it when saved', async (): Promise<void> => {
+      withSource(CalendarSourceKind.Microsoft);
+      const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+      const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+      const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+      await addChosen();
+      expect(await dialog.getBodyText()).toContain('Agenda.pdf');
+      expect(await dialog.getBodyText()).toContain('Added when you save');
+
+      await dialog.clickAction('Save');
+
+      await expect(result).resolves.toMatchObject({
+        save: { attachments: { add: [agenda.id], remove: [] } },
+      });
+      expect(bridge.calendar.stagedFiles.has(agenda.id)).toBe(true);
+    });
+
+    it('lets go of added files when the window is closed without saving', async (): Promise<void> => {
+      withSource(CalendarSourceKind.Microsoft);
+      const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+      const closed: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+      const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+      await addChosen();
+
+      await dialog.clickAction('Cancel');
+      await closed;
+      await flushAsync();
+
+      expect(bridge.calendar.stagedFiles.has(agenda.id)).toBe(false);
+    });
+
+    it('takes a dropped file a piece at a time', async (): Promise<void> => {
+      withSource(CalendarSourceKind.Microsoft);
+      open({});
+      await loader.getHarness(DialogHarness);
+      // The test browser has no DataTransfer: the drop carries a stand-in with the dropped file.
+      const drop: Event = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(drop, 'dataTransfer', {
+        value: { files: [new File(['hello world'], 'Notes.txt', { type: 'text/plain' })], types: ['Files'] },
+      });
+      document.querySelector('app-event-attachments')?.dispatchEvent(drop);
+      await flushAsync();
+      await flushAsync();
+
+      expect([...bridge.calendar.stagedFiles.values()]).toEqual([11]);
+      expect(document.querySelector('[data-testid="event-attachment-pending"]')?.textContent).toContain('Notes.txt');
+    });
+
+    it('explains that a Google event takes no files from Orbit', async (): Promise<void> => {
+      withSource(CalendarSourceKind.Google);
+      open({});
+      await loader.getHarness(DialogHarness);
+      expect(document.querySelector('[data-testid="event-attachments-add"]')).toBeNull();
+      const blocked: HTMLElement | null = document.querySelector('[data-testid="event-attachments-add-blocked"]');
+      expect(blocked?.querySelector('button')?.disabled).toBe(true);
+      expect(blocked?.querySelector('button')?.getAttribute('aria-label')).toContain(
+        'Google Calendar only links files from Google Drive',
+      );
+    });
+
+    it('keeps the window and what is in it when files go on one date of an Outlook series', async (): Promise<void> => {
+      withSource(CalendarSourceKind.Microsoft);
+      const standup: CalendarOccurrence | undefined = (
+        await preview.listOccurrences({ start: '2026-11-16T00:00:00Z', end: '2026-11-23T00:00:00Z' })
+      ).find((occurrence: CalendarOccurrence): boolean => occurrence.title === 'Standup');
+      if (standup === undefined) {
+        throw new Error('No standup.');
+      }
+      const event: CalendarEvent = {
+        ...(await preview.getEvent({ eventId: standup.eventId })),
+        calendarId: calendars[0]?.id ?? missing(),
+        isSeriesInstance: true,
+      };
+      const ref: DialogRef<EventDialogResult, EventDialog> = open({ event, occurrence: standup });
+      const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+      const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+      await addChosen();
+
+      await dialog.clickAction('Save');
+      await flushAsync();
+      expect(document.querySelector('[data-testid="event-error"]')?.textContent).toContain('whole series');
+      expect(document.querySelector('[data-testid="event-attachment-pending"]')?.textContent).toContain('Agenda.pdf');
+
+      document.querySelector<HTMLInputElement>('[data-testid="segment-series"]')?.click();
+      await dialog.clickAction('Save');
+      await expect(result).resolves.toMatchObject({
+        save: { scope: EditScope.Series, attachments: { add: [agenda.id] } },
+      });
+    });
+  });
 });
+
+function stagedId(suffix: string): StagedEventFileId {
+  const id: string = `event-file-${suffix.padStart(32, '0')}`;
+  if (!isStagedEventFileId(id)) {
+    throw new Error('Not a staged file id.');
+  }
+  return id;
+}
 
 function missing(): never {
   throw new Error('No event.');

@@ -135,6 +135,7 @@ calendars appear in Orbit's calendar a few seconds later. Orbit asks for consent
 | `https://mail.google.com/` | Gmail's full-access scope. Orbit reads, labels, archives, trashes, deletes and sends mail and saves drafts. Permanent deletion needs this scope rather than `gmail.modify` |
 | `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | To list your calendars (their names, colours and whether you can change them). `calendarList.list` accepts this narrower scope; Orbit never changes the list or a calendar's own settings |
 | `https://www.googleapis.com/auth/calendar.events` | To show your events, add and change them, delete them, and answer invitations (by setting your own guest response) |
+| `https://www.googleapis.com/auth/gmail.settings.basic` | To turn your vacation responder (out-of-office reply) on and off and change it, and to add, change and delete Gmail filters, including the filter that blocks a sender. Gmail's full-access scope above already lets Orbit *read* these; only changing them needs this one. Orbit never touches forwarding, POP/IMAP, delegation or send-as settings, which need a different scope |
 
 Earlier versions of Orbit asked for the broader `https://www.googleapis.com/auth/calendar`. An
 account connected then keeps working, and signs in with the narrower scopes the next time it
@@ -150,9 +151,47 @@ overwritten; Orbit keeps Google's copy instead. Guests are told about changes
 Meet and other conference links show as the event's Join link; Orbit doesn't create new Meet
 conferences, so a link you add goes into the event's description.
 
-Google classes `https://mail.google.com/` as a restricted scope. That is why the app stays
-unverified (above) unless you publish it to other people, which would need Google's security
-assessment.
+An account connected before Orbit asked for `gmail.settings.basic` keeps working as it was: mail
+and calendars are unaffected, and Orbit can still show its out-of-office reply and filters. To
+change them, **Settings › Accounts** shows a quiet **Reconnect** beside it; reconnecting opens
+Google's consent page with the new permission. If you untick it there, Orbit keeps working and
+says so when you try to change a reply or a filter.
+
+Google classes `https://mail.google.com/` and `https://www.googleapis.com/auth/gmail.settings.basic`
+as restricted scopes. That is why the app stays unverified (above) unless you publish it to other
+people, which would need Google's verification and security assessment covering both. If you
+created your own OAuth client before this permission was added, add
+`https://www.googleapis.com/auth/gmail.settings.basic` under **Data access / Scopes** too (optional,
+as Orbit asks for it at sign-in either way).
+
+---
+
+## Out-of-office replies, rules and blocking senders
+
+Orbit keeps none of these itself: it reads and changes what Outlook and Gmail keep, so they work
+whether or not Orbit is open, and show the same in Outlook and Gmail's own apps.
+
+- **Out of office.** In **Settings › Accounts**, choose **Out of office** beside an account. Turn
+  the reply on, off, or on between two times, and write the message (Gmail adds a subject; Outlook
+  can send a different message to people outside your organisation). Choose who gets it: everyone,
+  only your contacts, or only people in your organisation (Gmail's "only my domain" needs a Google
+  Workspace account). While a reply is answering mail, Mail shows **Out of office is on** above the
+  messages, with **Turn off**.
+- **Rules.** Choose **Rules** beside an account to see its Outlook rules or Gmail filters, turn
+  Outlook rules on or off, and add, change or delete them. Orbit edits a common set: who it's
+  from, who it's to, words in the subject, and attachments; then move (Gmail: label and skip the
+  inbox), label (Gmail), mark read, star (Gmail), delete, forward, and stop later rules (Outlook).
+  A rule that uses anything else (words in the body, importance, categories, Gmail search words,
+  exceptions) is shown read-only with what else it uses; change it in Outlook or Gmail. Gmail can't
+  change a filter in place, so Orbit adds the new one, then deletes the old. Gmail forwards only to
+  an address you have already confirmed under **Forwarding** in Gmail's settings.
+- **Block a sender.** In a message from an Outlook or Gmail account, choose **Block sender**. Orbit
+  adds a rule to that account that deletes the sender's mail as it arrives (an Outlook rule named
+  "Block …", or a Gmail filter that bins it). It shows in the account's rules, where you can remove
+  it.
+
+Mail servers (IMAP) and iCloud keep no rules Orbit can reach yet, so these choices don't show for
+them.
 
 ---
 

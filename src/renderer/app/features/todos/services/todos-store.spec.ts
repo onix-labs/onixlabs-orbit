@@ -215,6 +215,25 @@ describe('TodosStore', (): void => {
     expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Plan the trip');
   });
 
+  it('shows a to-do dropped on Tomorrow there, even when it started later', async (): Promise<void> => {
+    const today: string = localDateOf(new Date());
+    const listId: TodoListId = store.lists()[0]?.id ?? never();
+    const vet: Todo = await bridge.todos.createTodo({
+      listId,
+      todo: { title: 'Book the vet', due: { date: addDays(today, 9) }, startDate: addDays(today, 6) },
+    });
+    await store.select({ listId });
+
+    await store.drop({ todoId: vet.id, target: { smartList: SmartListKind.Tomorrow } });
+
+    expect(bridge.todos.peek(vet.id)).toMatchObject({
+      due: { date: addDays(today, 1) },
+      startDate: addDays(today, 1),
+    });
+    await store.select({ smartList: SmartListKind.Tomorrow });
+    expect(store.openTodos().map((todo: Todo): string => todo.title)).toContain('Book the vet');
+  });
+
   it('flags a to-do dropped on Flagged', async (): Promise<void> => {
     await store.select({ listId: store.lists()[1]?.id });
     const bread: Todo = store.openTodos().find((todo: Todo): boolean => todo.title === 'Bread') ?? never();

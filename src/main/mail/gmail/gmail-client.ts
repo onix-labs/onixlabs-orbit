@@ -9,6 +9,7 @@ import type { HttpResponse } from '../../net/http-response';
 import { parseJsonBody } from '../../net/parse-json-body';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
+import { MailboxPermissionMissingError } from '../errors/mailbox-permission-missing-error';
 import { MailThrottledError } from '../errors/mail-throttled-error';
 import { readRetryAfter } from '../errors/read-retry-after';
 import type { AuthorizedSend } from '../providers/authorized-send';
@@ -122,6 +123,11 @@ export class GmailClient {
     }
     if (response.status === 404) {
       throw new MailNotFoundError('Gmail could not find it.');
+    }
+    // A token without the scope (Gmail's settings, say): ACCESS_TOKEN_SCOPE_INSUFFICIENT, or the
+    // reason insufficientPermissions.
+    if (response.status === 403 && /insufficient/i.test(response.body)) {
+      throw new MailboxPermissionMissingError('Gmail refused: the account lacks a permission.');
     }
     if (response.status >= 400) {
       throw new UnexpectedResponseError(`Gmail answered ${String(response.status)}.`, response.status);

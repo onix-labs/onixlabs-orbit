@@ -53,6 +53,15 @@ describe('LocalFileServer', (): void => {
     expect((await fetchFrom(server, 'file:///site/escape.txt')).status).toBe(403);
   });
 
+  it('refuses a path that climbs out of the folder, however it is written', async (): Promise<void> => {
+    expect((await fetchFrom(server, 'file:///site/%2E%2E/home/ada/secret.txt')).status).toBe(403);
+    expect((await fetchFrom(server, 'file:///site/%2e%2e%2fhome/ada/secret.txt')).status).toBe(403);
+  });
+
+  it('says a missing file beside the page isn’t there', async (): Promise<void> => {
+    expect((await fetchFrom(server, 'file:///site/missing.png')).status).toBe(404);
+  });
+
   it('never lists a folder', async (): Promise<void> => {
     expect((await fetchFrom(server, 'file:///site/folder')).status).toBe(404);
   });

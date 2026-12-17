@@ -30,6 +30,34 @@ describe('ActionRegistry', (): void => {
     });
   });
 
+  it('keeps an internal action out of agents’ reach: not listed, not found by name', async (): Promise<void> => {
+    registry.registerInternal<CreateTodoInput, string>({
+      name: 'todos.create-quiet-todo',
+      part: OrbitPartName.Todos,
+      title: 'Create a to-do quietly',
+      description: 'Only Orbit runs this.',
+      effect: ActionEffect.Read,
+      input: z.strictObject({ title: z.string().min(1) }),
+      run: async (input: CreateTodoInput): Promise<string> => Promise.resolve(`quiet ${input.title}`),
+    });
+
+    expect(registry.list().map((summary: { name: string }): string => summary.name)).toEqual(['todos.create-todo']);
+    expect(registry.get('todos.create-quiet-todo')).toBeUndefined();
+    await expect(registry.internal('todos.create-quiet-todo')?.invoke({ title: 'Milk' })).resolves.toBe('quiet Milk');
+    expect(registry.internal('todos.create-todo')).toBeUndefined();
+    expect((): void => {
+      registry.registerInternal<CreateTodoInput, string>({
+        name: 'todos.create-todo',
+        part: OrbitPartName.Todos,
+        title: 'Again',
+        description: 'Clashes.',
+        effect: ActionEffect.Read,
+        input: z.strictObject({ title: z.string() }),
+        run: async (): Promise<string> => Promise.resolve(''),
+      });
+    }).toThrow('already registered');
+  });
+
   it('lists actions with the JSON Schema of their input', (): void => {
     expect(registry.list(OrbitPartName.Todos)[0]?.inputSchema).toMatchObject({
       type: 'object',

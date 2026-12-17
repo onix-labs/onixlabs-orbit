@@ -1,5 +1,6 @@
 import { ActionEffect } from '@shared/actions/action-effect';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -17,6 +18,10 @@ interface MessageInput {
 
 interface NoteInput {
   readonly id: string;
+}
+
+interface PageInput {
+  readonly tabId: string;
 }
 
 interface EventInput {
@@ -52,12 +57,15 @@ describe('AttachmentReader', (): void => {
   });
 
   it('reads an email through mail’s own read action and fences it', async (): Promise<void> => {
-    const reading: AttachmentReading = await reader.read({
-      kind: AttachmentKind.Email,
-      id: 'm1',
-      accountId: 'a1',
-      title: 'Lunch?',
-    });
+    const reading: AttachmentReading = await reader.read(
+      {
+        kind: AttachmentKind.Email,
+        id: 'm1',
+        accountId: 'a1',
+        title: 'Lunch?',
+      },
+      false,
+    );
 
     expect(asked).toEqual(['a1/m1']);
     expect(reading.isUntrusted).toBe(true);
@@ -78,12 +86,15 @@ describe('AttachmentReader', (): void => {
         Promise.resolve({ id: input.id, text: 'Groceries' }),
     });
 
-    const reading: AttachmentReading = await reader.read({
-      kind: AttachmentKind.Note,
-      id: 'n1',
-      accountId: undefined,
-      title: 'List',
-    });
+    const reading: AttachmentReading = await reader.read(
+      {
+        kind: AttachmentKind.Note,
+        id: 'n1',
+        accountId: undefined,
+        title: 'List',
+      },
+      false,
+    );
 
     expect(reading.isUntrusted).toBe(true);
     expect(reading.attachment.content).toContain('{"id":"n1","text":"Groceries"}');
@@ -101,13 +112,16 @@ describe('AttachmentReader', (): void => {
         Promise.resolve({ title: 'Stand-up', start: input.occurrenceStart ?? 'series' }),
     });
 
-    const reading: AttachmentReading = await reader.read({
-      kind: AttachmentKind.Event,
-      id: 'evt-1',
-      accountId: undefined,
-      title: 'Stand-up',
-      occurrenceStart: '2026-12-18T09:00:00Z',
-    });
+    const reading: AttachmentReading = await reader.read(
+      {
+        kind: AttachmentKind.Event,
+        id: 'evt-1',
+        accountId: undefined,
+        title: 'Stand-up',
+        occurrenceStart: '2026-12-18T09:00:00Z',
+      },
+      false,
+    );
 
     expect(reading.isUntrusted).toBe(true);
     expect(reading.attachment.kind).toBe(AttachmentKind.Event);
@@ -127,12 +141,15 @@ describe('AttachmentReader', (): void => {
         Promise.resolve({ id: input.todoId, title: 'Plan the trip', listName: 'Inbox' }),
     });
 
-    const reading: AttachmentReading = await reader.read({
-      kind: AttachmentKind.Todo,
-      id: 'todo-1',
-      accountId: undefined,
-      title: 'Plan the trip',
-    });
+    const reading: AttachmentReading = await reader.read(
+      {
+        kind: AttachmentKind.Todo,
+        id: 'todo-1',
+        accountId: undefined,
+        title: 'Plan the trip',
+      },
+      false,
+    );
 
     expect(reading.isUntrusted).toBe(false);
     expect(reading.attachment.content).toBe('{"id":"todo-1","title":"Plan the trip","listName":"Inbox"}');
@@ -140,13 +157,42 @@ describe('AttachmentReader', (): void => {
 
   it('refuses an item whose part is not running', async (): Promise<void> => {
     await expect(
-      reader.read({ kind: AttachmentKind.Page, id: 'tab-1', accountId: undefined, title: 'Example' }),
+      reader.read({ kind: AttachmentKind.Page, id: 'tab-1', accountId: undefined, title: 'Example' }, false),
     ).rejects.toBeInstanceOf(AttachmentReadError);
+  });
+
+  it('reads a page attached in a private window through the browser’s internal action only', async (): Promise<void> => {
+    registry.register<PageInput, string>({
+      name: 'browser.read-page',
+      part: OrbitPartName.Browser,
+      title: 'Read a page',
+      description: 'Reads an ordinary window’s page.',
+      effect: ActionEffect.Read,
+      input: z.strictObject({ tabId: z.string() }),
+      run: async (): Promise<string> => Promise.resolve('Ordinary'),
+    });
+    registry.registerInternal<PageInput, string>({
+      name: 'browser.read-private-page',
+      part: OrbitPartName.Browser,
+      title: 'Read a private window’s page',
+      description: 'Reads a private window’s page.',
+      effect: ActionEffect.Read,
+      input: z.strictObject({ tabId: z.string() }),
+      run: async (): Promise<string> => Promise.resolve('Private'),
+    });
+    const page: AttachedItem = { kind: AttachmentKind.Page, id: 'tab-2', accountId: undefined, title: 'Comètes' };
+
+    const privately: AttachmentReading = await reader.read(page, true);
+    const ordinarily: AttachmentReading = await reader.read(page, false);
+
+    expect(privately.isUntrusted).toBe(true);
+    expect(privately.attachment.content).toMatch(/source=browser\.read-private-page>>\nPrivate\n/);
+    expect(ordinarily.attachment.content).toMatch(/source=browser\.read-page>>\nOrdinary\n/);
   });
 
   it('says so when the item has gone', async (): Promise<void> => {
     await expect(
-      reader.read({ kind: AttachmentKind.Email, id: 'm1', accountId: undefined, title: 'Gone' }),
+      reader.read({ kind: AttachmentKind.Email, id: 'm1', accountId: undefined, title: 'Gone' }, false),
     ).rejects.toThrow('The email could not be read, so it was not attached.');
   });
 });

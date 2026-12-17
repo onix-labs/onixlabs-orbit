@@ -393,14 +393,15 @@ export class BrowserPage implements OnInit {
   /**
    * Translate Page (from the browser's menu, the page's menu or reader view): Orbit has no translator
    * of its own, so the page goes to the browser agent, through the AI service the user connected,
-   * with a question asking for it in their language. The user sees both and sends; the page is read
-   * and fenced as untrusted like any attached page, so it can only be read, never acted on unasked.
-   * It opens in the assistant's panel beside the page, so the page and its translation sit together.
+   * with a question asking for it in their language, sent at once. The page is read and fenced as
+   * untrusted like any attached page, so it can only be read, never acted on unasked. It opens in
+   * the assistant's panel beside the page, so the page and its translation sit together; with no AI
+   * set up, the panel says how to set one up and keeps the question in the box.
    */
   protected translatePage(): void {
     const page: AttachedItem | undefined = attachedPage(this.activeTab());
     if (page !== undefined) {
-      this.assistant.ask(OrbitPartName.Browser, page, translationQuestion(navigator.language));
+      this.assistant.ask(OrbitPartName.Browser, page, { text: translationQuestion(navigator.language), send: true });
     }
   }
 

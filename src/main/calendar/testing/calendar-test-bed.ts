@@ -1,6 +1,12 @@
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { Account } from '@shared/accounts/account';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 
+import { createStagedEventFileId } from '../attachments/create-staged-event-file-id';
+import { EventFileStaging } from '../attachments/event-file-staging';
 import { CalendarAccounts } from '../calendar-accounts';
 import { CalendarService } from '../calendar-service';
 import { CategoryListStore } from '../categories/category-list-store';
@@ -32,6 +38,12 @@ export class CalendarTestBed {
   public readonly categories: CategoryListStore = new CategoryListStore(this.database);
   public readonly ids: IdSource = new IdSource();
   public readonly clock: ManualClock = new ManualClock(Date.parse('2026-11-20T09:00:00Z'));
+  /** Files added to events, kept in a folder of the test's own that is made only when used. */
+  public readonly files: EventFileStaging = new EventFileStaging(
+    join(tmpdir(), `orbit-event-files-${randomBytes(8).toString('hex')}`),
+    createStagedEventFileId,
+    (): number => this.clock.now(),
+  );
   public readonly changes: Array<string> = [];
   public readonly posted: Array<OrbitEvent> = [];
   public syncRequests: number = 0;
@@ -47,6 +59,7 @@ export class CalendarTestBed {
       events: this.events,
       outbox: this.outbox,
       unsent: this.unsent,
+      files: this.files,
       settings: this.settings,
       categories: this.categories,
       notices: this.notices,

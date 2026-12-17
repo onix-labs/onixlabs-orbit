@@ -10,6 +10,17 @@ files:
   - dist/renderer/**
   - package.json
 asar: true
+# Electron's fuses, switches burned into the packaged app. Only one is set so far:
+# GrantFileProtocolExtraPrivileges is deliberately OFF (the user's decision, 17 Dec 2026, #25), so a
+# `file:` page has only what it would have in Chrome: it can't fetch other files, start service
+# workers or script other local pages in its frames. Orbit doesn't need those: its own screens come
+# from `app://orbit`, and a local `.html` file the user opens still loads as a tab, through the
+# browser session's own `file` handler (`LocalFileServer`). Flipping a fuse breaks the Electron
+# binary's ad-hoc signature, which Apple-chip Macs refuse to run, so it is signed ad hoc again
+# (until signing arrives with feature 1.7).
+electronFuses:
+  grantFileProtocolExtraPrivileges: false
+  resetAdHocDarwinSignature: true
 # Orbit can be the Mac's web browser: it takes web links (Settings › Browser makes it the default).
 protocols:
   - name: Web page
@@ -23,13 +34,15 @@ protocols:
       - mailto
     role: Editor
 # Web pages on the Mac's disk: an .html file opened from Finder, or dropped on Orbit in the Dock,
-# opens as a tab.
+# opens as a tab. Alternate: Orbit is offered under Open With, but never picked as the .html app
+# unless the user chooses it (the user's decision, 17 Dec 2026).
 fileAssociations:
   - name: HTML document
     ext:
       - html
       - htm
     role: Viewer
+    rank: Alternate
 mac:
   category: public.app-category.productivity
   # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.

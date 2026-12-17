@@ -15,9 +15,11 @@ import { RunFinishReason } from '@shared/ai/run-finish-reason';
 import type { SendMessageResult } from '@shared/ai/send-message-result';
 import { ToolCallStatus } from '@shared/ai/tool-call-status';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { PrivateTestWindow } from '../../../../../testing/private-test-window';
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { PrivateWindow } from '../../../core/platform/private-window';
 import { PreviewAi } from '../../../core/platform/preview-ai';
 import { PreviewOrbitBridge } from '../../../core/platform/preview-orbit-bridge';
 import { ChatStore } from './chat-store';
@@ -111,6 +113,61 @@ describe('ChatStore', (): void => {
     ]);
     expect(store.conversations()).toHaveLength(1);
     expect(store.isShortened()).toBe(false);
+  });
+
+  describe('in a private window', (): void => {
+    async function createPrivate(): Promise<void> {
+      bridge = new PreviewOrbitBridge();
+      TestBed.configureTestingModule({
+        providers: [
+          ChatStore,
+          { provide: OrbitBridge, useValue: bridge },
+          { provide: PrivateWindow, useClass: PrivateTestWindow },
+        ],
+      });
+      store = TestBed.inject(ChatStore);
+      await store.start(OrbitPartName.Browser);
+    }
+
+    it('starts conversations that are not saved, and discards them when it goes', async (): Promise<void> => {
+      await createPrivate();
+      const sent: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.ai, 'sendMessage');
+      const removed: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.ai, 'deleteConversation');
+
+      await store.send('Hello');
+      await settle();
+
+      expect(store.isPrivate).toBe(true);
+      expect(sent).toHaveBeenCalledWith(expect.objectContaining({ isPrivate: true }));
+      expect(lines(store)[0]).toBe('user:Hello');
+      expect(store.conversations()).toEqual([]);
+      const id: ConversationId | undefined = store.conversationId();
+
+      TestBed.resetTestingModule();
+
+      expect(removed).toHaveBeenCalledWith({ conversationId: id });
+    });
+
+    it('discards them when the window closes', async (): Promise<void> => {
+      await createPrivate();
+      const removed: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.ai, 'deleteConversation');
+      await store.send('Hello');
+      await settle();
+
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(removed).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('starts saved conversations in an ordinary window', async (): Promise<void> => {
+    await create();
+    const sent: ReturnType<typeof vi.spyOn> = vi.spyOn(bridge.ai, 'sendMessage');
+
+    await store.send('Hello');
+
+    expect(store.isPrivate).toBe(false);
+    expect(sent).toHaveBeenCalledWith(expect.objectContaining({ isPrivate: false }));
   });
 
   it('answers with the agent’s model until another is picked for the conversation', async (): Promise<void> => {

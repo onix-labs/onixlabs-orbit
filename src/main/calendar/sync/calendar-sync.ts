@@ -19,6 +19,9 @@ import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 
 import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
+import { EventFileError } from '../attachments/event-file-error';
+import type { OutboxPayload } from '../storage/outbox-payload';
+import type { UnsentRecord } from '../storage/unsent-record';
 import { CalendarAuthError } from '../http/calendar-auth-error';
 import { CalendarConflictError } from '../http/calendar-conflict-error';
 import { CalendarNetworkError } from '../http/calendar-network-error';
@@ -286,6 +289,24 @@ export class CalendarSync {
     }
     const place: readonly [CalendarRecord, Account, CalendarProvider] | undefined = await this.placeOf(record);
     return place === undefined ? undefined : place[2].fetchAttachment(place[1], place[0], record, attachmentId);
+  }
+
+  /**
+   * Deletes kept files no queued or unsent change names any more (an event deleted before its files
+   * were sent, or a change the user discarded). Run at start-up, before any window adds files.
+   */
+  public async sweepFiles(): Promise<void> {
+    const named: ReadonlyArray<OutboxPayload> = [
+      ...(await this.deps.outbox.all()).map((entry: OutboxEntry): OutboxPayload => entry.payload),
+      ...(await this.deps.unsent.list()).map((record: UnsentRecord): OutboxPayload => record.payload),
+    ];
+    await this.deps.files.sweep(
+      new Set<string>(
+        named.flatMap((payload: OutboxPayload): ReadonlyArray<string> =>
+          payload.file === undefined ? [] : [payload.file.id],
+        ),
+      ),
+    );
   }
 
   private async placeOf(
@@ -651,7 +672,8 @@ export class CalendarSync {
           throw error;
         }
         await this.deps.outbox.recordFailure(entry.id, messageOf(error));
-        if (entry.attempts + 1 >= maximumAttempts) {
+        // A file that is gone, or an event the account never got, won't come right by trying again.
+        if (entry.attempts + 1 >= maximumAttempts || error instanceof EventFileError) {
           // The user's version stays showing, marked as not saved, until they try again or discard it.
           this.deps.logger.error('calendar', `Gave up sending a change to ${calendar.name}.`, error);
           this.runNotes.push(`A change to ${calendar.name} could not be saved to your account.`);
@@ -690,6 +712,13 @@ export class CalendarSync {
     }
     const record: EventRecord | undefined = await this.deps.events.get(entry.eventId);
     if (record === undefined) {
+      if (entry.payload.file !== undefined) {
+        await this.deps.files.remove(entry.payload.file.id);
+      }
+      return;
+    }
+    if (entry.operation === OutboxOperation.AddAttachment || entry.operation === OutboxOperation.RemoveAttachment) {
+      await this.pushAttachment(account, provider, calendar, record, entry);
       return;
     }
     const series: ReadonlyArray<EventRecord> = record.event.isSeriesInstance
@@ -734,6 +763,47 @@ export class CalendarSync {
         : series,
       result,
     );
+  }
+
+  /**
+   * Adds a file to an Outlook event, or removes one, once the event is on the account: the series
+   * for an occurrence changed with "all events". The file kept for it goes once it has been sent.
+   */
+  private async pushAttachment(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    record: EventRecord,
+    entry: OutboxEntry,
+  ): Promise<void> {
+    const isSeries: boolean = entry.payload.scope === EditScope.Series && record.seriesRemoteId !== undefined;
+    const remoteId: string | undefined = isSeries ? record.seriesRemoteId : record.remoteId;
+    if (remoteId === undefined) {
+      throw new EventFileError('The event isn’t on the account yet, so its files can’t be sent.');
+    }
+    const { file, removal }: OutboxPayload = entry.payload;
+    if (entry.operation === OutboxOperation.RemoveAttachment) {
+      if (removal !== undefined) {
+        await provider.removeAttachment(account, calendar, { remoteId, isSeries }, removal);
+      }
+      return;
+    }
+    if (file === undefined) {
+      return;
+    }
+    await provider.addAttachment(
+      account,
+      calendar,
+      { remoteId, isSeries },
+      {
+        name: file.name,
+        contentType: file.contentType,
+        size: file.size,
+        read: async (offset: number, length: number): Promise<Uint8Array> =>
+          this.deps.files.read(file.id, offset, length),
+      },
+    );
+    await this.deps.files.remove(file.id);
   }
 
   private async applyResult(records: ReadonlyArray<EventRecord>, result: RemoteWriteResult | undefined): Promise<void> {

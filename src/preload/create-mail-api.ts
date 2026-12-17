@@ -136,6 +136,7 @@ import type { StagedAttachment } from '@shared/mail/staged-attachment';
 import type { StagedAttachmentRef } from '@shared/mail/staged-attachment-ref';
 
 import { createInvoker } from './create-invoker';
+import { createMailboxSettingsApi } from './create-mailbox-settings-api';
 import { createSubscriber } from './create-subscriber';
 import type { Invoker } from './invoker';
 import type { IpcRendererPort } from './ipc-renderer-port';
@@ -332,5 +333,6 @@ export function createMailApi(port: IpcRendererPort): MailApi {
     getNotificationSettings: async (): Promise<MailNotificationSettings> => getNotificationSettings(undefined),
     saveNotificationSettings: async (settings: MailNotificationSettings): Promise<boolean> =>
       saveNotificationSettings(settings),
+    mailboxSettings: createMailboxSettingsApi(port),
   };
 }

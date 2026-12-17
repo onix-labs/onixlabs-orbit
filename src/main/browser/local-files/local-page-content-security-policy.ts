@@ -1,6 +1,8 @@
 /**
- * The content security policy every local file is served with. Electron lets `file:` pages read
- * other files with `fetch`, so a page may not fetch anything at all (`connect-src 'none'`), nor
+ * The content security policy every local file is served with. The packaged app has Electron's
+ * `GrantFileProtocolExtraPrivileges` fuse off, so Chromium already stops a `file:` page fetching
+ * other files there; run from source the fuse is on and Electron would let it. Either way a page
+ * may not fetch anything at all (`connect-src 'none'`), nor
  * frame, embed or start workers on local files: it can show the files beside it (pictures, styles,
  * scripts, fonts, sound and video) and anything from the web, but not read them, so it has nothing
  * of the disk's to send anywhere.

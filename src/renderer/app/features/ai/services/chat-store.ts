@@ -20,6 +20,7 @@ import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
 import { readsImages } from '@shared/ai/reads-images';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
+import { PrivateWindow } from '../../../core/platform/private-window';
 import { applyAgentEvent } from './apply-agent-event';
 import { buildTranscript } from './build-transcript';
 import { describeToolActivity } from './describe-tool-activity';
@@ -56,6 +57,10 @@ function question(
  * One window's view of the assistant: which agent, its conversations, and the open one, with what
  * the agent is doing right now streamed in. Runs are followed for every conversation, so an answer
  * that starts before the window learns its conversation's id is not lost.
+ *
+ * In a private window, the conversations it starts are private: the main process keeps them in
+ * memory only, out of the list, and this store discards them when it goes (its panel or page
+ * closing) or the window does.
  */
 @Injectable()
 export class ChatStore implements OnDestroy {
@@ -74,6 +79,12 @@ export class ChatStore implements OnDestroy {
   /** The model the user picked for the next question, until another conversation is opened. */
   private readonly picked: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   private unsubscribe: Unsubscribe | undefined = undefined;
+  private stopWatchingClose: Unsubscribe | undefined = undefined;
+  /** The private conversations this store started, to discard when it goes. */
+  private readonly privateIds: Set<ConversationId> = new Set<ConversationId>();
+
+  /** Whether this is a private window, whose conversations are never saved. */
+  public readonly isPrivate: boolean;
 
   public readonly agentPart: Signal<OrbitPartName> = this.part.asReadonly();
   public readonly agents: Signal<ReadonlyArray<AgentSummary>> = this.agentList.asReadonly();
@@ -94,6 +105,10 @@ export class ChatStore implements OnDestroy {
   );
   private readonly connection: Signal<AiConnection | undefined> = computed<AiConnection | undefined>(
     (): AiConnection | undefined => this.models.connection(this.agent()?.connectionId),
+  );
+  /** The name of the AI service the agent answers through, if it has one. */
+  public readonly connectionLabel: Signal<string | undefined> = computed<string | undefined>(
+    (): string | undefined => this.connection()?.label,
   );
   /** Whether the agent's service can look at pictures, so pictures can be added to a question. */
   public readonly readsImages: Signal<boolean> = computed<boolean>((): boolean => {
@@ -176,7 +191,15 @@ export class ChatStore implements OnDestroy {
   public constructor(
     private readonly bridge: OrbitBridge,
     private readonly models: ModelMenu,
-  ) {}
+    privateWindow: PrivateWindow,
+  ) {
+    this.isPrivate = privateWindow.isPrivate;
+    if (this.isPrivate) {
+      this.stopWatchingClose = privateWindow.onClosing((): void => {
+        this.discardPrivate();
+      });
+    }
+  }
 
   public async start(part: OrbitPartName): Promise<void> {
     this.unsubscribe ??= this.bridge.ai.onAgentEvent((event: AgentEvent): void => {
@@ -261,7 +284,9 @@ export class ChatStore implements OnDestroy {
           attached,
           files,
           model: this.picked(),
+          isPrivate: this.isPrivate,
         });
+        this.keepTrackOf(result.conversationId);
         this.openId.set(result.conversationId);
       },
       attached === undefined
@@ -308,6 +333,7 @@ export class ChatStore implements OnDestroy {
         text: trimmed,
         model: this.picked(),
       });
+      this.keepTrackOf(result.conversationId);
       this.openId.set(result.conversationId);
       this.saved.set([...earlier, question(trimmed, attachment, files)]);
     });
@@ -345,6 +371,8 @@ export class ChatStore implements OnDestroy {
 
   public ngOnDestroy(): void {
     this.unsubscribe?.();
+    this.stopWatchingClose?.();
+    this.discardPrivate();
   }
 
   private async follow(event: AgentEvent): Promise<void> {
@@ -390,6 +418,28 @@ export class ChatStore implements OnDestroy {
       this.failure.set(fallback);
     } finally {
       this.sending.set(false);
+    }
+  }
+
+  private keepTrackOf(id: ConversationId): void {
+    if (this.isPrivate) {
+      this.privateIds.add(id);
+    }
+  }
+
+  // Each goes from the main process's memory, a run still answering is stopped with it.
+  private discardPrivate(): void {
+    for (const id of this.privateIds) {
+      void this.discard(id);
+    }
+    this.privateIds.clear();
+  }
+
+  private async discard(id: ConversationId): Promise<void> {
+    try {
+      await this.bridge.ai.deleteConversation({ conversationId: id });
+    } catch {
+      // The window is going; a conversation left behind goes when Orbit quits.
     }
   }
 

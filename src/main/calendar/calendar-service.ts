@@ -1,4 +1,6 @@
 import type { Account } from '@shared/accounts/account';
+import type { EventAttachmentChanges } from '@shared/calendar/files/event-attachment-changes';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
 import type { CalendarAttendee } from '@shared/calendar/models/calendar-attendee';
 import type { AttendeeDraft } from '@shared/calendar/models/attendee-draft';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
@@ -403,9 +405,58 @@ export class CalendarService {
     return (await this.record(id)).event;
   }
 
+  /**
+   * Creates or changes an event, then queues the files added to it or removed from it in the event
+   * window, so they are sent after the event (a new one is on the account by then).
+   */
   public async saveEvent(request: SaveEventRequest): Promise<CalendarEvent> {
     const calendar: CalendarRecord = await this.calendar(request.draft.calendarId);
     this.writable(calendar);
+    const changes: EventAttachmentChanges | undefined = request.attachments;
+    if (changes === undefined || (changes.add.length === 0 && changes.remove.length === 0)) {
+      return this.saveEventOnly(calendar, request);
+    }
+    await this.checkFileChanges(calendar, request);
+    const files: ReadonlyArray<StagedEventFile> = this.deps.files.claim(changes.add);
+    const saved: CalendarEvent = await this.saveEventOnly(calendar, request);
+    const scope: EditScope = request.eventId === undefined ? EditScope.Series : request.scope;
+    for (const attachment of changes.remove) {
+      await this.deps.outbox.add(calendar.id, saved.id, OutboxOperation.RemoveAttachment, {
+        scope,
+        removal: { id: attachment.id, name: attachment.name, size: attachment.size },
+      });
+    }
+    for (const file of files) {
+      await this.deps.outbox.add(calendar.id, saved.id, OutboxOperation.AddAttachment, { scope, file });
+    }
+    this.deps.requestSync();
+    return saved;
+  }
+
+  /**
+   * Files go only on Outlook events Orbit may change, and on an occurrence of a series only with
+   * "all events": Outlook keeps a series' files on the series.
+   */
+  private async checkFileChanges(calendar: CalendarRecord, request: SaveEventRequest): Promise<void> {
+    if (calendar.source !== CalendarSourceKind.Microsoft) {
+      throw new CalendarStoreError('Only Outlook events take files from Orbit.');
+    }
+    if (request.eventId === undefined) {
+      return;
+    }
+    const existing: EventRecord = await this.record(request.eventId);
+    if (existing.event.isInvitation) {
+      throw new CalendarStoreError('Only the organiser can change an invitation’s files.');
+    }
+    if (existing.event.calendarId !== calendar.id) {
+      throw new CalendarStoreError('Move the event first, then change its files.');
+    }
+    if (existing.event.isSeriesInstance && request.scope !== EditScope.Series) {
+      throw new CalendarStoreError('In Outlook, files go on the whole series. Choose All events to change them.');
+    }
+  }
+
+  private async saveEventOnly(calendar: CalendarRecord, request: SaveEventRequest): Promise<CalendarEvent> {
     if (request.eventId === undefined) {
       return this.create(calendar, request.draft, this.deps.ids.uid(), [], request.notifyAttendees);
     }

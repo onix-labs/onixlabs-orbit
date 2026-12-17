@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import type { AttachmentWriter } from '../providers/attachment-writer';
 import { attachmentPieceBytes } from '../providers/attachment-piece-bytes';
 import type { HttpResponse } from '../../net/http-response';
@@ -17,9 +19,11 @@ import type { MailMessageId } from '@shared/mail/mail-message-id';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { outgoingHtml } from '@shared/mail/outgoing-html';
 import type { OutgoingMail } from '@shared/mail/outgoing-mail';
+import { renderMailMarkdown } from '@shared/mail/render-mail-markdown';
 
 import { HttpMethod } from '../../net/http-method';
 import { UnexpectedResponseError } from '../../net/unexpected-response-error';
+import { buildMimeMessage } from '../compose/build-mime-message';
 import type { OutgoingAttachment } from '../compose/outgoing-attachment';
 import type { CalendarMessage } from '../cross-part/calendar-message';
 import { ItipMethod } from '@shared/calendar/ical/itip-method';
@@ -117,6 +121,7 @@ export class GraphMailProvider extends MailProvider {
     private readonly account: Account,
     private readonly now: () => number,
     private readonly uploader: GraphAttachmentUploader,
+    private readonly warn: (message: string, error: unknown) => void = (): void => undefined,
   ) {
     super();
   }
@@ -389,8 +394,43 @@ export class GraphMailProvider extends MailProvider {
   }
 
   public async sendCalendarMessage(message: CalendarMessage): Promise<void> {
-    // Graph cannot send a bare text/calendar part, so the calendar goes as an attachment with the
-    // iTIP method in its type, which Outlook, Google Calendar and Apple Calendar all read.
+    // Sent as a whole message, so the calendar is the third alternative to the text and HTML (RFC
+    // 6047), which mail apps show as an invitation; Graph's JSON can only attach it as a file.
+    const mime: string = buildMimeMessage({
+      from: { name: this.account.displayName, address: this.account.email },
+      to: message.to,
+      cc: [],
+      bcc: [],
+      subject: message.subject,
+      text: message.text,
+      html: renderMailMarkdown(message.text),
+      date: new Date(this.now()),
+      calendarReply: message.ics,
+      calendarMethod: message.method,
+      messageId: this.newMessageId(),
+      boundary: `orbit-${randomBytes(12).toString('hex')}`,
+    });
+    try {
+      // Graph keeps a copy of a message sent as MIME in Sent Items.
+      await this.graph.postMime('/me/sendMail', mime);
+      return;
+    } catch (error: unknown) {
+      // A refusal of the message itself (an account that won't take MIME) is answered by sending
+      // it the other way; sign-in, throttling and network failures are not.
+      if (!(error instanceof UnexpectedResponseError) || error.status < 400 || error.status >= 500) {
+        throw error;
+      }
+      this.warn(
+        `Microsoft Graph refused an invitation as MIME (${String(error.status)}); sending it as a file.`,
+        error,
+      );
+    }
+    await this.sendCalendarAttachment(message);
+  }
+
+  // The calendar as an attachment with the iTIP method in its type, which Outlook, Google Calendar
+  // and Apple Calendar read, though some mail apps show it as a file rather than an invitation.
+  private async sendCalendarAttachment(message: CalendarMessage): Promise<void> {
     await this.graph.postWithoutAnswer('/me/sendMail', {
       message: {
         subject: message.subject,
@@ -407,6 +447,13 @@ export class GraphMailProvider extends MailProvider {
       },
       saveToSentItems: true,
     });
+  }
+
+  private newMessageId(): string {
+    const domain: string = this.account.email
+      .slice(this.account.email.lastIndexOf('@') + 1)
+      .replace(/[^A-Za-z0-9.-]/g, '');
+    return `<${randomBytes(16).toString('hex')}@${domain === '' ? 'orbit.invalid' : domain}>`;
   }
 
   public async saveDraft(
