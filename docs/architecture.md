@@ -426,8 +426,13 @@ window reports.
   file loading is never used there: it serves only an opened file and the files in its folder and
   below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
   never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
-  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
-  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  following symbolic links. Electron's `GrantFileProtocolExtraPrivileges` fuse is deliberately off
+  in the packaged app (`electron-builder.yml`; the e2e container turns it off too), so a `file:`
+  page has only what Chrome gives it: opening one in a tab and its pictures, styles and classic
+  scripts still work, and Orbit's handler still answers every request (Electron intercepts `file`
+  whatever the fuse), but it can't `fetch` other files, register a service worker, or run a module
+  script (`type="module"`, refused by Chromium's CORS check, as in Chrome). Run from source the fuse
+  is on and Electron would let a page `fetch` other files, so every local file is also served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
   XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
   (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
   pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
