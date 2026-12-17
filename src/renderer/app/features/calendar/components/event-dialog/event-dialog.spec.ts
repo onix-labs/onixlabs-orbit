@@ -155,6 +155,46 @@ describe('EventDialog', (): void => {
     });
   });
 
+  it('offers the Outlook account’s categories in their colours, and saves one picked', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0
+        ? {
+            ...calendar,
+            source: CalendarSourceKind.Microsoft,
+            categories: [{ name: 'Board', color: '#3e7bd6' }, { name: 'Plain' }],
+          }
+        : calendar,
+    );
+    const ref: DialogRef<EventDialogResult, EventDialog> = open({});
+    const result: Promise<EventDialogResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const offers: ReadonlyArray<HTMLElement> = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="offer-category"]'),
+    );
+    expect(offers.map((offer: HTMLElement): string => offer.textContent.trim())).toEqual(['Board', 'Plain']);
+
+    offers[0]?.querySelector('button')?.click();
+    await flushAsync();
+
+    const chip: HTMLElement | null = document.querySelector('[data-testid="event-category"]');
+    expect(chip?.textContent).toContain('Board');
+    expect(chip?.querySelector<HTMLElement>('.labels__dot')?.style.backgroundColor).toBe('rgb(62, 123, 214)');
+    expect(document.querySelectorAll('[data-testid="offer-category"]')).toHaveLength(1);
+    await dialog.clickAction('Save');
+    await expect(result).resolves.toMatchObject({ save: { draft: { categories: ['Board'] } } });
+  });
+
+  it('offers no list where the account has none, as without the permission', async (): Promise<void> => {
+    calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
+      index === 0 ? { ...calendar, source: CalendarSourceKind.Microsoft } : calendar,
+    );
+    open({});
+    await loader.getHarness(DialogHarness);
+
+    expect(document.querySelector('[data-testid="event-categories"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="event-category-offers"]')).toBeNull();
+  });
+
   it('offers Google colours but no categories on a Google calendar', async (): Promise<void> => {
     calendars = calendars.map((calendar: CalendarSummary, index: number): CalendarSummary =>
       index === 0 ? { ...calendar, source: CalendarSourceKind.Google } : calendar,

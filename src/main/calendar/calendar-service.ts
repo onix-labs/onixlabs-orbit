@@ -11,6 +11,7 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
 import { EditScope } from '@shared/calendar/models/edit-scope';
+import type { EventCategory } from '@shared/calendar/models/event-category';
 import type { EventDraft } from '@shared/calendar/models/event-draft';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import { ShowAs } from '@shared/calendar/models/show-as';
@@ -45,6 +46,9 @@ import { systemTimeZone } from '@shared/calendar/time/system-time-zone';
 
 import type { CalendarAccounts } from './calendar-accounts';
 import type { CalendarServiceDependencies } from './calendar-service-dependencies';
+import { categoryColorOf } from './categories/category-color-of';
+import { eventCategoriesOf } from './categories/event-categories-of';
+import type { StoredCategoryList } from './categories/stored-category-list';
 import type { BusyInterval } from './free-time/busy-interval';
 import { findFreeSlots } from './free-time/find-free-slots';
 import type { FindFreeTimeRequest } from './find-free-time-request';
@@ -160,6 +164,7 @@ export class CalendarService {
   public async listCalendars(): Promise<ReadonlyArray<CalendarSummary>> {
     const records: ReadonlyArray<CalendarRecord> = await this.deps.calendars.list();
     const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    const categories: ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>> = await this.categoriesByCalendar(records);
     return records.map((record: CalendarRecord): CalendarSummary => {
       let accountLabel: string = '';
       if (record.source === CalendarSourceKind.Subscribed) {
@@ -178,8 +183,33 @@ export class CalendarService {
         isReadOnly: record.isReadOnly || record.source === CalendarSourceKind.Subscribed,
         lastSyncedAt: record.lastSyncedAt,
         syncError: record.syncError,
+        categories: categories.get(record.id),
       };
     });
+  }
+
+  /**
+   * The category list of each Outlook calendar's account, with colours, by calendar. Only Outlook
+   * keeps such a list; other calendars have none.
+   */
+  private async categoriesByCalendar(
+    records: ReadonlyArray<CalendarRecord>,
+  ): Promise<ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>>> {
+    const lists: ReadonlyMap<string, StoredCategoryList> = await this.deps.categories.all();
+    const byCalendar: Map<CalendarId, ReadonlyArray<EventCategory>> = new Map<
+      CalendarId,
+      ReadonlyArray<EventCategory>
+    >();
+    for (const record of records) {
+      if (record.source !== CalendarSourceKind.Microsoft || record.accountId === undefined) {
+        continue;
+      }
+      const categories: ReadonlyArray<EventCategory> | undefined = eventCategoriesOf(lists.get(record.accountId));
+      if (categories !== undefined) {
+        byCalendar.set(record.id, categories);
+      }
+    }
+    return byCalendar;
   }
 
   /**
@@ -207,11 +237,15 @@ export class CalendarService {
       end,
     );
     const unsaved: ReadonlySet<CalendarEventId> = await this.deps.unsent.failedEventIds();
+    const categories: ReadonlyMap<CalendarId, ReadonlyArray<EventCategory>> = await this.categoriesByCalendar(
+      calendars,
+    );
     return expandEvents(events, start, end, this.viewTimeZone()).map(
       (occurrence: ExpandedOccurrence): CalendarOccurrence => {
         const shown: CalendarOccurrence = toOccurrence(
           occurrence,
           colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+          categoryColorOf(occurrence.event.categories, categories.get(occurrence.event.calendarId)),
         );
         return unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown;
       },
@@ -237,7 +271,7 @@ export class CalendarService {
     const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
       calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
     );
-    const [matches, unsaved] = await Promise.all([
+    const [matches, unsaved, categories] = await Promise.all([
       this.deps.events.search(
         calendars.map((calendar: CalendarRecord): CalendarId => calendar.id),
         query,
@@ -245,6 +279,7 @@ export class CalendarService {
         searchCandidates,
       ),
       this.deps.unsent.failedEventIds(),
+      this.categoriesByCalendar(calendars),
     ]);
     const zone: string = this.viewTimeZone();
     const upcoming: Array<SearchHit> = [];
@@ -257,6 +292,7 @@ export class CalendarService {
       const shown: CalendarOccurrence = toOccurrence(
         occurrence,
         colors.get(occurrence.event.calendarId) ?? CalendarColor.Blue,
+        categoryColorOf(occurrence.event.categories, categories.get(occurrence.event.calendarId)),
       );
       const hit: SearchHit = {
         occurrence: unsaved.has(shown.eventId) ? { ...shown, isUnsaved: true } : shown,

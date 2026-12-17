@@ -6,9 +6,14 @@ import type { ExpandedOccurrence } from '@shared/calendar/recurrence/expanded-oc
  * Turns an expanded occurrence into what the views draw.
  * @param occurrence The occurrence.
  * @param color Its calendar's colour.
+ * @param categoryColor The colour of its categories in its account's list, if any (`#rrggbb`).
  * @returns Returns the occurrence.
  */
-export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColor): CalendarOccurrence {
+export function toOccurrence(
+  occurrence: ExpandedOccurrence,
+  color: CalendarColor,
+  categoryColor?: string,
+): CalendarOccurrence {
   const { event } = occurrence;
   return {
     eventId: event.id,
@@ -36,6 +41,8 @@ export function toOccurrence(occurrence: ExpandedOccurrence, color: CalendarColo
     showAs: event.showAs,
     color: event.color ?? color,
     categories: event.categories,
+    // The event's own colour comes first, as it is the user's choice for this one event.
+    categoryColor: event.color === undefined ? categoryColor : undefined,
     isReadOnly: event.isReadOnly,
   };
 }

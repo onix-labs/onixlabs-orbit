@@ -1,4 +1,5 @@
 import type { CalendarAccounts } from './calendar-accounts';
+import type { CategoryListStore } from './categories/category-list-store';
 import type { CalendarSettingsStore } from './storage/calendar-settings-store';
 import type { CalendarStore } from './storage/calendar-store';
 import type { EventStore } from './storage/event-store';
@@ -17,6 +18,7 @@ export interface CalendarServiceDependencies {
   readonly outbox: OutboxStore;
   readonly unsent: UnsentStore;
   readonly settings: CalendarSettingsStore;
+  readonly categories: CategoryListStore;
   readonly notices: NoticeStore;
   readonly accounts: CalendarAccounts;
   readonly ids: IdSource;

@@ -22,6 +22,10 @@ import { AccountSignInRequiredError } from '../../accounts/account-sign-in-requi
 import { CalendarAuthError } from '../http/calendar-auth-error';
 import { CalendarConflictError } from '../http/calendar-conflict-error';
 import { CalendarNetworkError } from '../http/calendar-network-error';
+import { CategoryListOutcome } from '../categories/category-list-outcome';
+import { isCategoryRefreshDue } from '../categories/is-category-refresh-due';
+import type { RemoteCategoryList } from '../categories/remote-category-list';
+import type { StoredCategoryList } from '../categories/stored-category-list';
 import { toEventRecord } from '../mapping/to-event-record';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import type { RemoteCalendar } from '../providers/remote-calendar';
@@ -96,6 +100,8 @@ export class CalendarSync {
   private connectedAccounts: number = 0;
   private isStopped: boolean = false;
   private lastRunStartedAt: number | undefined = undefined;
+  /** By account, the categories on events fetched since its category list was last asked for. */
+  private readonly seenCategories: Map<AccountId, Set<string>> = new Map<AccountId, Set<string>>();
 
   public constructor(dependencies: CalendarSyncDependencies) {
     this.deps = dependencies;
@@ -180,6 +186,8 @@ export class CalendarSync {
    * @param accountId The account.
    */
   public async forgetAccount(accountId: AccountId): Promise<void> {
+    await this.deps.categories.delete(accountId);
+    this.seenCategories.delete(accountId);
     let removed: number = 0;
     for (const calendar of await this.deps.calendars.list()) {
       if (calendar.accountId === accountId) {
@@ -404,10 +412,11 @@ export class CalendarSync {
   private async syncAccount(account: Account, provider: CalendarProvider): Promise<void> {
     const remote: ReadonlyArray<RemoteCalendar> = await provider.listCalendars(account);
     const calendars: ReadonlyArray<CalendarRecord> = await this.reconcileCalendars(account, provider, remote);
+    const seenCategories: Set<string> = new Set<string>();
     for (const calendar of calendars) {
       try {
         await this.push(account, provider, calendar);
-        await this.pull(account, provider, calendar);
+        await this.pull(account, provider, calendar, seenCategories);
         await this.deps.calendars.save({
           ...((await this.deps.calendars.get(calendar.id)) ?? calendar),
           lastSyncedAt: new Date(this.deps.clock.now()).toISOString(),
@@ -423,6 +432,46 @@ export class CalendarSync {
           syncError: messageOf(error),
         });
       }
+    }
+    await this.refreshCategories(account, provider, seenCategories);
+  }
+
+  /**
+   * Asks the account for its category list again when it is due (see isCategoryRefreshDue). A
+   * failure leaves the list kept and the calendars synced: colours are never worth an error.
+   */
+  private async refreshCategories(
+    account: Account,
+    provider: CalendarProvider,
+    seen: ReadonlySet<string>,
+  ): Promise<void> {
+    // Categories seen since the last refresh are kept between runs: a later run may fetch only
+    // what changed, so one seen too soon to refresh for would otherwise be forgotten.
+    const pending: Set<string> = this.seenCategories.get(account.id) ?? new Set<string>();
+    for (const name of seen) {
+      pending.add(name);
+    }
+    this.seenCategories.set(account.id, pending);
+    try {
+      const stored: StoredCategoryList | undefined = await this.deps.categories.get(account.id);
+      const now: number = this.deps.clock.now();
+      if (!isCategoryRefreshDue(stored, pending, now)) {
+        return;
+      }
+      this.seenCategories.delete(account.id);
+      const fetched: RemoteCategoryList | undefined = await provider.fetchCategories(account);
+      if (fetched === undefined) {
+        return;
+      }
+      if (fetched.outcome === CategoryListOutcome.Refused) {
+        this.deps.logger.warn(
+          'calendar',
+          `${account.email} refused Orbit its category list; colours use the calendar's.`,
+        );
+      }
+      await this.deps.categories.save(account.id, { ...fetched, fetchedAt: now });
+    } catch (error: unknown) {
+      this.deps.logger.warn('calendar', `Could not fetch the categories of ${account.email}.`, error);
     }
   }
 
@@ -621,9 +670,19 @@ export class CalendarSync {
     }
   }
 
-  private async pull(account: Account, provider: CalendarProvider, calendar: CalendarRecord): Promise<void> {
+  private async pull(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    seenCategories: Set<string>,
+  ): Promise<void> {
     const window: SyncWindow = this.window();
     const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
+    for (const event of result.events) {
+      for (const name of event.data.categories ?? []) {
+        seenCategories.add(name.toLowerCase());
+      }
+    }
     if (result.isIncremental === true) {
       await this.applyChanges(calendar, result.events, result.removedRemoteIds ?? [], result.replacedRemoteIds ?? []);
     } else if (!result.isUnchanged) {

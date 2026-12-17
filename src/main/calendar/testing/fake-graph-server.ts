@@ -64,6 +64,10 @@ export class FakeGraphServer extends HttpClient {
     string,
     Readonly<Record<string, unknown>>
   >();
+  /** The user's Outlook category list, as `outlookCategory` objects (`displayName`, `color`). */
+  public readonly masterCategories: Array<Readonly<Record<string, unknown>>> = [];
+  /** While true, the category list is refused (403), as an organisation's policy may refuse it. */
+  public refusesCategories: boolean = false;
   public readonly calendarId: string = 'calendar-1';
   private readonly items: Map<string, FakeGraphItem> = new Map<string, FakeGraphItem>();
   /** Changes to single occurrences, by occurrence id. */
@@ -163,6 +167,18 @@ export class FakeGraphServer extends HttpClient {
     const path: string = url.pathname.replace(/^\/v1\.0/, '');
     if (request.method === 'POST' && path === '/me/calendar/getSchedule') {
       return this.schedulesFor(request);
+    }
+    if (request.method === 'GET' && path === '/me/outlook/masterCategories') {
+      return this.refusesCategories
+        ? json(403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied.' } })
+        : json(200, {
+            value: this.masterCategories.map(
+              (category: Readonly<Record<string, unknown>>): Record<string, unknown> => ({
+                id: `cat-${String(category['displayName'])}`,
+                ...category,
+              }),
+            ),
+          });
     }
     if (request.method === 'GET' && path === '/me/calendars') {
       return json(200, { value: [{ id: this.calendarId, name: 'Calendar', canEdit: true }] });

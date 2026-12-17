@@ -4,6 +4,7 @@ import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 
+import type { RemoteCategoryList } from '../categories/remote-category-list';
 import type { CalendarRecord } from '../storage/calendar-record';
 import type { EventRecord } from '../storage/event-record';
 import type { RemoteCalendar } from './remote-calendar';
@@ -96,6 +97,15 @@ export abstract class CalendarProvider {
     _record: EventRecord,
     _attachmentId: string,
   ): Promise<Uint8Array | undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  /**
+   * The account's category list with its colours (Outlook's). Never signs the account out: a
+   * missing permission or a refusal is an outcome, not an error.
+   * @returns Returns the list, or `undefined` when this kind of account keeps none.
+   */
+  public async fetchCategories(_account: Account): Promise<RemoteCategoryList | undefined> {
     return Promise.resolve(undefined);
   }
 
