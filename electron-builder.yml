@@ -34,13 +34,15 @@ protocols:
       - mailto
     role: Editor
 # Web pages on the Mac's disk: an .html file opened from Finder, or dropped on Orbit in the Dock,
-# opens as a tab.
+# opens as a tab. Alternate: Orbit is offered under Open With, but never picked as the .html app
+# unless the user chooses it (the user's decision, 17 Dec 2026).
 fileAssociations:
   - name: HTML document
     ext:
       - html
       - htm
     role: Viewer
+    rank: Alternate
 mac:
   category: public.app-category.productivity
   # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.
