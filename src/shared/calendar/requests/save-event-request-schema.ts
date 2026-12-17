@@ -1,5 +1,6 @@
 import { z, type ZodType } from 'zod';
 
+import { eventAttachmentChangesSchema } from '../files/event-attachment-changes-schema';
 import { calendarEventIdSchema } from '../models/calendar-event-id-schema';
 import { EditScope } from '../models/edit-scope';
 import { eventDraftSchema } from '../models/event-draft-schema';
@@ -16,4 +17,5 @@ export const saveEventRequestSchema: ZodType<SaveEventRequest> = z.strictObject(
   draft: eventDraftSchema,
   repeatChanged: z.boolean().optional(),
   notifyAttendees: z.boolean().optional(),
+  attachments: eventAttachmentChangesSchema.optional(),
 });

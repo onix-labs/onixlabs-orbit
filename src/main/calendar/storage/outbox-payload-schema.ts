@@ -24,4 +24,8 @@ export const outboxPayloadSchema: ZodType<OutboxPayload> = z.object({
   proposedEnd: z.string().optional(),
   addVideoCall: z.boolean().optional(),
   notifyAttendees: z.boolean().optional(),
+  file: z
+    .object({ id: z.string(), name: z.string(), contentType: z.string(), size: z.number().int().min(0) })
+    .optional(),
+  removal: z.object({ id: z.string(), name: z.string(), size: z.number().int().min(0) }).optional(),
 });

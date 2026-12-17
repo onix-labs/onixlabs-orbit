@@ -1,3 +1,4 @@
+import type { EventAttachmentChanges } from '../files/event-attachment-changes';
 import type { CalendarEventId } from '../models/calendar-event-id';
 import type { EditScope } from '../models/edit-scope';
 import type { EventDraft } from '../models/event-draft';
@@ -22,4 +23,9 @@ export interface SaveEventRequest {
    * tells them, as before.
    */
   readonly notifyAttendees?: boolean | undefined;
+  /**
+   * Files added in the event window or removed from the event, sent after the event itself
+   * (Outlook only; for an occurrence of a series, only with "all events").
+   */
+  readonly attachments?: EventAttachmentChanges | undefined;
 }

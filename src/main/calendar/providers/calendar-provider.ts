@@ -5,7 +5,11 @@ import type { PersonSchedule } from '@shared/calendar/models/person-schedule';
 import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
 
 import type { CalendarRecord } from '../storage/calendar-record';
+import { CalendarStoreError } from '../storage/calendar-store-error';
 import type { EventRecord } from '../storage/event-record';
+import type { QueuedRemoval } from '../storage/queued-removal';
+import type { OutgoingEventFile } from './outgoing-event-file';
+import type { RemoteAttachmentTarget } from './remote-attachment-target';
 import type { RemoteCalendar } from './remote-calendar';
 import type { RemoteDelete } from './remote-delete';
 import type { RemoteFetchResult } from './remote-fetch-result';
@@ -97,6 +101,29 @@ export abstract class CalendarProvider {
     _attachmentId: string,
   ): Promise<Uint8Array | undefined> {
     return Promise.resolve(undefined);
+  }
+
+  /**
+   * Adds a file to an event the server keeps files apart from (Outlook). Others refuse: Google
+   * links files only from Drive, and Orbit doesn't write files into iCalendar events.
+   */
+  public async addAttachment(
+    _account: Account,
+    _calendar: CalendarRecord,
+    _target: RemoteAttachmentTarget,
+    _file: OutgoingEventFile,
+  ): Promise<void> {
+    return Promise.reject(new CalendarStoreError('This calendar doesn’t take files from Orbit.'));
+  }
+
+  /** Removes a file from an event the server keeps files apart from (Outlook). */
+  public async removeAttachment(
+    _account: Account,
+    _calendar: CalendarRecord,
+    _target: RemoteAttachmentTarget,
+    _removal: QueuedRemoval,
+  ): Promise<void> {
+    return Promise.reject(new CalendarStoreError('This calendar doesn’t take files from Orbit.'));
   }
 
   /** Answers an invitation; the server tells the organiser. */

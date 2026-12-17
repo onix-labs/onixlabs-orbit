@@ -54,6 +54,7 @@ describe('CalendarSync', (): void => {
       events: bed.events,
       outbox: bed.outbox,
       unsent: bed.unsent,
+      files: bed.files,
       fetchedRanges: new FetchedRangeStore(bed.database),
       notices: bed.notices,
       accounts: bed.accounts,

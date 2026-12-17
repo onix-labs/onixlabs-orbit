@@ -1,3 +1,12 @@
+import type { AppendStagedFileRequest } from '@shared/calendar/files/append-staged-file-request';
+import type { ChosenEventFiles } from '@shared/calendar/files/chosen-event-files';
+import { isStagedEventFileId } from '@shared/calendar/files/is-staged-event-file-id';
+import type { ReleaseStagedFilesRequest } from '@shared/calendar/files/release-staged-files-request';
+import type { SaveAttachmentRequest } from '@shared/calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '@shared/calendar/files/save-attachment-result';
+import type { StageDroppedFileRequest } from '@shared/calendar/files/stage-dropped-file-request';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
+import type { StagedEventFileId } from '@shared/calendar/files/staged-event-file-id';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
 import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
@@ -421,6 +430,54 @@ export class PreviewCalendar implements CalendarApi {
   public async openAttachment(request: AttachmentRequest): Promise<OpenAttachmentResult> {
     this.openedAttachments.push(request);
     return Promise.resolve({ isOpened: true });
+  }
+
+  /** Attachments saved, for tests. */
+  public readonly savedAttachments: Array<SaveAttachmentRequest> = [];
+  /** What the file chooser answers next; tests put files here. */
+  public filesToChoose: Array<StagedEventFile> = [];
+  /** Files kept for events, with the bytes that arrived, for tests. */
+  public readonly stagedFiles: Map<StagedEventFileId, number> = new Map<StagedEventFileId, number>();
+  private nextStagedFile: number = 1;
+
+  public async saveAttachment(request: SaveAttachmentRequest): Promise<SaveAttachmentResult> {
+    this.savedAttachments.push(request);
+    return Promise.resolve({ isSaved: true });
+  }
+
+  public async chooseEventFiles(): Promise<ChosenEventFiles> {
+    const chosen: ReadonlyArray<StagedEventFile> = this.filesToChoose;
+    this.filesToChoose = [];
+    for (const file of chosen) {
+      this.stagedFiles.set(file.id, file.size);
+    }
+    return Promise.resolve({ files: chosen, refused: [] });
+  }
+
+  public async stageDroppedFile(request: StageDroppedFileRequest): Promise<StagedEventFile> {
+    const id: string = `event-file-${String(this.nextStagedFile++).padStart(32, '0')}`;
+    if (!isStagedEventFileId(id)) {
+      throw new Error('A preview file id did not have the expected shape.');
+    }
+    this.stagedFiles.set(id, 0);
+    return Promise.resolve({
+      id,
+      name: request.name,
+      contentType: request.contentType === '' ? 'application/octet-stream' : request.contentType,
+      size: request.size,
+    });
+  }
+
+  public async appendStagedFile(request: AppendStagedFileRequest): Promise<void> {
+    this.stagedFiles.set(request.id, (this.stagedFiles.get(request.id) ?? 0) + request.bytes.byteLength);
+    await Promise.resolve();
+  }
+
+  public async releaseStagedFiles(request: ReleaseStagedFilesRequest): Promise<void> {
+    for (const id of request.ids) {
+      this.stagedFiles.delete(id);
+    }
+    await Promise.resolve();
   }
 
   /** Reminders to list; tests put them here. */

@@ -1,3 +1,15 @@
+import type { AppendStagedFileRequest } from '@shared/calendar/files/append-staged-file-request';
+import type { ChosenEventFiles } from '@shared/calendar/files/chosen-event-files';
+import type { ReleaseStagedFilesRequest } from '@shared/calendar/files/release-staged-files-request';
+import type { SaveAttachmentRequest } from '@shared/calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '@shared/calendar/files/save-attachment-result';
+import type { StageDroppedFileRequest } from '@shared/calendar/files/stage-dropped-file-request';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
+import { calendarAppendStagedFileContract } from '@shared/ipc/contracts/calendar-append-staged-file-contract';
+import { calendarChooseEventFilesContract } from '@shared/ipc/contracts/calendar-choose-event-files-contract';
+import { calendarReleaseStagedFilesContract } from '@shared/ipc/contracts/calendar-release-staged-files-contract';
+import { calendarSaveAttachmentContract } from '@shared/ipc/contracts/calendar-save-attachment-contract';
+import { calendarStageDroppedFileContract } from '@shared/ipc/contracts/calendar-stage-dropped-file-contract';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
 import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
@@ -138,6 +150,23 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     port,
     calendarOpenAttachmentContract,
   );
+  const saveAttachment: Invoker<SaveAttachmentRequest, SaveAttachmentResult> = createInvoker(
+    port,
+    calendarSaveAttachmentContract,
+  );
+  const chooseEventFiles: Invoker<undefined, ChosenEventFiles> = createInvoker(port, calendarChooseEventFilesContract);
+  const stageDroppedFile: Invoker<StageDroppedFileRequest, StagedEventFile> = createInvoker(
+    port,
+    calendarStageDroppedFileContract,
+  );
+  const appendStagedFile: Invoker<AppendStagedFileRequest, undefined> = createInvoker(
+    port,
+    calendarAppendStagedFileContract,
+  );
+  const releaseStagedFiles: Invoker<ReleaseStagedFilesRequest, undefined> = createInvoker(
+    port,
+    calendarReleaseStagedFilesContract,
+  );
   const suggestPeople: Invoker<SuggestPeopleRequest, ReadonlyArray<CalendarPerson>> = createInvoker(
     port,
     calendarSuggestPeopleContract,
@@ -204,6 +233,15 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
     listAttachments: async (request: EventRequest): Promise<ReadonlyArray<EventAttachment>> => listAttachments(request),
     openAttachment: async (request: AttachmentRequest): Promise<OpenAttachmentResult> => openAttachment(request),
+    saveAttachment: async (request: SaveAttachmentRequest): Promise<SaveAttachmentResult> => saveAttachment(request),
+    chooseEventFiles: async (): Promise<ChosenEventFiles> => chooseEventFiles(undefined),
+    stageDroppedFile: async (request: StageDroppedFileRequest): Promise<StagedEventFile> => stageDroppedFile(request),
+    appendStagedFile: async (request: AppendStagedFileRequest): Promise<void> => {
+      await appendStagedFile(request);
+    },
+    releaseStagedFiles: async (request: ReleaseStagedFilesRequest): Promise<void> => {
+      await releaseStagedFiles(request);
+    },
     suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>
       suggestPeople(request),
     listInvitationSenders: async (): Promise<ReadonlyArray<InvitationSender>> => listInvitationSenders(undefined),
