@@ -438,8 +438,13 @@ window reports.
   file loading is never used there: it serves only an opened file and the files in its folder and
   below (pictures, styles, scripts and a saved page's `_files` folder), never anything above it,
   never a hidden file or folder (`.ssh`, `.env`), never a folder listing, and checks again after
-  following symbolic links. Electron lets `file:` pages `fetch` other files, so every local file is
-  served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
+  following symbolic links. Electron's `GrantFileProtocolExtraPrivileges` fuse is deliberately off
+  in the packaged app (`electron-builder.yml`; the e2e container turns it off too), so a `file:`
+  page has only what Chrome gives it: opening one in a tab and its pictures, styles and classic
+  scripts still work, and Orbit's handler still answers every request (Electron intercepts `file`
+  whatever the fuse), but it can't `fetch` other files, register a service worker, or run a module
+  script (`type="module"`, refused by Chromium's CORS check, as in Chrome). Run from source the fuse
+  is on and Electron would let a page `fetch` other files, so every local file is also served with a content security policy (`local-page-content-security-policy.ts`): no `fetch` or
   XHR at all, no local frames, workers, plugins or form posts. The page can show the files beside it
   (and anything from the web) but not read them, so it has nothing of the disk's to send. Its links to the
   pages (`.html`) beside it may be followed in the tab, never to other kinds of file; private windows never show local files. Orbit's own
@@ -706,14 +711,17 @@ Orbit wasn't running or the Mac slept come as one summary (more than one), check
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
-Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Do keeps steps (as checklist items), repeats, tags and whether the priority is high (its Important
+star: high there is high here; not high there lowers a high priority here to none and leaves medium
+or low alone; Orbit sends "normal" for anything not high), not the flag;
 Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
 `limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
 service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new
 one. Reminders has no change tracking, so its deletions are what Orbit mapped and the list no longer
 holds, and a full list that suddenly reads empty is believed only on a second pull.
 The smart lists are Today (overdue to-dos grouped under their own heading at the top), Overdue,
-Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘7). A to-do with a start date
+Tomorrow, Upcoming, Flagged, Anytime, All and Completed (⌘1–⌘8). There is no separate Someday list:
+Anytime holds what has no due day. A to-do with a start date
 (`todos.start_date`, Orbit's own, not synced) stays out of Today, Overdue and Upcoming until that
 day and waits in Anytime with the to-dos that have no due day; a repeat moves it on with the due day.
 Repeats are set with the calendar's repeat builder (`shared/ui/repeat-builder/`): every N days,
@@ -721,8 +729,10 @@ weeks on chosen weekdays, months or years on the day or on its weekday of the mo
 Monday", `weekOfMonth`), ending never or on a day (`until`). Microsoft To Do gets them as relative
 patterns and end-date ranges. The sidebar lists the tags on open to-dos; a tag
 shows its to-dos from every list, and can be renamed or deleted everywhere (`todos:rename-tag`,
-`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today it becomes
-due today, onto Flagged it is flagged. A list can have sections (`todo_sections`, `todos.section_id`,
+`todos:delete-tag`). A to-do dragged onto a list in the sidebar moves there; onto Today or Tomorrow it
+becomes due that day (keeping its time, and a later start date comes back to that day), onto
+Flagged it is flagged. The entry under the drag lights up. A day drop is an ordinary due-date edit,
+so a linked list sends it to Reminders or To Do; the calendar takes no to-do drops from here. A list can have sections (`todo_sections`, `todos.section_id`,
 Orbit's own, not synced): added, renamed, folded and moved up or down from their menus, with to-dos
 dragged between them. They travel in JSON exports, as a `section` column in CSV and as `##`
 headings in Markdown.

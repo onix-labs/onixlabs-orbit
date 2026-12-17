@@ -13,6 +13,11 @@ import type { OutboxPayload } from './outbox-payload';
 import { outboxPayloadSchema } from './outbox-payload-schema';
 
 const operations: ReadonlySet<string> = new Set<string>(Object.values(OutboxOperation));
+const separateOperations: ReadonlySet<OutboxOperation> = new Set<OutboxOperation>([
+  OutboxOperation.Respond,
+  OutboxOperation.AddAttachment,
+  OutboxOperation.RemoveAttachment,
+]);
 
 function isOperation(value: string): value is OutboxOperation {
   return operations.has(value);
@@ -44,8 +49,9 @@ export class OutboxStore {
     const isWaitingCreate: boolean = waiting.some(
       (entry: OutboxEntry): boolean => entry.operation === OutboxOperation.Create,
     );
+    // Answers and files go on their own; only a change to the event itself can take in another.
     const waitingChange: OutboxEntry | undefined = waiting.find(
-      (entry: OutboxEntry): boolean => entry.operation !== OutboxOperation.Respond,
+      (entry: OutboxEntry): boolean => !separateOperations.has(entry.operation),
     );
     if (operation === OutboxOperation.Update && waitingChange !== undefined) {
       // The waiting change sends the event as it is by then; what it is told changed must grow to
@@ -93,6 +99,15 @@ export class OutboxStore {
       'SELECT * FROM calendar_outbox WHERE calendar_id = ? ORDER BY id',
       [calendarId],
     );
+    return rows.flatMap((row: SqliteRow): ReadonlyArray<OutboxEntry> => {
+      const entry: OutboxEntry | undefined = this.entryOf(row);
+      return entry === undefined ? [] : [entry];
+    });
+  }
+
+  /** Every waiting change, for finding the files they still name. */
+  public async all(): Promise<ReadonlyArray<OutboxEntry>> {
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT * FROM calendar_outbox ORDER BY id', []);
     return rows.flatMap((row: SqliteRow): ReadonlyArray<OutboxEntry> => {
       const entry: OutboxEntry | undefined = this.entryOf(row);
       return entry === undefined ? [] : [entry];

@@ -3,6 +3,7 @@ import { AccountProvider } from '@shared/accounts/account-provider';
 import type { PretendMailbox } from '@shared/mail/pretend/pretend-mailbox';
 
 import type { AccessTokenSource } from '../accounts/access-token-source';
+import type { AppLogger } from '../logging/app-logger';
 import type { HttpClient } from '../net/http-client';
 import { MailUnsupportedError } from './errors/mail-unsupported-error';
 import { GmailClient } from './gmail/gmail-client';
@@ -29,6 +30,7 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
     private readonly isPretendOffline: () => boolean = (): boolean => false,
     private readonly imap?: ImapLinks | undefined,
     private readonly onInboxChanged: () => void = (): void => undefined,
+    private readonly logger?: AppLogger | undefined,
   ) {
     super();
   }
@@ -37,7 +39,15 @@ export class OrbitMailProviderFactory extends MailProviderFactory {
     switch (account.provider) {
       case AccountProvider.Microsoft: {
         const graph: GraphClient = new GraphClient(this.http, this.tokens, account.id);
-        return new GraphMailProvider(graph, account, this.now, new GraphAttachmentUploader(graph, this.http));
+        return new GraphMailProvider(
+          graph,
+          account,
+          this.now,
+          new GraphAttachmentUploader(graph, this.http),
+          (message: string, error: unknown): void => {
+            this.logger?.warn('mail', message, error);
+          },
+        );
       }
       case AccountProvider.Google:
         return new GmailMailProvider(new GmailClient(this.http, this.tokens, account.id), account, this.now);

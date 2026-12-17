@@ -21,6 +21,8 @@ import type { SaveEventRequest } from '@shared/calendar/requests/save-event-requ
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '@shared/calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '@shared/calendar/requests/restore-series-request';
 import type { CalendarMeetings } from '../meetings/calendar-meetings';
 import type { MeetingBefore } from '../meetings/meeting-before';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
@@ -35,6 +37,8 @@ import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensu
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
+import { calendarKeepSeriesContract } from '@shared/ipc/contracts/calendar-keep-series-contract';
+import { calendarRestoreSeriesContract } from '@shared/ipc/contracts/calendar-restore-series-contract';
 import { calendarGetSettingsContract } from '@shared/ipc/contracts/calendar-get-settings-contract';
 import { calendarGetSyncStatusContract } from '@shared/ipc/contracts/calendar-get-sync-status-contract';
 import { calendarImportIcsContract } from '@shared/ipc/contracts/calendar-import-ics-contract';
@@ -45,6 +49,7 @@ import { calendarListUnsentContract } from '@shared/ipc/contracts/calendar-list-
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchAccountsContract } from '@shared/ipc/contracts/calendar-search-accounts-contract';
 import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
@@ -83,6 +88,9 @@ export class CalendarHandlers {
     );
     registry.handle(calendarSearchEventsContract, async (request: SearchEventsRequest): Promise<SearchEventsResult> =>
       this.service.searchEvents(request.text, this.clock.now()),
+    );
+    registry.handle(calendarSearchAccountsContract, async (request: SearchEventsRequest): Promise<SearchEventsResult> =>
+      this.service.placeFound(await this.sync.searchAccounts(request.text), this.clock.now()),
     );
     registry.handle(calendarListInvitationsContract, async (): Promise<ReadonlyArray<CalendarOccurrence>> =>
       this.service.pendingInvitations(this.clock.now()),
@@ -162,6 +170,13 @@ export class CalendarHandlers {
     registry.handle(calendarGetSeriesRuleContract, async (request: EventRequest): Promise<SeriesRuleResult> => ({
       rule: await this.sync.fetchSeriesRule(request.eventId),
     }));
+    registry.handle(calendarKeepSeriesContract, async (request: EventRequest): Promise<KeptSeriesResult> => ({
+      keptId: await this.service.keepSeries(request.eventId),
+    }));
+    registry.handle(calendarRestoreSeriesContract, async (request: RestoreSeriesRequest): Promise<undefined> => {
+      await this.service.restoreSeries(request.keptId, request.madeEventId);
+      return undefined;
+    });
     registry.handle(calendarEnsureRangeContract, async (request: OccurrenceRangeRequest): Promise<undefined> => {
       await this.sync.ensureRange({ start: Date.parse(request.start), end: Date.parse(request.end) });
       return undefined;

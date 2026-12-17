@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { startsWithPdf } from '@shared/files/starts-with-pdf';
 import type { Attachment } from '@shared/notes/attachment';
 import type { AttachmentId } from '@shared/notes/attachment-id';
+import { largestPdfShown } from '@shared/notes/largest-pdf-shown';
 import { NoteAttachmentRisk } from '@shared/notes/note-attachment-risk';
+import type { NotePdf } from '@shared/notes/note-pdf';
+import { NotePdfStatus } from '@shared/notes/note-pdf-status';
 import type { OpenNoteAttachmentResult } from '@shared/notes/open-note-attachment-result';
 
 import { AttachmentRisk } from '../../files/attachment-risk';
@@ -15,9 +18,6 @@ import type { NoteFiles } from '../files/note-files';
 import { NotesError } from '../notes-error';
 import { safeFileName } from '../export/safe-file-name';
 import type { AttachmentStore } from './attachment-store';
-
-/** The largest PDF shown in a window of its own. */
-const largestPreview: number = 50 * 1024 * 1024;
 
 /**
  * Lets a note's files out of Orbit's folder: opened in their default app or, for a PDF, shown in
@@ -65,11 +65,31 @@ export class AttachmentOpener {
    */
   public async preview(id: AttachmentId): Promise<boolean> {
     const [attachment, bytes]: readonly [Attachment, Uint8Array] = await this.require(id);
-    if (!startsWithPdf(bytes) || bytes.byteLength > largestPreview) {
+    if (!startsWithPdf(bytes) || bytes.byteLength > largestPdfShown) {
       return false;
     }
     await this.viewer.showPdf(await this.copyOf(attachment, bytes), attachment.fileName);
     return true;
+  }
+
+  /**
+   * Reads a PDF for the note to draw in place. Nothing leaves Orbit's folder: the bytes go to the
+   * window, which draws them with PDF.js on canvases, running no script from the file.
+   * @param id The attachment.
+   * @returns Returns its bytes, or why it can't be shown.
+   */
+  public async readPdf(id: AttachmentId): Promise<NotePdf> {
+    const [attachment, bytes]: readonly [Attachment | undefined, Uint8Array | undefined] = await Promise.all([
+      this.attachments.get(id),
+      this.attachments.bytesOf(id),
+    ]);
+    if (attachment === undefined || bytes === undefined) {
+      return { status: NotePdfStatus.Missing, bytes: undefined };
+    }
+    if (!startsWithPdf(bytes) || bytes.byteLength > largestPdfShown) {
+      return { status: NotePdfStatus.Unshowable, bytes: undefined };
+    }
+    return { status: NotePdfStatus.Ready, bytes };
   }
 
   private async require(id: AttachmentId): Promise<readonly [Attachment, Uint8Array]> {

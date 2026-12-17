@@ -35,6 +35,7 @@ import { UsageStore } from '../usage/usage-store';
 import { ManualClock } from './manual-clock';
 import { MaskingEncryption } from './masking-encryption';
 import { injectedEmail } from './injected-email';
+import { RecordingBudgetPauseAlert } from './recording-budget-pause-alert';
 import { RecordingNotifier } from './recording-notifier';
 
 interface IdInput {
@@ -89,12 +90,14 @@ export class AiTestBed {
   public readonly prices: ModelPriceBook = new ModelPriceBook(this.database);
   public readonly usage: UsageStore = new UsageStore(this.database, this.clock, this.prices);
   public readonly budgets: BackgroundBudgetStore = new BackgroundBudgetStore(this.database);
+  public readonly pauseAlert: RecordingBudgetPauseAlert = new RecordingBudgetPauseAlert();
   public readonly allowance: BackgroundAllowance = new BackgroundAllowance(
     this.budgets,
     this.usage,
     this.clock,
     this.notifier,
     this.logger,
+    this.pauseAlert,
   );
   public readonly loop: AgentLoop = new AgentLoop(
     this.registry,

@@ -4,6 +4,12 @@ import type { CalendarSettings } from '@shared/calendar/models/calendar-settings
 import type { DeleteEventRequest } from '@shared/calendar/requests/delete-event-request';
 import { deleteEventRequestSchema } from '@shared/calendar/requests/delete-event-request-schema';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
+import type { EventRequest } from '@shared/calendar/requests/event-request';
+import { eventRequestSchema } from '@shared/calendar/requests/event-request-schema';
+import type { KeptSeriesResult } from '@shared/calendar/requests/kept-series-result';
+import { keptSeriesResultSchema } from '@shared/calendar/requests/kept-series-result-schema';
+import type { RestoreSeriesRequest } from '@shared/calendar/requests/restore-series-request';
+import { restoreSeriesRequestSchema } from '@shared/calendar/requests/restore-series-request-schema';
 import type { MoveTodoRequest } from '@shared/calendar/requests/move-todo-request';
 import { moveTodoRequestSchema } from '@shared/calendar/requests/move-todo-request-schema';
 import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
@@ -38,6 +44,14 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
     await super.deleteEvent(deleteEventRequestSchema.parse(request));
   }
 
+  public override async keepSeries(request: EventRequest): Promise<KeptSeriesResult> {
+    return keptSeriesResultSchema.parse(await super.keepSeries(eventRequestSchema.parse(request)));
+  }
+
+  public override async restoreSeries(request: RestoreSeriesRequest): Promise<void> {
+    await super.restoreSeries(restoreSeriesRequestSchema.parse(request));
+  }
+
   public override async respond(request: RespondRequest): Promise<RespondResult> {
     return super.respond(respondRequestSchema.parse(request));
   }
@@ -56,6 +70,10 @@ export class CheckedPreviewCalendar extends PreviewCalendar {
 
   public override async searchEvents(request: SearchEventsRequest): Promise<SearchEventsResult> {
     return super.searchEvents(searchEventsRequestSchema.parse(request));
+  }
+
+  public override async searchAccounts(request: SearchEventsRequest): Promise<SearchEventsResult> {
+    return super.searchAccounts(searchEventsRequestSchema.parse(request));
   }
 
   public override async print(request: PrintCalendarRequest): Promise<void> {

@@ -423,6 +423,7 @@ export class PreviewAi implements AiApi {
     conversation.messages.push({
       ...this.message(ChatRole.User, request.text, [], []),
       attachment: attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+      files: request.files,
     });
     void this.run(conversation, request.text);
     return Promise.resolve({ conversationId: conversation.summary.id });

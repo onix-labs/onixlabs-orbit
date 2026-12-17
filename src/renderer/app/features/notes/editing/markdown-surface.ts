@@ -7,9 +7,13 @@ import { drawSelection, EditorView, keymap, placeholder, type ViewUpdate } from 
 
 import type { CaretLine } from './caret-line';
 import type { CaretPoint } from './caret-point';
+import type { NotePdfs } from '../pdfs/note-pdfs';
 import { codeLanguageFor, stopWaitingForLanguages } from './code-languages';
+import { notePdfs } from './inline-pdfs';
+import { notePictures, noPictures, setNotePictures } from './inline-pictures';
 import { lineSeparatorOf } from './line-separator-of';
 import { livePreview, wikiLinkAt } from './live-preview';
+import type { NotePictures } from './note-pictures';
 import { noteHighlightStyle } from './note-highlight-style';
 import type { SurfaceHandlers } from './surface-handlers';
 import type { TextEdit } from './text-edit';
@@ -22,6 +26,10 @@ export interface SurfaceOptions {
   readonly placeholder: string;
   readonly label: string;
   readonly handlers: SurfaceHandlers;
+  /** The note's pictures known so far; more arrive through {@link MarkdownSurface.setPictures}. */
+  readonly pictures?: NotePictures;
+  /** Where the note's PDFs are read from, to draw their pages; without it they stay links. */
+  readonly pdfs?: NotePdfs;
 }
 
 /**
@@ -42,6 +50,7 @@ export class MarkdownSurface {
   private readonly attributes: Compartment = new Compartment();
   private readonly editable: Compartment = new Compartment();
   private currentAttributes: Readonly<Record<string, string>> = {};
+  private currentPictures: NotePictures;
   private isEditable: boolean = true;
   private isLivePreview: boolean;
   private isSyncing: boolean = false;
@@ -51,6 +60,7 @@ export class MarkdownSurface {
 
   public constructor(private readonly options: SurfaceOptions) {
     this.isLivePreview = options.livePreview;
+    this.currentPictures = options.pictures ?? noPictures;
     this.view = new EditorView({ parent: options.parent, state: this.stateOf(options.text) });
   }
 
@@ -85,6 +95,17 @@ export class MarkdownSurface {
   public setAttributes(attributes: Readonly<Record<string, string>>): void {
     this.currentAttributes = attributes;
     this.view.dispatch({ effects: this.attributes.reconfigure(EditorView.contentAttributes.of(attributes)) });
+  }
+
+  /**
+   * Draws the note's pictures that have arrived (or shows those that never will as missing).
+   * @param pictures The pictures known so far.
+   */
+  public setPictures(pictures: NotePictures): void {
+    if (pictures !== this.currentPictures) {
+      this.currentPictures = pictures;
+      this.view.dispatch({ effects: setNotePictures.of(pictures) });
+    }
   }
 
   /**
@@ -265,6 +286,8 @@ export class MarkdownSurface {
         EditorView.contentAttributes.of({ 'aria-label': this.options.label, spellcheck: 'true', autocapitalize: 'on' }),
         // Kept from note to note: a new note's state starts with the attributes already set.
         this.attributes.of(EditorView.contentAttributes.of(this.currentAttributes)),
+        notePictures(this.currentPictures),
+        notePdfs(this.options.pdfs),
         this.editable.of(this.editableExtension()),
         this.language.of(this.markdown()),
         syntaxHighlighting(noteHighlightStyle),

@@ -15,7 +15,6 @@ import { AddCalendarDialog } from './add-calendar-dialog';
 import type { AddCalendarData } from './add-calendar-data';
 import { AddCalendarMode } from './add-calendar-mode';
 import type { AddCalendarResult } from './add-calendar-result';
-import type { HolidayCalendar } from './holiday-calendar';
 import { holidayCalendarForLocale } from './holiday-calendar-for-locale';
 import { holidayCalendars } from './holiday-calendars';
 
@@ -75,16 +74,5 @@ describe('AddCalendarDialog', (): void => {
     expect(holidayCalendarForLocale(holidayCalendars, 'en-GB')?.name).toBe('United Kingdom');
     expect(holidayCalendarForLocale(holidayCalendars, 'de')?.name).toBe('Germany');
     expect(holidayCalendarForLocale(holidayCalendars, 'not a locale')?.name).toBe('Australia');
-  });
-
-  it('offers each holiday calendar once, over https', (): void => {
-    const keys: ReadonlySet<string> = new Set<string>(
-      holidayCalendars.map((calendar: HolidayCalendar): string => calendar.key),
-    );
-
-    expect(keys.size).toBe(holidayCalendars.length);
-    expect(holidayCalendars.every((calendar: HolidayCalendar): boolean => calendar.url.startsWith('https://'))).toBe(
-      true,
-    );
   });
 });

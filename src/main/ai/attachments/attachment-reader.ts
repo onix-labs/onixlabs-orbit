@@ -15,6 +15,8 @@ const readActions: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKind,
   [AttachmentKind.Email, 'mail.read-message'],
   [AttachmentKind.Page, 'browser.read-page'],
   [AttachmentKind.Note, 'notes.read-note'],
+  [AttachmentKind.Event, 'calendar.read-event'],
+  [AttachmentKind.Todo, 'todos.read-todo'],
 ]);
 // A private window's page is read by the browser's internal action, which no agent can reach.
 const privatePageRead: string = 'browser.read-private-page';
@@ -22,11 +24,13 @@ const nouns: ReadonlyMap<AttachmentKind, string> = new Map<AttachmentKind, strin
   [AttachmentKind.Email, 'email'],
   [AttachmentKind.Page, 'page'],
   [AttachmentKind.Note, 'note'],
+  [AttachmentKind.Event, 'event'],
+  [AttachmentKind.Todo, 'to-do'],
 ]);
 
 /**
- * Reads the item a question is about (the open email, the page on screen, the open note) through
- * its part's own read action, exactly as an agent would read it, and fences it as untrusted just as
+ * Reads the item a question is about (the open email, the page on screen, the open note, the event
+ * or to-do being looked at) through its part's own read action, exactly as an agent would read it, and fences it as untrusted just as
  * that action's result is fenced. The user attached it, so it is read without the approval gate;
  * only reads are ever run here. A page attached in a private window is read from that window's tab
  * by the browser's internal action, since agents' own actions never see private windows.
@@ -78,6 +82,12 @@ export class AttachmentReader {
         return { tabId: item.id };
       case AttachmentKind.Note:
         return { id: item.id };
+      case AttachmentKind.Event:
+        return item.occurrenceStart === undefined
+          ? { eventId: item.id }
+          : { eventId: item.id, occurrenceStart: item.occurrenceStart };
+      case AttachmentKind.Todo:
+        return { todoId: item.id };
     }
   }
 

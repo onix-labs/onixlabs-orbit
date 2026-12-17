@@ -18,6 +18,7 @@ import { Select } from '@pebble/components/select/select';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
+import type { EventCategory } from '@shared/calendar/models/event-category';
 
 import { enumMemberOf } from '../../enum-member-of';
 
@@ -44,6 +45,8 @@ export class EventLabels {
   /** The colours the chosen calendar keeps; none hides the choice. */
   public readonly colors: InputSignal<ReadonlyArray<CalendarColor>> = input<ReadonlyArray<CalendarColor>>([]);
   public readonly disabled: InputSignal<boolean> = input<boolean>(false);
+  /** The categories the calendar's account keeps (Outlook's list), with their colours, to offer. */
+  public readonly known: InputSignal<ReadonlyArray<EventCategory>> = input<ReadonlyArray<EventCategory>>([]);
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
   /** The category being typed. */
@@ -62,6 +65,28 @@ export class EventLabels {
     },
   );
   protected readonly colorValue: Signal<string> = computed<string>((): string => this.color() ?? '');
+  /** The event's categories, each with its colour from the account's list where it has one. */
+  protected readonly chosen: Signal<ReadonlyArray<EventCategory>> = computed<ReadonlyArray<EventCategory>>(
+    (): ReadonlyArray<EventCategory> => {
+      const known: ReadonlyArray<EventCategory> = this.known();
+      return this.categories().map((name: string): EventCategory => {
+        const lower: string = name.toLowerCase();
+        const color: string | undefined = known.find(
+          (category: EventCategory): boolean => category.name.toLowerCase() === lower,
+        )?.color;
+        return { name, color };
+      });
+    },
+  );
+  /** The account's categories the event doesn't have yet. */
+  protected readonly offered: Signal<ReadonlyArray<EventCategory>> = computed<ReadonlyArray<EventCategory>>(
+    (): ReadonlyArray<EventCategory> => {
+      const taken: ReadonlySet<string> = new Set<string>(
+        this.categories().map((name: string): string => name.toLowerCase()),
+      );
+      return this.known().filter((category: EventCategory): boolean => !taken.has(category.name.toLowerCase()));
+    },
+  );
 
   protected chooseColor(value: string): void {
     this.color.set(enumMemberOf(Object.values(CalendarColor), value));
@@ -81,6 +106,14 @@ export class EventLabels {
     }
     this.categories.set([...known, ...added].slice(0, mostCategories));
     this.typed.set('');
+  }
+
+  /** Adds one of the account's categories, named as the account names it. */
+  protected pick(name: string): void {
+    const known: ReadonlyArray<string> = this.categories();
+    if (!known.some((each: string): boolean => each.toLowerCase() === name.toLowerCase())) {
+      this.categories.set([...known, name].slice(0, mostCategories));
+    }
   }
 
   protected onKeydown(event: KeyboardEvent): void {

@@ -1,6 +1,8 @@
 import { expect, type Locator, test } from '@playwright/test';
 
+import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
+import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const day: number = 86_400_000;
 
@@ -73,6 +75,42 @@ test('finds events by their notes and place, a repeating one once, and opens one
     await expect(field).toHaveValue('');
   } finally {
     await orbit.dispose();
+  }
+});
+
+test('asks the account for older events beyond what is kept, and opens one on its day', async (): Promise<void> => {
+  const email: string = 'ada@nextcloud.example';
+  const password: string = 'app-password-for-orbit';
+  const server: FakeCalDavServer = await FakeCalDavServer.start(email, password, 'Family dinner', 'Passport renewal');
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await chooseFromSidebarMenu(orbit.window, 'part-settings');
+    await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
+    await orbit.window.getByTestId('add-calendar-server').click();
+    const connect: Locator = orbit.window.getByTestId('calendar-server-dialog');
+    await connect.getByLabel('Email address').fill(email);
+    await connect.getByLabel('Password').fill(password);
+    await connect.getByLabel('Server address').fill(server.url);
+    // Playwright's own clicks hang inside a dialog here; a dispatched click is what a press does.
+    await connect.getByTestId('calendar-server-allow-unencrypted').getByRole('switch').dispatchEvent('click');
+    await connect.getByTestId('calendar-server-connect').dispatchEvent('click');
+    await expect(connect).toBeHidden({ timeout: 15_000 });
+    await orbit.window.getByTestId('part-calendar').click();
+    await expect(orbit.window.getByTestId('calendar-list')).toContainText('Family', { timeout: 15_000 });
+
+    const field: Locator = orbit.window.getByTestId('calendar-search').locator('input');
+    const results: Locator = orbit.window.getByTestId('calendar-search-results');
+    await field.fill('passport');
+    await expect(results.getByTestId('calendar-search-past')).toContainText('Passport renewal', { timeout: 15_000 });
+    await expect(results.getByTestId('calendar-search-accounts')).toBeHidden();
+
+    await results.getByTestId('calendar-search-result').click();
+    const dialog: Locator = orbit.window.getByTestId('event-dialog');
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByLabel('Title')).toHaveValue('Passport renewal');
+  } finally {
+    await orbit.dispose();
+    await server.stop();
   }
 });
 

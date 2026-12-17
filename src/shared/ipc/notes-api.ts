@@ -8,6 +8,7 @@ import type { OpenNoteAttachmentResult } from '../notes/open-note-attachment-res
 import type { Attachment } from '../notes/attachment';
 import type { AttachmentData } from '../notes/attachment-data';
 import type { AttachmentRequest } from '../notes/attachment-request';
+import type { NotePdf } from '../notes/note-pdf';
 import type { CreateFromTemplateRequest } from '../notes/create-from-template-request';
 import type { CreateNoteRequest } from '../notes/create-note-request';
 import type { DailyTemplateRequest } from '../notes/daily-template-request';
@@ -97,5 +98,7 @@ export interface NotesApi {
   openAttachment(request: OpenNoteAttachmentRequest): Promise<OpenNoteAttachmentResult>;
   /** Shows a PDF in a window of its own; `false` for anything that is not really one. */
   previewAttachment(request: AttachmentRequest): Promise<boolean>;
+  /** Reads a PDF so the note can draw its pages in place, or says why it can't. */
+  readPdf(request: AttachmentRequest): Promise<NotePdf>;
   getAttachmentUsage(): Promise<AttachmentUsage>;
 }

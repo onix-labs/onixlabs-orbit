@@ -18,6 +18,10 @@ import { parseInstant } from '@shared/calendar/time/parse-instant';
 import type { ZodSafeParseResult } from 'zod';
 
 import type { AccessTokenSource } from '../../../accounts/access-token-source';
+import { mailboxSettingsScope } from '../../../accounts/oauth/mailbox-settings-scope';
+import { CategoryListOutcome } from '../../categories/category-list-outcome';
+import type { RemoteCategory } from '../../categories/remote-category';
+import type { RemoteCategoryList } from '../../categories/remote-category-list';
 import { CalendarAuthError } from '../../http/calendar-auth-error';
 import { CalendarConflictError } from '../../http/calendar-conflict-error';
 import { CalendarHttpError } from '../../http/calendar-http-error';
@@ -27,12 +31,17 @@ import { onlyChangedFields } from '../../mapping/only-changed-fields';
 import type { CalendarRecord } from '../../storage/calendar-record';
 import type { EventRecord } from '../../storage/event-record';
 import { EventField } from '../../storage/event-field';
+import { EventFileError } from '../../attachments/event-file-error';
+import type { QueuedRemoval } from '../../storage/queued-removal';
 import { CalendarProvider } from '../calendar-provider';
+import type { OutgoingEventFile } from '../outgoing-event-file';
+import type { RemoteAttachmentTarget } from '../remote-attachment-target';
 import type { RemoteCalendar } from '../remote-calendar';
 import type { RemoteDelete } from '../remote-delete';
 import type { RemoteEvent } from '../remote-event';
 import type { RemoteFetchResult } from '../remote-fetch-result';
 import type { RemoteResponse } from '../remote-response';
+import type { RemoteSearch } from '../remote-search';
 import type { RemoteSeriesEnd } from '../remote-series-end';
 import type { RemoteWrite } from '../remote-write';
 import type { RemoteWriteResult } from '../remote-write-result';
@@ -42,6 +51,8 @@ import { graphSchedulesDtoSchema } from './graph-schedules-dto-schema';
 import { personScheduleOfGraph } from './person-schedule-of-graph';
 import { colorOfGraphCalendar } from './color-of-graph-calendar';
 import type { GraphCalendarDto } from './graph-calendar-dto';
+import type { GraphCategoryDto } from './graph-category-dto';
+import { graphCategoryDtoSchema } from './graph-category-dto-schema';
 import { graphCalendarDtoSchema } from './graph-calendar-dto-schema';
 import { graphEventBody } from './graph-event-body';
 import type { GraphEventDto } from './graph-event-dto';
@@ -59,13 +70,24 @@ import { graphRemovedDtoSchema } from './graph-removed-dto-schema';
 import type { GraphAttachmentDto } from './graph-attachment-dto';
 import { graphAttachmentDtoSchema, graphAttachmentPageDtoSchema } from './graph-attachment-dto-schema';
 import type { GraphAttachmentPageDto } from './graph-attachment-page-dto';
+import { graphUploadSessionDtoSchema } from './graph-upload-session-dto-schema';
+import { isMicrosoftUploadAddress } from './is-microsoft-upload-address';
 import { mapGraphEvent } from './map-graph-event';
 import { readGraphDeltaState } from './read-graph-delta-state';
 import { writeGraphDeltaState } from './write-graph-delta-state';
 
 const base: string = 'https://graph.microsoft.com/v1.0';
+
+/** A moment as `$filter` compares `start/dateTime`: UTC (asked for in the Prefer header), unmarked. */
+function graphFilterTime(instant: number): string {
+  return new Date(instant).toISOString().slice(0, 19);
+}
 const scopes: ReadonlyArray<string> = ['Calendars.ReadWrite'];
 const maximumPages: number = 50;
+/** Graph takes a file in one request only below 3 MB; larger ones go through an upload session. */
+const smallAttachment: number = 3 * 1024 * 1024;
+/** Each piece of an upload: a multiple of 320 KiB, as Graph asks, and under its 4 MB limit. */
+const uploadChunk: number = 10 * 320 * 1024;
 /** The window is fetched whole at least daily, so occurrences entering it at its far end arrive. */
 const fullSyncInterval: number = 24 * 60 * 60_000;
 const eventFields: string = [
@@ -156,6 +178,62 @@ export class GraphCalendarProvider extends CalendarProvider {
 
   public async fetchRange(account: Account, calendar: CalendarRecord, window: SyncWindow): Promise<RemoteFetchResult> {
     return this.fetchView(account, calendar, window);
+  }
+
+  /**
+   * Graph has no text search for events: `$search` works on messages and people only, and
+   * `calendarView` (which expands series) takes no text filter. `/events` takes
+   * `$filter=contains(subject,…)`, so Outlook is searched by title, with `start/dateTime` keeping
+   * to the spans asked for. It lists single events and series masters, a master by its first date;
+   * a master comes with its repeat, so Orbit places its nearest occurrence itself.
+   */
+  public override async searchEvents(
+    account: Account,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<RemoteEvent>> {
+    if (search.words.length === 0 || search.spans.length === 0) {
+      return [];
+    }
+    const words: string = search.words
+      .map((word: string): string => `contains(subject,'${word.replace(/'/g, "''")}')`)
+      .join(' and ');
+    const spans: string = search.spans
+      .map(
+        (span: SyncWindow): string =>
+          `(start/dateTime ge '${graphFilterTime(span.start)}' and start/dateTime lt '${graphFilterTime(span.end)}')`,
+      )
+      .join(' or ');
+    const query: URLSearchParams = new URLSearchParams({
+      $filter: `${words} and (${spans})`,
+      $top: String(search.limit * search.spans.length),
+      $select: `${eventFields},recurrence`,
+    });
+    const response: HttpResponse = await this.send(
+      account,
+      'GET',
+      `${base}/me/calendars/${encodeURIComponent(calendar.remoteId ?? '')}/events?${query.toString()}`,
+    );
+    const page: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+    return page.value.flatMap((item: unknown): ReadonlyArray<RemoteEvent> => {
+      const parsed: ZodSafeParseResult<GraphEventDto> = graphEventDtoSchema.safeParse(item);
+      if (!parsed.success || parsed.data.isCancelled === true) {
+        return [];
+      }
+      const event: RemoteEvent = mapGraphEvent(parsed.data, this.fallbackTimeZone());
+      const recurrence: ZodSafeParseResult<GraphRecurrenceDto> = graphRecurrenceDtoSchema.safeParse(
+        typeof item === 'object' && item !== null && 'recurrence' in item ? item.recurrence : undefined,
+      );
+      if (parsed.data.type !== 'seriesMaster' || !recurrence.success) {
+        return [event];
+      }
+      const rule: RecurrenceRule | undefined = graphRecurrenceRuleOf(
+        recurrence.data,
+        parsed.data.isAllDay === true,
+        this.zoneOf(parsed.data),
+      );
+      return [{ ...event, data: { ...event.data, recurrence: rule } }];
+    });
   }
 
   /**
@@ -480,6 +558,116 @@ export class GraphCalendarProvider extends CalendarProvider {
       return undefined;
     }
     return Uint8Array.from(Buffer.from(parsed.contentBytes, 'base64'));
+  }
+
+  /**
+   * Outlook's category list. It needs the mailbox settings permission, which accounts connected
+   * before Orbit asked for it lack: those aren't asked at all, and a refusal (an organisation may
+   * forbid it) is an outcome, never a reason to sign the account out.
+   */
+  public override async fetchCategories(account: Account): Promise<RemoteCategoryList> {
+    if (!(await this.tokens.hasGrantedScope(account.id, mailboxSettingsScope))) {
+      return { outcome: CategoryListOutcome.NotGranted, categories: [] };
+    }
+    const token: string = await this.tokens.getAccessToken(account.id, [mailboxSettingsScope]);
+    const response: HttpResponse = await this.http.send({
+      method: 'GET',
+      url: `${base}/me/outlook/masterCategories?$select=displayName,color`,
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      body: undefined,
+    });
+    if (response.status === 403) {
+      return { outcome: CategoryListOutcome.Refused, categories: [] };
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new CalendarHttpError(`Microsoft answered ${String(response.status)} for the categories.`, response.status);
+    }
+    const page: GraphPageDto = graphPageDtoSchema.parse(this.json(response));
+    return {
+      outcome: CategoryListOutcome.Listed,
+      categories: page.value.flatMap((item: unknown): ReadonlyArray<RemoteCategory> => {
+        const parsed: ZodSafeParseResult<GraphCategoryDto> = graphCategoryDtoSchema.safeParse(item);
+        return parsed.success ? [{ name: parsed.data.displayName, preset: parsed.data.color ?? 'none' }] : [];
+      }),
+    };
+  }
+
+  /**
+   * Adds a file to an event or series: one under 3 MB in a single request, a larger one through an
+   * upload session, a piece at a time, so it is never held whole.
+   */
+  public override async addAttachment(
+    account: Account,
+    _calendar: CalendarRecord,
+    target: RemoteAttachmentTarget,
+    file: OutgoingEventFile,
+  ): Promise<void> {
+    const attachments: string = `${base}/me/events/${encodeURIComponent(target.remoteId)}/attachments`;
+    if (file.size < smallAttachment) {
+      const bytes: Uint8Array = await file.read(0, file.size);
+      if (bytes.byteLength !== file.size) {
+        throw new EventFileError('The file to attach changed since it was added.');
+      }
+      await this.send(account, 'POST', attachments, {
+        '@odata.type': '#microsoft.graph.fileAttachment',
+        name: file.name,
+        contentType: file.contentType,
+        contentBytes: Buffer.from(bytes).toString('base64'),
+      });
+      return;
+    }
+    const session: HttpResponse = await this.send(account, 'POST', `${attachments}/createUploadSession`, {
+      AttachmentItem: { attachmentType: 'file', name: file.name, size: file.size, contentType: file.contentType },
+    });
+    const uploadUrl: string = graphUploadSessionDtoSchema.parse(this.json(session)).uploadUrl;
+    if (!isMicrosoftUploadAddress(uploadUrl)) {
+      throw new CalendarHttpError('Microsoft gave an upload address Orbit doesn’t trust.', session.status);
+    }
+    for (let offset: number = 0; offset < file.size; offset += uploadChunk) {
+      const bytes: Uint8Array = await file.read(offset, Math.min(uploadChunk, file.size - offset));
+      if (bytes.byteLength === 0) {
+        throw new EventFileError('The file to attach changed since it was added.');
+      }
+      // The address carries its own authorisation: the account's token never goes with the file.
+      const response: HttpResponse = await this.http.send({
+        method: 'PUT',
+        url: uploadUrl,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Content-Range': `bytes ${String(offset)}-${String(offset + bytes.byteLength - 1)}/${String(file.size)}`,
+        },
+        bytes,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        throw new CalendarHttpError(`Microsoft answered ${String(response.status)}.`, response.status);
+      }
+    }
+  }
+
+  /**
+   * Removes a file. On a series reached from an occurrence the series' own copy is found by its id,
+   * or failing that by its name and size; one already gone is left so.
+   */
+  public override async removeAttachment(
+    account: Account,
+    _calendar: CalendarRecord,
+    target: RemoteAttachmentTarget,
+    removal: QueuedRemoval,
+  ): Promise<void> {
+    const attachments: string = `${base}/me/events/${encodeURIComponent(target.remoteId)}/attachments`;
+    let id: string | undefined = removal.id;
+    if (target.isSeries) {
+      const response: HttpResponse = await this.send(account, 'GET', `${attachments}?$select=id,name,size`);
+      const listed: ReadonlyArray<GraphAttachmentDto> =
+        graphAttachmentPageDtoSchema.parse(this.json(response)).value ?? [];
+      id = (
+        listed.find((item: GraphAttachmentDto): boolean => item.id === removal.id) ??
+        listed.find((item: GraphAttachmentDto): boolean => item.name === removal.name && item.size === removal.size)
+      )?.id;
+    }
+    if (id !== undefined) {
+      await this.send(account, 'DELETE', `${attachments}/${encodeURIComponent(id)}`);
+    }
   }
 
   public async respond(account: Account, _calendar: CalendarRecord, response: RemoteResponse): Promise<undefined> {

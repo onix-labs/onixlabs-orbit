@@ -2,6 +2,8 @@ import type { EditScope } from '@shared/calendar/models/edit-scope';
 import type { InvitationResponse } from '@shared/calendar/models/invitation-response';
 
 import type { EventField } from './event-field';
+import type { QueuedFile } from './queued-file';
+import type { QueuedRemoval } from './queued-removal';
 import type { RepeatChange } from './repeat-change';
 
 /**
@@ -29,4 +31,8 @@ export interface OutboxPayload {
   readonly addVideoCall?: boolean | undefined;
   /** Whether the attendees are told of the change; `undefined` tells them. */
   readonly notifyAttendees?: boolean | undefined;
+  /** For adding a file: the file. */
+  readonly file?: QueuedFile | undefined;
+  /** For removing a file: which. */
+  readonly removal?: QueuedRemoval | undefined;
 }

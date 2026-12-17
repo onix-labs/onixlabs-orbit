@@ -1,3 +1,15 @@
+import type { AppendStagedFileRequest } from '@shared/calendar/files/append-staged-file-request';
+import type { ChosenEventFiles } from '@shared/calendar/files/chosen-event-files';
+import type { ReleaseStagedFilesRequest } from '@shared/calendar/files/release-staged-files-request';
+import type { SaveAttachmentRequest } from '@shared/calendar/files/save-attachment-request';
+import type { SaveAttachmentResult } from '@shared/calendar/files/save-attachment-result';
+import type { StageDroppedFileRequest } from '@shared/calendar/files/stage-dropped-file-request';
+import type { StagedEventFile } from '@shared/calendar/files/staged-event-file';
+import { calendarAppendStagedFileContract } from '@shared/ipc/contracts/calendar-append-staged-file-contract';
+import { calendarChooseEventFilesContract } from '@shared/ipc/contracts/calendar-choose-event-files-contract';
+import { calendarReleaseStagedFilesContract } from '@shared/ipc/contracts/calendar-release-staged-files-contract';
+import { calendarSaveAttachmentContract } from '@shared/ipc/contracts/calendar-save-attachment-contract';
+import { calendarStageDroppedFileContract } from '@shared/ipc/contracts/calendar-stage-dropped-file-contract';
 import type { EventAttachment } from '@shared/calendar/models/event-attachment';
 import type { AttachmentRequest } from '@shared/calendar/requests/attachment-request';
 import type { OpenAttachmentResult } from '@shared/calendar/requests/open-attachment-result';
@@ -34,6 +46,8 @@ import type { SaveEventRequest } from '@shared/calendar/requests/save-event-requ
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '@shared/calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '@shared/calendar/requests/restore-series-request';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -49,6 +63,8 @@ import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensu
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
+import { calendarKeepSeriesContract } from '@shared/ipc/contracts/calendar-keep-series-contract';
+import { calendarRestoreSeriesContract } from '@shared/ipc/contracts/calendar-restore-series-contract';
 import { calendarListInvitationSendersContract } from '@shared/ipc/contracts/calendar-list-invitation-senders-contract';
 import { calendarSuggestPeopleContract } from '@shared/ipc/contracts/calendar-suggest-people-contract';
 import { calendarGetSchedulesContract } from '@shared/ipc/contracts/calendar-get-schedules-contract';
@@ -69,6 +85,7 @@ import { calendarMoveTodoContract } from '@shared/ipc/contracts/calendar-move-to
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchAccountsContract } from '@shared/ipc/contracts/calendar-search-accounts-contract';
 import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
@@ -130,6 +147,8 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const keepSeries: Invoker<EventRequest, KeptSeriesResult> = createInvoker(port, calendarKeepSeriesContract);
+  const restoreSeries: Invoker<RestoreSeriesRequest, undefined> = createInvoker(port, calendarRestoreSeriesContract);
   const listAttachments: Invoker<EventRequest, ReadonlyArray<EventAttachment>> = createInvoker(
     port,
     calendarListAttachmentsContract,
@@ -137,6 +156,23 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const openAttachment: Invoker<AttachmentRequest, OpenAttachmentResult> = createInvoker(
     port,
     calendarOpenAttachmentContract,
+  );
+  const saveAttachment: Invoker<SaveAttachmentRequest, SaveAttachmentResult> = createInvoker(
+    port,
+    calendarSaveAttachmentContract,
+  );
+  const chooseEventFiles: Invoker<undefined, ChosenEventFiles> = createInvoker(port, calendarChooseEventFilesContract);
+  const stageDroppedFile: Invoker<StageDroppedFileRequest, StagedEventFile> = createInvoker(
+    port,
+    calendarStageDroppedFileContract,
+  );
+  const appendStagedFile: Invoker<AppendStagedFileRequest, undefined> = createInvoker(
+    port,
+    calendarAppendStagedFileContract,
+  );
+  const releaseStagedFiles: Invoker<ReleaseStagedFilesRequest, undefined> = createInvoker(
+    port,
+    calendarReleaseStagedFilesContract,
   );
   const suggestPeople: Invoker<SuggestPeopleRequest, ReadonlyArray<CalendarPerson>> = createInvoker(
     port,
@@ -150,6 +186,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const searchEvents: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
     port,
     calendarSearchEventsContract,
+  );
+  const searchAccounts: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
+    port,
+    calendarSearchAccountsContract,
   );
   const ensureRange: Invoker<OccurrenceRangeRequest, undefined> = createInvoker(port, calendarEnsureRangeContract);
   const listReminders: Invoker<undefined, ReadonlyArray<ReminderItem>> = createInvoker(
@@ -197,13 +237,27 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
       await resolveUnsent(request);
     },
     searchEvents: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchEvents(request),
+    searchAccounts: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchAccounts(request),
     print: async (request: PrintCalendarRequest): Promise<void> => {
       await print(request);
     },
     savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
+    keepSeries: async (request: EventRequest): Promise<KeptSeriesResult> => keepSeries(request),
+    restoreSeries: async (request: RestoreSeriesRequest): Promise<void> => {
+      await restoreSeries(request);
+    },
     listAttachments: async (request: EventRequest): Promise<ReadonlyArray<EventAttachment>> => listAttachments(request),
     openAttachment: async (request: AttachmentRequest): Promise<OpenAttachmentResult> => openAttachment(request),
+    saveAttachment: async (request: SaveAttachmentRequest): Promise<SaveAttachmentResult> => saveAttachment(request),
+    chooseEventFiles: async (): Promise<ChosenEventFiles> => chooseEventFiles(undefined),
+    stageDroppedFile: async (request: StageDroppedFileRequest): Promise<StagedEventFile> => stageDroppedFile(request),
+    appendStagedFile: async (request: AppendStagedFileRequest): Promise<void> => {
+      await appendStagedFile(request);
+    },
+    releaseStagedFiles: async (request: ReleaseStagedFilesRequest): Promise<void> => {
+      await releaseStagedFiles(request);
+    },
     suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>
       suggestPeople(request),
     listInvitationSenders: async (): Promise<ReadonlyArray<InvitationSender>> => listInvitationSenders(undefined),

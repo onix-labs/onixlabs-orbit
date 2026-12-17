@@ -9,6 +9,8 @@ import { todoSourceSchema } from '@shared/todos/todo-source-schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MonthlyRepeat } from '../../../../shared/ui/repeat-builder/monthly-repeat';
+import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
+import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { PreviewTodos } from '../../../../core/platform/preview-todos';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { TodoDetail } from './todo-detail';
@@ -39,6 +41,8 @@ describe('TodoDetail', (): void => {
     }
     todo = found;
     changes = [];
+    // The pane's files come from the bridge.
+    TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: new PreviewOrbitBridge() }] });
     fixture = TestBed.createComponent(TodoDetail);
     fixture.componentRef.setInput('todo', todo);
     fixture.componentRef.setInput('lists', lists);

@@ -16,6 +16,8 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 
+import { inlinePdfs } from './inline-pdfs';
+import { inlinePictures } from './inline-pictures';
 import { BulletWidget, CheckboxWidget, RuleWidget, TableWidget } from './preview-widgets';
 
 // The syntax tree's own types, taken from CodeMirror rather than from @lezer/common, which Orbit
@@ -61,12 +63,12 @@ const tableParents: ReadonlySet<string> = new Set<string>([
 /**
  * Live preview: the note's Markdown stays exactly as typed, but on every line except the caret's
  * its symbols hide and it shows formatted: headings sized, emphasis styled, links as their text,
- * checklist boxes as boxes, bullets as dots, rules as lines, tables as tables and `[[links]]` as
- * links. Nothing here changes the text; it only decorates it.
+ * checklist boxes as boxes, bullets as dots, rules as lines, tables as tables, `[[links]]` as
+ * links, the note's own pictures as pictures and its PDFs as their pages. Nothing here changes the text; it only decorates it.
  * @returns Returns the extension.
  */
 export function livePreview(): Extension {
-  return [previewPlugin, tableField];
+  return [previewPlugin, tableField, inlinePictures(), inlinePdfs()];
 }
 
 /**

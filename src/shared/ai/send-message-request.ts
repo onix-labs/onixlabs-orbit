@@ -1,5 +1,6 @@
 import type { OrbitPartName } from '../actions/orbit-part-name';
 import type { AttachedItem } from './attached-item';
+import type { ChatFile } from './chat-file';
 import type { ConversationId } from './conversation-id';
 
 /**
@@ -12,6 +13,8 @@ export interface SendMessageRequest {
   readonly text: string;
   /** What the user is looking at, when the question is about it; absent when nothing is attached. */
   readonly attached?: AttachedItem | undefined;
+  /** Pictures and text files the user added to the question; absent when there are none. */
+  readonly files?: ReadonlyArray<ChatFile> | undefined;
   /**
    * The model to answer with, from the agent's connection; it stays the conversation's model. Absent
    * keeps the conversation's, or for a new one the agent's.

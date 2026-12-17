@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { AccountProvider } from '@shared/accounts/account-provider';
 import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurrence';
@@ -12,7 +13,11 @@ import type { AccountDirectory } from '../accounts/account-directory';
 import { ElectronAttachmentViewer } from '../files/electron-attachment-viewer';
 import { ShellFileOpener } from '../files/shell-file-opener';
 import { XattrFileQuarantine } from '../security/xattr-file-quarantine';
+import { ElectronSaveLocationPicker } from '../mail/attachments/electron-save-location-picker';
+import { ElectronAttachmentChooser } from '../notes/attachments/electron-attachment-chooser';
 import { CalendarAttachmentHandlers } from './attachments/calendar-attachment-handlers';
+import { createStagedEventFileId } from './attachments/create-staged-event-file-id';
+import { EventFileStaging } from './attachments/event-file-staging';
 import { EventAttachmentOpener } from './attachments/event-attachment-opener';
 import { iCloudEndpointFor } from '../accounts/icloud/icloud-endpoint-for';
 import type { FeatureContext } from '../app/feature-context';
@@ -45,6 +50,7 @@ import { GraphCalendarProvider } from './providers/graph/graph-calendar-provider
 import { SubscriptionFeed } from './providers/subscription/subscription-feed';
 import { ElectronReminderNotifier } from './reminders/electron-reminder-notifier';
 import { ReminderService } from './reminders/reminder-service';
+import { CategoryListStore } from './categories/category-list-store';
 import { CalendarSettingsStore } from './storage/calendar-settings-store';
 import { calendarMigrations } from './storage/calendar-migrations';
 import { CalendarStore } from './storage/calendar-store';
@@ -81,6 +87,7 @@ export class CalendarModule extends FeatureModule {
     const unsent: UnsentStore = new UnsentStore(context.database);
     const notices: NoticeStore = new NoticeStore(context.database);
     const settings: CalendarSettingsStore = new CalendarSettingsStore(context.database);
+    const categories: CategoryListStore = new CategoryListStore(context.database);
     await settings.load();
     const ids: IdSource = new IdSource();
     const clock: SystemClock = new SystemClock();
@@ -89,13 +96,20 @@ export class CalendarModule extends FeatureModule {
     const post: (event: OrbitEvent) => void = (event: OrbitEvent): void => {
       context.orbitEvents.post(event);
     };
+    const files: EventFileStaging = new EventFileStaging(
+      join(context.userDataPath, 'calendar-files'),
+      createStagedEventFileId,
+      (): number => Date.now(),
+    );
 
     const service: CalendarService = new CalendarService({
       calendars,
       events,
       outbox,
       unsent,
+      files,
       settings,
+      categories,
       notices,
       accounts,
       ids,
@@ -143,7 +157,9 @@ export class CalendarModule extends FeatureModule {
       events,
       outbox,
       unsent,
+      files,
       fetchedRanges: new FetchedRangeStore(context.database),
+      categories,
       notices,
       accounts,
       providers,
@@ -200,7 +216,15 @@ export class CalendarModule extends FeatureModule {
           await writeFile(path, data, { mode: 0o600 });
         },
       ),
+      files,
+      new ElectronAttachmentChooser(),
+      new ElectronSaveLocationPicker((): string => app.getPath('downloads')),
     ).register(context.ipc);
+    try {
+      await sync.sweepFiles();
+    } catch (error: unknown) {
+      context.logger.warn('calendar', 'Could not tidy the files waiting for Outlook events.', error);
+    }
     new CalendarMeetingHandlers(meetings, new MeetingScheduler(service, accounts, providers, clock)).register(
       context.ipc,
     );

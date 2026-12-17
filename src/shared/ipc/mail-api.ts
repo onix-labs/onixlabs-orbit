@@ -1,4 +1,5 @@
 import type { DefaultBrowserState } from '../browser/default-browser-state';
+import type { MailboxSettingsApi } from './mailbox-settings-api';
 import type { HeldSendRef } from '../mail/held-send-ref';
 import type { ScheduledMail } from '../mail/scheduled-mail';
 import type { CancelScheduledRequest } from '../mail/cancel-scheduled-request';
@@ -157,4 +158,6 @@ export interface MailApi {
   /** How far attachments this window asked for have got. */
   onAttachmentProgress(listener: AttachmentProgressListener): Unsubscribe;
   saveNotificationSettings(settings: MailNotificationSettings): Promise<boolean>;
+  /** Out-of-office replies, rules and blocked senders, kept by each account's service. */
+  readonly mailboxSettings: MailboxSettingsApi;
 }

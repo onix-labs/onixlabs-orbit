@@ -19,17 +19,27 @@ import { UnsentChangeKind } from '@shared/calendar/models/unsent-change-kind';
 import type { IcsEventData } from '@shared/calendar/ical/ics-event-data';
 
 import { AccountSignInRequiredError } from '../../accounts/account-sign-in-required-error';
+import { EventFileError } from '../attachments/event-file-error';
+import type { OutboxPayload } from '../storage/outbox-payload';
+import type { UnsentRecord } from '../storage/unsent-record';
 import { CalendarAuthError } from '../http/calendar-auth-error';
 import { CalendarConflictError } from '../http/calendar-conflict-error';
 import { CalendarNetworkError } from '../http/calendar-network-error';
+import { CategoryListOutcome } from '../categories/category-list-outcome';
+import { isCategoryRefreshDue } from '../categories/is-category-refresh-due';
+import type { RemoteCategoryList } from '../categories/remote-category-list';
+import type { StoredCategoryList } from '../categories/stored-category-list';
 import { toEventRecord } from '../mapping/to-event-record';
 import type { CalendarProvider } from '../providers/calendar-provider';
 import type { RemoteCalendar } from '../providers/remote-calendar';
 import type { RemoteEvent } from '../providers/remote-event';
 import type { RemoteFetchResult } from '../providers/remote-fetch-result';
+import type { RemoteSearch } from '../providers/remote-search';
 import type { RemoteWriteResult } from '../providers/remote-write-result';
 import type { SubscriptionFetchResult } from '../providers/subscription/subscription-fetch-result';
 import type { SyncWindow } from '../providers/sync-window';
+import { matchesSearchWords } from '../search/matches-search-words';
+import { searchWordsOf } from '../search/search-words-of';
 import type { CalendarRecord } from '../storage/calendar-record';
 import type { EventRecord } from '../storage/event-record';
 import type { OutboxEntry } from '../storage/outbox-entry';
@@ -50,6 +60,12 @@ const focusInterval: number = 2 * minute;
 const subscriptionInterval: number = 60 * minute;
 const pushDelay: number = 1500;
 const maximumAttempts: number = 5;
+/** How far a search asks the servers to look, either way from now: as far as the search of kept events. */
+const searchReach: number = 3653 * day;
+/** How many events a search asks each calendar for, in each span. */
+const searchLimit: number = 25;
+/** How long a search waits for a server before showing what it has without it. */
+const searchTimeout: number = 20_000;
 const colors: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 
 function sameInstant(left: string, right: string): boolean {
@@ -96,6 +112,10 @@ export class CalendarSync {
   private connectedAccounts: number = 0;
   private isStopped: boolean = false;
   private lastRunStartedAt: number | undefined = undefined;
+  /** By account, the categories on events fetched since its category list was last asked for. */
+  private readonly seenCategories: Map<AccountId, Set<string>> = new Map<AccountId, Set<string>>();
+  /** Counts searches of the accounts, so one overtaken by a newer one answers nothing. */
+  private searches: number = 0;
 
   public constructor(dependencies: CalendarSyncDependencies) {
     this.deps = dependencies;
@@ -180,6 +200,8 @@ export class CalendarSync {
    * @param accountId The account.
    */
   public async forgetAccount(accountId: AccountId): Promise<void> {
+    await this.deps.categories.delete(accountId);
+    this.seenCategories.delete(accountId);
     let removed: number = 0;
     for (const calendar of await this.deps.calendars.list()) {
       if (calendar.accountId === accountId) {
@@ -269,6 +291,24 @@ export class CalendarSync {
     return place === undefined ? undefined : place[2].fetchAttachment(place[1], place[0], record, attachmentId);
   }
 
+  /**
+   * Deletes kept files no queued or unsent change names any more (an event deleted before its files
+   * were sent, or a change the user discarded). Run at start-up, before any window adds files.
+   */
+  public async sweepFiles(): Promise<void> {
+    const named: ReadonlyArray<OutboxPayload> = [
+      ...(await this.deps.outbox.all()).map((entry: OutboxEntry): OutboxPayload => entry.payload),
+      ...(await this.deps.unsent.list()).map((record: UnsentRecord): OutboxPayload => record.payload),
+    ];
+    await this.deps.files.sweep(
+      new Set<string>(
+        named.flatMap((payload: OutboxPayload): ReadonlyArray<string> =>
+          payload.file === undefined ? [] : [payload.file.id],
+        ),
+      ),
+    );
+  }
+
   private async placeOf(
     record: EventRecord,
   ): Promise<readonly [CalendarRecord, Account, CalendarProvider] | undefined> {
@@ -327,10 +367,108 @@ export class CalendarSync {
     }
   }
 
+  /**
+   * Asks the accounts' servers for events with the words typed, beyond the window kept on this
+   * computer (up to ten years either way), in the calendars switched on. Nothing found is kept;
+   * what this computer already has is left out, as its own search finds it. An account that is
+   * offline, refuses, or takes too long is passed over quietly. A newer search makes an older one
+   * answer nothing.
+   * @param text What the user typed.
+   * @returns Returns the events found, each with an id of its own that names nothing stored.
+   */
+  public async searchAccounts(text: string): Promise<ReadonlyArray<EventRecord>> {
+    const ticket: number = ++this.searches;
+    const words: ReadonlyArray<string> = searchWordsOf(text);
+    if (words.length === 0) {
+      return [];
+    }
+    const now: number = this.deps.clock.now();
+    const usual: SyncWindow = this.window();
+    const search: RemoteSearch = {
+      words,
+      spans: [
+        { start: now - searchReach, end: usual.start },
+        { start: usual.end, end: now + searchReach },
+      ],
+      limit: searchLimit,
+    };
+    const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => calendar.isVisible,
+    );
+    const found: ReadonlyArray<ReadonlyArray<EventRecord>> = await Promise.all(
+      calendars.map(async (calendar: CalendarRecord): Promise<ReadonlyArray<EventRecord>> => {
+        const account: Account | undefined = accounts.find((item: Account): boolean => item.id === calendar.accountId);
+        const provider: CalendarProvider | undefined =
+          account === undefined ? undefined : this.deps.providers.get(account.provider);
+        if (account === undefined || provider === undefined || ticket !== this.searches) {
+          return [];
+        }
+        try {
+          return await this.searchCalendar(account, provider, calendar, search);
+        } catch (error: unknown) {
+          this.deps.logger.warn('calendar', `Could not search ${calendar.name} on its server.`, error);
+          return [];
+        }
+      }),
+    );
+    return ticket === this.searches ? found.flat() : [];
+  }
+
   /** The span of time kept in the cache: two months back and a year ahead. */
   public window(): SyncWindow {
     const now: number = this.deps.clock.now();
     return { start: now - 60 * day, end: now + 365 * day };
+  }
+
+  private async searchCalendar(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<EventRecord>> {
+    const remote: ReadonlyArray<RemoteEvent> = await this.withinTime(
+      provider.searchEvents(account, calendar, search),
+      [],
+    );
+    const known: ReadonlySet<string> = await this.deps.events.knownKeys(calendar.id, [
+      ...new Set<string>(
+        remote.flatMap((event: RemoteEvent): ReadonlyArray<string> => [
+          event.remoteId,
+          event.data.uid,
+          ...(event.seriesRemoteId === undefined ? [] : [event.seriesRemoteId]),
+        ]),
+      ),
+    ]);
+    const now: number = this.deps.clock.now();
+    return remote
+      .filter(
+        (event: RemoteEvent): boolean =>
+          !known.has(event.remoteId) &&
+          !known.has(event.data.uid) &&
+          (event.seriesRemoteId === undefined || !known.has(event.seriesRemoteId)),
+      )
+      .map((event: RemoteEvent): EventRecord => toEventRecord(event, calendar, this.deps.ids.eventId(), now))
+      .filter((record: EventRecord): boolean => matchesSearchWords(record.event, search.words));
+  }
+
+  /** What some work answers, or the fallback when it takes longer than a search waits. */
+  private async withinTime<T>(work: Promise<T>, fallback: T): Promise<T> {
+    const timers: Array<CancelTask> = [];
+    const late: Promise<T> = new Promise<T>((resolve: (value: T) => void): void => {
+      timers.push(
+        this.deps.scheduler.after(searchTimeout, (): void => {
+          resolve(fallback);
+        }),
+      );
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      for (const cancel of timers) {
+        cancel();
+      }
+    }
   }
 
   private schedule(delay: number): void {
@@ -404,10 +542,11 @@ export class CalendarSync {
   private async syncAccount(account: Account, provider: CalendarProvider): Promise<void> {
     const remote: ReadonlyArray<RemoteCalendar> = await provider.listCalendars(account);
     const calendars: ReadonlyArray<CalendarRecord> = await this.reconcileCalendars(account, provider, remote);
+    const seenCategories: Set<string> = new Set<string>();
     for (const calendar of calendars) {
       try {
         await this.push(account, provider, calendar);
-        await this.pull(account, provider, calendar);
+        await this.pull(account, provider, calendar, seenCategories);
         await this.deps.calendars.save({
           ...((await this.deps.calendars.get(calendar.id)) ?? calendar),
           lastSyncedAt: new Date(this.deps.clock.now()).toISOString(),
@@ -423,6 +562,46 @@ export class CalendarSync {
           syncError: messageOf(error),
         });
       }
+    }
+    await this.refreshCategories(account, provider, seenCategories);
+  }
+
+  /**
+   * Asks the account for its category list again when it is due (see isCategoryRefreshDue). A
+   * failure leaves the list kept and the calendars synced: colours are never worth an error.
+   */
+  private async refreshCategories(
+    account: Account,
+    provider: CalendarProvider,
+    seen: ReadonlySet<string>,
+  ): Promise<void> {
+    // Categories seen since the last refresh are kept between runs: a later run may fetch only
+    // what changed, so one seen too soon to refresh for would otherwise be forgotten.
+    const pending: Set<string> = this.seenCategories.get(account.id) ?? new Set<string>();
+    for (const name of seen) {
+      pending.add(name);
+    }
+    this.seenCategories.set(account.id, pending);
+    try {
+      const stored: StoredCategoryList | undefined = await this.deps.categories.get(account.id);
+      const now: number = this.deps.clock.now();
+      if (!isCategoryRefreshDue(stored, pending, now)) {
+        return;
+      }
+      this.seenCategories.delete(account.id);
+      const fetched: RemoteCategoryList | undefined = await provider.fetchCategories(account);
+      if (fetched === undefined) {
+        return;
+      }
+      if (fetched.outcome === CategoryListOutcome.Refused) {
+        this.deps.logger.warn(
+          'calendar',
+          `${account.email} refused Orbit its category list; colours use the calendar's.`,
+        );
+      }
+      await this.deps.categories.save(account.id, { ...fetched, fetchedAt: now });
+    } catch (error: unknown) {
+      this.deps.logger.warn('calendar', `Could not fetch the categories of ${account.email}.`, error);
     }
   }
 
@@ -493,7 +672,8 @@ export class CalendarSync {
           throw error;
         }
         await this.deps.outbox.recordFailure(entry.id, messageOf(error));
-        if (entry.attempts + 1 >= maximumAttempts) {
+        // A file that is gone, or an event the account never got, won't come right by trying again.
+        if (entry.attempts + 1 >= maximumAttempts || error instanceof EventFileError) {
           // The user's version stays showing, marked as not saved, until they try again or discard it.
           this.deps.logger.error('calendar', `Gave up sending a change to ${calendar.name}.`, error);
           this.runNotes.push(`A change to ${calendar.name} could not be saved to your account.`);
@@ -532,6 +712,13 @@ export class CalendarSync {
     }
     const record: EventRecord | undefined = await this.deps.events.get(entry.eventId);
     if (record === undefined) {
+      if (entry.payload.file !== undefined) {
+        await this.deps.files.remove(entry.payload.file.id);
+      }
+      return;
+    }
+    if (entry.operation === OutboxOperation.AddAttachment || entry.operation === OutboxOperation.RemoveAttachment) {
+      await this.pushAttachment(account, provider, calendar, record, entry);
       return;
     }
     const series: ReadonlyArray<EventRecord> = record.event.isSeriesInstance
@@ -578,6 +765,47 @@ export class CalendarSync {
     );
   }
 
+  /**
+   * Adds a file to an Outlook event, or removes one, once the event is on the account: the series
+   * for an occurrence changed with "all events". The file kept for it goes once it has been sent.
+   */
+  private async pushAttachment(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    record: EventRecord,
+    entry: OutboxEntry,
+  ): Promise<void> {
+    const isSeries: boolean = entry.payload.scope === EditScope.Series && record.seriesRemoteId !== undefined;
+    const remoteId: string | undefined = isSeries ? record.seriesRemoteId : record.remoteId;
+    if (remoteId === undefined) {
+      throw new EventFileError('The event isn’t on the account yet, so its files can’t be sent.');
+    }
+    const { file, removal }: OutboxPayload = entry.payload;
+    if (entry.operation === OutboxOperation.RemoveAttachment) {
+      if (removal !== undefined) {
+        await provider.removeAttachment(account, calendar, { remoteId, isSeries }, removal);
+      }
+      return;
+    }
+    if (file === undefined) {
+      return;
+    }
+    await provider.addAttachment(
+      account,
+      calendar,
+      { remoteId, isSeries },
+      {
+        name: file.name,
+        contentType: file.contentType,
+        size: file.size,
+        read: async (offset: number, length: number): Promise<Uint8Array> =>
+          this.deps.files.read(file.id, offset, length),
+      },
+    );
+    await this.deps.files.remove(file.id);
+  }
+
   private async applyResult(records: ReadonlyArray<EventRecord>, result: RemoteWriteResult | undefined): Promise<void> {
     await this.deps.events.saveAll(
       records.map((record: EventRecord): EventRecord => ({
@@ -621,9 +849,19 @@ export class CalendarSync {
     }
   }
 
-  private async pull(account: Account, provider: CalendarProvider, calendar: CalendarRecord): Promise<void> {
+  private async pull(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    seenCategories: Set<string>,
+  ): Promise<void> {
     const window: SyncWindow = this.window();
     const result: RemoteFetchResult = await provider.fetchEvents(account, calendar, window);
+    for (const event of result.events) {
+      for (const name of event.data.categories ?? []) {
+        seenCategories.add(name.toLowerCase());
+      }
+    }
     if (result.isIncremental === true) {
       await this.applyChanges(calendar, result.events, result.removedRemoteIds ?? [], result.replacedRemoteIds ?? []);
     } else if (!result.isUnchanged) {

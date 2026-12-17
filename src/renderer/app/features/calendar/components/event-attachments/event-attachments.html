@@ -1,32 +1,138 @@
-@if (attachments().length > 0) {
+@if (hasAny() || canChange() || cannotAddReason()) {
   <section class="attachments" aria-label="Attachments" data-testid="event-attachments">
-    <h3 class="attachments__title"><pebble-icon name="paperclip" /> Attachments</h3>
-    <ul class="attachments__list">
-      @for (attachment of attachments(); track attachment.id) {
-        <li class="attachments__item">
+    <div class="attachments__header">
+      <h3 class="attachments__title"><pebble-icon name="paperclip" /> Attachments</h3>
+      @if (canChange()) {
+        <button
+          type="button"
+          pebble-button
+          [variant]="ghost"
+          [size]="small"
+          data-testid="event-attachments-add"
+          [disabled]="isAdding()"
+          (click)="choose()"
+        >
+          <pebble-icon name="plus" /> Add files
+        </button>
+      } @else if (cannotAddReason(); as reason) {
+        <span [pebbleTooltip]="reason" data-testid="event-attachments-add-blocked">
           <button
             type="button"
             pebble-button
             [variant]="ghost"
             [size]="small"
-            data-testid="event-attachment"
-            [attr.title]="attachment.url === undefined ? 'Open ' + attachment.name : 'Open in the browser'"
-            (click)="open(attachment)"
+            disabled
+            [attr.aria-label]="'Add files: ' + reason"
           >
-            <pebble-icon [name]="attachment.url === undefined ? 'file-text' : 'link'" />
-            {{ attachment.name }}
+            <pebble-icon name="plus" /> Add files
           </button>
-          @if (sizeOf(attachment); as size) {
-            <span class="attachments__size">{{ size }}</span>
-          }
-        </li>
+        </span>
       }
-    </ul>
+    </div>
+    @if (canChange()) {
+      <p
+        class="attachments__hint"
+        [class.attachments__hint--active]="isDropping()"
+        data-testid="event-attachments-drop"
+      >
+        Drop files here to add them when you save, up to {{ largestMegabytes }} MB each.
+      </p>
+    }
+    @if (hasAny()) {
+      <ul class="attachments__list">
+        @for (attachment of attachments(); track attachment.id) {
+          <li class="attachments__item" [class.attachments__item--removed]="isRemoved(attachment)">
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              data-testid="event-attachment"
+              [attr.title]="attachment.url === undefined ? 'Open ' + attachment.name : 'Open in the browser'"
+              [disabled]="isRemoved(attachment)"
+              (click)="open(attachment)"
+            >
+              <pebble-icon [name]="iconOf(attachment)" />
+              {{ attachment.name }}
+            </button>
+            @if (sizeOf(attachment.size); as size) {
+              <span class="attachments__size">{{ size }}</span>
+            }
+            @if (isRemoved(attachment)) {
+              <span class="attachments__note">Removed when you save</span>
+              <button
+                type="button"
+                pebble-button
+                [variant]="ghost"
+                [size]="small"
+                data-testid="event-attachment-keep"
+                (click)="keep(attachment)"
+              >
+                Keep
+              </button>
+            } @else {
+              @if (attachment.url === undefined) {
+                <button
+                  type="button"
+                  pebble-button
+                  [variant]="ghost"
+                  [size]="small"
+                  data-testid="event-attachment-save"
+                  [attr.aria-label]="'Save a copy of ' + attachment.name"
+                  pebbleTooltip="Save a copy"
+                  (click)="saveCopy(attachment)"
+                >
+                  <pebble-icon name="download-simple" />
+                </button>
+              }
+              @if (canChange()) {
+                <button
+                  type="button"
+                  pebble-button
+                  [variant]="ghost"
+                  [size]="small"
+                  data-testid="event-attachment-remove"
+                  [attr.aria-label]="'Remove ' + attachment.name"
+                  pebbleTooltip="Remove"
+                  (click)="remove(attachment)"
+                >
+                  <pebble-icon name="x" />
+                </button>
+              }
+            }
+          </li>
+        }
+        @for (file of pending(); track file.id) {
+          <li class="attachments__item" data-testid="event-attachment-pending">
+            <span class="attachments__pending">
+              <pebble-icon [name]="iconOf(file)" />
+              {{ file.name }}
+            </span>
+            @if (sizeOf(file.size); as size) {
+              <span class="attachments__size">{{ size }}</span>
+            }
+            <span class="attachments__note">Added when you save</span>
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              data-testid="event-attachment-pending-remove"
+              [attr.aria-label]="'Remove ' + file.name"
+              pebbleTooltip="Remove"
+              (click)="removePending(file)"
+            >
+              <pebble-icon name="x" />
+            </button>
+          </li>
+        }
+      </ul>
+    }
     @if (heldBack(); as held) {
       <pebble-notice [intent]="warning" data-testid="event-attachment-held">
         @switch (held.risk) {
           @case (risks.Dangerous) {
-            {{ held.attachment.name }} is a program or script, so Orbit won’t open it.
+            {{ held.attachment.name }} is a program or script, so Orbit won’t open it. You can save a copy instead.
           }
           @case (risks.TooLarge) {
             {{ held.attachment.name }} is larger than Orbit opens (25 MB). Open the event in its own app to get it.
@@ -47,7 +153,7 @@
       </pebble-notice>
     }
     @if (error(); as message) {
-      <pebble-notice [intent]="warning">{{ message }}</pebble-notice>
+      <pebble-notice [intent]="warning" data-testid="event-attachments-error">{{ message }}</pebble-notice>
     }
   </section>
 }

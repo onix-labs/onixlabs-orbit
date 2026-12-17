@@ -11,10 +11,52 @@
         <pebble-avatar pebbleListLeading [name]="account.displayName" />
         <span class="accounts__name">{{ account.displayName }}</span>
         <span class="accounts__email">{{ account.email }} · {{ nameOf(account.provider) }}</span>
+        @if (account.needsNewPermission && !account.needsSignIn) {
+          <span class="accounts__permission" [attr.data-testid]="'needs-permission-' + account.provider">
+            {{ newPermissionText(account) }}
+          </span>
+        }
         <span pebbleListTrailing class="accounts__actions">
           @if (account.needsSignIn) {
             <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
             <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
+          } @else if (account.needsNewPermission) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Reconnect ' + account.email + ' to grant its new permission'"
+              [attr.data-testid]="'reconnect-' + account.provider"
+              [disabled]="signingIn() !== undefined"
+              (click)="reconnect(account)"
+            >
+              Reconnect
+            </button>
+          }
+          @if (hasMailboxSettings(account)) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Out of office for ' + account.email"
+              [attr.data-testid]="'auto-reply-' + account.provider"
+              (click)="editAutoReply(account)"
+            >
+              Out of office
+            </button>
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Rules for ' + account.email"
+              [attr.data-testid]="'rules-' + account.provider"
+              (click)="editRules(account)"
+            >
+              Rules
+            </button>
           }
           @if (hasMail(account)) {
             <button

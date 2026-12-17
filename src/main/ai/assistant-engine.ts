@@ -2,6 +2,7 @@ import type { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { ActivityDecision } from '@shared/ai/activity-decision';
 import { ActivityOutcome } from '@shared/ai/activity-outcome';
 import type { BranchConversationRequest } from '@shared/ai/branch-conversation-request';
+import type { ChatFile } from '@shared/ai/chat-file';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { Conversation } from '@shared/ai/conversation';
@@ -29,6 +30,7 @@ import { WakeTarget } from './agents/wake-target';
 import { AiSetupError } from './ai-setup-error';
 import type { AttachmentReader } from './attachments/attachment-reader';
 import type { AttachmentReading } from './attachments/attachment-reading';
+import { keepFiles } from './attachments/keep-files';
 import type { AiNotifier } from './ai-notifier';
 import type { ApprovalGate } from './approvals/approval-gate';
 import type { Authorisation } from './approvals/authorisation';
@@ -82,6 +84,9 @@ export class AssistantEngine extends WakeTarget {
       request.attached === undefined
         ? undefined
         : await this.attachments.read(request.attached, request.isPrivate === true);
+    const files: ReadonlyArray<ChatFile> = keepFiles(request.files ?? [], agent.preset, (): string => this.ids.nonce());
+    // A file from disk, like an attached email or page, may be someone else's words.
+    const isUntrusted: boolean = (reading?.isUntrusted ?? false) || files.length > 0;
     let id: ConversationId;
     if (request.conversationId === undefined) {
       id = this.ids.conversation();
@@ -92,7 +97,7 @@ export class AssistantEngine extends WakeTarget {
         origin: ConversationOrigin.Chat,
         // An attached email or page is someone else's text, so the gate treats it as untrusted
         // from the first word, as it does a wake message.
-        hasUntrusted: reading?.isUntrusted ?? false,
+        hasUntrusted: isUntrusted,
         isShortened: false,
         updatedAt: '',
         model: request.model,
@@ -107,7 +112,7 @@ export class AssistantEngine extends WakeTarget {
       if (this.running.has(id)) {
         throw new AiSetupError('The agent is still answering. Wait for it, or stop it.');
       }
-      if (reading?.isUntrusted === true) {
+      if (isUntrusted) {
         await this.conversations.markUntrusted(id);
       }
       if (request.model !== undefined && request.model !== existing.model) {
@@ -122,6 +127,7 @@ export class AssistantEngine extends WakeTarget {
       replay: undefined,
       at: this.clock.now().toISOString(),
       attachment: reading?.attachment,
+      files: files.length === 0 ? undefined : files,
     });
     void this.start(id, agent, AgentRunMode.Chat, []);
     return id;
@@ -192,6 +198,7 @@ export class AssistantEngine extends WakeTarget {
       at: this.clock.now().toISOString(),
       // The question keeps what was attached to it, as it was read then.
       attachment: messages[request.messageIndex]?.attachment,
+      files: messages[request.messageIndex]?.files,
     });
     void this.start(id, agent, AgentRunMode.Chat, []);
     return id;

@@ -58,6 +58,15 @@
                 {{ attachment.title }}
               </pebble-chip>
             }
+            @for (file of item.files ?? []; track $index) {
+              <pebble-chip
+                class="assistant__attached"
+                data-testid="message-file"
+                [icon]="file.kind === fileKinds.Image ? 'photo' : 'file-text'"
+              >
+                {{ file.name }}
+              </pebble-chip>
+            }
             <pebble-text-area
               class="turn__editor"
               label="Question"
@@ -88,6 +97,15 @@
             @if (item.attachment; as attachment) {
               <pebble-chip class="assistant__attached" icon="paperclip" data-testid="message-attachment">
                 {{ attachment.title }}
+              </pebble-chip>
+            }
+            @for (file of item.files ?? []; track $index) {
+              <pebble-chip
+                class="assistant__attached"
+                data-testid="message-file"
+                [icon]="file.kind === fileKinds.Image ? 'photo' : 'file-text'"
+              >
+                {{ file.name }}
               </pebble-chip>
             }
             <p class="bubble bubble--user" data-testid="message-user">{{ item.text }}</p>
@@ -193,7 +211,7 @@
 
 @if (isPrivateNoteShown()) {
   <pebble-notice [intent]="info" heading="This is a private window" data-testid="private-note">
-    What you send, and the page if one is attached, goes to {{ serviceName() }}, the AI service this agent uses. This
+    What you send, with any page or files attached, goes to {{ serviceName() }}, the AI service this agent uses. This
     conversation isn’t saved: it goes when you close it or the window.
     <button
       type="button"
@@ -219,22 +237,65 @@
     </button>
   </pebble-notice>
 }
-@if (attached(); as item) {
-  <div class="assistant__attachment">
-    <span class="assistant__attachment-label">About</span>
-    <pebble-chip
-      icon="paperclip"
-      removable
-      data-testid="attachment-chip"
-      [removeLabel]="'Don’t attach ' + item.title"
-      [attr.title]="item.title"
-      (removed)="detach()"
-    >
-      {{ item.title }}
-    </pebble-chip>
+@if (attached() || files().length > 0) {
+  <div class="assistant__attachment" data-testid="question-attachments">
+    @if (attached(); as item) {
+      <span class="assistant__attachment-label">About</span>
+      <pebble-chip
+        icon="paperclip"
+        removable
+        data-testid="attachment-chip"
+        [removeLabel]="'Don’t attach ' + item.title"
+        [attr.title]="item.title"
+        (removed)="detach()"
+      >
+        {{ item.title }}
+      </pebble-chip>
+    }
+    @for (file of files(); track $index) {
+      <pebble-chip
+        removable
+        data-testid="file-chip"
+        [icon]="file.kind === fileKinds.Image ? 'photo' : 'file-text'"
+        [removeLabel]="'Don’t add ' + file.name"
+        [attr.title]="file.name"
+        (removed)="removeFile($index)"
+      >
+        {{ file.name }}
+      </pebble-chip>
+    }
   </div>
 }
-<form class="assistant__composer" [formGroup]="form" (ngSubmit)="send()">
+<form
+  class="assistant__composer"
+  [class.assistant__composer--dropping]="isDraggingFiles()"
+  [formGroup]="form"
+  data-testid="composer-form"
+  (ngSubmit)="send()"
+  (dragover)="dragOver($event)"
+  (dragleave)="dragLeave($event)"
+  (drop)="dropped($event)"
+>
+  <input
+    #filePicker
+    type="file"
+    multiple
+    hidden
+    aria-label="Add pictures or files"
+    data-testid="file-picker"
+    (change)="filesChosen()"
+  />
+  <button
+    type="button"
+    pebble-button
+    [variant]="ghost"
+    aria-label="Add pictures or files"
+    title="Add pictures or files (or drop them here)"
+    data-testid="add-files"
+    (click)="chooseFiles()"
+  >
+    <pebble-icon name="paperclip" />
+  </button>
   <pebble-text-area
     class="assistant__input"
     label="Message"

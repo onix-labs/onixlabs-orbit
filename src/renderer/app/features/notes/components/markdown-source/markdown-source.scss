@@ -1,3 +1,5 @@
+@use '../../pdfs/note-pdf';
+
 // Not encapsulated (the editor builds its own elements): everything is under `.markdown-source`.
 .markdown-source {
   display: flex;
@@ -158,6 +160,64 @@
     border-top: var(--pebble-border-width) solid var(--pebble-border-strong);
     vertical-align: middle;
   }
+
+  // A line's pictures: each fits the editor's width, keeps its shape and is no taller than the
+  // widget draws it (see picture-widget.ts); the widget sets each one's size once known, so the
+  // text below keeps its place.
+  .cm-lp-pictures {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--pebble-space-1);
+    padding: var(--pebble-space-1) 0;
+    cursor: text;
+  }
+
+  .cm-lp-picture {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    max-height: 24rem;
+    object-fit: contain;
+    border-radius: var(--pebble-radius-sm);
+  }
+
+  .cm-lp-picture-loading {
+    display: block;
+    width: min(100%, 16rem);
+    height: 10rem;
+    border-radius: var(--pebble-radius-sm);
+    background: var(--pebble-surface-alt);
+  }
+
+  .cm-lp-picture-missing {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-height: 2rem;
+    padding: 0 var(--pebble-space-3);
+    border: var(--pebble-border-width) dashed var(--pebble-border-strong);
+    border-radius: var(--pebble-radius-sm);
+    color: var(--pebble-text-muted);
+    font-size: var(--pebble-text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  // A line's PDFs (see pdf-widget.ts), 0.5rem apart.
+  .cm-lp-pdfs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+    font-family: var(--pebble-font);
+
+    .note-pdf,
+    .note-pdf-missing {
+      margin: 0;
+    }
+  }
+
+  @include note-pdf.note-pdf;
 
   .cm-lp-table-source {
     font-family: var(--pebble-font-mono);

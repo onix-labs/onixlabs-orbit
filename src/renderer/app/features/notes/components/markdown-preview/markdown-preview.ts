@@ -1,14 +1,18 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
+  type ElementRef,
   input,
   type InputSignal,
   linkedSignal,
+  type OnDestroy,
   output,
   type OutputEmitterRef,
   type Signal,
+  viewChild,
   ViewEncapsulation,
   type WritableSignal,
 } from '@angular/core';
@@ -22,13 +26,15 @@ import { isAttachmentId } from '@shared/notes/is-attachment-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { AttachmentImages } from '../../services/attachment-images';
 import { NoteAttachments } from '../../services/note-attachments';
+import { PdfLibrary } from '../../pdfs/pdf-library';
+import { PreviewPdfs } from '../../pdfs/preview-pdfs';
 import { NoteHtml } from '../../services/note-html';
 import type { RenderedNote } from '../../services/rendered-note';
 
 /**
  * A note rendered from its Markdown. Ticking a checklist box asks for the source line to change,
- * `[[links]]` ask to open their note, attached files open (or, a PDF, preview) from their chips,
- * and web links open in the user's browser, never in Orbit's window. Not encapsulated: the rendered HTML carries no Angular attributes, so its styles are
+ * `[[links]]` ask to open their note, attached files open from their chips, PDFs show their
+ * pages in place (see {@link PreviewPdfs}), and web links open in the user's browser, never in Orbit's window. Not encapsulated: the rendered HTML carries no Angular attributes, so its styles are
  * scoped by the `.markdown-preview` class instead.
  */
 @Component({
@@ -43,7 +49,7 @@ import type { RenderedNote } from '../../services/rendered-note';
     '(click)': 'onClick($event)',
   },
 })
-export class MarkdownPreview {
+export class MarkdownPreview implements OnDestroy {
   public readonly body: InputSignal<string> = input.required<string>();
   /** What the body belongs to (a note or a revision); pictures are hidden again when it changes. */
   public readonly source: InputSignal<string> = input<string>('');
@@ -55,6 +61,8 @@ export class MarkdownPreview {
   protected readonly blockedImagesText: Signal<string>;
   protected readonly info: Intent = Intent.Info;
   protected readonly small: ButtonSize = ButtonSize.Small;
+  private readonly content: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>('content');
+  private readonly pdfs: PreviewPdfs;
   private readonly allowRemoteImages: WritableSignal<boolean> = linkedSignal<string, boolean>({
     source: this.source,
     computation: (): boolean => false,
@@ -65,7 +73,9 @@ export class MarkdownPreview {
     private readonly attachments: NoteAttachments,
     images: AttachmentImages,
     renderer: NoteHtml,
+    pdfs: PdfLibrary,
   ) {
+    this.pdfs = new PreviewPdfs(pdfs);
     const rendered: Signal<RenderedNote> = computed<RenderedNote>((): RenderedNote =>
       renderer.render(this.body(), images.urls(), this.allowRemoteImages(), images.files()),
     );
@@ -77,6 +87,18 @@ export class MarkdownPreview {
     effect((): void => {
       void images.loadFor(this.body());
     });
+    // Once Angular has written the note's HTML, its PDF chips become the PDFs themselves.
+    afterRenderEffect((): void => {
+      this.html();
+      const content: HTMLElement | undefined = this.content()?.nativeElement;
+      if (content !== undefined) {
+        this.pdfs.place(content);
+      }
+    });
+  }
+
+  public ngOnDestroy(): void {
+    this.pdfs.destroy();
   }
 
   protected showImages(): void {
