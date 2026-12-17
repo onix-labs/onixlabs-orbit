@@ -417,8 +417,8 @@ export class PreviewTodos implements TodosApi {
           previewAccount === undefined ? [] : [{ id: previewAccount, email: 'you@outlook.com', displayName: 'You' }],
         note: 'Microsoft is retiring To Do in 2027. Orbit keeps its own copy, and Move takes a list to another service.',
         limits:
-          'Priority, start dates, due times and sections stay in Orbit: To Do has nowhere to keep them. ' +
-          'To Do’s only importance is its Important star, which is Orbit’s flag.',
+          'To Do’s Important star is Orbit’s high priority; medium and low stay in Orbit, as To Do has only the star. ' +
+          'The flag, start dates, due times and sections stay in Orbit too: To Do has nowhere to keep them.',
       },
       {
         service: TodoSyncService.AppleReminders,

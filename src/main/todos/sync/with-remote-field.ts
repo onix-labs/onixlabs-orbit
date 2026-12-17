@@ -26,6 +26,12 @@ export function withRemoteField(todo: Todo, field: TodoField, remote: RemoteTodo
       return { ...todo, repeat: remote.repeat };
     case TodoField.Priority:
       return { ...todo, priority: remote.priority ?? TodoPriority.None };
+    case TodoField.HighPriority:
+      // Not high there lowers a high priority here to none, and leaves a medium or low one alone.
+      if (remote.isHighPriority === true) {
+        return { ...todo, priority: TodoPriority.High };
+      }
+      return todo.priority === TodoPriority.High ? { ...todo, priority: TodoPriority.None } : todo;
     case TodoField.Flagged:
       return { ...todo, isFlagged: remote.isFlagged ?? false };
     case TodoField.Completed:

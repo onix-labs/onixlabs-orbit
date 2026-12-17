@@ -1,4 +1,5 @@
 import type { Todo } from '@shared/todos/todo';
+import { TodoPriority } from '@shared/todos/todo-priority';
 import type { TodoStep } from '@shared/todos/todo-step';
 
 import { TodoField } from '../todo-field';
@@ -23,6 +24,8 @@ export function todoFieldValue(todo: Todo, field: TodoField): unknown {
       return todo.repeat ?? null;
     case TodoField.Priority:
       return todo.priority;
+    case TodoField.HighPriority:
+      return todo.priority === TodoPriority.High;
     case TodoField.Flagged:
       return todo.isFlagged;
     case TodoField.Completed:

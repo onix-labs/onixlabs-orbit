@@ -506,6 +506,7 @@ export class TodoService {
       [changes.reminderAt, TodoField.Reminder],
       [changes.repeat, TodoField.Repeat],
       [changes.priority, TodoField.Priority],
+      [changes.priority, TodoField.HighPriority],
       [changes.isFlagged, TodoField.Flagged],
       [changes.tags, TodoField.Tags],
       [changes.steps, TodoField.Steps],

@@ -694,7 +694,9 @@ Orbit wasn't running or the Mac slept come as one summary (more than one), check
 Deleting a to-do offers Undo and is carried out once the offer ends. A sync tells who changed a field
 by comparing both sides with what they last agreed on (`todo_remote_items.base`), never by comparing
 this computer's clock with the service's, and a push sends only the fields Orbit changed. Microsoft To
-Do keeps steps (as checklist items), repeats, tags and the flag (its Important star), not priority;
+Do keeps steps (as checklist items), repeats, tags and whether the priority is high (its Important
+star: high there is high here; not high there lowers a high priority here to none and leaves medium
+or low alone; Orbit sends "normal" for anything not high), not the flag;
 Apple Reminders' scripting keeps priority and the flag, not repeats, steps or tags. Each provider's
 `limits` says so on the list's settings, with the changes waiting to be sent. A to-do deleted at the
 service is deleted in Orbit, unless Orbit changed it since the last sync: then it goes back as a new

@@ -421,7 +421,7 @@ export class TodoSyncEngine {
       due: keeps(TodoField.Due) ? remote.due : undefined,
       reminderAt: keeps(TodoField.Reminder) ? remote.reminderAt : undefined,
       repeat: keeps(TodoField.Repeat) ? remote.repeat : undefined,
-      priority: keeps(TodoField.Priority) ? (remote.priority ?? TodoPriority.None) : TodoPriority.None,
+      priority: this.priorityOf(remote, keeps),
       isFlagged: keeps(TodoField.Flagged) ? (remote.isFlagged ?? false) : false,
       completedAt: keeps(TodoField.Completed) ? remote.completedAt : undefined,
       isArchived: false,
@@ -431,6 +431,13 @@ export class TodoSyncEngine {
       createdAt: now,
       updatedAt: now,
     };
+  }
+
+  private priorityOf(remote: RemoteTodo, keeps: (field: TodoField) => boolean): TodoPriority {
+    if (keeps(TodoField.Priority)) {
+      return remote.priority ?? TodoPriority.None;
+    }
+    return keeps(TodoField.HighPriority) && remote.isHighPriority === true ? TodoPriority.High : TodoPriority.None;
   }
 
   private timesFor(provider: TodoSyncProvider, at: string): FieldTimes {
