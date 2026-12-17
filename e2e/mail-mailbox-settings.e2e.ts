@@ -17,7 +17,9 @@ test('turns an out-of-office reply on, shows it in Mail, and turns it off there'
     await openAccounts(orbit);
     await orbit.window.getByTestId('auto-reply-pretend').click();
     const dialog: Locator = orbit.window.getByTestId('auto-reply-dialog');
-    await dialog.getByTestId('radio-on').check();
+    // Pebble's inputs are visually hidden, so Playwright never finds them clickable; click them directly.
+    await dialog.getByTestId('radio-on').dispatchEvent('click');
+    await expect(dialog.getByTestId('radio-on')).toBeChecked();
     await dialog.getByLabel('Reply to people in your organisation').fill('Away until January.');
     await dialog.getByTestId('auto-reply-save').click();
     await expect(dialog).toBeHidden();
@@ -41,12 +43,12 @@ test('adds a rule, turns it off, and blocks a sender from a message', async (): 
     await dialog.getByTestId('rule-add').click();
     await dialog.getByLabel('Name').fill('Shop');
     await dialog.getByLabel('From').fill('shop@example.com');
-    await dialog.getByTestId('rule-read').getByRole('checkbox').check();
+    await dialog.getByTestId('rule-read').getByRole('checkbox').dispatchEvent('click');
     await dialog.getByTestId('rule-save').click();
     await expect(dialog.getByTestId('rules-list')).toContainText('From shop@example.com → mark read');
-    await dialog.getByTestId('rule-toggle').getByRole('switch').uncheck();
+    await dialog.getByTestId('rule-toggle').getByRole('switch').dispatchEvent('click');
     await expect(dialog.getByTestId('rule-toggle').getByRole('switch')).not.toBeChecked();
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await dialog.getByTestId('rules-close').click();
 
     await orbit.window.getByTestId('part-mail').click();
     await orbit.window.getByTestId('message-row').first().click();
