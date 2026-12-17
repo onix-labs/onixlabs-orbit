@@ -12,6 +12,7 @@ import { Migrator } from '../../storage/migrator';
 import { AttachmentStore } from '../attachments/attachment-store';
 import { NodeNoteFiles } from '../files/node-note-files';
 import { notesMigrations } from '../notes-migrations';
+import { todosMigrations } from '../../todos/todos-migrations';
 import { NotesNotifier } from '../notes-notifier';
 import { NotesService } from '../notes-service';
 import { NoteStore } from '../storage/note-store';
@@ -22,7 +23,8 @@ import { FixedClock } from './fixed-clock';
 import { MemoryBroadcaster } from './memory-broadcaster';
 
 /**
- * The whole notes stack over an in-memory database and a throwaway folder, for tests.
+ * The whole notes stack over an in-memory database and a throwaway folder, for tests. The to-dos'
+ * tables are there too, since the attachment store counts the files to-dos use.
  */
 export class NotesTestBed {
   public readonly clock: FixedClock = new FixedClock();
@@ -60,7 +62,7 @@ export class NotesTestBed {
 
   public static async create(): Promise<NotesTestBed> {
     const database: InProcessDatabase = new InProcessDatabase();
-    await new Migrator(database, [...orbitMigrations, ...notesMigrations]).migrate();
+    await new Migrator(database, [...orbitMigrations, ...notesMigrations, ...todosMigrations]).migrate();
     return new NotesTestBed(database, await mkdtemp(join(tmpdir(), 'orbit-notes-')));
   }
 

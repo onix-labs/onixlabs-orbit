@@ -54,6 +54,7 @@ import { ElectronDefaultApps } from '../system/electron-default-apps';
 import { IncomingFiles } from '../system/incoming-files';
 import { IncomingLinks } from '../system/incoming-links';
 import { AccountsSlot } from './accounts-slot';
+import { AttachmentsSlot } from './attachments-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
@@ -157,6 +158,7 @@ export class Application {
         this.logger.error('events', 'An event listener failed.', error);
       }),
       accounts: new AccountsSlot(),
+      attachments: new AttachmentsSlot(),
       webSessions: new WebSessions(),
       menu: new AppMenuExtensions(),
       windows,
