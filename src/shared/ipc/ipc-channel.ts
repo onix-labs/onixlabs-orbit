@@ -347,6 +347,8 @@ export enum IpcChannel {
   CalendarOpenAttachment = 'calendar:open-attachment',
   CalendarEnsureRange = 'calendar:ensure-range',
   CalendarGetSeriesRule = 'calendar:get-series-rule',
+  CalendarKeepSeries = 'calendar:keep-series',
+  CalendarRestoreSeries = 'calendar:restore-series',
   CalendarSuggestPeople = 'calendar:suggest-people',
   CalendarListInvitationSenders = 'calendar:list-invitation-senders',
   CalendarGetSchedules = 'calendar:get-schedules',

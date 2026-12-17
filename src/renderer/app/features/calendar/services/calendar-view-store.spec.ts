@@ -5,10 +5,19 @@ import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { ResponseStatus } from '@shared/calendar/models/response-status';
 import type { PrintCalendarRequest } from '@shared/calendar/requests/print-calendar-request';
+import type { CalendarEvent } from '@shared/calendar/models/calendar-event';
+import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
+import type { RecurrenceRule } from '@shared/calendar/models/recurrence-rule';
+import { addDays } from '@shared/calendar/time/add-days';
+import type { CivilDate } from '@shared/calendar/time/civil-date';
+import { formatCivilDate } from '@shared/calendar/time/format-civil-date';
+import { Weekday } from '@shared/calendar/time/weekday';
 import { describe, expect, it } from 'vitest';
 
 import { CheckedPreviewOrbitBridge } from '../../../../../testing/checked-preview-orbit-bridge';
 import { flushAsync } from '../../../../../testing/flush-async';
+import type { CalendarHistoryEntry } from '../editing/calendar-history-entry';
+import { CalendarStepKind } from '../editing/calendar-step-kind';
 import { CalendarViewStore } from './calendar-view-store';
 
 async function started(): Promise<CalendarViewStore> {
@@ -148,6 +157,129 @@ describe('CalendarViewStore', (): void => {
         .visibleOccurrences()
         .some((occurrence: CalendarOccurrence): boolean => occurrence.eventId === invitation.eventId),
     ).toBe(false);
+  });
+
+  describe('undoing a change to a repeating event', (): void => {
+    const daily: RecurrenceRule = {
+      frequency: RecurrenceFrequency.Daily,
+      interval: 1,
+      count: 3,
+      byDay: [],
+      byMonthDay: [],
+      byMonth: [],
+      bySetPosition: [],
+      weekStart: Weekday.Monday,
+    };
+
+    /** A daily series of three on Orbit's own calendar, from the start of the days shown. */
+    async function series(store: CalendarViewStore): Promise<CalendarEvent> {
+      const calendar: CalendarSummary | undefined = store.writableCalendars()[0];
+      const first: CivilDate | undefined = store.days()[0];
+      if (calendar === undefined || first === undefined) {
+        throw new Error('No calendar.');
+      }
+      const day: string = formatCivilDate(first);
+      const saved: CalendarEvent | undefined = await store.saveEvent({
+        scope: EditScope.Series,
+        draft: {
+          calendarId: calendar.id,
+          title: 'Stretch',
+          location: '',
+          notes: '',
+          onlineMeetingUrl: '',
+          isAllDay: true,
+          start: day,
+          end: formatCivilDate(addDays(first, 1)),
+          timeZone: store.timeZone(),
+          attendees: [],
+          recurrence: daily,
+        },
+      });
+      if (saved === undefined) {
+        throw new Error('Not saved.');
+      }
+      return saved;
+    }
+
+    function titles(store: CalendarViewStore): ReadonlyArray<string> {
+      return store
+        .visibleOccurrences()
+        .filter((occurrence: CalendarOccurrence): boolean => occurrence.title.startsWith('Stretch'))
+        .map((occurrence: CalendarOccurrence): string => occurrence.title);
+    }
+
+    function second(store: CalendarViewStore): CalendarOccurrence {
+      const occurrence: CalendarOccurrence | undefined = store
+        .visibleOccurrences()
+        .filter((item: CalendarOccurrence): boolean => item.title === 'Stretch')[1];
+      if (occurrence === undefined) {
+        throw new Error('No second date.');
+      }
+      return occurrence;
+    }
+
+    it('puts back one deleted date, and deletes it again on redo', async (): Promise<void> => {
+      const store: CalendarViewStore = await started();
+      const event: CalendarEvent = await series(store);
+
+      expect(
+        await store.deleteSeries(
+          { eventId: event.id, scope: EditScope.Occurrence, occurrenceStart: second(store).occurrenceStart },
+          'Delete Stretch',
+        ),
+      ).toBe(true);
+      expect(titles(store)).toHaveLength(2);
+
+      expect((await store.undo())?.label).toBe('Delete Stretch');
+      expect(titles(store)).toHaveLength(3);
+      expect((await store.redo())?.label).toBe('Delete Stretch');
+      expect(titles(store)).toHaveLength(2);
+    });
+
+    it('takes back a change to one date without leaving a changed copy', async (): Promise<void> => {
+      const store: CalendarViewStore = await started();
+      const event: CalendarEvent = await series(store);
+      const date: CalendarOccurrence = second(store);
+
+      await store.changeSeries(
+        {
+          eventId: event.id,
+          scope: EditScope.Occurrence,
+          occurrenceStart: date.occurrenceStart,
+          draft: {
+            calendarId: event.calendarId,
+            title: 'Stretch (longer)',
+            location: '',
+            notes: '',
+            onlineMeetingUrl: '',
+            isAllDay: true,
+            start: date.start,
+            end: date.end,
+            timeZone: store.timeZone(),
+            attendees: [],
+          },
+        },
+        'Change Stretch',
+      );
+      expect(titles(store)).toContain('Stretch (longer)');
+
+      await store.undo();
+
+      expect(titles(store)).toEqual(['Stretch', 'Stretch', 'Stretch']);
+    });
+
+    it('says why a change can’t be undone, and forgets it rather than undoing the one before', async (): Promise<void> => {
+      const store: CalendarViewStore = await started();
+      await series(store);
+      store.refuseUndo('Delete Standup', 'Outlook can’t bring back one deleted date of a series.');
+
+      const entry: CalendarHistoryEntry | undefined = await store.undo();
+
+      expect(entry?.undo.kind).toBe(CalendarStepKind.Refuse);
+      expect(entry?.undo.reason).toBe('Outlook can’t bring back one deleted date of a series.');
+      expect(store.history.undoLabel).toBeUndefined();
+      expect(store.history.redoLabel).toBeUndefined();
+    });
   });
 
   it('asks the accounts for a month two years back, and not for this week', async (): Promise<void> => {
