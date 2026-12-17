@@ -27,6 +27,16 @@
       (valueChange)="chooseAgent($event)"
       data-testid="panel-agent-picker"
     />
+    @if (store.isPrivate) {
+      <pebble-badge
+        class="panel__private"
+        [intent]="info"
+        title="Not saved: this conversation goes when you close the panel or the window"
+        data-testid="panel-private"
+      >
+        <pebble-icon name="spy" /> Private
+      </pebble-badge>
+    }
     <button
       type="button"
       class="panel__button"

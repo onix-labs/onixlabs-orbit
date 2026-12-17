@@ -11,6 +11,7 @@ import { provideRouter, withComponentInputBinding, withViewTransitions } from '@
 import { appRoutes } from './app.routes';
 import { createOrbitBridge } from './core/platform/create-orbit-bridge';
 import { OrbitBridge } from './core/platform/orbit-bridge';
+import { PrivateWindow } from './core/platform/private-window';
 import { SettingsState } from './core/settings/settings-state';
 
 /**
@@ -32,5 +33,9 @@ export const appConfig: ApplicationConfig = {
       },
     },
     provideAppInitializer(async (): Promise<void> => inject(SettingsState).start()),
+    // Read before the first navigation, while the window's address still says whether it is private.
+    provideAppInitializer((): void => {
+      inject(PrivateWindow);
+    }),
   ],
 };

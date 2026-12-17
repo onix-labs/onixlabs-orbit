@@ -29,11 +29,11 @@ describe('AssistantPanelRequests', (): void => {
     expect(requests.take()).toEqual({ part: OrbitPartName.Calendar, item: undefined });
   });
 
-  it('carries a question the part wrote with the request', (): void => {
+  it('carries a question the part wrote with the request, and whether it goes at once', (): void => {
     const requests: AssistantPanelRequests = new AssistantPanelRequests();
 
-    requests.ask(OrbitPartName.Browser, undefined, 'Translate this page into English.');
+    requests.ask(OrbitPartName.Browser, undefined, { text: 'Translate this page into English.', send: true });
 
-    expect(requests.take()?.question).toBe('Translate this page into English.');
+    expect(requests.take()?.question).toEqual({ text: 'Translate this page into English.', send: true });
   });
 });

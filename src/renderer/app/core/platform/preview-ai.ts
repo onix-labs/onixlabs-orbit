@@ -85,6 +85,8 @@ interface PreviewConversation {
   summary: ConversationSummary;
   readonly messages: Array<ChatMessage>;
   stopped: boolean;
+  /** Started in a private window: left out of the list, as the main process does. */
+  readonly isPrivate: boolean;
 }
 
 interface PendingApproval {
@@ -374,6 +376,7 @@ export class PreviewAi implements AiApi {
   public async listConversations(request: ConversationListRequest): Promise<ReadonlyArray<ConversationSummary>> {
     return Promise.resolve(
       [...this.conversations.values()]
+        .filter((conversation: PreviewConversation): boolean => !conversation.isPrivate)
         .map((conversation: PreviewConversation): ConversationSummary => conversation.summary)
         .filter(
           (summary: ConversationSummary): boolean => request.agent === undefined || summary.agent === request.agent,
@@ -407,6 +410,7 @@ export class PreviewAi implements AiApi {
         },
         messages: [],
         stopped: false,
+        isPrivate: request.isPrivate === true,
       };
       this.conversations.set(conversation.summary.id, conversation);
     } else {
@@ -445,6 +449,7 @@ export class PreviewAi implements AiApi {
       },
       messages: [...source.messages.slice(0, request.messageIndex), this.message(ChatRole.User, request.text, [], [])],
       stopped: false,
+      isPrivate: source.isPrivate,
     };
     this.conversations.set(conversation.summary.id, conversation);
     void this.run(conversation, request.text);

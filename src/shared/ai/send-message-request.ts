@@ -20,4 +20,9 @@ export interface SendMessageRequest {
    * keeps the conversation's, or for a new one the agent's.
    */
   readonly model?: string | undefined;
+  /**
+   * Whether it is asked from a private window. A new conversation it starts is then kept in memory
+   * only and never saved; an existing conversation keeps what it was.
+   */
+  readonly isPrivate?: boolean | undefined;
 }

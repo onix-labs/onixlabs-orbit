@@ -14,6 +14,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Badge } from '@pebble/components/badge/badge';
 import { CloseButton } from '@pebble/components/close-button/close-button';
 import { Icon } from '@pebble/components/icon/icon';
 import type { SelectOption } from '@pebble/components/select/select-option';
@@ -23,11 +24,13 @@ import type { AgentSummary } from '@shared/ai/agent-summary';
 import type { AttachedItem } from '@shared/ai/attached-item';
 import type { ConversationId } from '@shared/ai/conversation-id';
 import type { ConversationSummary } from '@shared/ai/conversation-summary';
+import { Intent } from '@pebble/core/intent';
 import { AssistantPanelWidths } from '@shared/models/assistant-panel-widths';
 
 import { AppPath } from '../../../../app-path';
 import type { AssistantPanelRequest } from '../../../../shared/parts/assistant-panel-request';
 import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
+import type { PreparedQuestion } from '../../../../shared/parts/prepared-question';
 import { ChatStore } from '../../services/chat-store';
 import { LastConversation } from '../../services/last-conversation';
 import { toPartName } from '../../services/to-part-name';
@@ -42,11 +45,12 @@ const keyboardStep: number = 16;
  * them away from it. A part's Ask button opens it on that part's agent with what is open attached;
  * View › Show Assistant Panel opens it on the agent of the part showing. Its left edge drags (or
  * takes the arrow keys) to make it wider or narrower; the shell keeps the width and whether it is
- * open.
+ * open. In a private window it is marked private and starts afresh each time, never reopening or
+ * remembering a conversation, because what is asked there is not saved.
  */
 @Component({
   selector: 'app-assistant-panel',
-  imports: [CloseButton, ConversationView, Icon, RouterLink, Select],
+  imports: [Badge, CloseButton, ConversationView, Icon, RouterLink, Select],
   providers: [ChatStore],
   templateUrl: './assistant-panel.html',
   styleUrl: './assistant-panel.scss',
@@ -68,8 +72,11 @@ export class AssistantPanel {
   protected readonly narrowest: number = AssistantPanelWidths.Narrowest;
   protected readonly widest: number = AssistantPanelWidths.Widest;
   protected readonly attached: WritableSignal<AttachedItem | undefined> = signal<AttachedItem | undefined>(undefined);
-  /** A question a part wrote (Translate Page's), for the question box. */
-  protected readonly draft: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
+  /** A question a part wrote (Translate Page's), for the question box or to send. */
+  protected readonly draft: WritableSignal<PreparedQuestion | undefined> = signal<PreparedQuestion | undefined>(
+    undefined,
+  );
+  protected readonly info: Intent = Intent.Info;
   protected readonly liveWidth: WritableSignal<number>;
   protected readonly drag: WritableSignal<PanelDrag | undefined> = signal<PanelDrag | undefined>(undefined);
   protected readonly agentOptions: Signal<ReadonlyArray<SelectOption>>;
@@ -95,10 +102,9 @@ export class AssistantPanel {
         if (request !== undefined) {
           requests.take();
           this.attached.set(request.item);
-          this.draft.set(request.question);
-          this.queueShow(request.part);
+          void this.handOver(request);
         } else if (!this.hasShownAgent) {
-          this.queueShow(this.part() ?? last.part);
+          void this.queueShow(this.part() ?? last.part);
         }
         this.hasShownAgent = true;
       });
@@ -106,7 +112,7 @@ export class AssistantPanel {
     effect((): void => {
       const part: OrbitPartName = store.agentPart();
       const id: ConversationId | undefined = store.conversationId();
-      if (this.isStarted) {
+      if (this.isStarted && !store.isPrivate) {
         last.remember(part, id);
       }
     });
@@ -183,17 +189,32 @@ export class AssistantPanel {
   }
 
   // One at a time, so an Ask that arrives while the panel is still starting waits for it.
-  private queueShow(part: OrbitPartName): void {
+  private async queueShow(part: OrbitPartName): Promise<void> {
     const previous: Promise<void> = this.showing;
     this.showing = (async (): Promise<void> => {
       await previous;
       await this.show(part);
     })();
+    await this.showing;
+  }
+
+  /**
+   * Shows the asking part's agent, then hands over its question once that agent is ready, so a
+   * question to send goes to it and not to whichever was showing. One sent at once starts a new
+   * conversation: it is a task of its own, not a turn in whatever was open.
+   */
+  private async handOver(request: AssistantPanelRequest): Promise<void> {
+    await this.queueShow(request.part);
+    const question: PreparedQuestion | undefined = request.question;
+    if (question?.send === true && this.store.conversationId() !== undefined) {
+      this.store.newConversation();
+    }
+    this.draft.set(question);
   }
 
   /** Shows the part's agent, keeping the open conversation when it is the same agent's. */
   private async show(part: OrbitPartName): Promise<void> {
-    const reopened: ConversationId | undefined = this.last.conversationOf(part);
+    const reopened: ConversationId | undefined = this.store.isPrivate ? undefined : this.last.conversationOf(part);
     if (!this.isStarted) {
       await this.store.start(part);
       this.isStarted = true;
@@ -208,6 +229,8 @@ export class AssistantPanel {
     ) {
       await this.store.open(reopened);
     }
-    this.last.remember(this.store.agentPart(), this.store.conversationId());
+    if (!this.store.isPrivate) {
+      this.last.remember(this.store.agentPart(), this.store.conversationId());
+    }
   }
 }

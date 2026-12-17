@@ -12,6 +12,7 @@ import type { SqliteRow } from '../../storage/sqlite-row';
 import { flagSchema } from '../storage/flag-schema';
 import { nullableTextSchema } from '../storage/nullable-text-schema';
 import type { Clock } from '../time/clock';
+import type { PrivateConversation } from './private-conversation';
 import type { StoredConversation } from './stored-conversation';
 
 interface ConversationRow {
@@ -57,8 +58,18 @@ function toConversation(row: SqliteRow): StoredConversation {
  * Conversations and their messages. Messages are only ever appended, so what the model read stays
  * exactly as it was: providers cache on it, and Anthropic's thinking blocks are only valid in the
  * conversation that produced them.
+ *
+ * A conversation started in a private window is kept in memory only: it is never written to the
+ * database, it stays out of the list, and once discarded it is gone (a run still finishing writes
+ * nowhere).
  */
 export class ConversationStore {
+  private readonly privateOnes: Map<ConversationId, PrivateConversation> = new Map<
+    ConversationId,
+    PrivateConversation
+  >();
+  private readonly discarded: Set<ConversationId> = new Set<ConversationId>();
+
   public constructor(
     private readonly database: Database,
     private readonly clock: Clock,
@@ -66,6 +77,13 @@ export class ConversationStore {
 
   public async create(conversation: StoredConversation): Promise<void> {
     const now: string = this.clock.now().toISOString();
+    if (conversation.isPrivate === true) {
+      this.privateOnes.set(conversation.id, {
+        conversation: { ...conversation, updatedAt: now, isShortened: false },
+        messages: [],
+      });
+      return;
+    }
     await this.database.transaction([
       {
         sql: `INSERT INTO ai_conversations (id, agent, title, origin, has_untrusted, created_at, updated_at, model)
@@ -85,6 +103,9 @@ export class ConversationStore {
   }
 
   public async get(id: ConversationId): Promise<StoredConversation | undefined> {
+    if (this.isPrivate(id)) {
+      return this.privateOnes.get(id)?.conversation;
+    }
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       `SELECT ${columns} FROM ai_conversations WHERE id = ?`,
       [id],
@@ -102,6 +123,9 @@ export class ConversationStore {
   }
 
   public async messages(id: ConversationId): Promise<ReadonlyArray<ChatMessage>> {
+    if (this.isPrivate(id)) {
+      return [...(this.privateOnes.get(id)?.messages ?? [])];
+    }
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT body FROM ai_messages WHERE conversation_id = ? ORDER BY position',
       [id],
@@ -117,6 +141,10 @@ export class ConversationStore {
   }
 
   public async append(id: ConversationId, message: ChatMessage): Promise<void> {
+    if (this.isPrivate(id)) {
+      this.changePrivate(id, { updatedAt: this.clock.now().toISOString() }, message);
+      return;
+    }
     await this.database.transaction([
       {
         sql: `INSERT INTO ai_messages (conversation_id, position, body)
@@ -131,27 +159,64 @@ export class ConversationStore {
   }
 
   public async markUntrusted(id: ConversationId): Promise<void> {
+    if (this.isPrivate(id)) {
+      this.changePrivate(id, { hasUntrusted: true });
+      return;
+    }
     await this.database.transaction([
       { sql: 'UPDATE ai_conversations SET has_untrusted = 1 WHERE id = ?', parameters: [id] },
     ]);
   }
 
   public async setModel(id: ConversationId, model: string): Promise<void> {
+    if (this.isPrivate(id)) {
+      this.changePrivate(id, { model });
+      return;
+    }
     await this.database.transaction([
       { sql: 'UPDATE ai_conversations SET model = ? WHERE id = ?', parameters: [model, id] },
     ]);
   }
 
   public async markShortened(id: ConversationId): Promise<void> {
+    if (this.isPrivate(id)) {
+      this.changePrivate(id, { isShortened: true });
+      return;
+    }
     await this.database.transaction([
       { sql: 'UPDATE ai_conversations SET is_shortened = 1 WHERE id = ?', parameters: [id] },
     ]);
   }
 
   public async delete(id: ConversationId): Promise<void> {
+    if (this.isPrivate(id)) {
+      this.privateOnes.delete(id);
+      this.discarded.add(id);
+      return;
+    }
     await this.database.transaction([
       { sql: 'DELETE FROM ai_messages WHERE conversation_id = ?', parameters: [id] },
       { sql: 'DELETE FROM ai_conversations WHERE id = ?', parameters: [id] },
     ]);
+  }
+
+  /**
+   * Whether a conversation was started in a private window, and so lives in memory only. One that
+   * was discarded still counts, so nothing about it reaches the database afterwards.
+   * @param id The conversation.
+   * @returns Returns `true` when it is private.
+   */
+  public isPrivate(id: ConversationId): boolean {
+    return this.privateOnes.has(id) || this.discarded.has(id);
+  }
+
+  private changePrivate(id: ConversationId, change: Partial<StoredConversation>, message?: ChatMessage): void {
+    const kept: PrivateConversation | undefined = this.privateOnes.get(id);
+    if (kept !== undefined) {
+      this.privateOnes.set(id, {
+        conversation: { ...kept.conversation, ...change },
+        messages: message === undefined ? kept.messages : [...kept.messages, message],
+      });
+    }
   }
 }

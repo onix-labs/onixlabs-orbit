@@ -201,7 +201,18 @@ strip; anything two parts use lives in `app/shared/` (the assistant's Ask button
 assistant's side panel (`AssistantPanel`, loaded the first time it opens) in a column beside the
 part: an Ask button leaves its part and item with `AssistantPanelRequests`, the shell opens the
 panel, and the panel takes the request (that agent, the item as the question's chip, and any
-question the part wrote, such as Translate Page's, in the box). View › Show
+question the part wrote: left in the box, or sent at once in a new conversation when the part says
+so, as Translate Page does). In a private window (`PrivateWindow`, read from the window's
+`private=1` address as it starts) the panel is marked private, never reopens or remembers a
+conversation, and the first question sent in that window waits for the user to agree that it, and
+the page attached, goes to the AI service (`PrivateSharingConsent`, once per window). Conversations
+it starts are private: the main process's `ConversationStore` keeps them in memory only, never in
+the database and out of the list, and the window's `ChatStore` discards them (stopping a run still
+answering) when the panel, the assistant's page or the window closes; any left go when Orbit quits.
+A page attached there is read by `browser.read-private-page`, an internal action
+(`ActionRegistry.registerInternal`) that only the attachment reader runs: agents' own actions still
+never list, read or touch a private window.
+The activity log still records actions a private conversation's agent took. View › Show
 Assistant Panel (⌥⌘A) shows or hides it on the agent of the part showing; it never shows over the
 assistant's own page. Whether it is open and its width are settings, so it comes back as left in
 every window, and the browser's page (a view over the window) follows its tile's size, so nothing
@@ -385,9 +396,10 @@ window reports.
   live page, so the page goes to the browser agent instead. The menus send `ShellCommand.TranslatePage`
   to the window's page, which hands the active tab (as an attached page) and a question asking for
   it in the user's language (`translationQuestion`, from `navigator.language`) to
-  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page.
-  The user reads both and sends, through their own AI connection; with none set up, the assistant
-  says so and links to its Connections settings. The page is read by `browser.read-page` and fenced
+  `AssistantPanelRequests`, so it opens in the assistant's panel beside the page and is sent at
+  once, through the user's own AI connection; with none set up, the question waits in the box and
+  the assistant says so and links to its Connections settings. In a private window it is sent once
+  the user agrees to the private note, and the conversation isn't saved. The page is read by `browser.read-page` and fenced
   as untrusted like any attached page, so the conversation asks before anything beyond reading,
   whatever the page says.
 - **Tabs between windows** (#17): a tab's page (its `WebContentsView`) moves, still running, from

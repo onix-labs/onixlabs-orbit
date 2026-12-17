@@ -125,6 +125,8 @@ import { bookmarkUrls } from './bookmarks/bookmark-urls';
 import { BrowserActions } from './actions/browser-actions';
 import { ElectronPagePictureFetcher } from './actions/electron-page-picture-fetcher';
 import { PageHandoff } from './actions/page-handoff';
+import { PrivatePageReading } from './actions/private-page-reading';
+import { PrivateWindowsPageTarget } from './actions/private-windows-page-target';
 import { WindowsActionTarget } from './actions/windows-action-target';
 import { BookmarkFiles } from './bookmarks/bookmark-files';
 import { BookmarkStore } from './bookmarks/bookmark-store';
@@ -728,6 +730,7 @@ export class BrowserModule extends FeatureModule {
       }
     });
     new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
+    new PrivatePageReading(new PrivateWindowsPageTarget(windows), reader).register(context.actions);
 
     // The browser owns the application menu; other parts add to it through `context.menu`, and it
     // is rebuilt each time they do.
