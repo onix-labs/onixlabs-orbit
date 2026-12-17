@@ -15,6 +15,8 @@ describe('aiPresets', (): void => {
     expect(preset(AiPreset.Gemini)?.models.some((model: string): boolean => model.startsWith('gemini-2.5'))).toBe(
       false,
     );
+    expect(preset(AiPreset.Gemini)?.defaultModel).toBe('gemini-4-hydrogen');
+    expect(preset(AiPreset.Xai)?.defaultModel).toBe('grok-4.7');
     expect(preset(AiPreset.DeepSeek)?.models).not.toContain('deepseek-chat');
   });
 
