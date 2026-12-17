@@ -173,6 +173,9 @@ export class FakeGraphServer extends HttpClient {
     if (request.method === 'GET' && path === `/me/calendars/${this.calendarId}/calendarView/delta`) {
       return this.delta(url);
     }
+    if (request.method === 'GET' && path === `/me/calendars/${this.calendarId}/events`) {
+      return json(200, { value: this.filtered(url.searchParams.get('$filter') ?? '') });
+    }
     if (request.method === 'POST' && path === `/me/calendars/${this.calendarId}/events`) {
       return this.create(request);
     }
@@ -342,6 +345,34 @@ export class FakeGraphServer extends HttpClient {
       const end: number = instantOf(event['end']) ?? 0;
       return start < to && end > from;
     });
+  }
+
+  /**
+   * `/events` with the `$filter` Orbit's search sends: single events and series masters (as Graph
+   * lists them, a master with its repeat) whose subject contains every word, ignoring case, and
+   * whose first start falls in one of the spans.
+   */
+  private filtered(filter: string): ReadonlyArray<Record<string, unknown>> {
+    const words: ReadonlyArray<string> = [...filter.matchAll(/contains\(subject,'((?:[^']|'')*)'\)/g)].map(
+      (match: RegExpMatchArray): string => (match[1] ?? '').replace(/''/g, "'").toLowerCase(),
+    );
+    const spans: ReadonlyArray<readonly [number, number]> = [
+      ...filter.matchAll(/start\/dateTime ge '([^']+)' and start\/dateTime lt '([^']+)'/g),
+    ].map((match: RegExpMatchArray): readonly [number, number] => [
+      Date.parse(`${match[1] ?? ''}Z`),
+      Date.parse(`${match[2] ?? ''}Z`),
+    ]);
+    return [...this.items.values()]
+      .filter((item: FakeGraphItem): boolean => {
+        const value: unknown = item.fields['subject'];
+        const subject: string = typeof value === 'string' ? value.toLowerCase() : '';
+        const start: number = instantOf(item.fields['start']) ?? 0;
+        return (
+          words.every((word: string): boolean => subject.includes(word)) &&
+          spans.some(([from, to]: readonly [number, number]): boolean => start >= from && start < to)
+        );
+      })
+      .map((item: FakeGraphItem): Record<string, unknown> => this.dto(item));
   }
 
   private expand(item: FakeGraphItem): ReadonlyArray<Record<string, unknown>> {

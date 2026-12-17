@@ -59,6 +59,7 @@ import type { SearchHit } from './search/search-hit';
 import type { CalendarRecord } from './storage/calendar-record';
 import { CalendarStoreError } from './storage/calendar-store-error';
 import type { EventRecord } from './storage/event-record';
+import type { EventSearchMatch } from './storage/event-search-match';
 import { EventField } from './storage/event-field';
 import { OutboxOperation } from './storage/outbox-operation';
 import type { OutboxPayload } from './storage/outbox-payload';
@@ -80,6 +81,8 @@ const colorCycle: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 const searchCandidates: number = 250;
 /** How many a search shows of those to come, and of those that have been. */
 const searchResults: number = 100;
+/** How many a search shows of those found on the accounts' servers, to come and that have been. */
+const accountResults: number = 50;
 
 function isRemote(calendar: CalendarRecord): boolean {
   return (
@@ -246,6 +249,50 @@ export class CalendarService {
       ),
       this.deps.unsent.failedEventIds(),
     ]);
+    return this.resultOf(matches, colors, unsaved, now, searchResults);
+  }
+
+  /**
+   * Places events a search found on the accounts' servers, beyond what this computer keeps, as the
+   * search of kept events places its own: each once, at its nearest date, nearest to now first.
+   * They are not kept; their ids name nothing stored.
+   * @param found The events, from `CalendarSync.searchAccounts`.
+   * @param now The moment, in milliseconds since the epoch.
+   * @returns Returns them, those in calendars switched off left out.
+   */
+  public async placeFound(found: ReadonlyArray<EventRecord>, now: number): Promise<SearchEventsResult> {
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => calendar.isVisible,
+    );
+    const colors: ReadonlyMap<CalendarId, CalendarColor> = new Map<CalendarId, CalendarColor>(
+      calendars.map((calendar: CalendarRecord): [CalendarId, CalendarColor] => [calendar.id, calendar.color]),
+    );
+    const zone: string = this.viewTimeZone();
+    const series: Map<string, Array<CalendarEvent>> = new Map<string, Array<CalendarEvent>>();
+    for (const record of found) {
+      if (!colors.has(record.event.calendarId)) {
+        continue;
+      }
+      const key: string = `${record.event.calendarId}|${record.seriesRemoteId ?? record.event.uid}`;
+      series.set(key, [...(series.get(key) ?? []), record.event]);
+    }
+    const matches: ReadonlyArray<EventSearchMatch> = [...series.values()].map(
+      (events: ReadonlyArray<CalendarEvent>): EventSearchMatch => ({
+        events,
+        earliest: Math.min(...events.map((event: CalendarEvent): number => eventTimeRange(event.start, zone))),
+        latest: undefined,
+      }),
+    );
+    return this.resultOf(matches, colors, new Set<CalendarEventId>(), now, accountResults);
+  }
+
+  private resultOf(
+    matches: ReadonlyArray<EventSearchMatch>,
+    colors: ReadonlyMap<CalendarId, CalendarColor>,
+    unsaved: ReadonlySet<CalendarEventId>,
+    now: number,
+    limit: number,
+  ): SearchEventsResult {
     const zone: string = this.viewTimeZone();
     const upcoming: Array<SearchHit> = [];
     const past: Array<SearchHit> = [];
@@ -267,8 +314,8 @@ export class CalendarService {
     upcoming.sort((left: SearchHit, right: SearchHit): number => left.start - right.start);
     past.sort((left: SearchHit, right: SearchHit): number => right.start - left.start);
     return {
-      upcoming: upcoming.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
-      past: past.slice(0, searchResults).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+      upcoming: upcoming.slice(0, limit).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
+      past: past.slice(0, limit).map((hit: SearchHit): CalendarOccurrence => hit.occurrence),
     };
   }
 

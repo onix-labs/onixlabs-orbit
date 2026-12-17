@@ -21,6 +21,13 @@
   color: var(--pebble-heading);
 }
 
+.results__accounts {
+  margin: 0;
+  padding: 0 var(--pebble-space-3);
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-xs);
+}
+
 .results__list {
   display: grid;
   gap: var(--pebble-space-1);

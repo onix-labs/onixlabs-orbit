@@ -519,6 +519,11 @@ export class PreviewCalendar implements CalendarApi {
     });
   }
 
+  /** The preview has no accounts: their servers find nothing. */
+  public async searchAccounts(_request: SearchEventsRequest): Promise<SearchEventsResult> {
+    return Promise.resolve({ upcoming: [], past: [] });
+  }
+
   public async print(request: PrintCalendarRequest): Promise<void> {
     this.printed.push(request);
     await Promise.resolve();
