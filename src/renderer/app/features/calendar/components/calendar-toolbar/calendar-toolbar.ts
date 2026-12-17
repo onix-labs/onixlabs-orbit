@@ -21,6 +21,7 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Tooltip } from '@pebble/components/tooltip/tooltip';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
+import type { AttachedItem } from '@shared/ai/attached-item';
 import { CalendarViewKind } from '@shared/calendar/models/calendar-view-kind';
 
 import { AssistantLauncher } from '../../../../shared/ui/assistant-launcher/assistant-launcher';
@@ -58,6 +59,8 @@ export class CalendarToolbar {
   /** What is typed in the search field. */
   public readonly query: InputSignal<string> = input<string>('');
   public readonly queryChange: OutputEmitterRef<string> = output<string>();
+  /** The event the user is looking at, which "Ask" attaches; `undefined` when there is none. */
+  public readonly attach: InputSignal<AttachedItem | undefined> = input<AttachedItem | undefined>(undefined);
 
   public readonly print: OutputEmitterRef<void> = output();
   public readonly savePdf: OutputEmitterRef<void> = output();

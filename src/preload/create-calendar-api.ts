@@ -34,6 +34,8 @@ import type { SaveEventRequest } from '@shared/calendar/requests/save-event-requ
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
 import type { SeriesRuleResult } from '@shared/calendar/requests/series-rule-result';
+import type { KeptSeriesResult } from '@shared/calendar/requests/kept-series-result';
+import type { RestoreSeriesRequest } from '@shared/calendar/requests/restore-series-request';
 import type { SnoozeRequest } from '@shared/calendar/requests/snooze-request';
 import type { SubscribeRequest } from '@shared/calendar/requests/subscribe-request';
 import type { UpdateCalendarRequest } from '@shared/calendar/requests/update-calendar-request';
@@ -49,6 +51,8 @@ import { calendarEnsureRangeContract } from '@shared/ipc/contracts/calendar-ensu
 import { calendarExportIcsContract } from '@shared/ipc/contracts/calendar-export-ics-contract';
 import { calendarGetEventContract } from '@shared/ipc/contracts/calendar-get-event-contract';
 import { calendarGetSeriesRuleContract } from '@shared/ipc/contracts/calendar-get-series-rule-contract';
+import { calendarKeepSeriesContract } from '@shared/ipc/contracts/calendar-keep-series-contract';
+import { calendarRestoreSeriesContract } from '@shared/ipc/contracts/calendar-restore-series-contract';
 import { calendarListInvitationSendersContract } from '@shared/ipc/contracts/calendar-list-invitation-senders-contract';
 import { calendarSuggestPeopleContract } from '@shared/ipc/contracts/calendar-suggest-people-contract';
 import { calendarGetSchedulesContract } from '@shared/ipc/contracts/calendar-get-schedules-contract';
@@ -69,6 +73,7 @@ import { calendarMoveTodoContract } from '@shared/ipc/contracts/calendar-move-to
 import { calendarResolveUnsentContract } from '@shared/ipc/contracts/calendar-resolve-unsent-contract';
 import { calendarRespondContract } from '@shared/ipc/contracts/calendar-respond-contract';
 import { calendarSaveEventContract } from '@shared/ipc/contracts/calendar-save-event-contract';
+import { calendarSearchAccountsContract } from '@shared/ipc/contracts/calendar-search-accounts-contract';
 import { calendarSearchEventsContract } from '@shared/ipc/contracts/calendar-search-events-contract';
 import { calendarSnoozeReminderContract } from '@shared/ipc/contracts/calendar-snooze-reminder-contract';
 import { calendarSubscribeContract } from '@shared/ipc/contracts/calendar-subscribe-contract';
@@ -130,6 +135,8 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const listUnsent: Invoker<undefined, ReadonlyArray<UnsentChange>> = createInvoker(port, calendarListUnsentContract);
   const resolveUnsent: Invoker<ResolveUnsentRequest, undefined> = createInvoker(port, calendarResolveUnsentContract);
   const getSeriesRule: Invoker<EventRequest, SeriesRuleResult> = createInvoker(port, calendarGetSeriesRuleContract);
+  const keepSeries: Invoker<EventRequest, KeptSeriesResult> = createInvoker(port, calendarKeepSeriesContract);
+  const restoreSeries: Invoker<RestoreSeriesRequest, undefined> = createInvoker(port, calendarRestoreSeriesContract);
   const listAttachments: Invoker<EventRequest, ReadonlyArray<EventAttachment>> = createInvoker(
     port,
     calendarListAttachmentsContract,
@@ -150,6 +157,10 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
   const searchEvents: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
     port,
     calendarSearchEventsContract,
+  );
+  const searchAccounts: Invoker<SearchEventsRequest, SearchEventsResult> = createInvoker(
+    port,
+    calendarSearchAccountsContract,
   );
   const ensureRange: Invoker<OccurrenceRangeRequest, undefined> = createInvoker(port, calendarEnsureRangeContract);
   const listReminders: Invoker<undefined, ReadonlyArray<ReminderItem>> = createInvoker(
@@ -197,11 +208,16 @@ export function createCalendarApi(port: IpcRendererPort): CalendarApi {
       await resolveUnsent(request);
     },
     searchEvents: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchEvents(request),
+    searchAccounts: async (request: SearchEventsRequest): Promise<SearchEventsResult> => searchAccounts(request),
     print: async (request: PrintCalendarRequest): Promise<void> => {
       await print(request);
     },
     savePdf: async (request: PrintCalendarRequest): Promise<SavedPdfResult> => savePdf(request),
     getSeriesRule: async (request: EventRequest): Promise<SeriesRuleResult> => getSeriesRule(request),
+    keepSeries: async (request: EventRequest): Promise<KeptSeriesResult> => keepSeries(request),
+    restoreSeries: async (request: RestoreSeriesRequest): Promise<void> => {
+      await restoreSeries(request);
+    },
     listAttachments: async (request: EventRequest): Promise<ReadonlyArray<EventAttachment>> => listAttachments(request),
     openAttachment: async (request: AttachmentRequest): Promise<OpenAttachmentResult> => openAttachment(request),
     suggestPeople: async (request: SuggestPeopleRequest): Promise<ReadonlyArray<CalendarPerson>> =>

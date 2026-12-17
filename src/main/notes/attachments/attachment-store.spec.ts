@@ -8,6 +8,7 @@ import { NoteState } from '@shared/notes/note-state';
 import type { Note } from '@shared/notes/note';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { TemplateStore } from '../storage/template-store';
 import { NotesTestBed } from '../testing/notes-test-bed';
 
 const pixel: string =
@@ -86,7 +87,43 @@ describe('AttachmentStore', (): void => {
     const note: Note = await bed.service.createNote({ body: `![](attachment:${image.id})` });
     await expect(bed.attachments.removeUnused()).resolves.toBe(0);
     await bed.service.setNoteState(note.id, NoteState.Trashed);
+    bed.clock.advance(10 * 60 * 1000);
     await bed.service.emptyTrash();
     await expect(bed.attachments.read(image.id)).resolves.toBeUndefined();
+  });
+
+  it('spares a file kept in the last few minutes, whose note may not be saved yet', async (): Promise<void> => {
+    const file: Attachment = await bed.attachments.addBytes('draft.txt', Buffer.from('draft'));
+
+    await expect(bed.attachments.removeUnused()).resolves.toBe(0);
+    bed.clock.advance(10 * 60 * 1000);
+
+    await expect(bed.attachments.removeUnused()).resolves.toBe(1);
+    await expect(bed.attachments.bytesOf(file.id)).resolves.toBeUndefined();
+  });
+
+  it('keeps a file a to-do or a template still uses', async (): Promise<void> => {
+    const forTodo: Attachment = await bed.attachments.addBytes('plan.txt', Buffer.from('plan'));
+    const forTemplate: Attachment = await bed.attachments.addBytes('logo.txt', Buffer.from('logo'));
+    await bed.database.transaction([
+      {
+        sql: `INSERT INTO todo_attachments (todo_id, attachment_id, file_name, media_type, size, added_at)
+          VALUES ('todo-1', ?, 'plan.txt', 'application/octet-stream', 4, '2026-11-20T09:00:00.000Z')`,
+        parameters: [forTodo.id],
+      },
+    ]);
+    await new TemplateStore(bed.database, bed.rows).save(
+      'Weekly',
+      'Weekly',
+      `[logo](attachment:${forTemplate.id})`,
+      [],
+      bed.clock.now().toISOString(),
+    );
+    bed.clock.advance(10 * 60 * 1000);
+
+    await bed.attachments.removeUnused();
+
+    await expect(bed.attachments.bytesOf(forTodo.id)).resolves.toBeDefined();
+    await expect(bed.attachments.bytesOf(forTemplate.id)).resolves.toBeDefined();
   });
 });

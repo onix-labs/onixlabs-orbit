@@ -5,6 +5,7 @@ import { AgentEventKind } from '@shared/ai/agent-event-kind';
 import type { AgentSummary } from '@shared/ai/agent-summary';
 import type { AttachedItem } from '@shared/ai/attached-item';
 import type { ChatAttachment } from '@shared/ai/chat-attachment';
+import type { ChatFile } from '@shared/ai/chat-file';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { Conversation } from '@shared/ai/conversation';
@@ -16,6 +17,7 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { SelectOption } from '@pebble/components/select/select-option';
 import type { AiConnection } from '@shared/ai/ai-connection';
 import type { ConnectionTestResult } from '@shared/ai/connection-test-result';
+import { readsImages } from '@shared/ai/reads-images';
 
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 import { applyAgentEvent } from './apply-agent-event';
@@ -33,7 +35,11 @@ const unfinishedReasons: ReadonlyMap<RunFinishReason, UnfinishedReason> = new Ma
   [RunFinishReason.BudgetReached, UnfinishedReason.BudgetReached],
 ]);
 
-function question(text: string, attachment: ChatAttachment | undefined): ChatMessage {
+function question(
+  text: string,
+  attachment: ChatAttachment | undefined,
+  files: ReadonlyArray<ChatFile> | undefined,
+): ChatMessage {
   return {
     role: ChatRole.User,
     text,
@@ -42,6 +48,7 @@ function question(text: string, attachment: ChatAttachment | undefined): ChatMes
     replay: undefined,
     at: new Date().toISOString(),
     attachment,
+    files,
   };
 }
 
@@ -88,6 +95,11 @@ export class ChatStore implements OnDestroy {
   private readonly connection: Signal<AiConnection | undefined> = computed<AiConnection | undefined>(
     (): AiConnection | undefined => this.models.connection(this.agent()?.connectionId),
   );
+  /** Whether the agent's service can look at pictures, so pictures can be added to a question. */
+  public readonly readsImages: Signal<boolean> = computed<boolean>((): boolean => {
+    const connection: AiConnection | undefined = this.connection();
+    return connection !== undefined && readsImages(connection.preset);
+  });
   /** The agent's own model, which a conversation uses unless another is picked for it. */
   public readonly agentModel: Signal<string | undefined> = computed<string | undefined>(
     (): string | undefined => this.agent()?.model ?? this.connection()?.defaultModel,
@@ -222,8 +234,9 @@ export class ChatStore implements OnDestroy {
    * Asks the open conversation's agent something, or starts a conversation.
    * @param text The question.
    * @param attached What the user is looking at, when the question is about it.
+   * @param files Pictures and text files the user added to the question.
    */
-  public async send(text: string, attached?: AttachedItem): Promise<void> {
+  public async send(text: string, attached?: AttachedItem, files?: ReadonlyArray<ChatFile>): Promise<void> {
     const trimmed: string = text.trim();
     if (trimmed === '' || this.running()) {
       return;
@@ -236,6 +249,7 @@ export class ChatStore implements OnDestroy {
       question(
         trimmed,
         attached === undefined ? undefined : { kind: attached.kind, title: attached.title, content: '' },
+        files,
       ),
     ]);
     await this.starting(
@@ -245,12 +259,15 @@ export class ChatStore implements OnDestroy {
           agent: this.part(),
           text: trimmed,
           attached,
+          files,
           model: this.picked(),
         });
         this.openId.set(result.conversationId);
       },
       attached === undefined
-        ? undefined
+        ? files === undefined
+          ? undefined
+          : 'The agent could not start, or the files could not be sent. Check its connection in Assistant settings.'
         : `The agent could not start, or “${attached.title}” could not be read. Check that it is still open.`,
     );
   }
@@ -283,6 +300,7 @@ export class ChatStore implements OnDestroy {
     const earlier: ReadonlyArray<ChatMessage> = this.saved().slice(0, messageIndex);
     // The question keeps what was attached to it; the engine carries the same across.
     const attachment: ChatAttachment | undefined = this.saved()[messageIndex]?.attachment;
+    const files: ReadonlyArray<ChatFile> | undefined = this.saved()[messageIndex]?.files;
     await this.starting(async (): Promise<void> => {
       const result: SendMessageResult = await this.bridge.ai.branchConversation({
         conversationId: id,
@@ -291,7 +309,7 @@ export class ChatStore implements OnDestroy {
         model: this.picked(),
       });
       this.openId.set(result.conversationId);
-      this.saved.set([...earlier, question(trimmed, attachment)]);
+      this.saved.set([...earlier, question(trimmed, attachment, files)]);
     });
   }
 

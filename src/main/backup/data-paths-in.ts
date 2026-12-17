@@ -10,7 +10,7 @@ import type { DataPaths } from './data-paths';
 export function dataPathsIn(userDataPath: string): DataPaths {
   return {
     databasePath: join(userDataPath, 'orbit.sqlite'),
-    // Where the notes part keeps them (`NotesModule`).
+    // Where the notes part keeps them (`NotesModule`), for to-dos too.
     attachmentsFolder: join(userDataPath, 'notes', 'attachments'),
     defaultBackupFolder: join(userDataPath, 'Backups'),
     damagedFolder: join(userDataPath, 'Damaged data'),

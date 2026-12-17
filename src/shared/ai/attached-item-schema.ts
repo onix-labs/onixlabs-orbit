@@ -11,4 +11,5 @@ export const attachedItemSchema: ZodType<AttachedItem> = z.strictObject({
   id: z.string().min(1).max(1024),
   accountId: z.union([z.string().min(1).max(1024), z.undefined()]),
   title: z.string().max(500),
+  occurrenceStart: z.string().min(1).max(64).optional(),
 });

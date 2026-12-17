@@ -31,9 +31,12 @@ import type { CalendarProvider } from '../providers/calendar-provider';
 import type { RemoteCalendar } from '../providers/remote-calendar';
 import type { RemoteEvent } from '../providers/remote-event';
 import type { RemoteFetchResult } from '../providers/remote-fetch-result';
+import type { RemoteSearch } from '../providers/remote-search';
 import type { RemoteWriteResult } from '../providers/remote-write-result';
 import type { SubscriptionFetchResult } from '../providers/subscription/subscription-fetch-result';
 import type { SyncWindow } from '../providers/sync-window';
+import { matchesSearchWords } from '../search/matches-search-words';
+import { searchWordsOf } from '../search/search-words-of';
 import type { CalendarRecord } from '../storage/calendar-record';
 import type { EventRecord } from '../storage/event-record';
 import type { OutboxEntry } from '../storage/outbox-entry';
@@ -54,6 +57,12 @@ const focusInterval: number = 2 * minute;
 const subscriptionInterval: number = 60 * minute;
 const pushDelay: number = 1500;
 const maximumAttempts: number = 5;
+/** How far a search asks the servers to look, either way from now: as far as the search of kept events. */
+const searchReach: number = 3653 * day;
+/** How many events a search asks each calendar for, in each span. */
+const searchLimit: number = 25;
+/** How long a search waits for a server before showing what it has without it. */
+const searchTimeout: number = 20_000;
 const colors: ReadonlyArray<CalendarColor> = Object.values(CalendarColor);
 
 function sameInstant(left: string, right: string): boolean {
@@ -102,6 +111,8 @@ export class CalendarSync {
   private lastRunStartedAt: number | undefined = undefined;
   /** By account, the categories on events fetched since its category list was last asked for. */
   private readonly seenCategories: Map<AccountId, Set<string>> = new Map<AccountId, Set<string>>();
+  /** Counts searches of the accounts, so one overtaken by a newer one answers nothing. */
+  private searches: number = 0;
 
   public constructor(dependencies: CalendarSyncDependencies) {
     this.deps = dependencies;
@@ -335,10 +346,108 @@ export class CalendarSync {
     }
   }
 
+  /**
+   * Asks the accounts' servers for events with the words typed, beyond the window kept on this
+   * computer (up to ten years either way), in the calendars switched on. Nothing found is kept;
+   * what this computer already has is left out, as its own search finds it. An account that is
+   * offline, refuses, or takes too long is passed over quietly. A newer search makes an older one
+   * answer nothing.
+   * @param text What the user typed.
+   * @returns Returns the events found, each with an id of its own that names nothing stored.
+   */
+  public async searchAccounts(text: string): Promise<ReadonlyArray<EventRecord>> {
+    const ticket: number = ++this.searches;
+    const words: ReadonlyArray<string> = searchWordsOf(text);
+    if (words.length === 0) {
+      return [];
+    }
+    const now: number = this.deps.clock.now();
+    const usual: SyncWindow = this.window();
+    const search: RemoteSearch = {
+      words,
+      spans: [
+        { start: now - searchReach, end: usual.start },
+        { start: usual.end, end: now + searchReach },
+      ],
+      limit: searchLimit,
+    };
+    const accounts: ReadonlyArray<Account> = await this.deps.accounts.list();
+    const calendars: ReadonlyArray<CalendarRecord> = (await this.deps.calendars.list()).filter(
+      (calendar: CalendarRecord): boolean => calendar.isVisible,
+    );
+    const found: ReadonlyArray<ReadonlyArray<EventRecord>> = await Promise.all(
+      calendars.map(async (calendar: CalendarRecord): Promise<ReadonlyArray<EventRecord>> => {
+        const account: Account | undefined = accounts.find((item: Account): boolean => item.id === calendar.accountId);
+        const provider: CalendarProvider | undefined =
+          account === undefined ? undefined : this.deps.providers.get(account.provider);
+        if (account === undefined || provider === undefined || ticket !== this.searches) {
+          return [];
+        }
+        try {
+          return await this.searchCalendar(account, provider, calendar, search);
+        } catch (error: unknown) {
+          this.deps.logger.warn('calendar', `Could not search ${calendar.name} on its server.`, error);
+          return [];
+        }
+      }),
+    );
+    return ticket === this.searches ? found.flat() : [];
+  }
+
   /** The span of time kept in the cache: two months back and a year ahead. */
   public window(): SyncWindow {
     const now: number = this.deps.clock.now();
     return { start: now - 60 * day, end: now + 365 * day };
+  }
+
+  private async searchCalendar(
+    account: Account,
+    provider: CalendarProvider,
+    calendar: CalendarRecord,
+    search: RemoteSearch,
+  ): Promise<ReadonlyArray<EventRecord>> {
+    const remote: ReadonlyArray<RemoteEvent> = await this.withinTime(
+      provider.searchEvents(account, calendar, search),
+      [],
+    );
+    const known: ReadonlySet<string> = await this.deps.events.knownKeys(calendar.id, [
+      ...new Set<string>(
+        remote.flatMap((event: RemoteEvent): ReadonlyArray<string> => [
+          event.remoteId,
+          event.data.uid,
+          ...(event.seriesRemoteId === undefined ? [] : [event.seriesRemoteId]),
+        ]),
+      ),
+    ]);
+    const now: number = this.deps.clock.now();
+    return remote
+      .filter(
+        (event: RemoteEvent): boolean =>
+          !known.has(event.remoteId) &&
+          !known.has(event.data.uid) &&
+          (event.seriesRemoteId === undefined || !known.has(event.seriesRemoteId)),
+      )
+      .map((event: RemoteEvent): EventRecord => toEventRecord(event, calendar, this.deps.ids.eventId(), now))
+      .filter((record: EventRecord): boolean => matchesSearchWords(record.event, search.words));
+  }
+
+  /** What some work answers, or the fallback when it takes longer than a search waits. */
+  private async withinTime<T>(work: Promise<T>, fallback: T): Promise<T> {
+    const timers: Array<CancelTask> = [];
+    const late: Promise<T> = new Promise<T>((resolve: (value: T) => void): void => {
+      timers.push(
+        this.deps.scheduler.after(searchTimeout, (): void => {
+          resolve(fallback);
+        }),
+      );
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      for (const cancel of timers) {
+        cancel();
+      }
+    }
   }
 
   private schedule(delay: number): void {

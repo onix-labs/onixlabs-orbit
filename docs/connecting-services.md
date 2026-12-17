@@ -231,9 +231,9 @@ Actions that change things still wait for your approval, as the assistant's **Ru
 | Service | Where to get a key | Address Orbit uses | Starting models |
 |---|---|---|---|
 | Claude (Anthropic) | [console.anthropic.com](https://console.anthropic.com) › **API keys** | `https://api.anthropic.com` (Messages API) | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` |
-| ChatGPT (OpenAI) | [platform.openai.com](https://platform.openai.com/api-keys) › **API keys** | `https://api.openai.com/v1` (Responses API) | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
-| Gemini (Google) | [Google AI Studio](https://aistudio.google.com/apikey) › **Get API key** | `https://generativelanguage.googleapis.com/v1beta/openai` (OpenAI-compatible) | `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite` |
-| Grok (xAI) | [console.x.ai](https://console.x.ai) › **API Keys** | `https://api.x.ai/v1` (OpenAI-compatible) | `grok-4.7`, `grok-4.6` |
+| ChatGPT (OpenAI) | [platform.openai.com](https://platform.openai.com/api-keys) › **API keys** | `https://api.openai.com/v1` (Responses API) | `gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6.1-terra`, `gpt-6-luna` |
+| Gemini (Google) | [Google AI Studio](https://aistudio.google.com/apikey) › **Get API key** | `https://generativelanguage.googleapis.com/v1beta/openai` (OpenAI-compatible) | `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-3.8-flash`, `gemini-3.5-flash-lite` |
+| Grok (xAI) | [console.x.ai](https://console.x.ai) › **API Keys** | `https://api.x.ai/v1` (OpenAI-compatible) | `grok-4.7`, `grok-4.3` |
 | DeepSeek | [platform.deepseek.com](https://platform.deepseek.com/api_keys) › **API keys** | `https://api.deepseek.com` (OpenAI-compatible) | `deepseek-flash`, `deepseek-v4-pro` |
 | Other | The service's own console | Any HTTPS address that speaks OpenAI's Chat Completions with tools | Discovered |
 

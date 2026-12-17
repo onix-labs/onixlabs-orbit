@@ -9,8 +9,10 @@ import type { CalendarRecord } from '../storage/calendar-record';
 import type { EventRecord } from '../storage/event-record';
 import type { RemoteCalendar } from './remote-calendar';
 import type { RemoteDelete } from './remote-delete';
+import type { RemoteEvent } from './remote-event';
 import type { RemoteFetchResult } from './remote-fetch-result';
 import type { RemoteResponse } from './remote-response';
+import type { RemoteSearch } from './remote-search';
 import type { RemoteSeriesEnd } from './remote-series-end';
 import type { RemoteWrite } from './remote-write';
 import type { RemoteWriteResult } from './remote-write-result';
@@ -43,6 +45,18 @@ export abstract class CalendarProvider {
     calendar: CalendarRecord,
     window: SyncWindow,
   ): Promise<RemoteFetchResult>;
+
+  /**
+   * The events with the words typed in spans Orbit doesn't keep, asked of the server for a search
+   * and not kept. A server that can't search answers none.
+   */
+  public async searchEvents(
+    _account: Account,
+    _calendar: CalendarRecord,
+    _search: RemoteSearch,
+  ): Promise<ReadonlyArray<RemoteEvent>> {
+    return Promise.resolve([]);
+  }
 
   /** Creates or updates an event; throws CalendarConflictError when the server's copy changed. */
   public abstract save(account: Account, calendar: CalendarRecord, write: RemoteWrite): Promise<RemoteWriteResult>;

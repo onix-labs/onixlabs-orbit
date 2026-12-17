@@ -35,6 +35,11 @@ import type { UpdateTodoRequest } from '../todos/update-todo-request';
 import type { TodosChangedListener } from '../todos/todos-changed-listener';
 import type { QuickAddShortcutState } from '../todos/quick-add-shortcut-state';
 import type { SetQuickAddShortcutRequest } from '../todos/set-quick-add-shortcut-request';
+import type { AddTodoAttachmentRequest } from '../todos/add-todo-attachment-request';
+import type { OpenTodoAttachmentRequest } from '../todos/open-todo-attachment-request';
+import type { TodoAttachment } from '../todos/todo-attachment';
+import type { TodoAttachmentRequest } from '../todos/todo-attachment-request';
+import type { OpenNoteAttachmentResult } from '../notes/open-note-attachment-result';
 import type { Unsubscribe } from './unsubscribe';
 
 /**
@@ -77,6 +82,18 @@ export interface TodosApi {
   reorderSections(request: ReorderTodoSectionsRequest): Promise<TodosOverview>;
   /** Opens the email or web page a to-do was made from; answers whether it could. */
   openSource(request: TodoRequest): Promise<boolean>;
+  /** Lists the files attached to a to-do. */
+  listAttachments(request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>>;
+  /** Attaches files the user chooses in the file chooser; answers the to-do's files. */
+  chooseAttachments(request: TodoRequest): Promise<ReadonlyArray<TodoAttachment>>;
+  /** Attaches a file dropped on the to-do; answers the to-do's files. */
+  addAttachment(request: AddTodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>>;
+  /** Takes a file off a to-do; answers the files left. */
+  removeAttachment(request: TodoAttachmentRequest): Promise<ReadonlyArray<TodoAttachment>>;
+  /** Opens a to-do's file in its default app, or answers the risk to confirm first. */
+  openAttachment(request: OpenTodoAttachmentRequest): Promise<OpenNoteAttachmentResult>;
+  /** Saves a copy of a to-do's file where the user chooses; answers whether it was saved. */
+  saveAttachmentAs(request: TodoAttachmentRequest): Promise<boolean>;
   /** Opens the small quick-add window over whatever is in front. */
   showQuickAdd(): Promise<boolean>;
   /** Closes the quick-add window (from inside it). */

@@ -5,6 +5,7 @@ import type { Todo } from '@shared/todos/todo';
 import { TodoPriority } from '@shared/todos/todo-priority';
 import { describe, expect, it } from 'vitest';
 
+import { TodoField } from '../todo-field';
 import { todoToGraphTask } from './todo-to-graph-task';
 
 const todo: Todo = {
@@ -25,6 +26,25 @@ const todo: Todo = {
 };
 
 describe('todoToGraphTask', (): void => {
+  it('stars high priority as "high" and sends every other priority as "normal", never the flag', (): void => {
+    const asked: ReadonlySet<TodoField> = new Set<TodoField>([TodoField.HighPriority]);
+
+    const sent: ReadonlyArray<unknown> = [
+      TodoPriority.High,
+      TodoPriority.Medium,
+      TodoPriority.Low,
+      TodoPriority.None,
+    ].map((priority: TodoPriority): unknown => todoToGraphTask({ ...todo, priority, isFlagged: true }, asked));
+
+    expect(sent).toEqual([
+      { importance: 'high' },
+      { importance: 'normal' },
+      { importance: 'normal' },
+      { importance: 'normal' },
+    ]);
+    expect(todoToGraphTask(todo, new Set<TodoField>([TodoField.Flagged]))).toEqual({});
+  });
+
   it('writes "the first Monday" as a relative pattern, and a last day as an end-date range', (): void => {
     expect(todoToGraphTask(todo)['recurrence']).toEqual({
       pattern: { type: 'relativeMonthly', interval: 1, daysOfWeek: ['monday'], index: 'first' },

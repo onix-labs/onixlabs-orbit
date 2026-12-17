@@ -1,0 +1,50 @@
+<fieldset class="files" data-testid="todo-attachments">
+  <legend class="files__legend">Files</legend>
+  @if (files().length > 0) {
+    <ul class="files__list">
+      @for (file of files(); track file.id) {
+        <li class="files__item" data-testid="todo-attachment">
+          <button
+            type="button"
+            pebble-button
+            class="files__open"
+            [variant]="ghost"
+            [size]="small"
+            [attr.title]="'Open ' + file.fileName"
+            data-testid="todo-attachment-open"
+            (click)="open(file)"
+          >
+            <pebble-icon [name]="iconOf(file)" />
+            <span class="files__name">{{ file.fileName }}</span>
+          </button>
+          <span class="files__size">{{ sizeOf(file) }}</span>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Save ' + file.fileName + ' as…'"
+            [attr.title]="'Save as…'"
+            data-testid="todo-attachment-save"
+            (click)="saveAs(file)"
+          >
+            <pebble-icon name="download" />
+          </button>
+          <button
+            type="button"
+            pebble-close-button
+            [attr.aria-label]="'Remove ' + file.fileName"
+            data-testid="todo-attachment-remove"
+            (click)="remove(file)"
+          ></button>
+        </li>
+      }
+    </ul>
+  }
+  <div class="files__actions">
+    <button type="button" pebble-button [variant]="ghost" [size]="small" data-testid="todo-attach" (click)="choose()">
+      <pebble-icon name="paperclip" /> Attach files…
+    </button>
+    <span class="files__hint">or drop them here. They stay in Orbit, even on a linked list.</span>
+  </div>
+</fieldset>

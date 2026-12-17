@@ -1,8 +1,12 @@
 import { join } from 'node:path';
 
+import { MenuCommand } from '@shared/menus/menu-command';
+
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
+import { ElectronDesktopNotifier } from '../dock/electron-desktop-notifier';
 import { AiHandlers } from '../ipc/handlers/ai-handlers';
+import { ElectronMenuCommandSender } from '../menus/electron-menu-command-sender';
 import type { Migration } from '../storage/migration';
 import { ActivityLog } from './activity/activity-log';
 import { ElectronFileSaver } from './activity/electron-file-saver';
@@ -39,6 +43,7 @@ import type { Clock } from './time/clock';
 import { SystemClock } from './time/system-clock';
 import { BackgroundAllowance } from './usage/background-allowance';
 import { BackgroundBudgetStore } from './usage/background-budget-store';
+import { DesktopBudgetPauseAlert } from './usage/desktop-budget-pause-alert';
 import { ModelPriceBook } from './usage/model-price-book';
 import { UsageStore } from './usage/usage-store';
 
@@ -89,13 +94,22 @@ export class AiModule extends FeatureModule {
     const activity: ActivityLog = new ActivityLog(context.database, clock);
     const prices: ModelPriceBook = new ModelPriceBook(context.database);
     const usage: UsageStore = new UsageStore(context.database, clock, prices);
+    const menus: ElectronMenuCommandSender = new ElectronMenuCommandSender(
+      context.windows,
+      context.events,
+      context.logger,
+    );
     const allowance: BackgroundAllowance = new BackgroundAllowance(
       new BackgroundBudgetStore(context.database),
       usage,
       clock,
       notifier,
       context.logger,
+      new DesktopBudgetPauseAlert(new ElectronDesktopNotifier(), (): void => {
+        void menus.send(MenuCommand.ShowBackgroundBudget);
+      }),
     );
+    await allowance.start();
     const loop: AgentLoop = new AgentLoop(
       context.actions,
       conversations,

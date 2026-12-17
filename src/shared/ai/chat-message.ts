@@ -1,4 +1,5 @@
 import type { ChatAttachment } from './chat-attachment';
+import type { ChatFile } from './chat-file';
 import type { ChatReplay } from './chat-replay';
 import type { ChatRole } from './chat-role';
 import type { ChatToolCall } from './chat-tool-call';
@@ -25,4 +26,6 @@ export interface ChatMessage {
    * existed have no such key.
    */
   readonly attachment?: ChatAttachment | undefined;
+  /** Pictures and text files the user added to this message; absent when there are none. */
+  readonly files?: ReadonlyArray<ChatFile> | undefined;
 }

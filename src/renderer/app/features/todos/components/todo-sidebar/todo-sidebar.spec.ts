@@ -20,6 +20,7 @@ describe('TodoSidebar', (): void => {
     fixture.componentRef.setInput('counts', {
       today: 2,
       overdue: 1,
+      tomorrow: 4,
       upcoming: 3,
       flagged: 2,
       completed: 1,
@@ -34,6 +35,8 @@ describe('TodoSidebar', (): void => {
     expect(queryByTestId(fixture, 'smart-today')?.getAttribute('aria-current')).toBe('page');
     expect(queryByTestId(fixture, 'smart-upcoming')?.textContent).toContain('3');
     expect(queryByTestId(fixture, 'smart-overdue')?.textContent).toContain('Overdue');
+    expect(queryByTestId(fixture, 'smart-tomorrow')?.textContent).toContain('Tomorrow');
+    expect(queryByTestId(fixture, 'smart-tomorrow')?.textContent).toContain('4');
     expect(queryByTestId(fixture, 'list-Shopping')?.textContent).toContain('Shopping');
     expect(queryByTestId(fixture, 'list-Shopping')?.querySelector('pebble-icon[name="cloud"]')).not.toBeNull();
   });
@@ -64,15 +67,36 @@ describe('TodoSidebar', (): void => {
     expect(queryByTestId(fixture, 'tag-health')?.getAttribute('aria-current')).toBeNull();
   });
 
-  it('takes dropped to-dos on each list, Today and Flagged', (): void => {
+  it('takes dropped to-dos on each list, Today, Tomorrow and Flagged', (): void => {
     const keys: ReadonlyArray<string | null> = [...hostElement(fixture).querySelectorAll('[data-todo-drop]')].map(
       (element: Element): string | null => element.getAttribute('data-todo-drop'),
     );
     expect(keys).toEqual([
       'smart:today',
+      'smart:tomorrow',
       'smart:flagged',
       ...lists.map((list: TodoListSummary): string => `list:${list.id}`),
     ]);
+  });
+
+  it('lights up the entry a dragged to-do is over, and only that one', async (): Promise<void> => {
+    function aimed(): ReadonlyArray<string | null> {
+      return [...hostElement(fixture).querySelectorAll('.sidebar__drop--aimed')].map(
+        (element: Element): string | null => element.getAttribute('data-todo-drop'),
+      );
+    }
+
+    fixture.componentRef.setInput('dropTarget', { smartList: SmartListKind.Tomorrow });
+    await fixture.whenStable();
+    expect(aimed()).toEqual(['smart:tomorrow']);
+
+    fixture.componentRef.setInput('dropTarget', { listId: lists[1]?.id });
+    await fixture.whenStable();
+    expect(aimed()).toEqual([`list:${lists[1]?.id ?? ''}`]);
+
+    fixture.componentRef.setInput('dropTarget', undefined);
+    await fixture.whenStable();
+    expect(aimed()).toEqual([]);
   });
 
   it('adds a list by name', async (): Promise<void> => {

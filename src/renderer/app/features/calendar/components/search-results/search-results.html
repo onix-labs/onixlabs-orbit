@@ -34,13 +34,16 @@
         </ul>
       </section>
     } @empty {
-      @if (!isSearching()) {
+      @if (!isSearching() && !isSearchingAccounts()) {
         <pebble-empty-state
           icon="search"
           heading="Nothing matches"
-          text="Search looks through titles, places, notes and people in the calendars that are switched on, for the events kept on this computer."
+          text="Search looks through titles, places, notes and people in the calendars that are switched on, and asks your accounts for older and later events by their titles."
         />
       }
+    }
+    @if (isSearchingAccounts()) {
+      <p class="results__accounts" data-testid="calendar-search-accounts" role="status">Searching your accounts…</p>
     }
   }
 </div>
