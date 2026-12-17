@@ -1,0 +1,33 @@
+@for (reply of active(); track reply.accountId) {
+  <pebble-notice
+    class="auto-reply-banner"
+    heading="Out of office is on"
+    [attr.data-testid]="'auto-reply-banner-' + reply.accountId"
+    [intent]="info"
+  >
+    {{ reply.email }} is answering mail with an out-of-office reply{{ until(reply) }}.
+    <button
+      type="button"
+      pebble-button
+      pebbleNoticeActions
+      data-testid="auto-reply-turn-off"
+      [size]="small"
+      (click)="turnOff(reply)"
+    >
+      Turn off
+    </button>
+    <a
+      pebble-button
+      pebbleNoticeActions
+      [size]="small"
+      [variant]="ghost"
+      [routerLink]="['/', settingsPath]"
+      [queryParams]="{ section: 'accounts' }"
+    >
+      Change
+    </a>
+  </pebble-notice>
+}
+@if (failure(); as text) {
+  <p class="auto-reply-banner__failure" role="alert" data-testid="auto-reply-banner-failure">{{ text }}</p>
+}

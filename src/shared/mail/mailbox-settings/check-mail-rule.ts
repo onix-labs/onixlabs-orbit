@@ -1,5 +1,5 @@
-import type { MailRuleDraft } from '@shared/mail/mailbox-settings/mail-rule-draft';
-import type { MailRuleFeatures } from '@shared/mail/mailbox-settings/mail-rule-features';
+import type { MailRuleDraft } from './mail-rule-draft';
+import type { MailRuleFeatures } from './mail-rule-features';
 
 function isSet(text: string | undefined): boolean {
   return text !== undefined && text.trim() !== '';

@@ -1,5 +1,5 @@
-import type { AutoReply } from '@shared/mail/mailbox-settings/auto-reply';
-import { AutoReplyState } from '@shared/mail/mailbox-settings/auto-reply-state';
+import type { AutoReply } from './auto-reply';
+import { AutoReplyState } from './auto-reply-state';
 
 /**
  * Why an out-of-office reply can't be saved as it is, in words for the user.

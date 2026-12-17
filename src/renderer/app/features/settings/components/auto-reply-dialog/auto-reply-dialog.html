@@ -1,0 +1,96 @@
+<form class="auto-reply" data-testid="auto-reply-dialog" [formGroup]="form" (ngSubmit)="save()">
+  <pebble-dialog [heading]="heading">
+    <div class="auto-reply__fields">
+      @if (load(); as current) {
+        @if (needsPermission(current)) {
+          <pebble-notice heading="Reconnect to change this" data-testid="auto-reply-permission" [intent]="warning">
+            This account signed in before Orbit asked for permission to change out-of-office replies. Reconnect it and
+            allow the new permission; mail keeps working either way.
+          </pebble-notice>
+        }
+        @if (isReady(current)) {
+          <pebble-radio-group
+            label="Out-of-office reply"
+            data-testid="auto-reply-state"
+            formControlName="state"
+            [options]="stateOptions"
+          />
+          @if (state() === scheduled) {
+            <div class="auto-reply__times">
+              <pebble-text-field
+                label="Starts"
+                data-testid="auto-reply-starts"
+                formControlName="startsAt"
+                [type]="dateTime"
+              />
+              <pebble-text-field
+                label="Ends"
+                data-testid="auto-reply-ends"
+                formControlName="endsAt"
+                [type]="dateTime"
+              />
+            </div>
+          }
+          @if (current.hasSubject) {
+            <pebble-text-field label="Subject" data-testid="auto-reply-subject" formControlName="subject" />
+          }
+          <pebble-text-area
+            data-testid="auto-reply-message"
+            formControlName="message"
+            [label]="current.hasExternalMessage ? 'Reply to people in your organisation' : 'Reply'"
+            [rows]="5"
+          />
+          <pebble-select
+            label="Reply to"
+            data-testid="auto-reply-audience"
+            formControlName="audience"
+            [options]="audienceOptions"
+          />
+          @if (current.hasExternalMessage && audience() !== organisation) {
+            <pebble-text-area
+              label="Reply to people outside your organisation"
+              data-testid="auto-reply-external"
+              formControlName="externalMessage"
+              [rows]="4"
+            />
+          }
+        } @else if (!needsPermission(current)) {
+          <p class="auto-reply__muted" data-testid="auto-reply-unavailable">
+            {{ serviceName }} didn’t answer. Try again in a moment.
+          </p>
+        }
+      } @else {
+        <p class="auto-reply__muted">Reading the reply from {{ serviceName }}…</p>
+      }
+      @if (failure(); as text) {
+        <p class="auto-reply__failure" role="alert" data-testid="auto-reply-failure">{{ text }}</p>
+      }
+    </div>
+    <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="cancel()">Cancel</button>
+    @if (load(); as current) {
+      @if (needsPermission(current)) {
+        <button
+          type="button"
+          pebble-button
+          pebbleDialogActions
+          data-testid="auto-reply-reconnect"
+          [variant]="primary"
+          (click)="reconnect()"
+        >
+          Reconnect
+        </button>
+      } @else if (isReady(current)) {
+        <button
+          type="submit"
+          pebble-button
+          pebbleDialogActions
+          data-testid="auto-reply-save"
+          [variant]="primary"
+          [disabled]="isSaving()"
+        >
+          Save
+        </button>
+      }
+    }
+  </pebble-dialog>
+</form>

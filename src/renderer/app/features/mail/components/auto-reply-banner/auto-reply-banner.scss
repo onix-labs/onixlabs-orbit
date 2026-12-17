@@ -1,0 +1,13 @@
+:host {
+  display: block;
+}
+
+.auto-reply-banner {
+  display: block;
+  margin: 0 var(--pebble-space-3) var(--pebble-space-2);
+}
+
+.auto-reply-banner__failure {
+  margin: 0 var(--pebble-space-3) var(--pebble-space-2);
+  color: var(--pebble-danger);
+}

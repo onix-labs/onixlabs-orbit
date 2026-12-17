@@ -13,8 +13,7 @@
         <span class="accounts__email">{{ account.email }} · {{ nameOf(account.provider) }}</span>
         @if (account.needsNewPermission && !account.needsSignIn) {
           <span class="accounts__permission" [attr.data-testid]="'needs-permission-' + account.provider">
-            Reconnect to show Outlook category colours and use out-of-office replies. Mail and calendars work as they
-            are.
+            {{ newPermissionText(account) }}
           </span>
         }
         <span pebbleListTrailing class="accounts__actions">
@@ -33,6 +32,30 @@
               (click)="reconnect(account)"
             >
               Reconnect
+            </button>
+          }
+          @if (hasMailboxSettings(account)) {
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Out of office for ' + account.email"
+              [attr.data-testid]="'auto-reply-' + account.provider"
+              (click)="editAutoReply(account)"
+            >
+              Out of office
+            </button>
+            <button
+              type="button"
+              pebble-button
+              [size]="small"
+              [variant]="ghost"
+              [attr.aria-label]="'Rules for ' + account.email"
+              [attr.data-testid]="'rules-' + account.provider"
+              (click)="editRules(account)"
+            >
+              Rules
             </button>
           }
           @if (hasMail(account)) {

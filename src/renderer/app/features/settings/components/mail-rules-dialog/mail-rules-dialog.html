@@ -1,0 +1,171 @@
+<pebble-dialog data-testid="mail-rules-dialog" [heading]="heading">
+  <div class="rules">
+    @if (load(); as current) {
+      @if (needsPermission(current)) {
+        <pebble-notice heading="Reconnect to change rules" data-testid="rules-permission" [intent]="warning">
+          This account signed in before Orbit asked for permission to read and change its rules. Reconnect it and allow
+          the new permission; mail keeps working either way.
+        </pebble-notice>
+      }
+      @if (isReady(current)) {
+        @if (isEditing()) {
+          <form class="rules__editor" data-testid="rule-editor" [formGroup]="form" (ngSubmit)="save()">
+            @if (current.features.hasNames) {
+              <pebble-text-field label="Name" data-testid="rule-name" formControlName="name" />
+            }
+            <h3 class="rules__heading">When a message arrives that matches all of these</h3>
+            <pebble-text-field
+              label="From"
+              data-testid="rule-from"
+              formControlName="from"
+              placeholder="sam@example.com"
+            />
+            <pebble-text-field label="Sent to" data-testid="rule-to" formControlName="to" />
+            <pebble-text-field label="Subject contains" data-testid="rule-subject" formControlName="subjectContains" />
+            <pebble-checkbox data-testid="rule-attachment" formControlName="hasAttachment"
+              >Has an attachment</pebble-checkbox
+            >
+            <h3 class="rules__heading">Do this</h3>
+            <pebble-select
+              data-testid="rule-move"
+              formControlName="moveTo"
+              [label]="current.features.canLabel ? 'Label it and skip the inbox' : 'Move to'"
+              [options]="folderOptions()"
+            />
+            @if (current.features.canLabel) {
+              <pebble-select
+                label="Label it, keeping it in the inbox"
+                data-testid="rule-label"
+                formControlName="label"
+                [options]="labelOptions()"
+              />
+            }
+            <pebble-checkbox data-testid="rule-read" formControlName="markRead">Mark it read</pebble-checkbox>
+            @if (current.features.canFlag) {
+              <pebble-checkbox data-testid="rule-flag" formControlName="flag">Star it</pebble-checkbox>
+            }
+            <pebble-checkbox data-testid="rule-delete" formControlName="delete">Delete it</pebble-checkbox>
+            <pebble-text-field label="Forward it to" data-testid="rule-forward" formControlName="forwardTo" />
+            @if (current.features.canStopProcessing) {
+              <pebble-checkbox data-testid="rule-stop" formControlName="stopProcessing">
+                Don’t run later rules on it
+              </pebble-checkbox>
+            }
+            @if (current.features.canDisable) {
+              <pebble-switch data-testid="rule-enabled" formControlName="isEnabled">On</pebble-switch>
+            }
+            <div class="rules__editor-actions">
+              <button type="button" pebble-button [variant]="ghost" (click)="stopEditing()">Back</button>
+              <button type="submit" pebble-button data-testid="rule-save" [variant]="primary" [disabled]="isBusy()">
+                Save rule
+              </button>
+            </div>
+          </form>
+        } @else {
+          <ul class="rules__list" data-testid="rules-list">
+            @for (rule of current.rules; track rule.id) {
+              <li class="rules__rule" [attr.data-testid]="'rule-' + rule.id">
+                <div class="rules__text">
+                  @if (current.features.hasNames) {
+                    <span class="rules__name">{{ rule.name }}</span>
+                  }
+                  <span class="rules__summary">{{ describe(rule) }}</span>
+                  @if (!rule.isEditable) {
+                    <span class="rules__note" data-testid="rule-read-only">
+                      {{ rule.summary }} Edit it in {{ serviceName }}.
+                    </span>
+                  }
+                </div>
+                <div class="rules__actions">
+                  @if (confirmingDelete()?.id === rule.id) {
+                    <button type="button" pebble-button [size]="small" [variant]="ghost" (click)="keep()">Keep</button>
+                    <button
+                      type="button"
+                      pebble-button
+                      data-testid="rule-delete-confirm"
+                      [size]="small"
+                      [disabled]="isBusy()"
+                      (click)="delete(rule)"
+                    >
+                      Delete for good
+                    </button>
+                  } @else if (!current.needsPermissionToChange) {
+                    @if (current.features.canDisable) {
+                      <pebble-switch
+                        data-testid="rule-toggle"
+                        [value]="rule.isEnabled"
+                        [disabled]="isBusy()"
+                        (valueChange)="setEnabled(rule, $event)"
+                      >
+                        {{ rule.isEnabled ? 'On' : 'Off' }}
+                      </pebble-switch>
+                    }
+                    @if (rule.isEditable) {
+                      <button
+                        type="button"
+                        pebble-button
+                        data-testid="rule-edit"
+                        [size]="small"
+                        [variant]="ghost"
+                        (click)="edit(rule)"
+                      >
+                        Edit
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      pebble-button
+                      data-testid="rule-remove"
+                      [size]="small"
+                      [variant]="ghost"
+                      (click)="askToDelete(rule)"
+                    >
+                      Delete
+                    </button>
+                  }
+                </div>
+              </li>
+            } @empty {
+              <li class="rules__empty">No rules yet.</li>
+            }
+          </ul>
+        }
+      } @else if (!needsPermission(current)) {
+        <p class="rules__muted" data-testid="rules-unavailable">
+          {{ serviceName }} didn’t answer. Try again in a moment.
+        </p>
+      }
+    } @else {
+      <p class="rules__muted">Reading the rules from {{ serviceName }}…</p>
+    }
+    @if (failure(); as text) {
+      <p class="rules__failure" role="alert" data-testid="rules-failure">{{ text }}</p>
+    }
+  </div>
+  <button type="button" pebble-button pebbleDialogActions [variant]="ghost" (click)="close()">Close</button>
+  @if (load(); as current) {
+    @if (needsPermission(current)) {
+      <button
+        type="button"
+        pebble-button
+        pebbleDialogActions
+        data-testid="rules-reconnect"
+        [variant]="primary"
+        (click)="reconnect()"
+      >
+        Reconnect
+      </button>
+    } @else if (isReady(current) && !isEditing()) {
+      <button
+        type="button"
+        pebble-button
+        pebbleDialogActions
+        data-testid="rule-add"
+        [variant]="primary"
+        (click)="add()"
+      >
+        Add a rule
+      </button>
+    }
+  }
+</pebble-dialog>

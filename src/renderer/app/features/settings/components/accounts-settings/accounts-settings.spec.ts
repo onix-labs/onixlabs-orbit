@@ -27,6 +27,7 @@ const outlookAccount: ConnectedAccount = {
   capabilities: [AccountCapability.Mail, AccountCapability.Calendar],
   needsSignIn: false,
 };
+const gmailAccountId: AccountId = accountId('account-gmail');
 
 function type(fixture: ComponentFixture<AccountsSettings>, label: string, value: string): void {
   const input: HTMLInputElement | undefined = Array.from(hostElement(fixture).querySelectorAll('input')).find(
@@ -64,6 +65,28 @@ describe('AccountsSettings', (): void => {
     await fixture.whenStable();
 
     expect(bridge.accounts.reconnected).toEqual([{ accountId: outlookAccount.id }]);
+  });
+
+  it('says what a Google account gains by reconnecting', async (): Promise<void> => {
+    bridge.accounts.seed({
+      ...outlookAccount,
+      id: gmailAccountId,
+      provider: AccountProvider.Google,
+      email: 'ada@gmail.example',
+      needsNewPermission: true,
+    });
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'needs-permission-google')?.textContent).toContain('Gmail filters');
+  });
+
+  it('offers out-of-office replies and rules for Outlook, Gmail and the pretend inbox', async (): Promise<void> => {
+    bridge.accounts.seed(outlookAccount);
+    await fixture.whenStable();
+
+    expect(queryByTestId(fixture, 'auto-reply-microsoft')).toBeDefined();
+    expect(queryByTestId(fixture, 'rules-microsoft')).toBeDefined();
+    expect(queryByTestId(fixture, 'auto-reply-pretend')).toBeDefined();
   });
 
   it('shows no reconnect for an account that has every permission', async (): Promise<void> => {

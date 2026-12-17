@@ -5,6 +5,8 @@ import type { ActiveAutoReply } from '@shared/mail/mailbox-settings/active-auto-
 import type { AutoReply } from '@shared/mail/mailbox-settings/auto-reply';
 import type { AutoReplyLoad } from '@shared/mail/mailbox-settings/auto-reply-load';
 import type { BlockSenderRequest } from '@shared/mail/mailbox-settings/block-sender-request';
+import { checkAutoReply } from '@shared/mail/mailbox-settings/check-auto-reply';
+import { checkMailRule } from '@shared/mail/mailbox-settings/check-mail-rule';
 import { isAutoReplyActive } from '@shared/mail/mailbox-settings/is-auto-reply-active';
 import type { MailRule } from '@shared/mail/mailbox-settings/mail-rule';
 import type { MailRuleDraft } from '@shared/mail/mailbox-settings/mail-rule-draft';
@@ -23,8 +25,6 @@ import { AccountSignInRequiredError } from '../../accounts/account-sign-in-requi
 import type { AppLogger } from '../../logging/app-logger';
 import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailboxPermissionMissingError } from '../errors/mailbox-permission-missing-error';
-import { checkAutoReply } from './check-auto-reply';
-import { checkMailRule } from './check-mail-rule';
 import type { MailboxSettingsChange } from './mailbox-settings-change';
 import type { MailboxSettingsFactory } from './mailbox-settings-factory';
 import type { MailboxSettingsProvider } from './mailbox-settings-provider';
