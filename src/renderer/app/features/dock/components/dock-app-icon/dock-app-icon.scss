@@ -35,7 +35,8 @@
   --pebble-badge-pill-size: 1rem;
 
   padding-inline: var(--pebble-space-1);
-  font-size: var(--pebble-text-xs);
+  // 10px, below Pebble's smallest text size, so the count sits in the 16px circle with room.
+  font-size: 0.625rem;
   box-shadow: 0 0 0 2px var(--pebble-bg);
 }
 
