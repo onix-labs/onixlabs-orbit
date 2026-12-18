@@ -131,12 +131,19 @@
   }
 }
 
+// The icon and its count: the count is placed against the icon, not the button round it, so it
+// sits where a docked app's does (see dock-app-icon.scss), whatever the button's size.
+.side-strip__icon {
+  position: relative;
+  display: inline-flex;
+}
+
 // A small count on the icon's top-right corner, like a macOS dock badge, ringed in the page colour
 // so it reads as sitting on top of the icon rather than covering it.
 .side-strip__badge {
   position: absolute;
-  top: var(--pebble-space-2);
-  left: calc(50% + var(--pebble-space-1));
+  top: calc(-1 * var(--pebble-space-1));
+  right: calc(-1 * var(--pebble-space-1));
   --pebble-badge-pill-size: 1rem;
 
   padding-inline: var(--pebble-space-1);

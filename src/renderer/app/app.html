@@ -40,22 +40,24 @@
             [attr.title]="part.label"
             [attr.data-testid]="'part-' + part.path"
           >
-            <pebble-icon [name]="part.icon" duotone />
-            @if (part.path === mailPath && unreadMail() > 0) {
-              <pebble-badge class="side-strip__badge" pill data-testid="mail-unread" [intent]="badgeIntent">{{
-                unreadMail()
-              }}</pebble-badge>
-            }
-            @if (part.path === calendarPath && waitingReminders() > 0) {
-              <pebble-badge
-                class="side-strip__badge"
-                pill
-                data-testid="calendar-reminders-waiting"
-                [intent]="badgeIntent"
-                [attr.aria-label]="waitingReminders() + ' reminders waiting'"
-                >{{ waitingReminders() }}</pebble-badge
-              >
-            }
+            <span class="side-strip__icon">
+              <pebble-icon [name]="part.icon" duotone />
+              @if (part.path === mailPath && unreadMail() > 0) {
+                <pebble-badge class="side-strip__badge" pill data-testid="mail-unread" [intent]="badgeIntent">{{
+                  unreadMail()
+                }}</pebble-badge>
+              }
+              @if (part.path === calendarPath && waitingReminders() > 0) {
+                <pebble-badge
+                  class="side-strip__badge"
+                  pill
+                  data-testid="calendar-reminders-waiting"
+                  [intent]="badgeIntent"
+                  [attr.aria-label]="waitingReminders() + ' reminders waiting'"
+                  >{{ waitingReminders() }}</pebble-badge
+                >
+              }
+            </span>
           </a>
         </li>
       }
