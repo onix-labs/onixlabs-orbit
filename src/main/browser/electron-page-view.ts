@@ -33,6 +33,8 @@ import { WindowOpening } from './window-opening';
 // The page sits inset in its tile, so its corner is the tile's curve less the inset: tight. Browser
 // tabs and docked apps share it.
 const cornerRadius: number = 7;
+// Where a hidden page waits: far beyond any window's edge, so it lies over nothing.
+const putAwayAt: number = -100_000;
 
 /**
  * {@link PageView} over a `WebContentsView` laid into the window. Pages run sandboxed in a browser
@@ -88,7 +90,7 @@ export class ElectronPageView extends PageView {
     this.contents = this.view.webContents;
     this.contentsId = this.contents.id;
     this.view.setBorderRadius(cornerRadius);
-    this.view.setVisible(false);
+    this.putAway();
     window?.contentView.addChildView(this.view);
     this.unload = new PageUnloadGuard(async (): Promise<boolean> =>
       this.delegates.prompts.leave(this.contentsId, this.contents.getURL()),
@@ -106,7 +108,7 @@ export class ElectronPageView extends PageView {
     if (window === this.window || this.isClosed) {
       return;
     }
-    this.view.setVisible(false);
+    this.putAway();
     if (this.window !== undefined && !this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);
     }
@@ -184,7 +186,17 @@ export class ElectronPageView extends PageView {
 
   public hide(): void {
     this.shownBounds = undefined;
+    this.putAway();
+  }
+
+  // Hidden and moved far outside the window, keeping its size so the page doesn't lay itself out
+  // again. A view only made invisible stays where it was, over the page shown in its place, and on
+  // macOS it can still take that page's scrolling and clicks (a docked app's page over the browser's,
+  // or a background tab's over the active one).
+  private putAway(): void {
     this.view.setVisible(false);
+    const { width, height }: Electron.Rectangle = this.view.getBounds();
+    this.view.setBounds({ x: putAwayAt, y: putAwayAt, width, height });
   }
 
   public focus(): void {
@@ -682,7 +694,7 @@ export class ElectronPageView extends PageView {
     }
     this.view.setBorderRadius(cornerRadius);
     if (this.shownBounds === undefined) {
-      this.view.setVisible(false);
+      this.putAway();
     } else {
       this.show(this.shownBounds);
     }
