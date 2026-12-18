@@ -137,10 +137,9 @@
   position: absolute;
   top: var(--pebble-space-2);
   left: calc(50% + var(--pebble-space-1));
-  min-width: 1.125rem;
-  height: 1.125rem;
-  padding: 0 var(--pebble-space-1);
-  box-sizing: border-box;
+  --pebble-badge-pill-size: 1.125rem;
+
+  padding-inline: var(--pebble-space-1);
   font-size: var(--pebble-text-xs);
   box-shadow: 0 0 0 2px var(--pebble-bg);
 }
