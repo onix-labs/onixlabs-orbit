@@ -5,7 +5,9 @@
 } @else {
   <pebble-avatar [name]="current.name" [size]="size()" />
 }
-@if (current.unreadCount > 0) {
+@if (!showsUnread()) {
+  <!-- Left off, as in the app's tab: the side strip already shows it. -->
+} @else if (current.unreadCount > 0) {
   <pebble-badge class="icon__count" pill [intent]="intent()" data-testid="dock-unread">{{ countLabel() }}</pebble-badge>
 } @else if (current.hasUnread) {
   <span class="icon__dot" [class.icon__dot--muted]="current.isMuted" data-testid="dock-unread-dot"></span>

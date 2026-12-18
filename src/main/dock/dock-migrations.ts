@@ -46,4 +46,10 @@ export const dockMigrations: ReadonlyArray<Migration> = [
       "UPDATE dock_apps SET icon_source = 'chosen' WHERE has_chosen_icon <> 0",
     ],
   },
+  {
+    version: 154,
+    description: 'Docked apps remember which signal their unread count follows',
+    // Every app keeps today's rule (the title or badge, else notifications) until the user picks one.
+    statements: ["ALTER TABLE dock_apps ADD COLUMN unread_source TEXT NOT NULL DEFAULT 'automatic'"],
+  },
 ];

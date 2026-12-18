@@ -4,6 +4,7 @@ import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
 import type { MenuEntry } from '@shared/popups/menu-entry';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { describe, expect, it } from 'vitest';
 
 import { buildDockAppMenu } from './build-dock-app-menu';
@@ -23,6 +24,7 @@ const app: DockAppState = {
   iconSource: DockIconSource.AppIcon,
   isMuted: false,
   userAgent: DockUserAgent.Orbit,
+  unreadSource: DockUnreadSource.Automatic,
   unreadCount: 0,
   hasUnread: false,
   url: 'https://chat.example/room/1',

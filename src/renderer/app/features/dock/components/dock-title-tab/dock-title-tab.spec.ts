@@ -27,6 +27,16 @@ describe('DockTitleTab', (): void => {
     expect(queryByTestId(fixture, 'dock-title-tab')?.querySelector('[aria-label^="Close"]')).toBeNull();
   });
 
+  it('never shows the app’s unread count, which the side strip does', async (): Promise<void> => {
+    fixture.componentRef.setInput('app', { ...app, unreadCount: 250, hasUnread: true });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'dock-unread')).toBeUndefined();
+    expect(queryByTestId(fixture, 'dock-title-tab')?.textContent).not.toContain('99+');
+    fixture.componentRef.setInput('app', { ...app, unreadCount: 0, hasUnread: true });
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'dock-unread-dot')).toBeUndefined();
+  });
+
   it('carries the app’s commands where a close button would be', async (): Promise<void> => {
     fixture.componentRef.setInput('app', { ...app, canGoBack: true });
     await fixture.whenStable();

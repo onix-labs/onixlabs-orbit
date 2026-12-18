@@ -1,5 +1,6 @@
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -34,6 +35,7 @@ function record(suffix: string, overrides: Partial<DockAppRecord> = {}): DockApp
     isMuted: false,
     userAgent: DockUserAgent.Orbit,
     zoomFactor: 1,
+    unreadSource: DockUnreadSource.Automatic,
     ...overrides,
   };
 }
@@ -110,6 +112,18 @@ describe('DockAppStore', (): void => {
     ]);
   });
 
+  it('keeps which signal an app’s unread count follows, and reads an unknown one as automatic', async (): Promise<void> => {
+    await store.save(record('1', { unreadSource: DockUnreadSource.Badge }), 0);
+    await store.save(record('2'), 1);
+    await database.transaction([
+      { sql: "UPDATE dock_apps SET unread_source = 'sometime' WHERE name = 'App 2'", parameters: [] },
+    ]);
+    expect((await store.list()).map((app: DockAppRecord): DockUnreadSource => app.unreadSource)).toEqual([
+      DockUnreadSource.Badge,
+      DockUnreadSource.Automatic,
+    ]);
+  });
+
   it('skips a row that no longer passes its checks', async (): Promise<void> => {
     await store.save(record('1'), 0);
     await database.transaction([
@@ -124,6 +138,7 @@ describe('DockAppStore', (): void => {
 
 describe('the dock migrations', (): void => {
   const iconSources: number = 153;
+  const unreadSources: number = 154;
 
   it('give apps with a chosen picture the chosen source, and the rest the site’s app icon', async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
@@ -146,5 +161,22 @@ describe('the dock migrations', (): void => {
       [],
     );
     expect(rows.map((row: SqliteRow): unknown => row['icon_source'])).toEqual(['app-icon', 'chosen']);
+  });
+
+  it('leave every app docked before on Orbit’s own unread rule', async (): Promise<void> => {
+    const database: InProcessDatabase = new InProcessDatabase();
+    const before: ReadonlyArray<Migration> = dockMigrations.filter(
+      (migration: Migration): boolean => migration.version < unreadSources,
+    );
+    await new Migrator(database, [...orbitMigrations, ...before]).migrate();
+    await database.transaction([oldRow('1', 0), oldRow('2', 1)]);
+
+    await new Migrator(database, [...orbitMigrations, ...dockMigrations]).migrate();
+
+    const loaded: ReadonlyArray<DockAppRecord> = await new DockAppStore(database).list();
+    expect(loaded.map((app: DockAppRecord): DockUnreadSource => app.unreadSource)).toEqual([
+      DockUnreadSource.Automatic,
+      DockUnreadSource.Automatic,
+    ]);
   });
 });

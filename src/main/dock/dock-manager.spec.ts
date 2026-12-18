@@ -6,6 +6,7 @@ import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockState } from '@shared/dock/dock-state';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import type { Cookie, CookiesGetFilter, CookiesSetDetails } from 'electron';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -472,6 +473,34 @@ describe('DockManager', (): void => {
     expect(badge.hasUnread).toBe(true);
     dock.setBadge(pageOf(0).contentsId, { count: 0 });
     expect(dock.state.apps[0]?.hasUnread).toBe(false);
+  });
+
+  it('follows the unread signal chosen for each app, in its count and the total, across a restart', async (): Promise<void> => {
+    const app: DockAppState = await addWhatsApp();
+    expect(app.unreadSource).toBe(DockUnreadSource.Automatic);
+    pageOf(0).report({ title: '(99+) WhatsApp' });
+    dock.setBadge(pageOf(0).contentsId, { count: 2 });
+    expect(dock.state.apps[0]?.unreadCount).toBe(99);
+
+    await dock.update({ appId: app.id, unreadSource: DockUnreadSource.Badge });
+    expect(dock.state.apps[0]).toMatchObject({ unreadSource: DockUnreadSource.Badge, unreadCount: 2 });
+    expect(dock.state.totalUnread).toBe(2);
+    expect(badge.count).toBe(2);
+
+    await dock.update({ appId: app.id, unreadSource: DockUnreadSource.None });
+    expect(dock.state.apps[0]).toMatchObject({ unreadCount: 0, hasUnread: false });
+    expect(dock.state.totalUnread).toBe(0);
+    expect(badge.hasUnread).toBe(false);
+
+    dock.notify(pageOf(0).contentsId, { id: 'n-1', title: 'Ada', body: 'Lunch?', isSilent: false });
+    expect(notifier.shown).toHaveLength(1);
+    await dock.update({ appId: app.id, unreadSource: DockUnreadSource.Notifications });
+    expect(dock.state.apps[0]?.unreadCount).toBe(1);
+
+    runtime = new FakeDockRuntime();
+    const restarted: DockManager = createDock();
+    await restarted.start();
+    expect(restarted.state.apps[0]?.unreadSource).toBe(DockUnreadSource.Notifications);
   });
 
   it('shows notifications, counts them until the app is looked at, and brings the app forward on a click', async (): Promise<void> => {
