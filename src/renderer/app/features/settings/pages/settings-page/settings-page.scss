@@ -1,20 +1,19 @@
 :host {
+  position: relative;
   display: block;
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
+// The categories run down a full-height column on the left; the chosen one's settings scroll on the
+// right.
 .settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pebble-space-5);
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: var(--pebble-space-5) var(--pebble-space-4);
+  height: 100%;
 }
 
 .settings__heading {
   margin: 0;
+  padding: var(--pebble-space-1) var(--pebble-space-2) 0;
   color: var(--pebble-heading);
   font-size: var(--pebble-text-2xl);
   font-weight: var(--pebble-weight-semibold);
@@ -60,11 +59,22 @@
   gap: var(--pebble-space-2);
 }
 
-// Each tab's card sits a step below the tab list.
+// A category's cards stack down the right, a gap between each, at a readable width.
 pebble-tab {
-  padding-top: var(--pebble-space-4);
+  --pebble-tab-padding: var(--pebble-space-5) var(--pebble-space-6) var(--pebble-space-6);
+
+  max-width: 52rem;
+
+  &:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pebble-space-4);
+  }
 }
 
-.settings__next-card {
-  margin-top: var(--pebble-space-4);
+// Top right, over the settings; clear of the window's own buttons on the left.
+.settings__close {
+  position: absolute;
+  top: var(--pebble-space-3);
+  right: var(--pebble-space-3);
 }

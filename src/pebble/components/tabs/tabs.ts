@@ -13,6 +13,7 @@ import {
   viewChildren,
 } from '@angular/core';
 
+import { Orientation } from '../../core/orientation';
 import { Icon } from '../icon/icon';
 import { Tab } from '../tab/tab';
 
@@ -27,6 +28,10 @@ import { Tab } from '../tab/tab';
  *   <pebble-tab value="sync" label="Sync" icon="refresh">…</pebble-tab>
  * </pebble-tabs>
  * ```
+ *
+ * Vertical tabs run down a full-height column beside the panels, which scroll on their own, as a
+ * settings window does; the up and down arrows move between them. Content marked
+ * `pebbleTabsStart` sits above the tabs in that column, such as a heading.
  */
 @Component({
   selector: 'pebble-tabs',
@@ -34,9 +39,13 @@ import { Tab } from '../tab/tab';
   templateUrl: './tabs.html',
   styleUrl: './tabs.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '[attr.data-orientation]': 'orientation()',
+  },
 })
 export class Tabs {
   public readonly label: InputSignal<string> = input.required<string>();
+  public readonly orientation: InputSignal<Orientation> = input<Orientation>(Orientation.Horizontal);
   public readonly selected: ModelSignal<string> = model<string>('');
 
   protected readonly tabs: Signal<ReadonlyArray<Tab>> = contentChildren<Tab>(Tab);
@@ -72,11 +81,12 @@ export class Tabs {
       (index: number): boolean => tabs[index]?.value() === this.activeValue(),
     );
     let next: number;
+    const vertical: boolean = this.orientation() === Orientation.Vertical;
     switch (event.key) {
-      case 'ArrowRight':
+      case vertical ? 'ArrowDown' : 'ArrowRight':
         next = (current + 1) % available.length;
         break;
-      case 'ArrowLeft':
+      case vertical ? 'ArrowUp' : 'ArrowLeft':
         next = (current - 1 + available.length) % available.length;
         break;
       case 'Home':

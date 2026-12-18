@@ -1,5 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { ColorScheme } from '@shared/models/color-scheme';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -106,5 +107,43 @@ describe('SettingsPage', (): void => {
   it('shows where downloads go and links to the assistant’s settings', (): void => {
     expect(queryByTestId(fixture, 'downloads-folder')?.textContent).not.toBe('…');
     expect(queryByTestId(fixture, 'assistant-connections')?.getAttribute('href')).toBe('/assistant/connections');
+  });
+});
+
+describe('SettingsPage’s ×', (): void => {
+  let harness: RouterTestingHarness;
+
+  beforeEach(async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'mail', children: [] },
+          { path: 'browser', children: [] },
+          { path: 'settings', component: SettingsPage },
+        ]),
+        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
+      ],
+    });
+    await TestBed.inject(SettingsState).start();
+    harness = await RouterTestingHarness.create();
+  });
+
+  async function close(): Promise<void> {
+    harness.routeNativeElement?.querySelector<HTMLElement>('[data-testid="settings-close"]')?.click();
+    await harness.fixture.whenStable();
+  }
+
+  it('goes back to the page shown before, whichever area was chosen', async (): Promise<void> => {
+    await harness.navigateByUrl('/mail');
+    await harness.navigateByUrl('/settings', SettingsPage);
+    await harness.navigateByUrl('/settings?section=accounts');
+    await close();
+    expect(TestBed.inject(Router).url).toBe('/mail');
+  });
+
+  it('goes to the browser when Settings was the first page', async (): Promise<void> => {
+    await harness.navigateByUrl('/settings', SettingsPage);
+    await close();
+    expect(TestBed.inject(Router).url).toBe('/browser');
   });
 });

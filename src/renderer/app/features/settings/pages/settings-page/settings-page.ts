@@ -12,12 +12,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type ParamMap, Router, RouterLink } from '@angular/router';
 import { Button } from '@pebble/components/button/button';
 import { Card } from '@pebble/components/card/card';
+import { CloseButton } from '@pebble/components/close-button/close-button';
 import { Icon } from '@pebble/components/icon/icon';
 import type { SegmentedOption } from '@pebble/components/segmented-control/segmented-option';
 import { SegmentedControl } from '@pebble/components/segmented-control/segmented-control';
 import { Switch } from '@pebble/components/switch/switch';
 import { Tab } from '@pebble/components/tab/tab';
 import { Tabs } from '@pebble/components/tabs/tabs';
+import { Orientation } from '@pebble/core/orientation';
 import type { DownloadSettings } from '@shared/downloads/download-settings';
 import type { AppInfo } from '@shared/models/app-info';
 import type { ColorScheme } from '@shared/models/color-scheme';
@@ -54,7 +56,8 @@ import { SettingsSection } from './settings-section';
 /**
  * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, backup, the
  * assistant and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
- * keep them on their own pages; this page links there rather than repeating them.
+ * keep them on their own pages; this page links there rather than repeating them. It takes the whole
+ * window, the areas listed down the left, and its × goes back to where the user was.
  */
 @Component({
   selector: 'app-settings-page',
@@ -62,6 +65,7 @@ import { SettingsSection } from './settings-section';
     RouterLink,
     Button,
     Card,
+    CloseButton,
     Icon,
     SegmentedControl,
     Switch,
@@ -103,6 +107,9 @@ export class SettingsPage {
   protected readonly assistantLinks: ReadonlyArray<AssistantLink> = assistantLinks;
   protected readonly assistantPath: AppPath = AppPath.Assistant;
   protected readonly downloadsPath: AppPath = AppPath.Downloads;
+  protected readonly vertical: Orientation = Orientation.Vertical;
+  /** Where the × goes: the page shown before Settings, or the browser when Settings came first. */
+  private readonly returnUrl: string;
 
   public constructor(
     private readonly settings: SettingsState,
@@ -110,6 +117,8 @@ export class SettingsPage {
     route: ActivatedRoute,
     bridge: OrbitBridge,
   ) {
+    const before: string | undefined = router.currentNavigation()?.previousNavigation?.finalUrl?.toString();
+    this.returnUrl = before === undefined || before.startsWith(`/${AppPath.Settings}`) ? `/${AppPath.Browser}` : before;
     this.colorScheme = settings.colorScheme;
     this.pagesFollowTheme = computed<boolean>((): boolean => settings.settings().pagesFollowTheme);
     this.keepsRunningInMenuBar = computed<boolean>((): boolean => settings.settings().keepsRunningInMenuBar);
@@ -127,6 +136,10 @@ export class SettingsPage {
         this.section.set(section);
       }
     });
+  }
+
+  protected async close(): Promise<void> {
+    await this.router.navigateByUrl(this.returnUrl);
   }
 
   protected choose(section: string): void {

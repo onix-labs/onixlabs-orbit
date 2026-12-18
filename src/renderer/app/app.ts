@@ -72,6 +72,8 @@ export class App {
   /** Reminders shown or missed and not yet dismissed or snoozed. */
   protected readonly waitingReminders: Signal<number>;
   protected readonly isSideStripShown: Signal<boolean>;
+  /** Settings takes the whole window: no sidebar or assistant beside it, and an × to close it. */
+  protected readonly isSettingsShown: Signal<boolean>;
   /** The assistant beside the part; not over the assistant's own page, nor in pop-ups. */
   protected readonly isAssistantPanelShown: Signal<boolean>;
   /** The part showing, whose agent the assistant's panel opens on. */
@@ -104,8 +106,16 @@ export class App {
     );
     const url: Signal<string> = toSignal<string, string>(urls, { initialValue: router.url });
     this.shownPart = computed<OrbitPartName | undefined>((): OrbitPartName | undefined => partOfUrl(url()));
+    this.isSettingsShown = computed<boolean>((): boolean => {
+      const path: string = url().split(/[?#]/)[0] ?? '';
+      return path === `/${AppPath.Settings}`;
+    });
     this.isAssistantPanelShown = computed<boolean>(
-      (): boolean => !this.isBare && assistantPanel.isShown() && !url().startsWith(`/${AppPath.Assistant}`),
+      (): boolean =>
+        !this.isBare &&
+        !this.isSettingsShown() &&
+        assistantPanel.isShown() &&
+        !url().startsWith(`/${AppPath.Assistant}`),
     );
     // A part's Ask opens the panel beside it, which then takes the request.
     effect((): void => {

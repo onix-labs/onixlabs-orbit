@@ -1,21 +1,23 @@
 <div
   class="shell"
-  [class.shell--side-hidden]="!isSideStripShown()"
+  [class.shell--side-hidden]="!isSideStripShown() || isSettingsShown()"
   [class.shell--assistant-shown]="isAssistantPanelShown()"
 >
   <header class="title-strip" data-testid="title-strip">
-    <!-- Between the macOS window buttons and the first tab. -->
-    <button
-      type="button"
-      class="title-strip__toggle"
-      data-testid="side-strip-toggle"
-      [attr.aria-label]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
-      [attr.title]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
-      [attr.aria-pressed]="isSideStripShown()"
-      (click)="toggleSideStrip()"
-    >
-      <pebble-icon name="sidebar-simple" duotone />
-    </button>
+    <!-- Between the macOS window buttons and the first tab; not over Settings, which hides the sidebar. -->
+    @if (!isSettingsShown()) {
+      <button
+        type="button"
+        class="title-strip__toggle"
+        data-testid="side-strip-toggle"
+        [attr.aria-label]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
+        [attr.title]="isSideStripShown() ? 'Hide the sidebar' : 'Show the sidebar'"
+        [attr.aria-pressed]="isSideStripShown()"
+        (click)="toggleSideStrip()"
+      >
+        <pebble-icon name="sidebar-simple" duotone />
+      </button>
+    }
     @if (titleStrip.portal(); as portal) {
       <ng-template [cdkPortalOutlet]="portal" />
     } @else {
