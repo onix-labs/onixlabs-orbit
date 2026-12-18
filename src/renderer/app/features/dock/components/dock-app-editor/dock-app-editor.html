@@ -1,29 +1,50 @@
 <form class="editor" [formGroup]="form" (ngSubmit)="save()">
   <pebble-dialog [heading]="'Edit ' + app.name">
-    <div class="editor__icon">
-      <pebble-avatar [name]="app.name" [src]="iconUrl()" [size]="large" />
-      <div class="editor__icon-actions">
-        <label class="editor__choose">
-          <input
-            class="editor__file"
-            type="file"
-            accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
-            data-testid="dock-editor-icon-file"
-            (change)="chooseIcon($event)"
-          />
-          <span>Choose an image…</span>
-        </label>
-        <button
-          type="button"
-          pebble-button
-          [size]="small"
-          data-testid="dock-editor-site-icon"
-          (click)="useSiteIconAgain()"
-        >
-          Use the site's icon
-        </button>
+    <fieldset class="editor__icon">
+      <legend class="editor__legend">Icon</legend>
+      <div class="editor__choices">
+        @for (choice of choices(); track choice.source) {
+          <label
+            class="editor__choice"
+            [class.editor__choice--selected]="choice.source === source()"
+            [class.editor__choice--unavailable]="!choice.isAvailable"
+            [attr.data-testid]="'dock-editor-icon-' + choice.source"
+          >
+            <input
+              class="editor__radio"
+              type="radio"
+              name="dock-icon-source"
+              [value]="choice.source"
+              [checked]="choice.source === source()"
+              [disabled]="!choice.isAvailable"
+              (change)="choose(choice.source)"
+            />
+            <pebble-avatar [name]="app.name" [src]="choice.iconUrl" [size]="large" />
+            <span class="editor__choice-label">{{ choice.label }}</span>
+            @if (choice.note; as note) {
+              <span class="editor__choice-note">{{ note }}</span>
+            }
+          </label>
+        }
       </div>
-    </div>
+      @if (options() === undefined) {
+        <p class="editor__hint" data-testid="dock-editor-icons-loading">Looking for the site's icons…</p>
+      } @else if (hasNoSiteIcons()) {
+        <p class="editor__hint" data-testid="dock-editor-icons-none">
+          The site's icons show here once the app has opened a page on its own site.
+        </p>
+      }
+      <label class="editor__choose">
+        <input
+          class="editor__file"
+          type="file"
+          accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+          data-testid="dock-editor-icon-file"
+          (change)="chooseIcon($event)"
+        />
+        <span>Choose an image…</span>
+      </label>
+    </fieldset>
     @if (iconError(); as message) {
       <p class="editor__error" role="alert">{{ message }}</p>
     }

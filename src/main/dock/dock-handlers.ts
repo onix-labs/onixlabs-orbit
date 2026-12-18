@@ -3,12 +3,14 @@ import type { DockAppCommandRequest } from '@shared/dock/dock-app-command-reques
 import { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import type { DockPageBoundsRequest } from '@shared/dock/dock-page-bounds-request';
 import type { DockState } from '@shared/dock/dock-state';
 import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 import { enumMemberOf } from '@shared/models/enum-member-of';
 import { addDockAppContract } from '@shared/ipc/contracts/add-dock-app-contract';
+import { getDockIconOptionsContract } from '@shared/ipc/contracts/get-dock-icon-options-contract';
 import { getDockStateContract } from '@shared/ipc/contracts/get-dock-state-contract';
 import { moveDockAppContract } from '@shared/ipc/contracts/move-dock-app-contract';
 import { removeDockAppContract } from '@shared/ipc/contracts/remove-dock-app-contract';
@@ -57,6 +59,9 @@ export class DockHandlers {
       setDockPageBoundsContract,
       async (request: DockPageBoundsRequest, sender: IpcInvocation): Promise<DockState> =>
         Promise.resolve(this.dock.place(sender.senderId, request.appId, request.bounds)),
+    );
+    registry.handle(getDockIconOptionsContract, async (request: DockAppRequest): Promise<DockIconOptions> =>
+      this.dock.iconOptions(request.appId),
     );
     registry.handle(
       showDockAppMenuContract,

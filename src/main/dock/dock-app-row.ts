@@ -1,4 +1,5 @@
 import type { DockAppId } from '@shared/dock/dock-app-id';
+import type { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockUserAgent } from '@shared/dock/dock-user-agent';
 
 /**
@@ -10,6 +11,8 @@ export interface DockAppRow {
   readonly homeUrl: string;
   readonly iconUrl: string | null;
   readonly hasChosenIcon: number;
+  /** `undefined` when the column holds something this Orbit does not know. */
+  readonly iconSource?: DockIconSource | undefined;
   readonly partition: string;
   readonly isMuted: number;
   readonly userAgent: DockUserAgent;

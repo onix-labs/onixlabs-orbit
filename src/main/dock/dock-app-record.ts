@@ -1,4 +1,5 @@
 import type { DockAppId } from '@shared/dock/dock-app-id';
+import type { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockUserAgent } from '@shared/dock/dock-user-agent';
 
 /**
@@ -9,7 +10,8 @@ export interface DockAppRecord {
   readonly name: string;
   readonly homeUrl: string;
   readonly iconUrl: string | undefined;
-  readonly hasChosenIcon: boolean;
+  /** Where the icon comes from; the site's icons never replace a chosen one. */
+  readonly iconSource: DockIconSource;
   /**
    * The app's session, fixed when it was docked, so changing its home address keeps its sign-in
    * and two apps for the same site stay apart.

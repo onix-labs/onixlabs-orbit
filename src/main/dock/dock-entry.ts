@@ -4,6 +4,7 @@ import type { PageViewState } from '../browser/page-view-state';
 import type { DockAppRecord } from './dock-app-record';
 import type { DockPage } from './dock-page';
 import type { DockSession } from './dock-session';
+import type { CachedIconOptions } from './icons/cached-icon-options';
 
 /**
  * One running docked app, as the dock keeps it: its saved settings, its session and page, and what
@@ -25,4 +26,6 @@ export interface DockEntry {
   isFetchingIcon: boolean;
   /** The icon has been taken from a page on the app's own site since it started. */
   hasSiteIcon: boolean;
+  /** The icons the site offered when its settings last asked, if it has been asked. */
+  iconOptions: CachedIconOptions | undefined;
 }

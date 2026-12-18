@@ -4,6 +4,7 @@ import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppRequestedListener } from '@shared/dock/dock-app-requested-listener';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import type { DockPageBoundsRequest } from '@shared/dock/dock-page-bounds-request';
 import type { DockState } from '@shared/dock/dock-state';
 import type { DockStateListener } from '@shared/dock/dock-state-listener';
@@ -12,6 +13,7 @@ import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request'
 import { addDockAppContract } from '@shared/ipc/contracts/add-dock-app-contract';
 import { dockAppRequestedContract } from '@shared/ipc/contracts/dock-app-requested-contract';
 import { dockStateChangedContract } from '@shared/ipc/contracts/dock-state-changed-contract';
+import { getDockIconOptionsContract } from '@shared/ipc/contracts/get-dock-icon-options-contract';
 import { getDockStateContract } from '@shared/ipc/contracts/get-dock-state-contract';
 import { moveDockAppContract } from '@shared/ipc/contracts/move-dock-app-contract';
 import { removeDockAppContract } from '@shared/ipc/contracts/remove-dock-app-contract';
@@ -47,6 +49,7 @@ export function createDockApi(port: IpcRendererPort): DockApi {
     port,
     showDockAppMenuContract,
   );
+  const getIconOptions: Invoker<DockAppRequest, DockIconOptions> = createInvoker(port, getDockIconOptionsContract);
   const onStateChanged: Subscriber<DockState> = createSubscriber(port, dockStateChangedContract);
   const onAppRequested: Subscriber<DockAppRequest> = createSubscriber(port, dockAppRequestedContract);
   return {
@@ -59,6 +62,7 @@ export function createDockApi(port: IpcRendererPort): DockApi {
     runCommand: async (request: DockAppCommandRequest): Promise<DockState> => runCommand(request),
     setPageBounds: async (request: DockPageBoundsRequest): Promise<DockState> => setPageBounds(request),
     showAppMenu: async (request: DockAppRequest): Promise<DockAppMenuCommand | undefined> => showAppMenu(request),
+    getIconOptions: async (request: DockAppRequest): Promise<DockIconOptions> => getIconOptions(request),
     onStateChanged: (listener: DockStateListener): Unsubscribe => onStateChanged(listener),
     onAppRequested: (listener: DockAppRequestedListener): Unsubscribe => onAppRequested(listener),
   };

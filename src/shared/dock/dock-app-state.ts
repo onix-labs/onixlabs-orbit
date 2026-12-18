@@ -1,4 +1,5 @@
 import type { DockAppId } from './dock-app-id';
+import type { DockIconSource } from './dock-icon-source';
 import type { DockUserAgent } from './dock-user-agent';
 
 /**
@@ -10,8 +11,8 @@ export interface DockAppState {
   readonly homeUrl: string;
   /** The app's icon (a `data:` image or an `https:` address), or `undefined` before the site sends one. */
   readonly iconUrl: string | undefined;
-  /** Whether the user chose the icon, rather than it being the site's own. */
-  readonly hasChosenIcon: boolean;
+  /** Where the icon comes from: the site's app icon, its favicon, or a picture the user chose. */
+  readonly iconSource: DockIconSource;
   readonly isMuted: boolean;
   readonly userAgent: DockUserAgent;
   /** Unread items, from the page's title, its app badge or its notifications. */

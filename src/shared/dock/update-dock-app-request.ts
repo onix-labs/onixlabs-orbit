@@ -1,4 +1,5 @@
 import type { DockAppId } from './dock-app-id';
+import type { DockIconSource } from './dock-icon-source';
 import type { DockUserAgent } from './dock-user-agent';
 
 /**
@@ -10,8 +11,11 @@ export interface UpdateDockAppRequest {
   readonly homeUrl?: string | undefined;
   readonly isMuted?: boolean | undefined;
   readonly userAgent?: DockUserAgent | undefined;
-  /** An icon the user chose. */
+  /**
+   * Where the app's icon comes from from now on. The site's icon (app icon or favicon) is fetched
+   * again from the app's page; a chosen one comes with {@link chosenIconUrl}.
+   */
+  readonly iconSource?: DockIconSource | undefined;
+  /** The picture the user chose, sent with `iconSource` set to `chosen`, and only then. */
   readonly chosenIconUrl?: string | undefined;
-  /** Goes back to the site's own icon. */
-  readonly useSiteIcon?: boolean | undefined;
 }
