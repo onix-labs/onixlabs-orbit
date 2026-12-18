@@ -6,8 +6,9 @@ import type { ExternalUrlPolicy } from '../security/external-url-policy';
 import { LinkOpener } from './link-opener';
 
 /**
- * Opens a docked app's new-window links in a browser tab, through the browser's `browser.open-tab`
- * action when it offers one, and otherwise in the user's default browser (HTTPS only).
+ * Opens a docked app's new-window links in a browser tab, through the browser's internal
+ * `browser.show-link` action when it offers one, which also takes the window from the app to the
+ * browser so the page is in front of the user; otherwise in the user's default browser (HTTPS only).
  */
 export class DockLinkOpener extends LinkOpener {
   public constructor(
@@ -20,10 +21,10 @@ export class DockLinkOpener extends LinkOpener {
   }
 
   public async open(url: string): Promise<void> {
-    const openTab: RegisteredAction | undefined = this.actions.get('browser.open-tab');
-    if (openTab !== undefined) {
+    const showLink: RegisteredAction | undefined = this.actions.internal('browser.show-link');
+    if (showLink !== undefined) {
       try {
-        await openTab.invoke({ url });
+        await showLink.invoke({ url });
         return;
       } catch (error: unknown) {
         this.logger.warn('dock', 'The browser could not open a link from a docked app.', error);

@@ -126,6 +126,7 @@ import { bookmarkUrls } from './bookmarks/bookmark-urls';
 import { BrowserActions } from './actions/browser-actions';
 import { ElectronPagePictureFetcher } from './actions/electron-page-picture-fetcher';
 import { PageHandoff } from './actions/page-handoff';
+import { LinkShowing } from './actions/link-showing';
 import { PrivatePageReading } from './actions/private-page-reading';
 import { PrivateWindowsPageTarget } from './actions/private-windows-page-target';
 import { WindowsActionTarget } from './actions/windows-action-target';
@@ -735,6 +736,10 @@ export class BrowserModule extends FeatureModule {
     });
     new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
     new PrivatePageReading(new PrivateWindowsPageTarget(windows), reader).register(context.actions);
+    // A docked app's links open as tabs and bring the browser forward, for the user's own click.
+    new LinkShowing({
+      show: async (url: string): Promise<void> => windows.openIncomingLink(url),
+    }).register(context.actions);
 
     // The browser owns the application menu; other parts add to it through `context.menu`, and it
     // is rebuilt each time they do.

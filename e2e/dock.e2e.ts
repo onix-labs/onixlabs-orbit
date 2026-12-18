@@ -96,6 +96,26 @@ test('follows the unread signal chosen for an app, and never shows a count in it
   }
 });
 
+test('opens a link a docked app opens in a new window as a tab, and shows the browser', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    await expect(orbit.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+    const app: Page = await new OrbitUi(orbit).webPage(site.url);
+    await app.locator('#shared').click();
+
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect(orbit.window.getByTestId('tab-strip')).toBeVisible();
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> => new OrbitUi(orbit).webAddresses())
+      .toContain(`${site.url}shared`);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
 test('switches between the browser and an app from the side strip', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();

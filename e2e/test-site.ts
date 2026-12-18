@@ -8,12 +8,13 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 // A page that reports unread items the three ways sites do: in its title, with an app badge, and
-// with a notification.
+// with a notification; and has a link that opens in a new window, as a shared document's does.
 const page: string = `<!doctype html>
 <html>
   <head><title>(3) Test chat</title></head>
   <body>
     <h1>Test chat</h1>
+    <a id="shared" href="/shared" target="_blank">A shared document</a>
     <script>
       navigator.setAppBadge(5);
       new Notification('Ada', { body: 'Lunch?' });
