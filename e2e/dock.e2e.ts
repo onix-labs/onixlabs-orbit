@@ -122,10 +122,12 @@ test('takes a chosen picture as an app’s icon, and goes back to the site’s',
     await editor.getByRole('button', { name: 'Save' }).click();
     await expect(icon).toHaveAttribute('src', /^data:image\/png;base64,/);
 
-    // The test site offers no icon, so going back to the site's leaves the app's initial.
+    // The test site offers no icon, so going back to the site's app icon leaves the app's initial.
     await orbit.window.getByTestId('dock-edit-Test chat').click();
     editor = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
-    await editor.getByTestId('dock-editor-site-icon').click();
+    await expect(editor.getByTestId('dock-editor-icon-chosen').locator('input')).toBeChecked();
+    await expect(editor.getByTestId('dock-editor-icons-none')).toBeVisible();
+    await editor.getByTestId('dock-editor-icon-app-icon').click();
     await editor.getByRole('button', { name: 'Save' }).click();
     await expect(icon).toHaveCount(0);
   } finally {
@@ -145,6 +147,41 @@ test('shows the large icon a site’s manifest offers rather than its small favi
     await expect
       .poll(async (): Promise<number> => icon.evaluate((image: HTMLImageElement): number => image.naturalWidth))
       .toBeGreaterThanOrEqual(96);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('lets the user take the site’s favicon instead of its app icon, and back', async (): Promise<void> => {
+  const site: TestSite = await TestSite.startWithIcons();
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, {}, ['--ignore-certificate-errors']);
+  try {
+    await dockByAddress(orbit.window, 'Test icons', site.url);
+    const icon: ReturnType<Page['locator']> = orbit.window.getByTestId('dock-app-Test icons').locator('img');
+    const width: () => Promise<number> = async (): Promise<number> =>
+      icon.evaluate((image: HTMLImageElement): number => image.naturalWidth);
+    await expect.poll(width, { timeout: 20_000 }).toBeGreaterThanOrEqual(96);
+    await chooseFromSidebarMenu(orbit.window, 'menu-app-settings');
+
+    await orbit.window.getByTestId('dock-edit-Test icons').click();
+    let editor: ReturnType<Page['getByRole']> = orbit.window.getByRole('dialog', { name: 'Edit Test icons' });
+    const appIcon: ReturnType<Page['locator']> = editor.getByTestId('dock-editor-icon-app-icon');
+    const favicon: ReturnType<Page['locator']> = editor.getByTestId('dock-editor-icon-favicon');
+    await expect(appIcon.locator('input')).toBeChecked();
+    await expect(appIcon.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 20_000 });
+    await expect(favicon.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    expect(await favicon.locator('img').evaluate((image: HTMLImageElement): number => image.naturalWidth)).toBe(16);
+    await favicon.click();
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(width, { timeout: 20_000 }).toBe(16);
+
+    await orbit.window.getByTestId('dock-edit-Test icons').click();
+    editor = orbit.window.getByRole('dialog', { name: 'Edit Test icons' });
+    await expect(editor.getByTestId('dock-editor-icon-favicon').locator('input')).toBeChecked();
+    await editor.getByTestId('dock-editor-icon-app-icon').click();
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(width, { timeout: 20_000 }).toBeGreaterThanOrEqual(96);
   } finally {
     await orbit.dispose();
     await site.stop();

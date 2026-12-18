@@ -36,4 +36,14 @@ export const dockMigrations: ReadonlyArray<Migration> = [
     description: 'Docked apps keep their zoom',
     statements: ['ALTER TABLE dock_apps ADD COLUMN zoom_factor REAL NOT NULL DEFAULT 1'],
   },
+  {
+    version: 153,
+    description: 'Docked apps remember which icon the user chose',
+    // An app with a chosen picture keeps it; every other app takes the site's sharp icon, as before.
+    // `has_chosen_icon` stays, kept in step, so an older Orbit still reads the rows rightly.
+    statements: [
+      "ALTER TABLE dock_apps ADD COLUMN icon_source TEXT NOT NULL DEFAULT 'app-icon'",
+      "UPDATE dock_apps SET icon_source = 'chosen' WHERE has_chosen_icon <> 0",
+    ],
+  },
 ];

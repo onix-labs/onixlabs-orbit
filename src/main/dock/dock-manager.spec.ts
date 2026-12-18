@@ -3,6 +3,8 @@ import { TabCommand } from '@shared/browser/tab-command';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
+import { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockState } from '@shared/dock/dock-state';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import type { Cookie, CookiesGetFilter, CookiesSetDetails } from 'electron';
@@ -553,20 +555,30 @@ describe('DockManager', (): void => {
     expect(pageOf(0).loaded.at(-1)).toBe('https://web.whatsapp.com/home');
   });
 
-  it('keeps the site icon, and a chosen one in its place until the site icon is asked for again', async (): Promise<void> => {
+  it('keeps the site icon, and a chosen one in its place until the site’s is chosen again', async (): Promise<void> => {
     const app: DockAppState = await addWhatsApp();
     pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/favicon.png' });
     await Promise.resolve();
     await new Promise<void>((resolve: () => void): void => {
       setTimeout(resolve, 0);
     });
-    expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,AQID', hasChosenIcon: false });
+    expect(dock.state.apps[0]).toMatchObject({
+      iconUrl: 'data:image/png;base64,AQID',
+      iconSource: DockIconSource.AppIcon,
+    });
 
-    await dock.update({ appId: app.id, chosenIconUrl: 'data:image/png;base64,BBBB' });
+    await dock.update({
+      appId: app.id,
+      iconSource: DockIconSource.Chosen,
+      chosenIconUrl: 'data:image/png;base64,BBBB',
+    });
     pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/other.png' });
-    expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,BBBB', hasChosenIcon: true });
+    expect(dock.state.apps[0]).toMatchObject({
+      iconUrl: 'data:image/png;base64,BBBB',
+      iconSource: DockIconSource.Chosen,
+    });
 
-    await dock.update({ appId: app.id, useSiteIcon: true });
+    await dock.update({ appId: app.id, iconSource: DockIconSource.AppIcon });
     await new Promise<void>((resolve: () => void): void => {
       setTimeout(resolve, 0);
     });
@@ -603,7 +615,10 @@ describe('DockManager', (): void => {
       'https://www.google.com/favicon.ico',
       'https://web.whatsapp.com/favicon.png',
     ]);
-    expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,V0hB', hasChosenIcon: false });
+    expect(dock.state.apps[0]).toMatchObject({
+      iconUrl: 'data:image/png;base64,V0hB',
+      iconSource: DockIconSource.AppIcon,
+    });
   });
 
   it('fetches the site icon again when asked, even when none was chosen', async (): Promise<void> => {
@@ -613,7 +628,7 @@ describe('DockManager', (): void => {
       setTimeout(resolve, 0);
     });
 
-    await dock.update({ appId: app.id, useSiteIcon: true });
+    await dock.update({ appId: app.id, iconSource: DockIconSource.AppIcon });
     await new Promise<void>((resolve: () => void): void => {
       setTimeout(resolve, 0);
     });
@@ -659,7 +674,10 @@ describe('DockManager', (): void => {
       await settle();
       expect(pageOf(0).session.fetchedManifests).toEqual([manifest]);
       expect(pageOf(0).session.fetchedIcons).toEqual(['https://web.whatsapp.com/icon-192.png']);
-      expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,MTky', hasChosenIcon: false });
+      expect(dock.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTky',
+        iconSource: DockIconSource.AppIcon,
+      });
     });
 
     it('tries the next icon when one fails, and the favicon last', async (): Promise<void> => {
@@ -707,18 +725,140 @@ describe('DockManager', (): void => {
       expect(await new DockAppStore(database).list()).toMatchObject([{ iconUrl: 'data:image/png;base64,MTky' }]);
     });
 
-    it('never replaces a chosen icon, and finds the sharp one when the site’s is asked for', async (): Promise<void> => {
+    it('never replaces a chosen icon, and finds the sharp one when the app icon is chosen', async (): Promise<void> => {
       const app: DockAppState = await addWhatsApp();
-      await dock.update({ appId: app.id, chosenIconUrl: 'data:image/png;base64,BBBB' });
+      await dock.update({
+        appId: app.id,
+        iconSource: DockIconSource.Chosen,
+        chosenIconUrl: 'data:image/png;base64,BBBB',
+      });
       offerIcons(pageOf(0));
       pageOf(0).report({ faviconUrl: favicon });
       await settle();
       expect(pageOf(0).iconLinkReads).toBe(0);
       expect(pageOf(0).session.fetchedIcons).toEqual([]);
 
-      await dock.update({ appId: app.id, useSiteIcon: true });
+      await dock.update({ appId: app.id, iconSource: DockIconSource.AppIcon });
       await settle();
-      expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,MTky', hasChosenIcon: false });
+      expect(dock.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTky',
+        iconSource: DockIconSource.AppIcon,
+      });
+    });
+
+    it('takes only the favicon when the favicon is chosen, now and on the next launch', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,MTky');
+
+      await dock.update({ appId: app.id, iconSource: DockIconSource.Favicon });
+      await settle();
+      expect(dock.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTY=',
+        iconSource: DockIconSource.Favicon,
+      });
+
+      runtime = new FakeDockRuntime();
+      const restarted: DockManager = createDock();
+      await restarted.start();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(pageOf(0).iconLinkReads).toBe(0);
+      expect(pageOf(0).session.fetchedIcons).toEqual([favicon]);
+      expect(restarted.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTY=',
+        iconSource: DockIconSource.Favicon,
+      });
+    });
+
+    it('goes back to the sharp icon at once when the app icon is chosen again', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      await dock.update({ appId: app.id, iconSource: DockIconSource.Favicon });
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,MTY=');
+
+      await dock.update({ appId: app.id, iconSource: DockIconSource.AppIcon });
+      await settle();
+      expect(dock.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTky',
+        iconSource: DockIconSource.AppIcon,
+      });
+    });
+
+    it('keeps the old icon after a switch until a page on the app’s own site shows', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      pageOf(0).report({ url: 'https://accounts.google.com/signin', faviconUrl: 'https://accounts.google.com/a.ico' });
+      await settle();
+
+      await dock.update({ appId: app.id, iconSource: DockIconSource.Favicon });
+      await settle();
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,MTky');
+
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,MTY=');
+    });
+
+    it('fetches the icon chosen while another was downloading', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      // Chosen before the sharp icon has come.
+      await dock.update({ appId: app.id, iconSource: DockIconSource.Favicon });
+      await settle();
+      expect(dock.state.apps[0]).toMatchObject({
+        iconUrl: 'data:image/png;base64,MTY=',
+        iconSource: DockIconSource.Favicon,
+      });
+    });
+
+    it('offers both of the site’s icons for the app’s settings, fetched once', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      const fetched: number = pageOf(0).session.fetchedIcons.length;
+
+      const options: DockIconOptions = await dock.iconOptions(app.id);
+      expect(options).toEqual({ appIcon: 'data:image/png;base64,MTky', favicon: 'data:image/png;base64,MTY=' });
+      const fetchedForOptions: number = pageOf(0).session.fetchedIcons.length - fetched;
+      expect(await dock.iconOptions(app.id)).toEqual(options);
+      expect(pageOf(0).session.fetchedIcons.length - fetched).toBe(fetchedForOptions);
+    });
+
+    it('offers no app icon when the site has nothing larger than its favicon', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      pageOf(0).iconLinks = {
+        url: 'https://web.whatsapp.com/',
+        links: [{ rel: 'icon', href: favicon, sizes: '16x16', type: '' }],
+      };
+      pageOf(0).session.icon = undefined;
+      pageOf(0).session.icons.set(favicon, 'data:image/png;base64,MTY=');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(await dock.iconOptions(app.id)).toEqual({ favicon: 'data:image/png;base64,MTY=' });
+    });
+
+    it('offers nothing while the app shows a page on another site', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).report({ url: 'https://accounts.google.com/signin', faviconUrl: 'https://accounts.google.com/a.ico' });
+      await settle();
+      expect(await dock.iconOptions(app.id)).toEqual({});
     });
   });
 

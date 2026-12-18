@@ -9,6 +9,7 @@ import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import type { DockState } from '@shared/dock/dock-state';
 import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
@@ -40,6 +41,8 @@ export class DockStore {
   private readonly loaded: WritableSignal<boolean> = signal<boolean>(false);
   private readonly lastShownId: WritableSignal<DockAppId | undefined> = signal<DockAppId | undefined>(undefined);
   private isStarted: boolean = false;
+  /** The icons each app's site offered when its settings last asked, so they show at once next time. */
+  private readonly iconOptionsByApp: Map<DockAppId, DockIconOptions> = new Map<DockAppId, DockIconOptions>();
 
   public constructor(
     private readonly bridge: OrbitBridge,
@@ -133,6 +136,26 @@ export class DockStore {
 
   public async run(appId: DockAppId, command: DockAppCommand): Promise<void> {
     this.current.set(await this.bridge.dock.runCommand({ appId, command }));
+  }
+
+  /**
+   * The icons an app's site offered when its settings last asked this window, if they have.
+   * @param appId The app.
+   * @returns Returns them, or `undefined` before they were first fetched.
+   */
+  public cachedIconOptions(appId: DockAppId): DockIconOptions | undefined {
+    return this.iconOptionsByApp.get(appId);
+  }
+
+  /**
+   * Fetches the icons an app's site offers now, for its settings, and keeps them for next time.
+   * @param appId The app.
+   * @returns Returns its sharp icon and its favicon, as far as the site offers them.
+   */
+  public async iconOptions(appId: DockAppId): Promise<DockIconOptions> {
+    const options: DockIconOptions = await this.bridge.dock.getIconOptions({ appId });
+    this.iconOptionsByApp.set(appId, options);
+    return options;
   }
 
   /** Shows an app's menu over the page; answers with what was chosen. */

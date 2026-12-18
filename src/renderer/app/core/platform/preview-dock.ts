@@ -5,6 +5,8 @@ import type { DockAppMenuCommand } from '@shared/dock/dock-app-menu-command';
 import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppRequestedListener } from '@shared/dock/dock-app-requested-listener';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
+import { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockPageBoundsRequest } from '@shared/dock/dock-page-bounds-request';
 import type { DockState } from '@shared/dock/dock-state';
 import type { DockStateListener } from '@shared/dock/dock-state-listener';
@@ -23,6 +25,8 @@ export class PreviewDock implements DockApi {
   public lastBounds: DockPageBoundsRequest | undefined = undefined;
   public readonly signedOut: Array<DockAppId> = [];
   public readonly commands: Array<string> = [];
+  /** Every app whose icon options were asked for, in order. */
+  public readonly iconOptionRequests: Array<DockAppId> = [];
   /** What the next app menu answers, as if the user chose it. */
   public menuAnswer: DockAppMenuCommand | undefined = undefined;
 
@@ -30,6 +34,7 @@ export class PreviewDock implements DockApi {
   private nextId: number = 1;
   private readonly stateListeners: Set<DockStateListener> = new Set<DockStateListener>();
   private readonly requestListeners: Set<DockAppRequestedListener> = new Set<DockAppRequestedListener>();
+  private readonly iconOptionsByApp: Map<DockAppId, DockIconOptions> = new Map<DockAppId, DockIconOptions>();
 
   public async getState(): Promise<DockState> {
     return Promise.resolve(this.state());
@@ -45,7 +50,7 @@ export class PreviewDock implements DockApi {
       name: request.name.trim(),
       homeUrl: request.homeUrl,
       iconUrl: request.iconUrl,
-      hasChosenIcon: false,
+      iconSource: DockIconSource.AppIcon,
       isMuted: false,
       userAgent: request.userAgent ?? DockUserAgent.Orbit,
       unreadCount: 0,
@@ -66,15 +71,14 @@ export class PreviewDock implements DockApi {
       if (app.id !== request.appId) {
         return app;
       }
-      const useSiteIcon: boolean = request.useSiteIcon === true && request.chosenIconUrl === undefined;
       return {
         ...app,
         name: request.name ?? app.name,
         homeUrl: request.homeUrl ?? app.homeUrl,
         isMuted: request.isMuted ?? app.isMuted,
         userAgent: request.userAgent ?? app.userAgent,
-        iconUrl: request.chosenIconUrl ?? (useSiteIcon ? undefined : app.iconUrl),
-        hasChosenIcon: request.chosenIconUrl !== undefined || (!useSiteIcon && app.hasChosenIcon),
+        iconSource: request.iconSource ?? app.iconSource,
+        iconUrl: this.iconUrlAfter(app, request),
       };
     });
     return Promise.resolve(this.changed());
@@ -111,6 +115,11 @@ export class PreviewDock implements DockApi {
     return Promise.resolve(this.menuAnswer);
   }
 
+  public async getIconOptions(request: DockAppRequest): Promise<DockIconOptions> {
+    this.iconOptionRequests.push(request.appId);
+    return Promise.resolve(this.iconOptionsByApp.get(request.appId) ?? {});
+  }
+
   public async setPageBounds(request: DockPageBoundsRequest): Promise<DockState> {
     this.lastBounds = request;
     return Promise.resolve(this.state());
@@ -138,11 +147,30 @@ export class PreviewDock implements DockApi {
     this.changed();
   }
 
+  /** Stands in for the icons an app's site offers, for tests and the preview. */
+  public setIconOptions(appId: DockAppId, options: DockIconOptions): void {
+    this.iconOptionsByApp.set(appId, options);
+  }
+
   /** Stands in for the main process asking the window to show an app. */
   public request(appId: DockAppId): void {
     for (const listener of this.requestListeners) {
       listener({ appId });
     }
+  }
+
+  // As the dock does: the chosen picture, or the site's icon of the kind chosen, as far as it's known.
+  private iconUrlAfter(app: DockAppState, request: UpdateDockAppRequest): string | undefined {
+    if (request.iconSource === undefined) {
+      return app.iconUrl;
+    }
+    if (request.iconSource === DockIconSource.Chosen) {
+      return request.chosenIconUrl ?? app.iconUrl;
+    }
+    const options: DockIconOptions = this.iconOptionsByApp.get(app.id) ?? {};
+    const siteIcon: string | undefined =
+      request.iconSource === DockIconSource.Favicon ? options.favicon : (options.appIcon ?? options.favicon);
+    return siteIcon ?? (app.iconSource === DockIconSource.Chosen ? undefined : app.iconUrl);
   }
 
   private state(): DockState {

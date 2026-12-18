@@ -4,6 +4,8 @@ import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import { DockAppCommand } from '@shared/dock/dock-app-command';
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
+import type { DockIconOptions } from '@shared/dock/dock-icon-options';
+import { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockPageBadge } from '@shared/dock/dock-page-badge';
 import type { DockPageNotification } from '@shared/dock/dock-page-notification';
 import type { DockState } from '@shared/dock/dock-state';
@@ -79,7 +81,7 @@ export class DockManager implements DockPageReports {
       name: request.name.trim(),
       homeUrl: request.homeUrl,
       iconUrl: request.iconUrl,
-      hasChosenIcon: false,
+      iconSource: DockIconSource.AppIcon,
       partition: `persist:dock-${id}`,
       isMuted: false,
       userAgent: request.userAgent ?? defaultDockUserAgent(request.homeUrl),
@@ -103,26 +105,53 @@ export class DockManager implements DockPageReports {
   public async update(request: UpdateDockAppRequest): Promise<DockState> {
     const entry: DockEntry = this.find(request.appId);
     const before: DockAppRecord = entry.record;
-    const useSiteIcon: boolean = request.useSiteIcon === true && request.chosenIconUrl === undefined;
+    const iconSource: DockIconSource = request.iconSource ?? before.iconSource;
+    const takesSiteIcon: boolean = request.iconSource !== undefined && iconSource !== DockIconSource.Chosen;
     const record: DockAppRecord = {
       ...before,
       name: request.name?.trim() ?? before.name,
       homeUrl: request.homeUrl ?? before.homeUrl,
       isMuted: request.isMuted ?? before.isMuted,
       userAgent: request.userAgent ?? before.userAgent,
-      iconUrl: request.chosenIconUrl ?? (useSiteIcon ? undefined : before.iconUrl),
-      hasChosenIcon: request.chosenIconUrl !== undefined || (!useSiteIcon && before.hasChosenIcon),
+      iconSource,
+      iconUrl: this.iconUrlAfter(before, iconSource, request.chosenIconUrl),
     };
     await this.save(entry, record);
     if (record.userAgent !== before.userAgent) {
       entry.session.setUserAgent(record.userAgent);
       entry.page.reload(false);
     }
-    if (useSiteIcon) {
+    if (takesSiteIcon) {
+      // Fetched now from the page as it is; should it be on another site, once a page on its own shows.
       entry.hasSiteIcon = false;
       this.refreshSiteIcon(entry, entry.pageState);
     }
     return this.changed();
+  }
+
+  /**
+   * The icons an app's site offers now, for its settings: its sharp icon (as {@link DockIconSource.AppIcon}
+   * would take) and its favicon, fetched as the dock fetches icons. Kept while the page shows the same
+   * favicon, so asking again is instant.
+   * @param appId The app.
+   * @returns Returns the icons; none while the page is not on the app's own site or shows no favicon.
+   */
+  public async iconOptions(appId: DockAppId): Promise<DockIconOptions> {
+    const entry: DockEntry = this.find(appId);
+    const faviconUrl: string | undefined = entry.pageState.faviconUrl;
+    if (faviconUrl === undefined || !isOnSite(entry.pageState.url, entry.record.homeUrl)) {
+      return {};
+    }
+    if (entry.iconOptions?.faviconUrl !== faviconUrl) {
+      entry.iconOptions = { faviconUrl, options: this.fetchIconOptions(entry, faviconUrl) };
+    }
+    const cached: Promise<DockIconOptions> = entry.iconOptions.options;
+    const options: DockIconOptions = await cached;
+    if (options.favicon === undefined && options.appIcon === undefined && entry.iconOptions.options === cached) {
+      // Nothing came, perhaps for a moment; asking again tries again.
+      entry.iconOptions = undefined;
+    }
+    return options;
   }
 
   public async move(request: MoveDockAppRequest): Promise<DockState> {
@@ -385,6 +414,7 @@ export class DockManager implements DockPageReports {
       bounds: undefined,
       isFetchingIcon: false,
       hasSiteIcon: false,
+      iconOptions: undefined,
     };
     page.observe(
       new DockPageObserver(
@@ -429,8 +459,9 @@ export class DockManager implements DockPageReports {
   // An app with no icon takes the first one any page offers. Once a page on the app's own site shows,
   // its icon replaces that, once each launch: so an icon caught from a sign-in page on another site,
   // or from the tab the app was docked from, doesn't stick, and a site's new icon is picked up.
+  // The user's choice decides which: the sharp icon, the favicon alone, or none for a chosen picture.
   private refreshSiteIcon(entry: DockEntry, state: PageViewState): void {
-    if (state.faviconUrl === undefined || entry.hasSiteIcon) {
+    if (state.faviconUrl === undefined || entry.hasSiteIcon || entry.record.iconSource === DockIconSource.Chosen) {
       return;
     }
     const isHomeSite: boolean = isOnSite(state.url, entry.record.homeUrl);
@@ -440,17 +471,20 @@ export class DockManager implements DockPageReports {
   }
 
   // Keeps the site's icon, so the dock shows it at once on the next launch and without the network.
-  // From a page on the app's own site, a sharper icon than the favicon is looked for first.
+  // From a page on the app's own site, unless the user wants the favicon, a sharper icon than the
+  // favicon is looked for first.
   private async cacheIcon(entry: DockEntry, url: string, isHomeSite: boolean): Promise<void> {
-    if (entry.isFetchingIcon || !this.takesSiteIcon(entry)) {
+    const source: DockIconSource = entry.record.iconSource;
+    if (entry.isFetchingIcon || source === DockIconSource.Chosen) {
       return;
     }
     entry.isFetchingIcon = true;
     try {
-      const choices: ReadonlyArray<string> = isHomeSite ? await this.iconChoices(entry, url) : [url];
-      const iconUrl: string | undefined = await this.fetchFirstIcon(entry, choices);
-      // The user may have chosen an icon, or removed the app, while it downloaded.
-      if (iconUrl !== undefined && this.entries.includes(entry) && this.takesSiteIcon(entry)) {
+      const choices: ReadonlyArray<string> =
+        isHomeSite && source === DockIconSource.AppIcon ? await this.iconChoices(entry, url) : [url];
+      const iconUrl: string | undefined = await this.fetchFirstIcon(entry, choices, source);
+      // The user may have chosen another icon, or removed the app, while it downloaded.
+      if (iconUrl !== undefined && this.wantsIconFrom(entry, source)) {
         entry.hasSiteIcon = isHomeSite;
         if (iconUrl !== entry.record.iconUrl) {
           await this.save(entry, { ...entry.record, iconUrl });
@@ -462,6 +496,28 @@ export class DockManager implements DockPageReports {
     } finally {
       entry.isFetchingIcon = false;
     }
+    // The user chose the site's other icon meanwhile: that one is fetched now.
+    if (this.entries.includes(entry) && entry.record.iconSource !== source) {
+      this.refreshSiteIcon(entry, entry.pageState);
+    }
+  }
+
+  // Both of the site's icons, each fetched as the dock would fetch it; the sharp one is left out
+  // when the site has nothing better than its favicon.
+  private async fetchIconOptions(entry: DockEntry, faviconUrl: string): Promise<DockIconOptions> {
+    const [choices, favicon]: [ReadonlyArray<string>, string | undefined] = await Promise.all([
+      this.iconChoices(entry, faviconUrl),
+      this.fetchFirstIcon(entry, [faviconUrl], undefined),
+    ]);
+    const appIcon: string | undefined = await this.fetchFirstIcon(
+      entry,
+      choices.filter((choice: string): boolean => choice !== faviconUrl),
+      undefined,
+    );
+    return {
+      ...(favicon === undefined ? {} : { favicon }),
+      ...(appIcon === undefined || appIcon === favicon ? {} : { appIcon }),
+    };
   }
 
   // The icons the page and its manifest name, best first, then the favicon. Should the page have
@@ -487,11 +543,15 @@ export class DockManager implements DockPageReports {
     }
   }
 
-  // The first of the icons that downloads as a picture. Gives up should the user choose an icon, or
-  // remove the app, meanwhile.
-  private async fetchFirstIcon(entry: DockEntry, urls: ReadonlyArray<string>): Promise<string | undefined> {
+  // The first of the icons that downloads as a picture. For the dock's own icon (a source given), gives
+  // up should the user choose another, or remove the app, meanwhile.
+  private async fetchFirstIcon(
+    entry: DockEntry,
+    urls: ReadonlyArray<string>,
+    source: DockIconSource | undefined,
+  ): Promise<string | undefined> {
     for (const url of urls) {
-      if (!this.entries.includes(entry) || !this.takesSiteIcon(entry)) {
+      if (!this.entries.includes(entry) || (source !== undefined && entry.record.iconSource !== source)) {
         return undefined;
       }
       try {
@@ -506,8 +566,21 @@ export class DockManager implements DockPageReports {
     return undefined;
   }
 
-  private takesSiteIcon(entry: DockEntry): boolean {
-    return !entry.record.hasChosenIcon;
+  // The icon an app shows until the source the user chose sends its own. A chosen picture isn't the
+  // site's, so it goes when the site's icon is asked for; the site's other icon stays until then.
+  private iconUrlAfter(
+    before: DockAppRecord,
+    iconSource: DockIconSource,
+    chosenIconUrl: string | undefined,
+  ): string | undefined {
+    if (iconSource === DockIconSource.Chosen) {
+      return chosenIconUrl ?? before.iconUrl;
+    }
+    return before.iconSource === DockIconSource.Chosen ? undefined : before.iconUrl;
+  }
+
+  private wantsIconFrom(entry: DockEntry, source: DockIconSource): boolean {
+    return this.entries.includes(entry) && entry.record.iconSource === source;
   }
 
   private async copySignIn(browser: CookieStore, entry: DockEntry): Promise<void> {
@@ -555,7 +628,7 @@ export class DockManager implements DockPageReports {
       name: entry.record.name,
       homeUrl: entry.record.homeUrl,
       iconUrl: entry.record.iconUrl,
-      hasChosenIcon: entry.record.hasChosenIcon,
+      iconSource: entry.record.iconSource,
       isMuted: entry.record.isMuted,
       userAgent: entry.record.userAgent,
       unreadCount: unread.count,

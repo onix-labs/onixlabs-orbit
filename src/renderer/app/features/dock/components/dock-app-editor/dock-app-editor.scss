@@ -11,15 +11,74 @@
 
 .editor__icon {
   display: flex;
-  align-items: center;
-  gap: var(--pebble-space-4);
-  margin-bottom: var(--pebble-space-4);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pebble-space-2);
+  margin: 0 0 var(--pebble-space-4);
+  padding: 0;
+  border: none;
+  min-width: 0;
 }
 
-.editor__icon-actions {
+.editor__legend {
+  @include pebble.field-label;
+
+  margin-bottom: var(--pebble-space-2);
+  padding: 0;
+}
+
+.editor__choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pebble-space-3);
+  width: 100%;
+}
+
+// A tile per icon; the chosen one lifts as the segmented control's chosen option does.
+.editor__choice {
+  @include pebble.tile(md);
+
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--pebble-space-2);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pebble-space-1);
+  padding: var(--pebble-space-3) var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--pebble-transition),
+    box-shadow var(--pebble-transition);
+}
+
+.editor__choice--selected {
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-button);
+
+  background: var(--pebble-button-surface);
+  color: var(--pebble-heading);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-md);
+}
+
+.editor__choice--unavailable {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.editor__radio {
+  @include pebble.visually-hidden-input;
+}
+
+.editor__choice-label {
+  margin-top: var(--pebble-space-1);
+  font-size: var(--pebble-text-sm);
+  font-weight: var(--pebble-weight-medium);
+}
+
+.editor__choice-note,
+.editor__hint {
+  @include pebble.field-hint;
 }
 
 .editor__choose {

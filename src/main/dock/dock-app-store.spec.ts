@@ -1,11 +1,15 @@
 import type { DockAppId } from '@shared/dock/dock-app-id';
+import { DockIconSource } from '@shared/dock/dock-icon-source';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { InProcessDatabase } from '../storage/in-process-database';
+import type { Migration } from '../storage/migration';
 import { orbitMigrations } from '../storage/migrations/orbit-migrations';
 import { Migrator } from '../storage/migrator';
+import type { SqliteRow } from '../storage/sqlite-row';
+import type { SqliteStatement } from '../storage/sqlite-statement';
 import type { DockAppRecord } from './dock-app-record';
 import { DockAppStore } from './dock-app-store';
 import { dockMigrations } from './dock-migrations';
@@ -25,12 +29,23 @@ function record(suffix: string, overrides: Partial<DockAppRecord> = {}): DockApp
     name: `App ${suffix}`,
     homeUrl: 'https://web.whatsapp.com/',
     iconUrl: undefined,
-    hasChosenIcon: false,
+    iconSource: DockIconSource.AppIcon,
     partition: `persist:dock-${id}`,
     isMuted: false,
     userAgent: DockUserAgent.Orbit,
     zoomFactor: 1,
     ...overrides,
+  };
+}
+
+/** A row as Orbit kept apps before it remembered where the icon comes from. */
+function oldRow(suffix: string, hasChosenIcon: number): SqliteStatement {
+  const id: DockAppId = appId(suffix);
+  return {
+    sql:
+      'INSERT INTO dock_apps (id, name, home_url, icon_url, has_chosen_icon, partition, position) ' +
+      "VALUES (?, 'App', 'https://web.whatsapp.com/', 'data:image/png;base64,AQID', ?, ?, ?)",
+    parameters: [id, hasChosenIcon, `persist:dock-${id}`, Number(suffix)],
   };
 }
 
@@ -46,11 +61,14 @@ describe('DockAppStore', (): void => {
 
   it('keeps apps in dock order across a restart', async (): Promise<void> => {
     await store.save(record('1'), 0);
-    await store.save(record('2', { isMuted: true, iconUrl: 'data:image/png;base64,AQID', hasChosenIcon: true }), 1);
+    await store.save(
+      record('2', { isMuted: true, iconUrl: 'data:image/png;base64,AQID', iconSource: DockIconSource.Chosen }),
+      1,
+    );
     const loaded: ReadonlyArray<DockAppRecord> = await new DockAppStore(database).list();
     expect(loaded).toEqual([
       record('1'),
-      record('2', { isMuted: true, iconUrl: 'data:image/png;base64,AQID', hasChosenIcon: true }),
+      record('2', { isMuted: true, iconUrl: 'data:image/png;base64,AQID', iconSource: DockIconSource.Chosen }),
     ]);
   });
 
@@ -74,6 +92,24 @@ describe('DockAppStore', (): void => {
     expect(loaded.map((app: DockAppRecord): string => app.name)).toEqual(['App 3', 'App 2']);
   });
 
+  it('keeps which of the site’s icons an app takes', async (): Promise<void> => {
+    await store.save(record('1', { iconSource: DockIconSource.Favicon }), 0);
+    expect((await store.list())[0]?.iconSource).toBe(DockIconSource.Favicon);
+  });
+
+  it('reads a chosen picture from has_chosen_icon, as an older Orbit keeps only that', async (): Promise<void> => {
+    await store.save(record('1', { iconSource: DockIconSource.Favicon }), 0);
+    await store.save(record('2', { iconSource: DockIconSource.Chosen }), 1);
+    await database.transaction([
+      { sql: "UPDATE dock_apps SET has_chosen_icon = 1 WHERE name = 'App 1'", parameters: [] },
+      { sql: "UPDATE dock_apps SET has_chosen_icon = 0 WHERE name = 'App 2'", parameters: [] },
+    ]);
+    expect((await store.list()).map((app: DockAppRecord): DockIconSource => app.iconSource)).toEqual([
+      DockIconSource.Chosen,
+      DockIconSource.AppIcon,
+    ]);
+  });
+
   it('skips a row that no longer passes its checks', async (): Promise<void> => {
     await store.save(record('1'), 0);
     await database.transaction([
@@ -83,5 +119,32 @@ describe('DockAppStore', (): void => {
       },
     ]);
     expect(await store.list()).toHaveLength(1);
+  });
+});
+
+describe('the dock migrations', (): void => {
+  const iconSources: number = 153;
+
+  it('give apps with a chosen picture the chosen source, and the rest the site’s app icon', async (): Promise<void> => {
+    const database: InProcessDatabase = new InProcessDatabase();
+    const before: ReadonlyArray<Migration> = dockMigrations.filter(
+      (migration: Migration): boolean => migration.version < iconSources,
+    );
+    await new Migrator(database, [...orbitMigrations, ...before]).migrate();
+    await database.transaction([oldRow('1', 0), oldRow('2', 1)]);
+
+    await new Migrator(database, [...orbitMigrations, ...dockMigrations]).migrate();
+
+    const loaded: ReadonlyArray<DockAppRecord> = await new DockAppStore(database).list();
+    expect(loaded.map((app: DockAppRecord): DockIconSource => app.iconSource)).toEqual([
+      DockIconSource.AppIcon,
+      DockIconSource.Chosen,
+    ]);
+    expect(loaded.every((app: DockAppRecord): boolean => app.iconUrl === 'data:image/png;base64,AQID')).toBe(true);
+    const rows: ReadonlyArray<SqliteRow> = await database.query(
+      'SELECT icon_source FROM dock_apps ORDER BY position',
+      [],
+    );
+    expect(rows.map((row: SqliteRow): unknown => row['icon_source'])).toEqual(['app-icon', 'chosen']);
   });
 });

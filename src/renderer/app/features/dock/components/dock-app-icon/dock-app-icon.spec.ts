@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
+import { DockIconSource } from '@shared/dock/dock-icon-source';
 import { describe, expect, it } from 'vitest';
 
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
@@ -17,7 +18,7 @@ function app(overrides: Partial<DockAppState>): DockAppState {
     name: 'WhatsApp',
     homeUrl: 'https://web.whatsapp.com/',
     iconUrl: undefined,
-    hasChosenIcon: false,
+    iconSource: DockIconSource.AppIcon,
     isMuted: false,
     userAgent: DockUserAgent.Orbit,
     unreadCount: 0,

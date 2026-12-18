@@ -529,7 +529,11 @@ chose one: `ElectronDockPage.readIconLinks` reads the page's icon, touch-icon an
 an isolated world of its own (1077, read only), the manifest's icons are fetched, and
 `chooseDockIcons` (`src/main/dock/icons/`) takes the smallest of at least 96 pixels, trying
 `/apple-touch-icon.png` when nothing that large is named, and the favicon last. Every address is
-`https:`, fetched without cookies, with time and size limits (icons 256 KB, manifests 128 KB). ⇧⌘M switches between browser mode and app mode. In app
+`https:`, fetched without cookies, with time and size limits (icons 256 KB, manifests 128 KB). The
+app's settings choose where the icon comes from (`iconSource`, dock migration 153: `app-icon`, the
+above; `favicon`, the favicon alone; `chosen`, the user's picture, never refreshed), showing the
+site's two side by side from `DockManager.iconOptions` (`dock:icon-options`, fetched the same way and
+kept while the favicon stays the same); a new choice is fetched at once from the page. ⇧⌘M switches between browser mode and app mode. In app
 mode the app is the title strip's only tab (claimed through `TitleStripSlot`, drawn with Pebble's
 `joined-tab` look as the browser's active tab is), carrying its Back, Forward, Reload, Home and
 settings buttons where a close button would be; its page sits on the raised tile under it. An app's
