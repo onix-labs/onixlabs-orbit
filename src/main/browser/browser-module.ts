@@ -736,9 +736,10 @@ export class BrowserModule extends FeatureModule {
     });
     new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
     new PrivatePageReading(new PrivateWindowsPageTarget(windows), reader).register(context.actions);
-    // A docked app's links open as tabs and bring the browser forward, for the user's own click.
+    // A docked app's links open as tabs and bring the browser forward, for the user's own click;
+    // a page already open in a tab asks first whether to switch to it.
     new LinkShowing({
-      show: async (url: string): Promise<void> => windows.openIncomingLink(url),
+      show: async (url: string): Promise<void> => windows.showLink(url),
     }).register(context.actions);
 
     // The browser owns the application menu; other parts add to it through `context.menu`, and it

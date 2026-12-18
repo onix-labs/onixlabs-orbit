@@ -42,6 +42,7 @@ import { writeFile } from 'node:fs/promises';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { TabState } from '@shared/browser/tab-state';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
+import { isSamePage } from './is-same-page';
 import { WindowRequests } from './window-requests';
 import type { PageToSave } from './actions/page-to-save';
 import type { SavedPage } from './actions/saved-page';
@@ -122,6 +123,32 @@ export class BrowserWindows extends BrowserCommands {
    */
   public async openIncomingLink(url: string): Promise<void> {
     (await this.ordinaryToOpenIn()).openIncomingLink(url);
+  }
+
+  /**
+   * Opens a link the user clicked in a docked app, as {@link openIncomingLink} does. When an ordinary
+   * window's tab already shows that page, the user is asked first whether to switch to it or open
+   * another tab; dismissing the question opens nothing.
+   * @param url The link, already checked.
+   */
+  public async showLink(url: string): Promise<void> {
+    const window: BrowserWindowController = await this.ordinaryToOpenIn();
+    const open: { readonly controller: BrowserWindowController; readonly tab: TabState } | undefined =
+      this.findOpenPage(url);
+    if (open === undefined) {
+      window.openIncomingLink(url);
+      return;
+    }
+    switch (await window.askToReopen(open.tab)) {
+      case 'switch':
+        open.controller.showTab(open.tab.id);
+        return;
+      case 'new':
+        window.openIncomingLink(url);
+        return;
+      case undefined:
+        return;
+    }
   }
 
   /**
@@ -648,6 +675,27 @@ export class BrowserWindows extends BrowserCommands {
       lock: state.lock,
       closedTabs: entry.controller.tabs.closedTabs,
     });
+  }
+
+  // An ordinary window's tab showing the page, the window used last first. Private windows' tabs
+  // are never offered.
+  private findOpenPage(
+    url: string,
+  ): { readonly controller: BrowserWindowController; readonly tab: TabState } | undefined {
+    const last: BrowserWindowController | undefined = this.lastUsedOrdinary();
+    const windows: ReadonlyArray<BrowserWindowController> = [
+      ...(last === undefined ? [] : [last]),
+      ...this.ordinary().filter((controller: BrowserWindowController): boolean => controller !== last),
+    ];
+    for (const controller of windows) {
+      const tab: TabState | undefined = controller.state.tabs.find((candidate: TabState): boolean =>
+        isSamePage(candidate.url, url),
+      );
+      if (tab !== undefined) {
+        return { controller, tab };
+      }
+    }
+    return undefined;
   }
 
   // The ordinary window used last, else an ordinary window that is open (whatever part it shows),

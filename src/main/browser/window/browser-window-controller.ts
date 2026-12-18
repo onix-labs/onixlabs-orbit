@@ -847,6 +847,38 @@ export class BrowserWindowController {
   }
 
   /**
+   * Asks, over this window's page, whether to go to a tab that already shows a page the user opened
+   * again (from a docked app), or to open it in another tab.
+   * @param tab The tab already showing it.
+   * @returns Returns "switch" or "new", or `undefined` when the question was dismissed.
+   */
+  public async askToReopen(tab: TabState): Promise<'switch' | 'new' | undefined> {
+    const address: string = tab.url.length > appLinkShown ? `${tab.url.slice(0, appLinkShown)}…` : tab.url;
+    const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
+      this.pageTop(),
+      PopupPlacement.BelowCenter,
+      {
+        title: 'This page is already open',
+        icon: 'world',
+        message: tab.title.trim() === '' || tab.title === tab.url ? address : `${tab.title}\n${address}`,
+        fields: [],
+        buttons: [
+          { id: 'new', label: 'Open in a New Tab', role: DialogButtonRole.Secondary },
+          { id: 'switch', label: 'Switch to the Tab', role: DialogButtonRole.Primary },
+        ],
+      },
+    );
+    switch (result?.buttonId) {
+      case 'switch':
+        return 'switch';
+      case 'new':
+        return 'new';
+      default:
+        return undefined;
+    }
+  }
+
+  /**
    * Opens a link another app handed Orbit as a new tab here, and brings the window to the front on
    * the browser.
    * @param url The link, already checked.

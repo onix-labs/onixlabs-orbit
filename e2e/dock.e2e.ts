@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { pressDialogButton } from './press-dialog-button';
 import { OrbitUi } from './orbit-ui';
 import { TestSite } from './test-site';
 import { chooseFromSidebarMenu } from './sidebar-menu';
@@ -110,6 +111,42 @@ test('opens a link a docked app opens in a new window as a tab, and shows the br
     await expect
       .poll(async (): Promise<ReadonlyArray<string>> => new OrbitUi(orbit).webAddresses())
       .toContain(`${site.url}shared`);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('asks before opening a docked app’s link that is already open in a tab', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  const shared: string = `${site.url}shared`;
+  const copies: () => Promise<number> = async (): Promise<number> =>
+    (await ui.webAddresses()).filter((address: string): boolean => address === shared).length;
+  const clickShared: () => Promise<void> = async (): Promise<void> => {
+    await orbit.window.getByTestId('dock-app-Test chat').click();
+    await expect(orbit.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+    await (await ui.webPage(site.url)).locator('#shared').click();
+  };
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    await clickShared();
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect.poll(copies).toBe(1);
+
+    // Open again: switching goes to the tab already showing it, and opens nothing more.
+    await clickShared();
+    await expect((await ui.interactivePopup()).getByText('This page is already open')).toBeVisible();
+    await pressDialogButton(await ui.interactivePopup(), 'switch');
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect.poll(copies).toBe(1);
+
+    // And again: a new tab when asked for one.
+    await clickShared();
+    await pressDialogButton(await ui.interactivePopup(), 'new');
+    await expect(orbit.window).toHaveURL(/\/browser$/);
+    await expect.poll(copies).toBe(2);
   } finally {
     await orbit.dispose();
     await site.stop();
