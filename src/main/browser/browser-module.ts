@@ -54,6 +54,7 @@ import {
 } from './location/location-provider';
 import { type ClientCertificate, ClientCertificateChooser } from './certificates/client-certificate-chooser';
 import { listTopSitesContract, type TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
+import { onePagePerSite } from './history/one-page-per-site';
 import type { VisitedPage } from './history/visited-page';
 import { type PageHistoryButton, pageHistoryButtonContract } from '@shared/ipc/contracts/page-history-button-contract';
 import type { PageArticle } from '@shared/web/page-article';
@@ -671,15 +672,16 @@ export class BrowserModule extends FeatureModule {
           });
       },
     );
-    // The new tab page's most visited pages: none in a private window. Their icons are fetched for
-    // any site whose icon isn't kept yet, as bookmarks' are, so each tile can show one.
+    // The new tab page's most visited sites, one page each: none in a private window. Many pages are
+    // read, as one site can fill the top of the list. Their icons are fetched for any site whose icon
+    // isn't kept yet, as bookmarks' are, so each tile can show one.
     context.ipc.handle(
       listTopSitesContract,
       async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TopSite>> => {
         if (windows.forSender(sender.senderId).isPrivate) {
           return [];
         }
-        const pages: ReadonlyArray<VisitedPage> = await history.mostVisited('', 8);
+        const pages: ReadonlyArray<VisitedPage> = onePagePerSite(await history.mostVisited('', 200), 8);
         siteIcons.fillFor(pages.map((page: VisitedPage): string => page.url));
         return pages.map((page: VisitedPage): TopSite => ({ url: page.url, title: page.title }));
       },
