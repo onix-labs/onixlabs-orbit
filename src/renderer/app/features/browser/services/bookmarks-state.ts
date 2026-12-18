@@ -8,14 +8,7 @@ import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import { OrbitBridge } from '../../../core/platform/orbit-bridge';
 
 const emptyBookmarks: Bookmarks = {
-  bar: { id: BookmarkFolderId.Bar, kind: BookmarkKind.Folder, title: 'Bookmarks Bar', url: undefined, children: [] },
-  other: {
-    id: BookmarkFolderId.Other,
-    kind: BookmarkKind.Folder,
-    title: 'Other Bookmarks',
-    url: undefined,
-    children: [],
-  },
+  root: { id: BookmarkFolderId.Root, kind: BookmarkKind.Folder, title: 'Bookmarks', url: undefined, children: [] },
 };
 
 function toIconMap(icons: ReadonlyArray<SiteIcon>): ReadonlyMap<string, string> {

@@ -46,6 +46,7 @@ export class ImportOffer implements OnInit {
       });
       this.result.set(
         `Imported ${plural(done.bookmarks, 'bookmark')} and ${plural(done.visits, 'visit')} from ${profile.browser}.` +
+          (done.note === undefined ? '' : ` ${done.note}`) +
           (done.problem === undefined ? '' : ` ${done.problem}`),
       );
       await this.markOffered();

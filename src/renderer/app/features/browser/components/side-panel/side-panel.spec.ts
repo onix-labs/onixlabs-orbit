@@ -8,6 +8,8 @@ import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
+import type { BookmarkAction } from '../bookmark-tree/bookmark-action';
+import { BookmarkActionKind } from '../bookmark-tree/bookmark-action-kind';
 import { SidePanel } from './side-panel';
 
 describe('SidePanel', (): void => {
@@ -57,16 +59,24 @@ describe('SidePanel', (): void => {
     ]);
     fixture.componentRef.setInput('activeTabId', id);
     fixture.componentRef.setInput('bookmarks', {
-      bar: {
-        id: 'bar',
+      root: {
+        id: 'root',
         kind: BookmarkKind.Folder,
-        title: 'Bookmarks Bar',
+        title: 'Bookmarks',
         url: undefined,
         children: [
           { id: 'gh', kind: BookmarkKind.Bookmark, title: 'GitHub', url: 'https://github.com/', children: [] },
+          {
+            id: 'work',
+            kind: BookmarkKind.Folder,
+            title: 'Work',
+            url: undefined,
+            children: [
+              { id: 'mail', kind: BookmarkKind.Bookmark, title: 'Mail', url: 'https://mail.example/', children: [] },
+            ],
+          },
         ],
       },
-      other: { id: 'other', kind: BookmarkKind.Folder, title: 'Other Bookmarks', url: undefined, children: [] },
     });
     await fixture.whenStable();
   });
@@ -118,10 +128,35 @@ describe('SidePanel', (): void => {
     expect(anchors).toHaveLength(1);
   });
 
-  it('keeps folders open through a search', async (): Promise<void> => {
-    queryByTestId(fixture, 'tree-bar')?.click();
-    await fixture.whenStable();
+  it('shows the list itself, with no folder round it', (): void => {
+    expect(queryByTestId(fixture, 'tree-root')).toBeUndefined();
     expect(queryByTestId(fixture, 'tree-gh')).not.toBeUndefined();
+    expect(queryByTestId(fixture, 'tree-work')).not.toBeUndefined();
+  });
+
+  it('names a new folder at the top of the list', async (): Promise<void> => {
+    const actions: Array<BookmarkAction> = [];
+    fixture.componentInstance.bookmarkAction.subscribe((action: BookmarkAction): void => {
+      actions.push(action);
+    });
+    queryByTestId(fixture, 'side-panel-new-folder')?.click();
+    await fixture.whenStable();
+    const field: HTMLElement | undefined = queryByTestId(fixture, 'side-panel-new-folder-name');
+    if (!(field instanceof HTMLInputElement)) {
+      throw new Error('No folder name field.');
+    }
+    field.value = 'Reading';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(actions).toEqual([{ kind: BookmarkActionKind.AddFolder, parentId: 'root', title: 'Reading' }]);
+    expect(queryByTestId(fixture, 'side-panel-new-folder-name')).toBeUndefined();
+  });
+
+  it('keeps folders open through a search', async (): Promise<void> => {
+    queryByTestId(fixture, 'tree-work')?.click();
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'tree-mail')).not.toBeUndefined();
     const search: HTMLElement | undefined = queryByTestId(fixture, 'side-panel-search');
     if (!(search instanceof HTMLInputElement)) {
       throw new Error('No search field.');
@@ -131,6 +166,6 @@ describe('SidePanel', (): void => {
     await fixture.whenStable();
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await fixture.whenStable();
-    expect(queryByTestId(fixture, 'tree-gh')).not.toBeUndefined();
+    expect(queryByTestId(fixture, 'tree-mail')).not.toBeUndefined();
   });
 });

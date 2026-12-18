@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "sidebar": {
+    "containers": [
+      {
+        "global": {}
+      },
+      {
+        "topAppsContainerIDs": [
+          {
+            "default": true
+          },
+          "fav"
+        ],
+        "items": [
+          "fav",
+          {
+            "id": "fav",
+            "parentID": null,
+            "childrenIds": ["fav-mail"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "topApps": {
+                    "_0": {
+                      "default": true
+                    }
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "fav-mail",
+          {
+            "id": "fav-mail",
+            "parentID": "fav",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://mail.example/",
+                "savedTitle": "Inbox (3)",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "home-pinned",
+          {
+            "id": "home-pinned",
+            "parentID": null,
+            "childrenIds": ["wiki", "reading", "untitled"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "home"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "wiki",
+          {
+            "id": "wiki",
+            "parentID": "home-pinned",
+            "childrenIds": [],
+            "title": "Team wiki",
+            "data": {
+              "tab": {
+                "savedURL": "https://wiki.example/",
+                "savedTitle": "Wiki - Home",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "reading",
+          {
+            "id": "reading",
+            "parentID": "home-pinned",
+            "childrenIds": ["story", "deep", "bookmarklet"],
+            "title": "Reading",
+            "data": {
+              "list": {}
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "story",
+          {
+            "id": "story",
+            "parentID": "reading",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://news.example/story",
+                "savedTitle": "A story",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "deep",
+          {
+            "id": "deep",
+            "parentID": "reading",
+            "childrenIds": ["deep-page"],
+            "title": "Deep",
+            "data": {
+              "list": {}
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "deep-page",
+          {
+            "id": "deep-page",
+            "parentID": "deep",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://deep.example/",
+                "savedTitle": "Deep page",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "bookmarklet",
+          {
+            "id": "bookmarklet",
+            "parentID": "reading",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "javascript:alert(1)",
+                "savedTitle": "Run me",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "untitled",
+          {
+            "id": "untitled",
+            "parentID": "home-pinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://untitled.example/path",
+                "savedTitle": "",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "home-unpinned",
+          {
+            "id": "home-unpinned",
+            "parentID": null,
+            "childrenIds": ["today"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "home"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "today",
+          {
+            "id": "today",
+            "parentID": "home-unpinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://today.example/",
+                "savedTitle": "Today only",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          }
+        ],
+        "spaces": [
+          "home",
+          {
+            "id": "home",
+            "title": "Home",
+            "containerIDs": ["pinned", "home-pinned", "unpinned", "home-unpinned"],
+            "newContainerIDs": [
+              {
+                "pinned": {}
+              },
+              "home-pinned",
+              {
+                "unpinned": {
+                  "_0": {
+                    "shared": {}
+                  }
+                }
+              },
+              "home-unpinned"
+            ],
+            "profile": {
+              "default": true
+            },
+            "customInfo": {
+              "iconType": {
+                "emoji_v2": "*"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

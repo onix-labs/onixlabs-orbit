@@ -6,4 +6,4 @@ import type { Bookmarks } from './bookmarks';
 /**
  * Checks {@link Bookmarks}.
  */
-export const bookmarksSchema: ZodType<Bookmarks> = z.object({ bar: bookmarkNodeSchema, other: bookmarkNodeSchema });
+export const bookmarksSchema: ZodType<Bookmarks> = z.object({ root: bookmarkNodeSchema });

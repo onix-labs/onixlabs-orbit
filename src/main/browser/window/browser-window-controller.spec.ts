@@ -900,11 +900,11 @@ describe('BrowserWindowController', (): void => {
 
   it('bookmarks the page, then files it in the folder chosen', async (): Promise<void> => {
     tabs.navigate(active(), 'https://a.example/');
-    await bookmarks.addFolder({ parentId: BookmarkFolderId.Bar, title: 'Work' });
-    const folder: string | undefined = bookmarks.bookmarks.bar.children[0]?.id;
+    await bookmarks.addFolder({ parentId: BookmarkFolderId.Root, title: 'Work' });
+    const folder: string | undefined = bookmarks.bookmarks.root.children[0]?.id;
     popups.dialogAnswer = { buttonId: 'done', values: { title: 'A page', folder: folder ?? '' } };
     await controller.editBookmark(active(), { x: 0, y: 0, width: 10, height: 10 });
-    expect(bookmarks.bookmarks.bar.children[0]?.children[0]).toMatchObject({
+    expect(bookmarks.bookmarks.root.children[0]?.children[0]).toMatchObject({
       title: 'A page',
       url: 'https://a.example/',
     });
@@ -914,7 +914,7 @@ describe('BrowserWindowController', (): void => {
     tabs.navigate(active(), 'https://a.example/');
     popups.dialogAnswer = { buttonId: 'remove', values: {} };
     await controller.editBookmark(active(), { x: 0, y: 0, width: 10, height: 10 });
-    expect(bookmarks.bookmarks.bar.children).toEqual([]);
+    expect(bookmarks.bookmarks.root.children).toEqual([]);
   });
 
   it('clears the browsing data chosen', async (): Promise<void> => {

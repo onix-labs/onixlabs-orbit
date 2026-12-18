@@ -55,7 +55,7 @@ describe('NeoImporter', (): void => {
   it('brings Neo’s bookmarks into a folder of their own, web addresses only', async (): Promise<void> => {
     const result: NeoImportResult = await importer(fixtures).import({ chooseFolder: false });
     expect(result).toMatchObject({ status: NeoImportStatus.Imported, folder: fixtures, bookmarks: 2 });
-    const folder: BookmarkNode | undefined = bookmarks.bookmarks.other.children.at(-1);
+    const folder: BookmarkNode | undefined = bookmarks.bookmarks.root.children.at(-1);
     expect(folder?.title).toBe('Imported from Neo');
     expect(folder?.children.map((node: BookmarkNode): string => node.title)).toEqual(['ONIXLabs', 'Reading']);
     expect(folder?.children[1]?.children.map((node: BookmarkNode): string | undefined => node.url)).toEqual([
@@ -69,7 +69,7 @@ describe('NeoImporter', (): void => {
     const second: NeoImportResult = await importer(fixtures).import({ chooseFolder: false });
     expect(second).toMatchObject({ bookmarks: 0, skippedBookmarks: 2, visits: 0, skippedVisits: 2 });
     // No second folder for nothing.
-    expect(bookmarks.bookmarks.other.children).toHaveLength(1);
+    expect(bookmarks.bookmarks.root.children).toHaveLength(1);
     const entries: ReadonlyArray<HistoryEntry> = await history.search({ text: '', limit: 10 });
     expect(entries.map((entry: HistoryEntry): string => entry.url).sort()).toEqual([
       'https://example.com/',

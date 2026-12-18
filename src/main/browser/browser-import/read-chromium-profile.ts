@@ -16,16 +16,19 @@ const mostBookmarkBytes: number = 50 * 1024 * 1024;
 const longestTitle: number = 1000;
 const longestUrl: number = 8192;
 
-/** Chromium's roots, and the folder each becomes. */
-const roots: ReadonlyArray<readonly [string, string]> = [
-  ['bookmark_bar', 'Bookmarks Bar'],
-  ['other', 'Other Bookmarks'],
+/**
+ * Chromium's roots, in order, and the folder each becomes: none for the bar and the other bookmarks,
+ * whose contents go to the top (Orbit's bookmarks are one list), and its own folder for the phone's.
+ */
+const roots: ReadonlyArray<readonly [string, string | undefined]> = [
+  ['bookmark_bar', undefined],
+  ['other', undefined],
   ['synced', 'Mobile Bookmarks'],
 ];
 
 /**
- * Reads a Chrome-family profile's `Bookmarks` file: its bar, other and mobile bookmarks, each a
- * folder. Anything that isn't a web address, or is too long or too deep, is left out.
+ * Reads a Chrome-family profile's `Bookmarks` file: what is on its bar, then its other bookmarks,
+ * at the top, then its mobile bookmarks in a folder. Anything that isn't a web address, or is too long or too deep, is left out.
  * @param path The `Bookmarks` file.
  * @throws {Error} When it isn't a bookmarks file Orbit can read.
  */
@@ -36,9 +39,12 @@ export async function readChromiumBookmarks(path: string): Promise<ReadonlyArray
   const file: unknown = JSON.parse(await readFile(path, 'utf8'));
   const rootNodes: unknown = field(file, 'roots');
   const budget: { count: number } = { count: 0 };
-  return roots.flatMap(([key, title]: readonly [string, string]): Array<ImportedBookmark> => {
+  return roots.flatMap(([key, title]: readonly [string, string | undefined]): Array<ImportedBookmark> => {
     const children: ReadonlyArray<ImportedBookmark> = nodesOf(field(field(rootNodes, key), 'children'), 0, budget);
-    return children.length === 0 ? [] : [{ title, url: undefined, children }];
+    if (title === undefined || children.length === 0) {
+      return [...children];
+    }
+    return [{ title, url: undefined, children }];
   });
 }
 

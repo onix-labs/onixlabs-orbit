@@ -1,0 +1,547 @@
+{
+  "version": 1,
+  "sidebar": {
+    "containers": [
+      {
+        "global": {}
+      },
+      {
+        "topAppsContainerIDs": [
+          {
+            "default": true
+          },
+          "fav",
+          {
+            "custom": {
+              "_0": {
+                "directoryBasename": "Profile 1",
+                "machineID": "MADE-UP"
+              }
+            }
+          },
+          "other-fav"
+        ],
+        "items": [
+          "fav",
+          {
+            "id": "fav",
+            "parentID": null,
+            "childrenIds": ["fav-mail", "fav-calendar"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "topApps": {
+                    "_0": {
+                      "default": true
+                    }
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "fav-mail",
+          {
+            "id": "fav-mail",
+            "parentID": "fav",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://mail.example/",
+                "savedTitle": "Inbox",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "fav-calendar",
+          {
+            "id": "fav-calendar",
+            "parentID": "fav",
+            "childrenIds": [],
+            "title": "Diary",
+            "data": {
+              "tab": {
+                "savedURL": "https://calendar.example/",
+                "savedTitle": "Calendar",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "other-fav",
+          {
+            "id": "other-fav",
+            "parentID": null,
+            "childrenIds": ["other-fav-tab"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "topApps": {
+                    "_0": {
+                      "custom": {
+                        "_0": {
+                          "directoryBasename": "Profile 1",
+                          "machineID": "MADE-UP"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "other-fav-tab",
+          {
+            "id": "other-fav-tab",
+            "parentID": "other-fav",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://elsewhere.example/",
+                "savedTitle": "Another profile",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "work-pinned",
+          {
+            "id": "work-pinned",
+            "parentID": null,
+            "childrenIds": ["tracker", "specs"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "work"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "tracker",
+          {
+            "id": "tracker",
+            "parentID": "work-pinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://tracker.example/board",
+                "savedTitle": "Board",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "specs",
+          {
+            "id": "specs",
+            "parentID": "work-pinned",
+            "childrenIds": ["spec"],
+            "title": "Specs",
+            "data": {
+              "list": {}
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "spec",
+          {
+            "id": "spec",
+            "parentID": "specs",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://specs.example/one",
+                "savedTitle": "Spec one",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "work-unpinned",
+          {
+            "id": "work-unpinned",
+            "parentID": null,
+            "childrenIds": ["today-1", "today-2"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "work"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "today-1",
+          {
+            "id": "today-1",
+            "parentID": "work-unpinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://today.example/1",
+                "savedTitle": "Today 1",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "today-2",
+          {
+            "id": "today-2",
+            "parentID": "work-unpinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://today.example/2",
+                "savedTitle": "Today 2",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "play-pinned",
+          {
+            "id": "play-pinned",
+            "parentID": null,
+            "childrenIds": ["recipes", "mail-again"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "play"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "recipes",
+          {
+            "id": "recipes",
+            "parentID": "play-pinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://recipes.example/",
+                "savedTitle": null,
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "mail-again",
+          {
+            "id": "mail-again",
+            "parentID": "play-pinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://mail.example/",
+                "savedTitle": "Inbox again",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "play-unpinned",
+          {
+            "id": "play-unpinned",
+            "parentID": null,
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "play"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "empty-pinned",
+          {
+            "id": "empty-pinned",
+            "parentID": null,
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "empty"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "empty-unpinned",
+          {
+            "id": "empty-unpinned",
+            "parentID": null,
+            "childrenIds": ["today-3"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "empty"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "today-3",
+          {
+            "id": "today-3",
+            "parentID": "empty-unpinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://today.example/3",
+                "savedTitle": "Today 3",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "p1-pinned",
+          {
+            "id": "p1-pinned",
+            "parentID": null,
+            "childrenIds": ["p1-tab"],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "p1"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "p1-tab",
+          {
+            "id": "p1-tab",
+            "parentID": "p1-pinned",
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "tab": {
+                "savedURL": "https://profile-one.example/",
+                "savedTitle": "Profile one",
+                "timeLastActiveAt": 786000000.5
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          },
+          "p1-unpinned",
+          {
+            "id": "p1-unpinned",
+            "parentID": null,
+            "childrenIds": [],
+            "title": null,
+            "data": {
+              "itemContainer": {
+                "containerType": {
+                  "spaceItems": {
+                    "_0": "p1"
+                  }
+                }
+              }
+            },
+            "createdAt": 786000000.5,
+            "isUnread": false,
+            "originatingDevice": "MADE-UP-DEVICE"
+          }
+        ],
+        "spaces": [
+          "work",
+          {
+            "id": "work",
+            "title": "Work",
+            "containerIDs": ["pinned", "work-pinned", "unpinned", "work-unpinned"],
+            "newContainerIDs": [
+              {
+                "pinned": {}
+              },
+              "work-pinned",
+              {
+                "unpinned": {
+                  "_0": {
+                    "shared": {}
+                  }
+                }
+              },
+              "work-unpinned"
+            ],
+            "profile": {
+              "default": true
+            },
+            "customInfo": {
+              "iconType": {
+                "emoji_v2": "*"
+              }
+            }
+          },
+          "play",
+          {
+            "id": "play",
+            "title": "Play",
+            "containerIDs": ["pinned", "play-pinned", "unpinned", "play-unpinned"],
+            "newContainerIDs": [
+              {
+                "pinned": {}
+              },
+              "play-pinned",
+              {
+                "unpinned": {
+                  "_0": {
+                    "shared": {}
+                  }
+                }
+              },
+              "play-unpinned"
+            ],
+            "profile": {
+              "default": true
+            },
+            "customInfo": {
+              "iconType": {
+                "emoji_v2": "*"
+              }
+            }
+          },
+          "empty",
+          {
+            "id": "empty",
+            "title": "Empty",
+            "containerIDs": ["pinned", "empty-pinned", "unpinned", "empty-unpinned"],
+            "newContainerIDs": [
+              {
+                "pinned": {}
+              },
+              "empty-pinned",
+              {
+                "unpinned": {
+                  "_0": {
+                    "shared": {}
+                  }
+                }
+              },
+              "empty-unpinned"
+            ],
+            "profile": {
+              "default": true
+            },
+            "customInfo": {
+              "iconType": {
+                "emoji_v2": "*"
+              }
+            }
+          },
+          "p1",
+          {
+            "id": "p1",
+            "title": "Elsewhere",
+            "containerIDs": ["pinned", "p1-pinned", "unpinned", "p1-unpinned"],
+            "newContainerIDs": [
+              {
+                "pinned": {}
+              },
+              "p1-pinned",
+              {
+                "unpinned": {
+                  "_0": {
+                    "shared": {}
+                  }
+                }
+              },
+              "p1-unpinned"
+            ],
+            "profile": {
+              "custom": {
+                "_0": {
+                  "directoryBasename": "Profile 1",
+                  "machineID": "MADE-UP"
+                }
+              }
+            },
+            "customInfo": {
+              "iconType": {
+                "emoji_v2": "*"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

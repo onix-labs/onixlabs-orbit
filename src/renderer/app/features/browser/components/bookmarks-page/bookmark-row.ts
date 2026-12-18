@@ -6,5 +6,6 @@ import type { BookmarkNode } from '@shared/browser/bookmark-node';
 export interface BookmarkRow {
   readonly node: BookmarkNode;
   readonly depth: number;
-  readonly parentId: string | undefined;
+  /** The folder it is in; the root's id for the rows at the top. */
+  readonly parentId: string;
 }

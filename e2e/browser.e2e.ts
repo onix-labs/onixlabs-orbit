@@ -108,9 +108,9 @@ test('bookmarks a page with the star and lists it in the side panel', async (): 
     await expect(orbit.window.getByTestId('bookmark-star')).toHaveAttribute('aria-pressed', 'true');
     await orbit.window.getByTestId('side-panel-toggle').click();
     const panel: Locator = orbit.window.getByTestId('side-panel');
-    await panel.getByText('Bookmarks Bar').click();
-    // The two folders, and the new bookmark inside the first.
-    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(3);
+    // The bookmarks are one list, with no folder round them: the new bookmark is all there is.
+    await expect(panel.getByText('Bookmarks Bar')).toHaveCount(0);
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(1);
   } finally {
     await orbit.dispose();
   }
@@ -123,10 +123,9 @@ test('bookmarks the page from the side panel, then renames, finds and deletes it
     const panel: Locator = orbit.window.getByTestId('side-panel');
     await panel.getByTestId('side-panel-add-bookmark').click();
     await pressDialogButton(await interactivePopup(orbit), 'done');
-    await panel.getByText('Bookmarks Bar').click();
-    // The bookmark sits inside the bookmarks bar, between the two folders.
-    const added: Locator = panel.locator('[data-testid^="tree-"]').nth(1);
-    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(3);
+    // The bookmark sits at the top of the list, with no folder round it.
+    const added: Locator = panel.locator('[data-testid^="tree-"]').first();
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(1);
 
     await added.click({ button: 'right' });
     await chooseMenuItem(await interactivePopup(orbit), 'edit');
@@ -142,7 +141,8 @@ test('bookmarks the page from the side panel, then renames, finds and deletes it
     await panel.getByText('Reading list').click({ button: 'right' });
     await chooseMenuItem(await interactivePopup(orbit), 'delete');
     await expect(panel.getByText('Reading list')).toHaveCount(0);
-    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(2);
+    await expect(panel.locator('[data-testid^="tree-"]')).toHaveCount(0);
+    await expect(panel.getByTestId('side-panel-no-bookmarks')).toBeVisible();
   } finally {
     await orbit.dispose();
   }
@@ -312,7 +312,6 @@ test('bookmarks a page with the star, in the side panel and the bookmarks page',
     // A bookmark in the side panel opens its page.
     await orbit.window.getByTestId('side-panel-toggle').click();
     const panel: Locator = orbit.window.getByTestId('side-panel');
-    await panel.getByText('Bookmarks Bar').click();
     // The tab list also shows a "Page A"; this is the bookmark's entry.
     await panel.locator('[data-testid^="tree-"]').filter({ hasText: 'Page A' }).click();
     await expect(orbit.window.getByTestId('address')).toHaveValue(site.url('/a'));

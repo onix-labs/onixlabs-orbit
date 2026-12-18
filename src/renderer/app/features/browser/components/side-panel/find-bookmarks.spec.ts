@@ -12,10 +12,10 @@ function bookmark(id: string, title: string, url: string): BookmarkNode {
 
 describe('findBookmarks', (): void => {
   const bookmarks: Bookmarks = {
-    bar: {
-      id: BookmarkFolderId.Bar,
+    root: {
+      id: BookmarkFolderId.Root,
       kind: BookmarkKind.Folder,
-      title: 'Bookmarks Bar',
+      title: 'Bookmarks',
       url: undefined,
       children: [
         {
@@ -25,14 +25,8 @@ describe('findBookmarks', (): void => {
           url: undefined,
           children: [bookmark('gh', 'GitHub', 'https://github.com/')],
         },
+        bookmark('news', 'BBC News', 'https://www.bbc.co.uk/news'),
       ],
-    },
-    other: {
-      id: BookmarkFolderId.Other,
-      kind: BookmarkKind.Folder,
-      title: 'Other Bookmarks',
-      url: undefined,
-      children: [bookmark('news', 'BBC News', 'https://www.bbc.co.uk/news')],
     },
   };
 

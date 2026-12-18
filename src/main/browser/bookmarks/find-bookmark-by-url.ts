@@ -21,5 +21,5 @@ export function findBookmarkByUrl(bookmarks: Bookmarks, url: string): BookmarkNo
     }
     return undefined;
   };
-  return search(bookmarks.bar) ?? search(bookmarks.other);
+  return search(bookmarks.root);
 }

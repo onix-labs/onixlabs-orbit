@@ -149,7 +149,7 @@ describe('BrowserActions', (): void => {
 
   it('bookmarks a page', async (): Promise<void> => {
     await action('browser.add-bookmark').invoke({ url: 'https://c.example/', title: 'C' });
-    expect(bookmarks.bookmarks.bar.children[0]).toMatchObject({ title: 'C', url: 'https://c.example/' });
+    expect(bookmarks.bookmarks.root.children[0]).toMatchObject({ title: 'C', url: 'https://c.example/' });
   });
 
   it('closes a tab by its id', async (): Promise<void> => {
