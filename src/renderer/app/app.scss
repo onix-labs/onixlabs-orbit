@@ -1,9 +1,9 @@
 @use 'pebble/mixins' as pebble;
 
 :host {
-  // As wide as the macOS window buttons above it. The browser's tab strip lines its first tab up
-  // with the browser tile, so it reads this too.
-  --orbit-side-strip-width: 5rem;
+  // Just clear of the macOS window buttons above it (they end about 70px in): 56px tiles round 24px
+  // icons. The browser's tab strip lines its first tab up with the browser tile, so it reads this too.
+  --orbit-side-strip-width: 4.5rem;
   // The gap between tiles, and between the tiles and the window's edge. Pages with several tiles use
   // it, and so does Pebble's split pane.
   --orbit-tile-gap: var(--pebble-space-2);
