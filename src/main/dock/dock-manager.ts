@@ -24,6 +24,11 @@ import { DockPageObserver } from './dock-page-observer';
 import type { DockPageReports } from './dock-page-reports';
 import type { DockServices } from './dock-services';
 import type { DockSession } from './dock-session';
+import { chooseDockIcons } from './icons/choose-dock-icons';
+import type { DeclaredIcons } from './icons/declared-icons';
+import type { IconCandidate } from './icons/icon-candidate';
+import { parsePageIcons } from './icons/parse-page-icons';
+import { readManifestIcons } from './icons/read-manifest-icons';
 import { isOnSite } from './is-on-site';
 import { parseTitleCount } from './parse-title-count';
 import { summariseUnread } from './summarise-unread';
@@ -435,13 +440,15 @@ export class DockManager implements DockPageReports {
   }
 
   // Keeps the site's icon, so the dock shows it at once on the next launch and without the network.
+  // From a page on the app's own site, a sharper icon than the favicon is looked for first.
   private async cacheIcon(entry: DockEntry, url: string, isHomeSite: boolean): Promise<void> {
     if (entry.isFetchingIcon || !this.takesSiteIcon(entry)) {
       return;
     }
     entry.isFetchingIcon = true;
     try {
-      const iconUrl: string | undefined = await entry.session.fetchIcon(url);
+      const choices: ReadonlyArray<string> = isHomeSite ? await this.iconChoices(entry, url) : [url];
+      const iconUrl: string | undefined = await this.fetchFirstIcon(entry, choices);
       // The user may have chosen an icon, or removed the app, while it downloaded.
       if (iconUrl !== undefined && this.entries.includes(entry) && this.takesSiteIcon(entry)) {
         entry.hasSiteIcon = isHomeSite;
@@ -455,6 +462,48 @@ export class DockManager implements DockPageReports {
     } finally {
       entry.isFetchingIcon = false;
     }
+  }
+
+  // The icons the page and its manifest name, best first, then the favicon. Should the page have
+  // left the app's site, or not answer, only the favicon.
+  private async iconChoices(entry: DockEntry, faviconUrl: string): Promise<ReadonlyArray<string>> {
+    try {
+      const declared: DeclaredIcons | undefined = parsePageIcons(await entry.page.readIconLinks());
+      if (declared === undefined || !isOnSite(declared.pageUrl, entry.record.homeUrl)) {
+        return [faviconUrl];
+      }
+      const fromManifest: ReadonlyArray<IconCandidate> =
+        declared.manifestUrl === undefined
+          ? []
+          : await readManifestIcons(
+              declared.manifestUrl,
+              declared.pageUrl,
+              async (url: string): Promise<string | undefined> => entry.session.fetchManifest(url),
+            );
+      return chooseDockIcons({ ...declared, candidates: [...fromManifest, ...declared.candidates] }, faviconUrl);
+    } catch (error: unknown) {
+      this.services.logger.debug('dock', `Could not read ${entry.record.name}'s icons: ${String(error)}`);
+      return [faviconUrl];
+    }
+  }
+
+  // The first of the icons that downloads as a picture. Gives up should the user choose an icon, or
+  // remove the app, meanwhile.
+  private async fetchFirstIcon(entry: DockEntry, urls: ReadonlyArray<string>): Promise<string | undefined> {
+    for (const url of urls) {
+      if (!this.entries.includes(entry) || !this.takesSiteIcon(entry)) {
+        return undefined;
+      }
+      try {
+        const iconUrl: string | undefined = await entry.session.fetchIcon(url);
+        if (iconUrl !== undefined) {
+          return iconUrl;
+        }
+      } catch (error: unknown) {
+        this.services.logger.debug('dock', `Could not fetch ${entry.record.name}'s icon ${url}: ${String(error)}`);
+      }
+    }
+    return undefined;
   }
 
   private takesSiteIcon(entry: DockEntry): boolean {

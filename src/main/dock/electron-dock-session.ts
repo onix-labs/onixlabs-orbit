@@ -9,8 +9,16 @@ import { composeDockClientHints } from './compose-dock-client-hints';
 import { composeDockUserAgent } from './compose-dock-user-agent';
 import type { CookieJar } from './cookie-jar';
 import { DockSession } from './dock-session';
-import { toIconDataUrl } from '../net/to-icon-data-url';
+import { readBoundedBody } from '../net/read-bounded-body';
+import { maximumIconBytes, toIconDataUrl } from '../net/to-icon-data-url';
 import { withDockClientHints } from './with-dock-client-hints';
+
+/** An icon that takes longer than this is given up on, and the next one tried. */
+const iconTimeoutMs: number = 10_000;
+/** A manifest is wanted only for its icons, so it gets less time than an icon. */
+const manifestTimeoutMs: number = 5_000;
+/** Real manifests are a few KB; one far larger is not read. */
+const maximumManifestBytes: number = 128 * 1024;
 
 // Permissions a docked app gets without asking while the browser has not taken over its
 // permissions (the browser asks the user for the rest, in the window showing the app).
@@ -87,15 +95,38 @@ export class ElectronDockSession extends DockSession {
   }
 
   public async fetchIcon(url: string): Promise<string | undefined> {
+    const response: Response | undefined = await this.fetchWithoutCookies(url, iconTimeoutMs);
+    if (response === undefined) {
+      return undefined;
+    }
+    const body: Uint8Array | undefined = await readBoundedBody(response, maximumIconBytes);
+    return body === undefined ? undefined : toIconDataUrl(response.headers.get('content-type'), body);
+  }
+
+  public async fetchManifest(url: string): Promise<string | undefined> {
+    const response: Response | undefined = await this.fetchWithoutCookies(url, manifestTimeoutMs);
+    if (response === undefined) {
+      return undefined;
+    }
+    const body: Uint8Array | undefined = await readBoundedBody(response, maximumManifestBytes);
+    return body === undefined ? undefined : new TextDecoder().decode(body);
+  }
+
+  // Without the app's cookies: an icon needs no sign-in, and a signed-in request could fetch a
+  // private picture that the address of an "icon" happens to point at. Only `https:`, before and
+  // after any redirect.
+  private async fetchWithoutCookies(url: string, timeoutMs: number): Promise<Response | undefined> {
     if (!url.startsWith('https:')) {
       return undefined;
     }
-    // Without the app's cookies: an icon needs no sign-in, and a signed-in request could fetch a
-    // private picture that the address of an "icon" happens to point at.
-    const response: Response = await this.session.fetch(url, { credentials: 'omit' });
-    if (!response.ok) {
+    const response: Response = await this.session.fetch(url, {
+      credentials: 'omit',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok || (response.url !== '' && !response.url.startsWith('https:'))) {
+      await response.body?.cancel();
       return undefined;
     }
-    return toIconDataUrl(response.headers.get('content-type'), new Uint8Array(await response.arrayBuffer()));
+    return response;
   }
 }

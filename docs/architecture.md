@@ -523,7 +523,13 @@ copies the browser's cookies first. Its page runs only `dock-page-preload.js`, w
 site's `Notification` and `navigator.setAppBadge` and sends one-way messages that can only be shown
 or counted. `DockManager` moves an app's page into whichever window shows `/apps/:appId`, keeps it
 running when its window closes, and works out unread counts (title, badge, else notifications);
-the unmuted total is Orbit's own badge. ⇧⌘M switches between browser mode and app mode. In app
+the unmuted total is Orbit's own badge. An app keeps its site's icon as a `data:` picture
+(`DockManager.cacheIcon`), refreshed once each launch from a page on its own site unless the user
+chose one: `ElectronDockPage.readIconLinks` reads the page's icon, touch-icon and manifest links in
+an isolated world of its own (1077, read only), the manifest's icons are fetched, and
+`chooseDockIcons` (`src/main/dock/icons/`) takes the smallest of at least 96 pixels, trying
+`/apple-touch-icon.png` when nothing that large is named, and the favicon last. Every address is
+`https:`, fetched without cookies, with time and size limits (icons 256 KB, manifests 128 KB). ⇧⌘M switches between browser mode and app mode. In app
 mode the app is the title strip's only tab (claimed through `TitleStripSlot`, drawn with Pebble's
 `joined-tab` look as the browser's active tab is), carrying its Back, Forward, Reload, Home and
 settings buttons where a close button would be; its page sits on the raised tile under it. An app's

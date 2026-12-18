@@ -17,4 +17,12 @@ export abstract class DockPage extends PageView {
    * @param notificationId The page's own id for the notification.
    */
   public abstract clickNotification(notificationId: string): void;
+
+  /**
+   * Reads the icon and manifest links in the page, for a sharper icon than its favicon. Only reads,
+   * in a world apart from the page's scripts.
+   * @returns Returns the page's answer, unchecked (see `parsePageIcons`), or `undefined` when the
+   * page could not answer in time.
+   */
+  public abstract readIconLinks(): Promise<unknown>;
 }

@@ -21,4 +21,11 @@ export abstract class DockSession implements CookieStore {
    * @returns Returns the icon as a `data:` address, or `undefined` when it is not a usable image.
    */
   public abstract fetchIcon(url: string): Promise<string | undefined>;
+
+  /**
+   * Downloads a site's web app manifest, without cookies, for the icons it lists.
+   * @param url The manifest's address.
+   * @returns Returns its text, or `undefined` when it is not `https:`, fails, is too large or slow.
+   */
+  public abstract fetchManifest(url: string): Promise<string | undefined>;
 }

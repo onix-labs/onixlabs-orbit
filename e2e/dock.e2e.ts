@@ -134,6 +134,23 @@ test('takes a chosen picture as an app’s icon, and goes back to the site’s',
   }
 });
 
+test('shows the large icon a site’s manifest offers rather than its small favicon', async (): Promise<void> => {
+  const site: TestSite = await TestSite.startWithIcons();
+  // The test site's certificate is its own, so Orbit is told to take it.
+  const orbit: OrbitApp = await OrbitApp.launch(undefined, {}, ['--ignore-certificate-errors']);
+  try {
+    await dockByAddress(orbit.window, 'Test icons', site.url);
+    const icon: ReturnType<Page['locator']> = orbit.window.getByTestId('dock-app-Test icons').locator('img');
+    await expect(icon).toHaveAttribute('src', /^data:image\/png;base64,/, { timeout: 20_000 });
+    await expect
+      .poll(async (): Promise<number> => icon.evaluate((image: HTMLImageElement): number => image.naturalWidth))
+      .toBeGreaterThanOrEqual(96);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
 test('reorders apps by dragging them in the side strip, without opening the one dragged', async (): Promise<void> => {
   const site: TestSite = await TestSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();

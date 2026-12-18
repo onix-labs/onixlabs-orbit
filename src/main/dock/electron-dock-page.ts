@@ -10,6 +10,10 @@ import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { ViewBounds } from '../browser/view-bounds';
 import type { AppLogger } from '../logging/app-logger';
 import { DockPage } from './dock-page';
+import { iconLinksWorldId, readIconLinksScript } from './icons/read-icon-links-script';
+
+/** A page that has not answered by now is left with its favicon. */
+const readIconLinksTimeoutMs: number = 3000;
 
 /**
  * {@link DockPage} over the browser's {@link ElectronPageView}: sandboxed, in the app's own session,
@@ -166,6 +170,28 @@ export class ElectronDockPage extends DockPage {
         dockPageNotificationClickedContract.channel,
         dockPageNotificationClickedContract.payload.parse(notificationId),
       );
+    }
+  }
+
+  public async readIconLinks(): Promise<unknown> {
+    const contents: WebContents | undefined = webContents.fromId(this.contentsId);
+    if (contents === undefined || contents.isDestroyed()) {
+      return undefined;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+    const timedOut: Promise<undefined> = new Promise<undefined>((resolve: (value: undefined) => void): void => {
+      timer = setTimeout((): void => {
+        resolve(undefined);
+      }, readIconLinksTimeoutMs);
+    });
+    try {
+      // A busy or hung page must not hold the icon up: it falls back to the favicon.
+      return await Promise.race([
+        contents.executeJavaScriptInIsolatedWorld(iconLinksWorldId, [{ code: readIconLinksScript }]),
+        timedOut,
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
