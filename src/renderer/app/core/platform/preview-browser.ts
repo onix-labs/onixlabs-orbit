@@ -103,6 +103,8 @@ export class PreviewBrowser implements BrowserApi {
   public cookieExceptions: ReadonlyArray<string> = [];
   public savedLogins: ReadonlyArray<SavedLogin> = [];
   public otherBrowsers: ReadonlyArray<OtherBrowserProfile> = [];
+  /** What importing from another browser answers. */
+  public otherBrowserResult: OtherBrowserImportResult = { bookmarks: 2, skippedBookmarks: 0, visits: 5 };
   public article: PageArticle | null = null;
   public topSites: ReadonlyArray<TopSite> = [];
   public shortcuts: ReadonlyArray<ShortcutEntry> = [];
@@ -139,14 +141,7 @@ export class PreviewBrowser implements BrowserApi {
   private nextId: number = 1;
   private nextBookmark: number = 1;
   private bookmarks: Bookmarks = {
-    bar: { id: BookmarkFolderId.Bar, kind: BookmarkKind.Folder, title: 'Bookmarks Bar', url: undefined, children: [] },
-    other: {
-      id: BookmarkFolderId.Other,
-      kind: BookmarkKind.Folder,
-      title: 'Other Bookmarks',
-      url: undefined,
-      children: [],
-    },
+    root: { id: BookmarkFolderId.Root, kind: BookmarkKind.Folder, title: 'Bookmarks', url: undefined, children: [] },
   };
   private permissions: Array<SitePermissionEntry> = [];
   private readonly listeners: Set<BrowserStateListener> = new Set<BrowserStateListener>();
@@ -382,7 +377,7 @@ export class PreviewBrowser implements BrowserApi {
   }
 
   public async addBookmark(request: NewBookmarkRequest): Promise<Bookmarks> {
-    return this.insert(request.parentId ?? BookmarkFolderId.Bar, {
+    return this.insert(request.parentId ?? BookmarkFolderId.Root, {
       id: `b${String(this.nextBookmark++)}`,
       kind: BookmarkKind.Bookmark,
       title: request.title === '' ? request.url : request.title,
@@ -416,7 +411,7 @@ export class PreviewBrowser implements BrowserApi {
       ...node,
       children: node.children.filter((child: BookmarkNode): boolean => child.id !== request.id).map(prune),
     });
-    this.bookmarks = { bar: prune(this.bookmarks.bar), other: prune(this.bookmarks.other) };
+    this.bookmarks = { root: prune(this.bookmarks.root) };
     return Promise.resolve(this.bookmarksChanged());
   }
 
@@ -609,7 +604,7 @@ export class PreviewBrowser implements BrowserApi {
 
   public async importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> {
     this.otherBrowserImports.push(request);
-    return Promise.resolve({ bookmarks: 2, skippedBookmarks: 0, visits: 5 });
+    return Promise.resolve(this.otherBrowserResult);
   }
 
   public async listCookieSites(): Promise<ReadonlyArray<CookieSite>> {
@@ -708,7 +703,7 @@ export class PreviewBrowser implements BrowserApi {
       const changed: BookmarkNode = change(node);
       return { ...changed, children: changed.children.map(walk) };
     };
-    this.bookmarks = { bar: walk(this.bookmarks.bar), other: walk(this.bookmarks.other) };
+    this.bookmarks = { root: walk(this.bookmarks.root) };
     return Promise.resolve(this.bookmarksChanged());
   }
 

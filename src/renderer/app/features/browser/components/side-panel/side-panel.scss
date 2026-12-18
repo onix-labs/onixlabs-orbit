@@ -166,6 +166,21 @@
   }
 }
 
+// A new folder at the top of the list is named where it will appear.
+.panel__new-folder {
+  box-sizing: border-box;
+  width: 100%;
+  margin: var(--pebble-space-1) 0;
+  padding: var(--pebble-space-1) var(--pebble-space-2);
+  border: var(--pebble-border-width) solid var(--pebble-border);
+  border-radius: var(--pebble-radius-sm);
+  corner-shape: var(--pebble-corner-shape);
+  background: var(--pebble-recess, var(--pebble-surface-alt));
+  color: var(--pebble-text);
+  font: inherit;
+  font-size: var(--pebble-text-sm);
+}
+
 .panel__empty {
   margin: 0;
   padding: var(--pebble-space-1) var(--pebble-space-2);

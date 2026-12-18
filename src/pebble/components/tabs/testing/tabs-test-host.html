@@ -1,4 +1,5 @@
-<pebble-tabs label="Account settings" [(selected)]="section">
+<pebble-tabs label="Account settings" [orientation]="orientation()" [(selected)]="section">
+  <h2 pebbleTabsStart>Account</h2>
   <pebble-tab value="general" label="General">General settings</pebble-tab>
   <pebble-tab value="sync" label="Sync">Sync settings</pebble-tab>
   <pebble-tab value="danger" label="Danger zone" disabled>Delete the account</pebble-tab>

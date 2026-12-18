@@ -19,7 +19,6 @@ export function findBookmarks(bookmarks: Bookmarks, query: string): ReadonlyArra
     }
     node.children.forEach(visit);
   };
-  visit(bookmarks.bar);
-  visit(bookmarks.other);
+  visit(bookmarks.root);
   return found;
 }

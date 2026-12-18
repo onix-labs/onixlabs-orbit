@@ -23,11 +23,12 @@ import type { BookmarkRow } from './bookmark-row';
 import { buildBookmarkTree } from './build-bookmark-tree';
 import type { ImportedBookmark } from './imported-bookmark';
 
-const roots: ReadonlySet<string> = new Set<string>([BookmarkFolderId.Bar, BookmarkFolderId.Other]);
+/** The root's id, as the rows store it. */
+const rootId: string = BookmarkFolderId.Root;
 
 /**
- * The bookmark tree, in SQLite. Ported from Neo's `BookmarkTree`: the bookmarks bar and the other
- * bookmarks are fixed folders; everything else can be renamed, moved and removed. Each change
+ * The bookmark tree, in SQLite. Ported from Neo's `BookmarkTree`: one fixed folder, the root, holds
+ * the list; everything in it can be renamed, moved and removed. Each change
  * answers with the whole tree, which is small.
  */
 export class BookmarkStore {
@@ -72,7 +73,7 @@ export class BookmarkStore {
   }
 
   public async add(request: NewBookmarkRequest): Promise<Bookmarks> {
-    const parentId: string = request.parentId ?? BookmarkFolderId.Bar;
+    const parentId: string = request.parentId ?? BookmarkFolderId.Root;
     this.requireFolder(parentId);
     const title: string = request.title.trim() === '' ? request.url : request.title.trim();
     await this.insert([{ parentId, kind: BookmarkKind.Bookmark, title, url: request.url }]);
@@ -89,8 +90,8 @@ export class BookmarkStore {
 
   public async update(request: UpdateBookmarkRequest): Promise<Bookmarks> {
     const row: BookmarkRow = this.require(request.id);
-    if (roots.has(row.id)) {
-      throw new BookmarkError('The bookmarks bar and the other bookmarks can’t be renamed.');
+    if (row.id === rootId) {
+      throw new BookmarkError('The top of the bookmarks can’t be renamed.');
     }
     const title: string = request.title.trim() === '' ? (request.url ?? row.url ?? row.title) : request.title.trim();
     await this.database.transaction([
@@ -105,8 +106,8 @@ export class BookmarkStore {
   public async move(request: MoveBookmarkRequest): Promise<Bookmarks> {
     const row: BookmarkRow = this.require(request.id);
     this.requireFolder(request.parentId);
-    if (roots.has(row.id)) {
-      throw new BookmarkError('The bookmarks bar and the other bookmarks can’t be moved.');
+    if (row.id === rootId) {
+      throw new BookmarkError('The top of the bookmarks can’t be moved.');
     }
     if (row.id === request.parentId || this.descendantsOf(row.id).has(request.parentId)) {
       throw new BookmarkError('A folder can’t be moved into itself.');
@@ -127,8 +128,8 @@ export class BookmarkStore {
   /** Removes a bookmark, or a folder and everything in it. */
   public async remove(id: string): Promise<Bookmarks> {
     this.require(id);
-    if (roots.has(id)) {
-      throw new BookmarkError('The bookmarks bar and the other bookmarks can’t be removed.');
+    if (id === rootId) {
+      throw new BookmarkError('The top of the bookmarks can’t be removed.');
     }
     const doomed: ReadonlyArray<string> = [id, ...this.descendantsOf(id)];
     await this.database.transaction(
@@ -141,8 +142,8 @@ export class BookmarkStore {
   }
 
   /**
-   * Imports bookmarks read from a file into a new folder among the other bookmarks, so nothing the
-   * user already has is touched.
+   * Imports bookmarks read from a file into a new folder at the end of the list, so nothing the user
+   * already has is touched.
    * @param folderTitle The new folder's name.
    * @param imported What was read.
    * @returns Returns how many bookmarks were imported.
@@ -181,10 +182,10 @@ export class BookmarkStore {
       sql: 'INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)',
       parameters: [
         folderId,
-        BookmarkFolderId.Other,
+        BookmarkFolderId.Root,
         BookmarkKind.Folder,
         folderTitle,
-        this.childrenOf(BookmarkFolderId.Other).length,
+        this.childrenOf(BookmarkFolderId.Root).length,
         this.now(),
       ],
     });
@@ -200,11 +201,11 @@ export class BookmarkStore {
         sql: 'INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
         parameters: [
           this.newId(),
-          node.parentId ?? BookmarkFolderId.Bar,
+          node.parentId ?? BookmarkFolderId.Root,
           node.kind,
           node.title,
           node.url ?? null,
-          this.childrenOf(node.parentId ?? BookmarkFolderId.Bar).length,
+          this.childrenOf(node.parentId ?? BookmarkFolderId.Root).length,
           this.now(),
         ],
       })),
@@ -252,6 +253,6 @@ export class BookmarkStore {
       node.id === id
         ? node
         : node.children.map(search).find((found: BookmarkNode | undefined): boolean => found !== undefined);
-    return search(this.tree.bar) ?? search(this.tree.other);
+    return search(this.tree.root);
   }
 }

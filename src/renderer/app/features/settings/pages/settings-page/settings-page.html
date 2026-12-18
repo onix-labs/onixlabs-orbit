@@ -1,147 +1,158 @@
-<div class="settings">
-  <h1 class="settings__heading">Settings</h1>
+<!-- In the window's title strip while Settings shows: its name in the middle, and the × at the end. -->
+<ng-template #titleBar>
+  <h1 class="settings__title">Settings</h1>
+  <span class="settings__spacer"></span>
+  <button
+    type="button"
+    class="settings__close"
+    pebble-close-button
+    aria-label="Close settings"
+    title="Close settings"
+    data-testid="settings-close"
+    (click)="close()"
+  ></button>
+</ng-template>
 
-  <pebble-tabs label="Settings" [selected]="section()" (selectedChange)="choose($event)">
-    <pebble-tab [value]="sections.Appearance" label="Appearance" icon="palette">
-      <pebble-card>
-        <h2 class="settings__section">Appearance</h2>
-        <div class="settings__row">
-          <span class="settings__label" id="color-scheme-label">Colour scheme</span>
-          <pebble-segmented-control
-            label="Colour scheme"
-            data-testid="color-scheme"
-            [options]="colorSchemeOptions"
-            [value]="colorScheme()"
-            (valueChange)="chooseColorScheme($event)"
-          />
-        </div>
+<pebble-tabs
+  class="settings"
+  label="Settings"
+  [orientation]="vertical"
+  [selected]="section()"
+  (selectedChange)="choose($event)"
+>
+  <pebble-tab [value]="sections.Appearance" label="Appearance" icon="palette">
+    <pebble-card>
+      <h2 class="settings__section">Appearance</h2>
+      <div class="settings__row">
+        <span class="settings__label" id="color-scheme-label">Colour scheme</span>
+        <pebble-segmented-control
+          label="Colour scheme"
+          data-testid="color-scheme"
+          [options]="colorSchemeOptions"
+          [value]="colorScheme()"
+          (valueChange)="chooseColorScheme($event)"
+        />
+      </div>
+      <pebble-switch
+        data-testid="pages-follow-theme"
+        [value]="pagesFollowTheme()"
+        (valueChange)="setPagesFollowTheme($event)"
+      >
+        Web pages follow Orbit’s theme
+        <span class="settings__muted">(when off, sites see your Mac’s own light or dark setting)</span>
+      </pebble-switch>
+    </pebble-card>
+    <pebble-card>
+      <h2 class="settings__section">Sidebar</h2>
+      <p class="settings__muted">
+        The browser always shows. A hidden part keeps its data and can come back at any time.
+      </p>
+      @for (option of sidebarParts; track option.part) {
         <pebble-switch
-          data-testid="pages-follow-theme"
-          [value]="pagesFollowTheme()"
-          (valueChange)="setPagesFollowTheme($event)"
+          [attr.data-testid]="'show-part-' + option.part"
+          [value]="!hiddenParts().includes(option.part)"
+          (valueChange)="setPartShown(option.part, $event)"
         >
-          Web pages follow Orbit’s theme
-          <span class="settings__muted">(when off, sites see your Mac’s own light or dark setting)</span>
+          {{ option.label }}
         </pebble-switch>
-      </pebble-card>
-      <pebble-card>
-        <h2 class="settings__section">Sidebar</h2>
-        <p class="settings__muted">
-          The browser always shows. A hidden part keeps its data and can come back at any time.
-        </p>
-        @for (option of sidebarParts; track option.part) {
-          <pebble-switch
-            [attr.data-testid]="'show-part-' + option.part"
-            [value]="!hiddenParts().includes(option.part)"
-            (valueChange)="setPartShown(option.part, $event)"
-          >
-            {{ option.label }}
-          </pebble-switch>
-        }
-      </pebble-card>
-    </pebble-tab>
+      }
+    </pebble-card>
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.General" label="General" icon="settings">
-      <pebble-card>
-        <h2 class="settings__section">When Orbit’s windows close</h2>
-        <pebble-switch
-          data-testid="keeps-running-in-menu-bar"
-          [value]="keepsRunningInMenuBar()"
-          (valueChange)="setKeepsRunningInMenuBar($event)"
-        >
-          Keep running in the menu bar
-          <span class="settings__muted"
-            >(so reminders and new mail still notify; Quit Orbit from its menu to stop)</span
-          >
-        </pebble-switch>
-        <pebble-switch data-testid="opens-at-login" [value]="opensAtLogin()" (valueChange)="setOpensAtLogin($event)">
-          Open Orbit when you log in
-        </pebble-switch>
-      </pebble-card>
-    </pebble-tab>
+  <pebble-tab [value]="sections.General" label="General" icon="settings">
+    <pebble-card>
+      <h2 class="settings__section">When Orbit’s windows close</h2>
+      <pebble-switch
+        data-testid="keeps-running-in-menu-bar"
+        [value]="keepsRunningInMenuBar()"
+        (valueChange)="setKeepsRunningInMenuBar($event)"
+      >
+        Keep running in the menu bar
+        <span class="settings__muted">(so reminders and new mail still notify; Quit Orbit from its menu to stop)</span>
+      </pebble-switch>
+      <pebble-switch data-testid="opens-at-login" [value]="opensAtLogin()" (valueChange)="setOpensAtLogin($event)">
+        Open Orbit when you log in
+      </pebble-switch>
+    </pebble-card>
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">
-      <app-accounts-settings />
-    </pebble-tab>
+  <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">
+    <app-accounts-settings />
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.Browser" label="Browser" icon="world">
-      <app-browser-settings />
-      <app-blocking-settings class="settings__next-card" />
-      <app-privacy-settings class="settings__next-card" />
-      <app-spelling-settings class="settings__next-card" />
-      <app-password-settings class="settings__next-card" />
-      <app-sleep-settings class="settings__next-card" />
-      <app-search-shortcuts class="settings__next-card" />
-      <app-site-compatibility class="settings__next-card" />
-      <app-other-browser-import class="settings__next-card" />
-      <app-neo-import class="settings__next-card" />
-    </pebble-tab>
+  <pebble-tab [value]="sections.Browser" label="Browser" icon="world">
+    <app-browser-settings />
+    <app-blocking-settings />
+    <app-privacy-settings />
+    <app-spelling-settings />
+    <app-password-settings />
+    <app-sleep-settings />
+    <app-search-shortcuts />
+    <app-site-compatibility />
+    <app-other-browser-import />
+    <app-neo-import />
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.Shortcuts" label="Shortcuts" icon="keyboard">
-      <app-shortcut-settings />
-    </pebble-tab>
+  <pebble-tab [value]="sections.Shortcuts" label="Shortcuts" icon="keyboard">
+    <app-shortcut-settings />
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.Todos" label="To-dos" icon="checkbox">
-      <app-todo-settings />
-      <app-quick-add-shortcut-settings />
-    </pebble-tab>
+  <pebble-tab [value]="sections.Todos" label="To-dos" icon="checkbox">
+    <app-todo-settings />
+    <app-quick-add-shortcut-settings />
+  </pebble-tab>
 
-    <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
-      <pebble-card>
-        <h2 class="settings__section">Downloads</h2>
-        <p class="settings__row">
-          <span class="settings__label">Saved to</span>
-          <span class="settings__muted" data-testid="downloads-folder">{{ downloads.value()?.folder ?? '…' }}</span>
-        </p>
-        <p class="settings__text">
-          Choose the folder, whether Orbit asks where to save each file, and whether documents and pictures open when
-          done, on the downloads page.
-        </p>
-        <app-pdf-settings />
-        <div class="settings__links">
-          <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
-            <pebble-icon name="download" /> Open downloads
+  <pebble-tab [value]="sections.Downloads" label="Downloads" icon="download">
+    <pebble-card>
+      <h2 class="settings__section">Downloads</h2>
+      <p class="settings__row">
+        <span class="settings__label">Saved to</span>
+        <span class="settings__muted" data-testid="downloads-folder">{{ downloads.value()?.folder ?? '…' }}</span>
+      </p>
+      <p class="settings__text">
+        Choose the folder, whether Orbit asks where to save each file, and whether documents and pictures open when
+        done, on the downloads page.
+      </p>
+      <app-pdf-settings />
+      <div class="settings__links">
+        <a pebble-button [routerLink]="['/', downloadsPath]" data-testid="open-downloads">
+          <pebble-icon name="download" /> Open downloads
+        </a>
+      </div>
+    </pebble-card>
+  </pebble-tab>
+
+  <pebble-tab [value]="sections.Backup" label="Backup" icon="clock-counter-clockwise">
+    <app-backup-settings />
+  </pebble-tab>
+
+  <pebble-tab [value]="sections.Assistant" label="Assistant" icon="sparkles">
+    <pebble-card>
+      <h2 class="settings__section">Assistant</h2>
+      <p class="settings__text">
+        Connect Claude, ChatGPT, Gemini or Ollama on this computer, switch each part's agent on, and choose what agents
+        may do without asking. Sending, deleting, booking, paying and sharing always ask.
+      </p>
+      <div class="settings__links">
+        @for (link of assistantLinks; track link.path) {
+          <a pebble-button [routerLink]="['/', assistantPath, link.path]" [attr.data-testid]="'assistant-' + link.path">
+            <pebble-icon [name]="link.icon" /> {{ link.label }}
           </a>
-        </div>
-      </pebble-card>
-    </pebble-tab>
-
-    <pebble-tab [value]="sections.Backup" label="Backup" icon="clock-counter-clockwise">
-      <app-backup-settings />
-    </pebble-tab>
-
-    <pebble-tab [value]="sections.Assistant" label="Assistant" icon="sparkles">
-      <pebble-card>
-        <h2 class="settings__section">Assistant</h2>
-        <p class="settings__text">
-          Connect Claude, ChatGPT, Gemini or Ollama on this computer, switch each part's agent on, and choose what
-          agents may do without asking. Sending, deleting, booking, paying and sharing always ask.
-        </p>
-        <div class="settings__links">
-          @for (link of assistantLinks; track link.path) {
-            <a
-              pebble-button
-              [routerLink]="['/', assistantPath, link.path]"
-              [attr.data-testid]="'assistant-' + link.path"
-            >
-              <pebble-icon [name]="link.icon" /> {{ link.label }}
-            </a>
-          }
-        </div>
-      </pebble-card>
-    </pebble-tab>
-
-    <pebble-tab [value]="sections.About" label="About" icon="info-circle">
-      <pebble-card>
-        <h2 class="settings__section">About</h2>
-        @if (appInfo.value(); as info) {
-          <p class="settings__about" data-testid="about">{{ info.name }} {{ info.version }} · {{ info.platform }}</p>
         }
-        <p class="settings__text">
-          A browser with an app dock, mail, calendar, to-dos and notes, linked by the AI you bring. Mail and calendars
-          stay in your accounts; to-dos and notes stay on this computer.
-        </p>
-      </pebble-card>
-    </pebble-tab>
-  </pebble-tabs>
-</div>
+      </div>
+    </pebble-card>
+  </pebble-tab>
+
+  <pebble-tab [value]="sections.About" label="About" icon="info-circle">
+    <pebble-card>
+      <h2 class="settings__section">About</h2>
+      @if (appInfo.value(); as info) {
+        <p class="settings__about" data-testid="about">{{ info.name }} {{ info.version }} · {{ info.platform }}</p>
+      }
+      <p class="settings__text">
+        A browser with an app dock, mail, calendar, to-dos and notes, linked by the AI you bring. Mail and calendars
+        stay in your accounts; to-dos and notes stay on this computer.
+      </p>
+    </pebble-card>
+  </pebble-tab>
+</pebble-tabs>

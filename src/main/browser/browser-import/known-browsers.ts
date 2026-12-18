@@ -15,6 +15,11 @@ export interface KnownBrowser {
   readonly family: BrowserFamily;
   /** Where its profiles are, under the user's home folder (macOS). */
   readonly folder: string;
+  /**
+   * Arc's sidebar file, under the user's home folder, where it keeps its pinned tabs and favourites
+   * (its `Bookmarks` file is mostly empty).
+   */
+  readonly sidebar?: string | undefined;
 }
 
 /** The browsers Orbit imports from, where macOS keeps them. */
@@ -37,7 +42,13 @@ export const knownBrowsers: ReadonlyArray<KnownBrowser> = [
     family: BrowserFamily.Chromium,
     folder: 'Library/Application Support/BraveSoftware/Brave-Browser',
   },
-  { id: 'arc', name: 'Arc', family: BrowserFamily.Chromium, folder: 'Library/Application Support/Arc/User Data' },
+  {
+    id: 'arc',
+    name: 'Arc',
+    family: BrowserFamily.Chromium,
+    folder: 'Library/Application Support/Arc/User Data',
+    sidebar: 'Library/Application Support/Arc/StorableSidebar.json',
+  },
   { id: 'vivaldi', name: 'Vivaldi', family: BrowserFamily.Chromium, folder: 'Library/Application Support/Vivaldi' },
   { id: 'chromium', name: 'Chromium', family: BrowserFamily.Chromium, folder: 'Library/Application Support/Chromium' },
   {

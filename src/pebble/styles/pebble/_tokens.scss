@@ -118,6 +118,12 @@
   // into one).
   --pebble-button-surface: #f3f5f7;
   --pebble-button-surface-hover: #ffffff; // brighter, as if lit, in both palettes
+  // A tile raised on a surface (a card on a panel, a shortcut on the new tab page): a step above the
+  // surface it sits on, as a button is, so its edges read as raising it rather than outlining it.
+  --pebble-tile: #f3f5f7;
+  // A pop-up (a menu, a list of suggestions) over the window: a shadow close enough to fade out in
+  // the pop-up window's 16px margin, strong enough to lift it off a surface the same colour.
+  --pebble-shadow-popup: 0 4px 12px rgba(16, 24, 40, 0.22), 0 0 1px rgba(16, 24, 40, 0.3);
   --pebble-field: color-mix(in srgb, #dee2e6, white 25%);
   --pebble-field-border: #6a7178; // AA: Stride uses #bcbec1 (1.6:1); a control's edge needs 3:1
 
@@ -174,6 +180,8 @@
   --pebble-surface-alt: #2b3036;
   --pebble-button-surface: #3f464d;
   --pebble-button-surface-hover: #4b535b;
+  --pebble-tile: #3b4148;
+  --pebble-shadow-popup: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 1px rgba(0, 0, 0, 0.6);
   --pebble-field: #2b3036;
   --pebble-field-border: #858b92; // AA: Stride uses #494d52
 

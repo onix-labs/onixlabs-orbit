@@ -38,20 +38,14 @@ export function buildBookmarkTree(rows: ReadonlyArray<BookmarkRow>): Bookmarks {
           : [],
     };
   };
-  const root: (id: BookmarkFolderId, title: string) => BookmarkNode = (
-    id: BookmarkFolderId,
-    title: string,
-  ): BookmarkNode => {
-    const wanted: string = id;
-    const row: BookmarkRow = rows.find((candidate: BookmarkRow): boolean => candidate.id === wanted) ?? {
-      id,
-      parentId: undefined,
-      kind: BookmarkKind.Folder,
-      title,
-      url: undefined,
-      position: 0,
-    };
-    return build(row);
+  const rootId: string = BookmarkFolderId.Root;
+  const root: BookmarkRow = rows.find((candidate: BookmarkRow): boolean => candidate.id === rootId) ?? {
+    id: BookmarkFolderId.Root,
+    parentId: undefined,
+    kind: BookmarkKind.Folder,
+    title: 'Bookmarks',
+    url: undefined,
+    position: 0,
   };
-  return { bar: root(BookmarkFolderId.Bar, 'Bookmarks Bar'), other: root(BookmarkFolderId.Other, 'Other Bookmarks') };
+  return { root: build(root) };
 }

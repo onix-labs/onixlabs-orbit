@@ -25,7 +25,7 @@
 }
 
 .page__list {
-  @include pebble.surface(lg);
+  @include pebble.tile(lg);
 
   margin: 0;
   padding: var(--pebble-space-1);

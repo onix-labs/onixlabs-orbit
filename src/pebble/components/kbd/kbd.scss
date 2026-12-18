@@ -9,9 +9,10 @@
   font: inherit;
 }
 
+// Each key is a small tile: a tile's fill and its light and dark edges, nothing heavier.
 .kbd__key {
   --pebble-edge-top: var(--pebble-edge-light);
-  --pebble-edge-bottom: var(--pebble-edge-button);
+  --pebble-edge-bottom: var(--pebble-edge-dark);
 
   display: inline-flex;
   align-items: center;
@@ -21,11 +22,9 @@
   padding: 0 0.35rem;
   box-sizing: border-box;
   border-radius: 0.35rem;
-  background: var(--pebble-button-surface);
-  color: var(--pebble-text);
-  box-shadow:
-    var(--pebble-edge-shadow),
-    0 1px 0 var(--pebble-edge-button);
+  background: var(--pebble-tile);
+  color: var(--pebble-text-muted);
+  box-shadow: var(--pebble-edge-shadow);
   font-family: var(--pebble-font-mono);
   font-size: var(--pebble-text-xs);
   line-height: 1;

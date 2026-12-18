@@ -6,6 +6,7 @@ import type { PopupContent } from '@shared/popups/popup-content';
 import { PopupKind } from '@shared/popups/popup-kind';
 import { PopupMode } from '@shared/popups/popup-mode';
 import { PopupPlacement } from '@shared/popups/popup-placement';
+import { popupShadowInset } from '@shared/popups/popup-shadow-inset';
 import type { Suggestion } from '@shared/popups/suggestion';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,7 +165,8 @@ describe('PopupHost', (): void => {
     expect(surface.isShown()).toBe(false);
 
     host.receiveSize(surface.contentsId, { sequence: surface.last?.sequence ?? -1, width: 240, height: 120 });
-    expect(surface.bounds).toEqual({ x: 98, y: 78, width: 240, height: 120 });
+    // The panel lines up below the button's start; the window reaches out round it by the shadow's margin.
+    expect(surface.bounds).toEqual({ x: 110 - popupShadowInset, y: 90 - popupShadowInset, width: 240, height: 120 });
     expect(surface.shownWithFocus).toBe(true);
 
     host.receiveChoice(surface.contentsId, {

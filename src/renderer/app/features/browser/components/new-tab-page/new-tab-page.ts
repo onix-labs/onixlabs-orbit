@@ -18,6 +18,7 @@ import { BookmarkKind } from '@shared/browser/bookmark-kind';
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { Bookmarks } from '@shared/browser/bookmarks';
 
+import { webHostOf } from '../../services/web-host-of';
 import type { SearchFormControls } from './search-form-controls';
 
 const mostShown: number = 12;
@@ -37,13 +38,17 @@ export class NewTabPage {
   public readonly bookmarks: InputSignal<Bookmarks> = input.required<Bookmarks>();
   /** The pages visited most, shown under the bookmarks. */
   public readonly topSites: InputSignal<ReadonlyArray<TopSite>> = input<ReadonlyArray<TopSite>>([]);
+  /** Site icons by host, for each tile to show its site's. */
+  public readonly icons: InputSignal<ReadonlyMap<string, string>> = input<ReadonlyMap<string, string>>(
+    new Map<string, string>(),
+  );
   public readonly navigate: OutputEmitterRef<string> = output<string>();
 
   protected readonly form: FormGroup<SearchFormControls>;
   protected readonly shortcuts: Signal<ReadonlyArray<BookmarkNode>> = computed<ReadonlyArray<BookmarkNode>>(
     (): ReadonlyArray<BookmarkNode> =>
-      [...this.bookmarks().bar.children, ...this.bookmarks().other.children]
-        .filter((node: BookmarkNode): boolean => node.kind === BookmarkKind.Bookmark)
+      this.bookmarks()
+        .root.children.filter((node: BookmarkNode): boolean => node.kind === BookmarkKind.Bookmark)
         .slice(0, mostShown),
   );
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> =
@@ -65,6 +70,12 @@ export class NewTabPage {
     if (query !== '') {
       this.navigate.emit(query);
     }
+  }
+
+  /** The kept icon of a page's site, if there is one. */
+  protected iconOf(url: string | undefined): string | undefined {
+    const host: string | undefined = url === undefined ? undefined : webHostOf(url);
+    return host === undefined ? undefined : this.icons().get(host);
   }
 
   protected hostOf(url: string | undefined): string {

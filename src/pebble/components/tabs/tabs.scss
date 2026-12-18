@@ -57,3 +57,41 @@
     box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
   }
 }
+
+// Across the page, the wrappers don't take part in the layout.
+.tabs__side,
+.tabs__panels {
+  display: contents;
+}
+
+// Down the side: the tabs fill a full-height column, and the panels beside it scroll on their own.
+:host([data-orientation='vertical']) {
+  display: grid;
+  grid-template-columns: var(--pebble-tabs-side-width, 15rem) minmax(0, 1fr);
+  column-gap: var(--pebble-tabs-gap, var(--pebble-space-4));
+  height: 100%;
+  min-height: 0;
+
+  .tabs__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pebble-space-4);
+    min-height: 0;
+    padding: var(--pebble-tabs-side-padding, var(--pebble-space-4));
+    overflow-y: auto;
+  }
+
+  .tabs__list {
+    flex: 1 0 auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-self: stretch;
+  }
+
+  .tabs__panels {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}

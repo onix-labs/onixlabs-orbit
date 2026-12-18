@@ -1,23 +1,28 @@
-<div class="tabs__list" role="tablist" [attr.aria-label]="label()">
-  @for (tab of tabs(); track tab.tabId) {
-    <button
-      #tabButton
-      class="tabs__tab"
-      type="button"
-      role="tab"
-      [id]="tab.tabId"
-      [disabled]="tab.disabled()"
-      [tabIndex]="tab.value() === activeValue() ? 0 : -1"
-      [attr.aria-selected]="tab.value() === activeValue()"
-      [attr.aria-controls]="tab.panelId"
-      (click)="select(tab)"
-      (keydown)="onKeydown($event)"
-    >
-      @if (tab.icon(); as glyph) {
-        <pebble-icon [name]="glyph" />
-      }
-      {{ tab.label() }}
-    </button>
-  }
+<div class="tabs__side">
+  <ng-content select="[pebbleTabsStart]" />
+  <div class="tabs__list" role="tablist" [attr.aria-label]="label()" [attr.aria-orientation]="orientation()">
+    @for (tab of tabs(); track tab.tabId) {
+      <button
+        #tabButton
+        class="tabs__tab"
+        type="button"
+        role="tab"
+        [id]="tab.tabId"
+        [disabled]="tab.disabled()"
+        [tabIndex]="tab.value() === activeValue() ? 0 : -1"
+        [attr.aria-selected]="tab.value() === activeValue()"
+        [attr.aria-controls]="tab.panelId"
+        (click)="select(tab)"
+        (keydown)="onKeydown($event)"
+      >
+        @if (tab.icon(); as glyph) {
+          <pebble-icon [name]="glyph" />
+        }
+        {{ tab.label() }}
+      </button>
+    }
+  </div>
 </div>
-<ng-content />
+<div class="tabs__panels">
+  <ng-content />
+</div>

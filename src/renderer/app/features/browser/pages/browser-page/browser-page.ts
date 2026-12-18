@@ -73,7 +73,7 @@ import { translationQuestion } from '../../services/translation-question';
 const hiddenBounds: PageBounds = { x: 0, y: 0, width: 0, height: 0, isVisible: false };
 
 /**
- * The browser: the window's tabs (in the title strip), the address bar, the bookmarks bar, the side
+ * The browser: the window's tabs (in the title strip), the address bar, the side
  * panel (resizable; its width and folded sections are kept), the find bar and the page. The page itself is drawn by the main process over the page
  * area; Orbit's own pages (new tab, history, bookmarks, site permissions) and error pages are drawn
  * here, in the page's place, while the main process keeps the web page hidden. The page is hidden too

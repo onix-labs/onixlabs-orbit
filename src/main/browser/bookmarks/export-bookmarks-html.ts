@@ -6,7 +6,8 @@ import { escapeHtml } from './escape-html';
 
 /**
  * Writes the bookmarks in the HTML file format every browser imports (the Netscape bookmark file).
- * The bookmarks bar is marked as the toolbar folder, so other browsers put it on their bar.
+ * The root's children are written at the top of the file, so other browsers import them as they are,
+ * without a folder round them.
  * @param bookmarks The tree.
  * @returns Returns the file's text.
  */
@@ -19,26 +20,22 @@ export function exportBookmarksHtml(bookmarks: Bookmarks): string {
     '<H1>Bookmarks</H1>',
     '<DL><p>',
   ];
-  const write: (node: BookmarkNode, depth: number, isToolbar: boolean) => void = (
-    node: BookmarkNode,
-    depth: number,
-    isToolbar: boolean,
-  ): void => {
+  const write: (node: BookmarkNode, depth: number) => void = (node: BookmarkNode, depth: number): void => {
     const indent: string = '    '.repeat(depth);
     if (node.kind === BookmarkKind.Bookmark) {
       lines.push(`${indent}<DT><A HREF="${escapeHtml(node.url ?? '')}">${escapeHtml(node.title)}</A>`);
       return;
     }
-    const toolbar: string = isToolbar ? ' PERSONAL_TOOLBAR_FOLDER="true"' : '';
-    lines.push(`${indent}<DT><H3${toolbar}>${escapeHtml(node.title)}</H3>`);
+    lines.push(`${indent}<DT><H3>${escapeHtml(node.title)}</H3>`);
     lines.push(`${indent}<DL><p>`);
     for (const child of node.children) {
-      write(child, depth + 1, false);
+      write(child, depth + 1);
     }
     lines.push(`${indent}</DL><p>`);
   };
-  write(bookmarks.bar, 1, true);
-  write(bookmarks.other, 1, false);
+  for (const child of bookmarks.root.children) {
+    write(child, 1);
+  }
   lines.push('</DL><p>');
   return `${lines.join('\n')}\n`;
 }

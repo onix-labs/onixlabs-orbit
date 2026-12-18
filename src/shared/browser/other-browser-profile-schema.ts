@@ -28,4 +28,5 @@ export const otherBrowserImportResultSchema: ZodType<OtherBrowserImportResult> =
   skippedBookmarks: z.number().int().nonnegative(),
   visits: z.number().int().nonnegative(),
   problem: z.string().max(500).optional(),
+  note: z.string().max(500).optional(),
 });

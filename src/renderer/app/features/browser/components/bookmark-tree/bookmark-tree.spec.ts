@@ -25,10 +25,10 @@ describe('BookmarkTree', (): void => {
     url: undefined,
     children: [bookmark('mail', 'Mail', 'https://mail.example/'), bookmark('docs', 'Docs', 'https://docs.example/')],
   };
-  const bar: BookmarkNode = {
-    id: BookmarkFolderId.Bar,
+  const outer: BookmarkNode = {
+    id: 'outer',
     kind: BookmarkKind.Folder,
-    title: 'Bookmarks Bar',
+    title: 'Outer',
     url: undefined,
     children: [work],
   };
@@ -41,7 +41,7 @@ describe('BookmarkTree', (): void => {
     TestBed.configureTestingModule({ providers: [{ provide: OrbitBridge, useValue: bridge }, BookmarkTreeState] });
     fixture = TestBed.createComponent(BookmarkTree);
     fixture.componentRef.setInput('nodes', [work]);
-    fixture.componentRef.setInput('parentId', BookmarkFolderId.Bar);
+    fixture.componentRef.setInput('parentId', BookmarkFolderId.Root);
     actions = [];
     fixture.componentInstance.action.subscribe((action: BookmarkAction): void => {
       actions.push(action);
@@ -122,6 +122,15 @@ describe('BookmarkTree', (): void => {
     expect(actions).toEqual([{ kind: BookmarkActionKind.AddFolder, parentId: 'work', title: 'Reading' }]);
   });
 
+  it('renames, moves and deletes folders at the top of the list like any other', async (): Promise<void> => {
+    await menuOn('tree-work', BookmarkMenuItem.Rename);
+    type('tree-edit-title', 'Play', 'Enter');
+    await fixture.whenStable();
+    expect(actions).toEqual([{ kind: BookmarkActionKind.Update, id: 'work', title: 'Play' }]);
+    queryByTestId(fixture, 'tree-work')?.dispatchEvent(dragEvent('dragstart'));
+    expect(TestBed.inject(BookmarkTreeState).dragged()?.id).toBe('work');
+  });
+
   it('deletes from the menu', async (): Promise<void> => {
     await menuOn('tree-work', BookmarkMenuItem.Delete);
     expect(actions).toEqual([{ kind: BookmarkActionKind.Remove, id: 'work' }]);
@@ -141,12 +150,11 @@ describe('BookmarkTree', (): void => {
   });
 
   it('never drops a folder into itself', async (): Promise<void> => {
-    fixture.componentRef.setInput('nodes', [bar]);
-    fixture.componentRef.setInput('parentId', undefined);
+    fixture.componentRef.setInput('nodes', [outer]);
     await fixture.whenStable();
-    TestBed.inject(BookmarkTreeState).dragged.set(bar);
+    TestBed.inject(BookmarkTreeState).dragged.set(outer);
     const event: MouseEvent = dragEvent('dragover');
-    queryByTestId(fixture, `tree-${BookmarkFolderId.Bar}`)?.dispatchEvent(event);
+    queryByTestId(fixture, 'tree-outer')?.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
   });
 

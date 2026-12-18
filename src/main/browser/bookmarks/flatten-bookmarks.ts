@@ -15,7 +15,6 @@ export function flattenBookmarks(bookmarks: Bookmarks): ReadonlyArray<BookmarkNo
     }
     node.children.forEach(walk);
   };
-  walk(bookmarks.bar);
-  walk(bookmarks.other);
+  walk(bookmarks.root);
   return all;
 }

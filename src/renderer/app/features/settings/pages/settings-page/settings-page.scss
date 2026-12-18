@@ -1,23 +1,41 @@
 :host {
   display: block;
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
+// Below the title strip: the areas in a full-height box on the left, the chosen one's cards on the
+// right, both starting level with each other; the cards scroll on their own.
 .settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pebble-space-5);
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: var(--pebble-space-5) var(--pebble-space-4);
+  --pebble-tabs-side-padding: 0;
+  --pebble-tabs-gap: var(--orbit-tile-gap);
+
+  height: 100%;
 }
 
-.settings__heading {
+// In the title strip, centred in the whole window as its name is elsewhere.
+.settings__title {
+  position: absolute;
+  left: 50%;
   margin: 0;
+  transform: translateX(-50%);
   color: var(--pebble-heading);
-  font-size: var(--pebble-text-2xl);
+  font-size: var(--pebble-text-sm);
   font-weight: var(--pebble-weight-semibold);
+}
+
+// Takes the strip's free space, so the × goes to its end. A spacer rather than an auto margin: the
+// strip's own end group has one too, and the two would share the space, leaving the × midway.
+.settings__spacer {
+  flex: 1;
+}
+
+// At the strip's end, level with the macOS window buttons at its start. In the flow rather than
+// positioned: Electron leaves a positioned element inside the strip's drag region, so a click on it
+// would move the window instead.
+.settings__close {
+  align-self: flex-start;
+  margin-top: calc(var(--orbit-window-buttons-centre) - var(--pebble-close-button-size, 1.75rem) / 2);
 }
 
 .settings__section {
@@ -60,11 +78,13 @@
   gap: var(--pebble-space-2);
 }
 
-// Each tab's card sits a step below the tab list.
+// A category's cards stack down the right, a gap between each.
 pebble-tab {
-  padding-top: var(--pebble-space-4);
-}
+  --pebble-tab-padding: 0;
 
-.settings__next-card {
-  margin-top: var(--pebble-space-4);
+  &:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pebble-space-4);
+  }
 }

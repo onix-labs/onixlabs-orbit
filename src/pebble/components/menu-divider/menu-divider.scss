@@ -3,5 +3,7 @@
   height: var(--pebble-border-width);
   // Across the menu's full width, past its padding.
   margin: var(--pebble-space-1) calc(-1 * var(--pebble-space-2));
-  background: var(--pebble-border);
+  // A shade lighter than the menu, as a surface's own light top edge is, so it reads as a crease
+  // in the menu rather than a dark line drawn on it; every divider the same colour.
+  background: var(--pebble-edge-light);
 }

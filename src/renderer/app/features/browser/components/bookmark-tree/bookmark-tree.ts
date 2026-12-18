@@ -12,7 +12,6 @@ import {
 } from '@angular/core';
 import { type FormControl, type FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Icon } from '@pebble/components/icon/icon';
-import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import { BookmarkKind } from '@shared/browser/bookmark-kind';
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import { PopupPlacement } from '@shared/popups/popup-placement';
@@ -29,8 +28,6 @@ import { buildBookmarkMenu } from './build-bookmark-menu';
 import { containsBookmarkNode } from './contains-bookmark-node';
 import { DropPosition } from './drop-position';
 import type { DropTarget } from './drop-target';
-
-const fixedFolders: ReadonlySet<string> = new Set<string>([BookmarkFolderId.Bar, BookmarkFolderId.Other]);
 
 /**
  * Bookmarks as a tree, folders opening in place, for the side panel. Each item has a menu (open,
@@ -50,7 +47,10 @@ export class BookmarkTree {
   public readonly icons: InputSignal<ReadonlyMap<string, string>> = input<ReadonlyMap<string, string>>(
     new Map<string, string>(),
   );
-  /** The folder these items are in; `undefined` for the fixed folders at the top. */
+  /**
+   * The folder these items are in (the root's id for the top of the list); `undefined` for search
+   * results, which are from anywhere.
+   */
   public readonly parentId: InputSignal<string | undefined> = input<string | undefined>(undefined);
   /** Whether items can be dragged to move them; not in a list of search results. */
   public readonly isReorderable: InputSignal<boolean> = input<boolean>(true);
@@ -115,7 +115,7 @@ export class BookmarkTree {
       anchor: { x: event.clientX, y: event.clientY, width: 0, height: 0 },
       placement: PopupPlacement.Pointer,
       label: node.title,
-      entries: buildBookmarkMenu(node, fixedFolders.has(node.id)),
+      entries: buildBookmarkMenu(node),
     });
     switch (choice) {
       case BookmarkMenuItem.Open:
@@ -193,7 +193,7 @@ export class BookmarkTree {
   }
 
   protected startDrag(event: DragEvent, node: BookmarkNode): void {
-    if (!this.isReorderable() || fixedFolders.has(node.id)) {
+    if (!this.isReorderable()) {
       event.preventDefault();
       return;
     }
@@ -215,7 +215,7 @@ export class BookmarkTree {
       return;
     }
     const position: DropPosition = this.positionFor(event, node);
-    // The fixed folders stay where they are: things only go into them.
+    // Items from anywhere (search results) have no place among them: things only go into folders.
     if (this.parentId() === undefined && position !== DropPosition.Into) {
       return;
     }

@@ -110,6 +110,16 @@
       </button>
       <button
         type="button"
+        class="panel__add"
+        aria-label="New folder"
+        title="New folder"
+        data-testid="side-panel-new-folder"
+        (click)="startNewFolder()"
+      >
+        <pebble-icon name="folder-plus" />
+      </button>
+      <button
+        type="button"
         class="panel__chevron"
         tabindex="-1"
         aria-hidden="true"
@@ -130,7 +140,28 @@
         <p class="panel__empty">No bookmarks match.</p>
       }
     } @else if (showsBookmarks()) {
-      <app-bookmark-tree [nodes]="rootFolders()" [icons]="siteIcons()" (action)="bookmarkAction.emit($event)" />
+      @if (isNamingFolder()) {
+        <input
+          class="panel__new-folder"
+          placeholder="New folder"
+          aria-label="New folder name"
+          appAutoFocus
+          data-testid="side-panel-new-folder-name"
+          [formControl]="newFolderName"
+          (keydown.enter)="saveNewFolder($event)"
+          (keydown.escape)="cancelNewFolder()"
+          (blur)="saveNewFolder($event)"
+        />
+      }
+      <app-bookmark-tree
+        [nodes]="bookmarks().root.children"
+        [parentId]="bookmarks().root.id"
+        [icons]="siteIcons()"
+        (action)="bookmarkAction.emit($event)"
+      />
+      @if (bookmarks().root.children.length === 0 && !isNamingFolder()) {
+        <p class="panel__empty" data-testid="side-panel-no-bookmarks">No bookmarks yet.</p>
+      }
     }
   </section>
 </aside>

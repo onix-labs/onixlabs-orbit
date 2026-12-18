@@ -28,8 +28,6 @@ import type { BookmarkRow } from './bookmark-row';
 import { bookmarkRows } from './bookmark-rows';
 import type { RenameFormControls } from './rename-form-controls';
 
-const fixedFolders: ReadonlySet<string> = new Set<string>([BookmarkFolderId.Bar, BookmarkFolderId.Other]);
-
 /**
  * Orbit's bookmarks page: every bookmark and folder, to open, rename, file, remove, import from
  * another browser or export.
@@ -64,10 +62,6 @@ export class BookmarksPage {
     });
   }
 
-  protected isFixed(row: BookmarkRow): boolean {
-    return fixedFolders.has(row.node.id);
-  }
-
   protected edit(row: BookmarkRow): void {
     this.form.controls.title.setValue(row.node.title);
     this.editing.set(row.node.id);
@@ -85,14 +79,15 @@ export class BookmarksPage {
     await this.state.remove(row.node.id);
   }
 
-  protected async addFolder(row: BookmarkRow): Promise<void> {
-    await this.state.addFolder(row.node.id, 'New Folder');
+  /**
+   * Adds a folder, in a folder's row or, from the page's header, at the top of the list.
+   * @param row The folder's row, or `undefined` for the top of the list.
+   */
+  protected async addFolder(row: BookmarkRow | undefined): Promise<void> {
+    await this.state.addFolder(row?.node.id ?? BookmarkFolderId.Root, 'New Folder');
   }
 
   protected async moveUp(row: BookmarkRow): Promise<void> {
-    if (row.parentId === undefined) {
-      return;
-    }
     const siblings: ReadonlyArray<BookmarkRow> = this.rows().filter(
       (candidate: BookmarkRow): boolean => candidate.parentId === row.parentId,
     );
@@ -104,7 +99,7 @@ export class BookmarksPage {
 
   protected async importFile(): Promise<void> {
     const count: number = await this.state.import();
-    this.status.set(count === 0 ? '' : `Imported ${String(count)} bookmarks into Other Bookmarks.`);
+    this.status.set(count === 0 ? '' : `Imported ${String(count)} bookmarks into a new folder at the end of the list.`);
   }
 
   protected async exportFile(): Promise<void> {

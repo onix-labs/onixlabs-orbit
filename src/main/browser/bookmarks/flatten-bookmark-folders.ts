@@ -5,7 +5,8 @@ import type { Bookmarks } from '@shared/browser/bookmarks';
 import type { BookmarkFolderOption } from './bookmark-folder-option';
 
 /**
- * Every folder in the tree, with its path, for choosing where a bookmark goes.
+ * Every folder in the tree, with its path, for choosing where a bookmark goes. The root comes first,
+ * named "Bookmarks" (the top of the list); the paths of the folders in it start below it.
  * @param bookmarks The tree.
  * @returns Returns the folders, in tree order.
  */
@@ -21,7 +22,9 @@ export function flattenBookmarkFolders(bookmarks: Bookmarks): ReadonlyArray<Book
       walk(child, label);
     }
   };
-  walk(bookmarks.bar, '');
-  walk(bookmarks.other, '');
+  folders.push({ id: bookmarks.root.id, label: 'Bookmarks' });
+  for (const child of bookmarks.root.children) {
+    walk(child, '');
+  }
   return folders;
 }

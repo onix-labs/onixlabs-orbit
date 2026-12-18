@@ -1,5 +1,5 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { OptionalPart } from '@shared/models/optional-part';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -67,5 +67,35 @@ describe('App', (): void => {
     hostElement(fixture).querySelector<HTMLElement>('[data-testid="assistant-panel-close"]')?.click();
     await settle(fixture);
     expect(hostElement(fixture).querySelector('[data-testid="assistant-panel"]')).toBeNull();
+  });
+});
+
+describe('App over Settings', (): void => {
+  it('hides the sidebar and its toggle while Settings shows, and brings them back after', async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'browser', children: [] },
+          { path: 'settings', children: [] },
+        ]),
+        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
+      ],
+    });
+    await TestBed.inject(SettingsState).start();
+    const fixture: ComponentFixture<App> = TestBed.createComponent(App);
+    const router: Router = TestBed.inject(Router);
+    const shell: () => Element | null = (): Element | null => hostElement(fixture).querySelector('.shell');
+    const toggle: () => Element | null = (): Element | null =>
+      hostElement(fixture).querySelector('[data-testid="side-strip-toggle"]');
+
+    await router.navigateByUrl('/settings?section=accounts');
+    await settle(fixture);
+    expect(shell()?.classList.contains('shell--side-hidden')).toBe(true);
+    expect(toggle()).toBeNull();
+
+    await router.navigateByUrl('/browser');
+    await settle(fixture);
+    expect(shell()?.classList.contains('shell--side-hidden')).toBe(false);
+    expect(toggle()).not.toBeNull();
   });
 });

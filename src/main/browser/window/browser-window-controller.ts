@@ -417,7 +417,7 @@ export class BrowserWindowController {
     if (bookmark === undefined) {
       return;
     }
-    const parent: string = this.parentOf(bookmark.id) ?? BookmarkFolderId.Bar;
+    const parent: string = this.parentOf(bookmark.id) ?? BookmarkFolderId.Root;
     const result: DialogResult | undefined = await this.dependencies.popups.showDialog(
       anchor,
       PopupPlacement.BelowEnd,

@@ -1,7 +1,7 @@
 // The host is measured: its size, shadow margin included, is what the window is fitted to.
 :host {
   display: inline-block;
-  padding: 12px;
+  padding: var(--orbit-popup-inset, 16px);
   max-height: var(--orbit-popup-max-height, 600px);
   box-sizing: border-box;
 }

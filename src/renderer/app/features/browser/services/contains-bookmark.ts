@@ -11,5 +11,5 @@ import type { Bookmarks } from '@shared/browser/bookmarks';
 export function containsBookmark(bookmarks: Bookmarks, url: string): boolean {
   const search: (node: BookmarkNode) => boolean = (node: BookmarkNode): boolean =>
     node.kind === BookmarkKind.Bookmark ? node.url === url : node.children.some(search);
-  return search(bookmarks.bar) || search(bookmarks.other);
+  return search(bookmarks.root);
 }

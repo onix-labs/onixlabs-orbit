@@ -11,8 +11,13 @@
   }
 }
 
+// A pill is as tall as its minimum width, so a single digit sits in a circle and longer counts
+// stretch into a pill. Set --pebble-badge-pill-size to resize it; width and height follow together.
 :host([data-pill]) {
-  min-width: 1.25rem;
+  box-sizing: border-box;
+  min-width: var(--pebble-badge-pill-size, 1.25rem);
+  height: var(--pebble-badge-pill-size, 1.25rem);
+  padding-block: 0;
   justify-content: center;
   border-radius: var(--pebble-radius-pill);
   corner-shape: round;

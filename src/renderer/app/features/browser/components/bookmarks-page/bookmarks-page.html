@@ -1,6 +1,9 @@
 <section class="page" data-testid="bookmarks-page">
   <header class="page__header">
     <h1 class="page__heading">Bookmarks</h1>
+    <button type="button" pebble-button [size]="small" data-testid="new-bookmark-folder" (click)="addFolder(undefined)">
+      <pebble-icon name="folder-plus" /> New Folder
+    </button>
     <button type="button" pebble-button [size]="small" data-testid="import-bookmarks" (click)="importFile()">
       <pebble-icon name="file-import" /> Import…
     </button>
@@ -57,40 +60,38 @@
               <pebble-icon name="folder-plus" />
             </button>
           }
-          @if (!isFixed(row)) {
-            <button
-              type="button"
-              pebble-button
-              [variant]="ghost"
-              [size]="small"
-              [attr.aria-label]="'Move ' + row.node.title + ' up'"
-              (click)="moveUp(row)"
-            >
-              <pebble-icon name="arrow-up" />
-            </button>
-            <button
-              type="button"
-              pebble-button
-              [variant]="ghost"
-              [size]="small"
-              [attr.aria-label]="'Rename ' + row.node.title"
-              [attr.data-testid]="'rename-' + row.node.id"
-              (click)="edit(row)"
-            >
-              <pebble-icon name="pencil" />
-            </button>
-            <button
-              type="button"
-              pebble-button
-              [variant]="ghost"
-              [size]="small"
-              [attr.aria-label]="'Remove ' + row.node.title"
-              [attr.data-testid]="'remove-' + row.node.id"
-              (click)="remove(row)"
-            >
-              <pebble-icon name="trash" />
-            </button>
-          }
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Move ' + row.node.title + ' up'"
+            (click)="moveUp(row)"
+          >
+            <pebble-icon name="arrow-up" />
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Rename ' + row.node.title"
+            [attr.data-testid]="'rename-' + row.node.id"
+            (click)="edit(row)"
+          >
+            <pebble-icon name="pencil" />
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Remove ' + row.node.title"
+            [attr.data-testid]="'remove-' + row.node.id"
+            (click)="remove(row)"
+          >
+            <pebble-icon name="trash" />
+          </button>
         </span>
       </li>
     }
