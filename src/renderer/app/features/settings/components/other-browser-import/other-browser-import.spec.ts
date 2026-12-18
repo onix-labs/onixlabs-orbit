@@ -50,4 +50,18 @@ describe('OtherBrowserImport', (): void => {
     expect(bridge.browser.otherBrowserImports).toEqual([{ id: 'chrome/Default', bookmarks: true, history: false }]);
     expect(queryByTestId(fixture, 'other-import-result')?.textContent).toContain('Imported 2 bookmarks');
   });
+
+  it('says what was left out on purpose', async (): Promise<void> => {
+    bridge.browser.otherBrowserResult = {
+      bookmarks: 4,
+      skippedBookmarks: 1,
+      visits: 0,
+      note: '2 unpinned tabs were left out, as Arc clears them by itself.',
+    };
+    queryByTestId(fixture, 'other-import-chrome/Default')?.click();
+    await settle();
+    expect(queryByTestId(fixture, 'other-import-result')?.textContent).toContain(
+      'Imported 4 bookmarks (1 you had already) and 0 visits from Google Chrome. 2 unpinned tabs were left out',
+    );
+  });
 });

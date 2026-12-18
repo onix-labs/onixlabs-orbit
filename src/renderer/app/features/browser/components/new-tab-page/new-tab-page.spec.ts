@@ -14,16 +14,15 @@ describe('NewTabPage', (): void => {
   beforeEach(async (): Promise<void> => {
     fixture = TestBed.createComponent(NewTabPage);
     fixture.componentRef.setInput('bookmarks', {
-      bar: {
-        id: 'bar',
+      root: {
+        id: 'root',
         kind: BookmarkKind.Folder,
-        title: 'Bookmarks Bar',
+        title: 'Bookmarks',
         url: undefined,
         children: [
           { id: 'a', kind: BookmarkKind.Bookmark, title: 'Orbit', url: 'https://orbit.example/', children: [] },
         ],
       },
-      other: { id: 'other', kind: BookmarkKind.Folder, title: 'Other Bookmarks', url: undefined, children: [] },
     });
     seen = [];
     fixture.componentInstance.navigate.subscribe((input: string): void => {
@@ -81,8 +80,7 @@ describe('NewTabPage opening while the user types elsewhere', (): void => {
     try {
       const fixture: ComponentFixture<NewTabPage> = TestBed.createComponent(NewTabPage);
       fixture.componentRef.setInput('bookmarks', {
-        bar: { id: 'bar', kind: BookmarkKind.Folder, title: 'Bookmarks Bar', url: undefined, children: [] },
-        other: { id: 'other', kind: BookmarkKind.Folder, title: 'Other Bookmarks', url: undefined, children: [] },
+        root: { id: 'root', kind: BookmarkKind.Folder, title: 'Bookmarks', url: undefined, children: [] },
       });
       await fixture.whenStable();
       expect(document.activeElement).toBe(address);

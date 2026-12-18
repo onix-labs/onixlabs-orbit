@@ -109,4 +109,22 @@ export const browserMigrations: ReadonlyArray<Migration> = [
       'CREATE TABLE browser_login_never_sites (origin TEXT PRIMARY KEY)',
     ],
   },
+  {
+    version: 116,
+    description:
+      'Bookmarks become one list: what was on the bookmarks bar, then the other bookmarks, move under one root',
+    statements: [
+      "INSERT OR IGNORE INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES ('root', NULL, 'folder', 'Bookmarks', NULL, 0, 0)",
+      // The new places are worked out first, so the update never reads rows it has already moved.
+      'CREATE TABLE bookmarks_to_root AS SELECT id, ' +
+        "ROW_NUMBER() OVER (ORDER BY CASE parent_id WHEN 'bar' THEN 0 ELSE 1 END, position, rowid) - 1 + " +
+        "(SELECT COUNT(*) FROM bookmarks WHERE parent_id = 'root') AS position " +
+        "FROM bookmarks WHERE parent_id IN ('bar', 'other')",
+      "UPDATE bookmarks SET parent_id = 'root', " +
+        'position = (SELECT moved.position FROM bookmarks_to_root moved WHERE moved.id = bookmarks.id) ' +
+        'WHERE id IN (SELECT id FROM bookmarks_to_root)',
+      'DROP TABLE bookmarks_to_root',
+      "DELETE FROM bookmarks WHERE id IN ('bar', 'other')",
+    ],
+  },
 ];

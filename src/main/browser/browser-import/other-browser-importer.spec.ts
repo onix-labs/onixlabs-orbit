@@ -91,12 +91,11 @@ describe('OtherBrowserImporter', (): void => {
       history: true,
     });
     expect(result).toEqual({ bookmarks: 3, skippedBookmarks: 0, visits: 3, problem: undefined });
-    const folder: BookmarkNode | undefined = bookmarks.bookmarks.other.children.at(-1);
+    const folder: BookmarkNode | undefined = bookmarks.bookmarks.root.children.at(-1);
     expect(folder?.title).toBe('Imported from Google Chrome');
-    expect(titles(folder?.children ?? [])).toEqual(['Bookmarks Bar', 'Other Bookmarks']);
-    expect(titles(folder?.children[0]?.children ?? [])).toEqual(['News', 'Work']);
-    expect(titles(folder?.children[0]?.children[1]?.children ?? [])).toEqual(['Tracker']);
-    expect(titles(folder?.children[1]?.children ?? [])).toEqual(['https://untitled.example/']);
+    // The bar's bookmarks, then the other bookmarks, with no folder for either.
+    expect(titles(folder?.children ?? [])).toEqual(['News', 'Work', 'https://untitled.example/']);
+    expect(titles(folder?.children[1]?.children ?? [])).toEqual(['Tracker']);
     expect([...(await urls())].sort()).toEqual([
       'https://news.example/',
       'https://news.example/',
@@ -120,16 +119,83 @@ describe('OtherBrowserImporter', (): void => {
       history: true,
     });
     expect(result).toMatchObject({ bookmarks: 2, visits: 2 });
-    const folder: BookmarkNode | undefined = bookmarks.bookmarks.other.children.at(-1);
+    const folder: BookmarkNode | undefined = bookmarks.bookmarks.root.children.at(-1);
     expect(folder?.title).toBe('Imported from Firefox');
-    expect(titles(folder?.children ?? [])).toEqual(['Bookmarks Toolbar', 'Bookmarks Menu']);
-    expect(titles(folder?.children[1]?.children[0]?.children ?? [])).toEqual(['The guide']);
+    // The toolbar's bookmarks, then the menu's, with no folder for either.
+    expect(titles(folder?.children ?? [])).toEqual(['Mozilla', 'Reading']);
+    expect(titles(folder?.children[1]?.children ?? [])).toEqual(['The guide']);
     expect([...(await urls())].sort()).toEqual(['https://docs.example/guide', 'https://mozilla.example/']);
+  });
+
+  it('imports Arc’s sidebar, then its bookmarks file without the sidebar’s addresses, and its history', async (): Promise<void> => {
+    const arc: string = join(home, 'Library/Application Support/Arc');
+    await mkdir(join(arc, 'User Data', 'Default'), { recursive: true });
+    await copyFile(join(fixtures, 'arc-sidebar-one-space.json'), join(arc, 'StorableSidebar.json'));
+    await databaseFrom('chrome-history.sql', join(arc, 'User Data', 'Default', 'History'));
+    await writeFile(
+      join(arc, 'User Data', 'Default', 'Bookmarks'),
+      JSON.stringify({
+        roots: {
+          bookmark_bar: {
+            children: [
+              { type: 'url', name: 'Mail', url: 'https://mail.example/' },
+              { type: 'url', name: 'Only here', url: 'https://only-here.example/' },
+            ],
+          },
+        },
+      }),
+    );
+    expect((await importer.profiles()).map((profile: OtherBrowserProfile): string => profile.id)).toContain(
+      'arc/Default',
+    );
+
+    const result: OtherBrowserImportResult = await importer.import({
+      id: 'arc/Default',
+      bookmarks: true,
+      history: true,
+    });
+
+    expect(result).toEqual({
+      bookmarks: 6,
+      skippedBookmarks: 0,
+      visits: 3,
+      problem: undefined,
+      note: '1 unpinned tab was left out, as Arc clears them by itself.',
+    });
+    const folder: BookmarkNode | undefined = bookmarks.bookmarks.root.children.at(-1);
+    expect(folder?.title).toBe('Imported from Arc');
+    expect(titles(folder?.children ?? [])).toEqual([
+      'Inbox (3)',
+      'Team wiki',
+      'Reading',
+      'untitled.example',
+      'Only here',
+    ]);
+    expect(titles(folder?.children[2]?.children ?? [])).toEqual(['A story', 'Deep']);
+
+    const again: OtherBrowserImportResult = await importer.import({
+      id: 'arc/Default',
+      bookmarks: true,
+      history: false,
+    });
+    expect(again).toMatchObject({ bookmarks: 0, skippedBookmarks: 6 });
+  });
+
+  it('imports Arc’s history even without a sidebar', async (): Promise<void> => {
+    const profile: string = join(home, 'Library/Application Support/Arc/User Data/Default');
+    await mkdir(profile, { recursive: true });
+    await databaseFrom('chrome-history.sql', join(profile, 'History'));
+    const result: OtherBrowserImportResult = await importer.import({
+      id: 'arc/Default',
+      bookmarks: true,
+      history: true,
+    });
+    expect(result).toEqual({ bookmarks: 0, skippedBookmarks: 0, visits: 3, problem: undefined, note: undefined });
   });
 
   it('imports only what was asked for', async (): Promise<void> => {
     await importer.import({ id: 'chrome/Default', bookmarks: false, history: true });
-    expect(bookmarks.bookmarks.other.children).toEqual([]);
+    expect(bookmarks.bookmarks.root.children).toEqual([]);
     expect(await urls()).toHaveLength(3);
   });
 

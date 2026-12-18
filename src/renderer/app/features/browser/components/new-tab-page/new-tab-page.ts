@@ -47,8 +47,8 @@ export class NewTabPage {
   protected readonly form: FormGroup<SearchFormControls>;
   protected readonly shortcuts: Signal<ReadonlyArray<BookmarkNode>> = computed<ReadonlyArray<BookmarkNode>>(
     (): ReadonlyArray<BookmarkNode> =>
-      [...this.bookmarks().bar.children, ...this.bookmarks().other.children]
-        .filter((node: BookmarkNode): boolean => node.kind === BookmarkKind.Bookmark)
+      this.bookmarks()
+        .root.children.filter((node: BookmarkNode): boolean => node.kind === BookmarkKind.Bookmark)
         .slice(0, mostShown),
   );
   private readonly field: Signal<ElementRef<HTMLInputElement> | undefined> =

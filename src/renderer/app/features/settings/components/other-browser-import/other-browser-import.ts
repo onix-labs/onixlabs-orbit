@@ -58,7 +58,8 @@ export class OtherBrowserImport implements OnInit {
       const skipped: string = done.skippedBookmarks === 0 ? '' : ` (${String(done.skippedBookmarks)} you had already)`;
       this.result.set(
         `Imported ${plural(done.bookmarks, 'bookmark')}${skipped} and ${plural(done.visits, 'visit')} from ` +
-          `${profile.browser}.${done.problem === undefined ? '' : ` ${done.problem}`}`,
+          `${profile.browser}.${done.note === undefined ? '' : ` ${done.note}`}` +
+          (done.problem === undefined ? '' : ` ${done.problem}`),
       );
     } finally {
       this.busyId.set(undefined);

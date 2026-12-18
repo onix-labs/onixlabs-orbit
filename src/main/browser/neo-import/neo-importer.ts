@@ -25,7 +25,7 @@ const longestName: number = 80;
 
 /**
  * A one-off import from Neo, the pilot Orbit replaces: its bookmarks go into a new "Imported from
- * Neo" folder among the other bookmarks, and its history into Orbit's, leaving out visits already
+ * Neo" folder at the end of the bookmarks, and its history into Orbit's, leaving out visits already
  * there. Neo's folder is only ever read. Its docked apps are not docked here: they are offered back
  * to the window, which docks the ones the user picks (the dock is its own part).
  */

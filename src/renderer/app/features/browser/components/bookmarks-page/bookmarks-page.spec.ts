@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
@@ -21,10 +22,19 @@ describe('BookmarksPage', (): void => {
     await fixture.whenStable();
   });
 
-  it('lists the bookmarks under their folders, the fixed folders kept', (): void => {
-    expect(queryByTestId(fixture, 'bookmark-row-bar')).toBeDefined();
+  it('lists the bookmarks as one list, with no row for the root', (): void => {
+    expect(queryByTestId(fixture, 'bookmark-row-root')).toBeUndefined();
     expect(queryByTestId(fixture, 'bookmark-row-b1')).toBeDefined();
-    expect(queryByTestId(fixture, 'remove-bar')).toBeUndefined();
+    expect(queryByTestId(fixture, 'remove-b1')).toBeDefined();
+  });
+
+  it('adds a folder at the top of the list', async (): Promise<void> => {
+    queryByTestId(fixture, 'new-bookmark-folder')?.click();
+    await fixture.whenStable();
+    const titles: ReadonlyArray<string> = (await bridge.browser.getBookmarks()).root.children.map(
+      (node: BookmarkNode): string => node.title,
+    );
+    expect(titles).toEqual(['Orbit', 'New Folder']);
   });
 
   it('renames a bookmark', async (): Promise<void> => {
@@ -38,12 +48,12 @@ describe('BookmarksPage', (): void => {
     field.dispatchEvent(new Event('input'));
     field.form?.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
-    expect((await bridge.browser.getBookmarks()).bar.children[0]?.title).toBe('Orbit home');
+    expect((await bridge.browser.getBookmarks()).root.children[0]?.title).toBe('Orbit home');
   });
 
   it('removes a bookmark', async (): Promise<void> => {
     queryByTestId(fixture, 'remove-b1')?.click();
     await fixture.whenStable();
-    expect((await bridge.browser.getBookmarks()).bar.children).toEqual([]);
+    expect((await bridge.browser.getBookmarks()).root.children).toEqual([]);
   });
 });

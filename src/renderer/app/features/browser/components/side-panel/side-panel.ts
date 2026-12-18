@@ -8,7 +8,9 @@ import {
   type ModelSignal,
   output,
   type OutputEmitterRef,
+  signal,
   type Signal,
+  type WritableSignal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { type FormControl, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -19,7 +21,9 @@ import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { PopupAnchor } from '@shared/popups/popup-anchor';
 
+import { AutoFocus } from '../../../../shared/ui/auto-focus/auto-focus';
 import type { BookmarkAction } from '../bookmark-tree/bookmark-action';
+import { BookmarkActionKind } from '../bookmark-tree/bookmark-action-kind';
 import { BookmarkTreeState } from '../bookmark-tree/bookmark-tree-state';
 import { BookmarkTree } from '../bookmark-tree/bookmark-tree';
 import { findBookmarks } from './find-bookmarks';
@@ -27,11 +31,12 @@ import { findBookmarks } from './find-bookmarks';
 /**
  * The browser's side panel, from Neo's side strip: a search over both, the window's tabs as rows,
  * and the bookmarks as a tree that can be edited in place, each in a section that folds away. The
- * browser page lets it be resized.
+ * bookmarks are one list: the root's children are the top of the tree, with no folder round them.
+ * The browser page lets it be resized.
  */
 @Component({
   selector: 'app-side-panel',
-  imports: [BookmarkTree, Icon, ReactiveFormsModule],
+  imports: [AutoFocus, BookmarkTree, Icon, ReactiveFormsModule],
   templateUrl: './side-panel.html',
   styleUrl: './side-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,12 +68,13 @@ export class SidePanel {
   protected readonly isSearching: Signal<boolean>;
   protected readonly visibleTabs: Signal<ReadonlyArray<TabState>>;
   protected readonly bookmarkMatches: Signal<ReadonlyArray<BookmarkNode>>;
-  protected readonly rootFolders: Signal<ReadonlyArray<BookmarkNode>> = computed<ReadonlyArray<BookmarkNode>>(
-    (): ReadonlyArray<BookmarkNode> => [this.bookmarks().bar, this.bookmarks().other],
-  );
+  /** Whether a new folder at the top of the list is being named. */
+  protected readonly isNamingFolder: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly newFolderName: FormControl<string>;
 
   public constructor(formBuilder: NonNullableFormBuilder) {
     this.query = formBuilder.control<string>('');
+    this.newFolderName = formBuilder.control<string>('');
     const typed: Signal<string> = toSignal(this.query.valueChanges, { initialValue: '' });
     const words: Signal<string> = computed<string>((): string => typed().trim().toLowerCase());
     this.isSearching = computed<boolean>((): boolean => words() !== '');
@@ -88,6 +94,29 @@ export class SidePanel {
 
   protected clearSearch(): void {
     this.query.setValue('');
+  }
+
+  protected startNewFolder(): void {
+    this.showsBookmarks.set(true);
+    this.newFolderName.setValue('');
+    this.isNamingFolder.set(true);
+  }
+
+  /** Return, or focus leaving the field, makes the folder at the end of the list; no name, none. */
+  protected saveNewFolder(event: Event): void {
+    event.preventDefault();
+    if (!this.isNamingFolder()) {
+      return;
+    }
+    this.isNamingFolder.set(false);
+    const title: string = this.newFolderName.value.trim();
+    if (title !== '') {
+      this.bookmarkAction.emit({ kind: BookmarkActionKind.AddFolder, parentId: this.bookmarks().root.id, title });
+    }
+  }
+
+  protected cancelNewFolder(): void {
+    this.isNamingFolder.set(false);
   }
 
   protected addBookmark(event: MouseEvent): void {

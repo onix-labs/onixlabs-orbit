@@ -23,7 +23,7 @@ const safariNote: string =
 
 /**
  * Finds the other browsers' profiles in the user's home folder: Chrome-family browsers' (named as
- * they name them), Firefox's, and Safari's (which can't be read, so it comes with a way round).
+ * they name them, Arc's with its sidebar), Firefox's, and Safari's (which can't be read, so it comes with a way round).
  * Only reads; a profile is listed when it has bookmarks or history to import.
  * @param home The user's home folder.
  * @param browsers The browsers to look for.
@@ -37,7 +37,13 @@ export async function findBrowserProfiles(
     const folder: string = join(home, browser.folder);
     switch (browser.family) {
       case BrowserFamily.Chromium:
-        found.push(...(await chromiumProfiles(browser, folder)));
+        found.push(
+          ...(await chromiumProfiles(
+            browser,
+            folder,
+            browser.sidebar === undefined ? undefined : join(home, browser.sidebar),
+          )),
+        );
         break;
       case BrowserFamily.Firefox:
         found.push(...(await firefoxProfiles(browser, folder)));
@@ -52,7 +58,13 @@ export async function findBrowserProfiles(
   return found;
 }
 
-async function chromiumProfiles(browser: KnownBrowser, folder: string): Promise<ReadonlyArray<FoundProfile>> {
+// A profile is listed when it has bookmarks or history; Arc's, also when it has a sidebar.
+async function chromiumProfiles(
+  browser: KnownBrowser,
+  folder: string,
+  sidebar: string | undefined,
+): Promise<ReadonlyArray<FoundProfile>> {
+  const hasSidebar: boolean = sidebar !== undefined && (await exists(sidebar));
   const names: Map<string, string> = await chromiumProfileNames(folder);
   const folders: ReadonlyArray<string> = (await subfolders(folder)).filter(
     (name: string): boolean => name === 'Default' || /^Profile \d+$/.test(name) || names.has(name),
@@ -60,7 +72,7 @@ async function chromiumProfiles(browser: KnownBrowser, folder: string): Promise<
   const found: Array<FoundProfile> = [];
   for (const name of folders) {
     const path: string = join(folder, name);
-    if ((await exists(join(path, 'Bookmarks'))) || (await exists(join(path, 'History')))) {
+    if (hasSidebar || (await exists(join(path, 'Bookmarks'))) || (await exists(join(path, 'History')))) {
       found.push({
         id: `${browser.id}/${name}`,
         browser,

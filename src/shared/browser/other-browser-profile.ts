@@ -30,4 +30,6 @@ export interface OtherBrowserImportResult {
   readonly visits: number;
   /** Why some or all of it couldn't be read, in words for the user. */
   readonly problem?: string | undefined;
+  /** What was left out on purpose, in words for the user, such as Arc's unpinned tabs. */
+  readonly note?: string | undefined;
 }

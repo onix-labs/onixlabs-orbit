@@ -131,7 +131,7 @@ export class BrowserActions {
       name: 'browser.add-bookmark',
       part: OrbitPartName.Browser,
       title: 'Bookmark a page',
-      description: 'Bookmarks a web address on the bookmarks bar, with a title if one is given.',
+      description: 'Bookmarks a web address at the top of the bookmarks, with a title if one is given.',
       effect: ActionEffect.Change,
       input: z.strictObject({ url: webAddressSchema, title: z.string().max(500).optional() }),
       run: async (input: AddBookmarkInput): Promise<AddedBookmark> => {
