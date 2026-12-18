@@ -7,6 +7,9 @@
 .popup-menu {
   --pebble-menu-min-width: 14rem;
 
+  // The limit includes the menu's own padding, so a menu at its tallest still leaves the window's
+  // margin below it free for the shadow.
+  box-sizing: border-box;
   max-height: calc(var(--orbit-popup-max-height, 600px) - 2 * var(--orbit-popup-inset, 16px));
   margin: 0;
   overflow-y: auto;
