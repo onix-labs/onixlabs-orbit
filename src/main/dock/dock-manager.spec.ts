@@ -54,6 +54,10 @@ class FakeDockSession extends DockSession {
   public clears: number = 0;
   public icon: string | undefined = 'data:image/png;base64,AQID';
   public readonly fetchedIcons: Array<string> = [];
+  /** Icons by address, for those that differ from `icon`. */
+  public readonly icons: Map<string, string | undefined> = new Map<string, string | undefined>();
+  public readonly manifests: Map<string, string> = new Map<string, string>();
+  public readonly fetchedManifests: Array<string> = [];
 
   public constructor(
     public readonly partition: string,
@@ -74,7 +78,12 @@ class FakeDockSession extends DockSession {
 
   public async fetchIcon(url: string): Promise<string | undefined> {
     this.fetchedIcons.push(url);
-    return Promise.resolve(this.icon);
+    return Promise.resolve(this.icons.has(url) ? this.icons.get(url) : this.icon);
+  }
+
+  public async fetchManifest(url: string): Promise<string | undefined> {
+    this.fetchedManifests.push(url);
+    return Promise.resolve(this.manifests.get(url));
   }
 }
 
@@ -90,6 +99,9 @@ class FakeDockPage extends DockPage {
   public isClosed: boolean = false;
   public cookiesWhenLoaded: number = -1;
   public observer: PageViewObserver | undefined = undefined;
+  /** What the page answers when its icon links are read; by default, nothing in time. */
+  public iconLinks: unknown = undefined;
+  public iconLinkReads: number = 0;
 
   public constructor(public readonly session: FakeDockSession) {
     super();
@@ -223,6 +235,11 @@ class FakeDockPage extends DockPage {
 
   public clickNotification(notificationId: string): void {
     this.clickedNotifications.push(notificationId);
+  }
+
+  public async readIconLinks(): Promise<unknown> {
+    this.iconLinkReads++;
+    return Promise.resolve(this.iconLinks);
   }
 
   public report(state: Partial<PageViewState>): void {
@@ -550,6 +567,9 @@ describe('DockManager', (): void => {
     expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,BBBB', hasChosenIcon: true });
 
     await dock.update({ appId: app.id, useSiteIcon: true });
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
     expect(pageOf(0).session.fetchedIcons.at(-1)).toBe('https://web.whatsapp.com/other.png');
   });
 
@@ -594,10 +614,112 @@ describe('DockManager', (): void => {
     });
 
     await dock.update({ appId: app.id, useSiteIcon: true });
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 0);
+    });
     expect(pageOf(0).session.fetchedIcons).toEqual([
       'https://web.whatsapp.com/favicon.png',
       'https://web.whatsapp.com/favicon.png',
     ]);
+  });
+
+  describe('sharper icons', (): void => {
+    const favicon: string = 'https://web.whatsapp.com/favicon.ico';
+    const manifest: string = 'https://web.whatsapp.com/manifest.json';
+    const settle: () => Promise<void> = async (): Promise<void> =>
+      new Promise<void>((resolve: () => void): void => {
+        setTimeout(resolve, 0);
+      });
+
+    function offerIcons(page: FakeDockPage, url: string = 'https://web.whatsapp.com/'): void {
+      page.iconLinks = {
+        url,
+        links: [
+          { rel: 'icon', href: favicon, sizes: '16x16', type: '' },
+          { rel: 'manifest', href: manifest, sizes: '', type: '' },
+        ],
+      };
+      page.session.manifests.set(
+        manifest,
+        JSON.stringify({
+          icons: [
+            { src: '/icon-192-maskable.png', sizes: '192x192', purpose: 'maskable' },
+            { src: '/icon-512.png', sizes: '512x512' },
+            { src: '/icon-192.png', sizes: '192x192', purpose: 'any' },
+          ],
+        }),
+      );
+      page.session.icons.set('https://web.whatsapp.com/icon-192.png', 'data:image/png;base64,MTky');
+    }
+
+    it('takes the manifest’s icon nearest the wanted size over the favicon', async (): Promise<void> => {
+      await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(pageOf(0).session.fetchedManifests).toEqual([manifest]);
+      expect(pageOf(0).session.fetchedIcons).toEqual(['https://web.whatsapp.com/icon-192.png']);
+      expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,MTky', hasChosenIcon: false });
+    });
+
+    it('tries the next icon when one fails, and the favicon last', async (): Promise<void> => {
+      await addWhatsApp();
+      offerIcons(pageOf(0));
+      pageOf(0).session.icons.set('https://web.whatsapp.com/icon-192.png', undefined);
+      pageOf(0).session.icons.set('https://web.whatsapp.com/icon-512.png', undefined);
+      pageOf(0).session.icons.set('https://web.whatsapp.com/icon-192-maskable.png', undefined);
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(pageOf(0).session.fetchedIcons).toEqual([
+        'https://web.whatsapp.com/icon-192.png',
+        'https://web.whatsapp.com/icon-512.png',
+        'https://web.whatsapp.com/icon-192-maskable.png',
+        favicon,
+      ]);
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,AQID');
+    });
+
+    it('keeps to the favicon when the page has left the app’s site or does not answer', async (): Promise<void> => {
+      await addWhatsApp();
+      offerIcons(pageOf(0), 'https://accounts.google.com/signin');
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(pageOf(0).session.fetchedManifests).toEqual([]);
+      expect(pageOf(0).session.fetchedIcons).toEqual([favicon]);
+    });
+
+    it('upgrades a kept icon on the next launch, once', async (): Promise<void> => {
+      await addWhatsApp();
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(dock.state.apps[0]?.iconUrl).toBe('data:image/png;base64,AQID');
+
+      runtime = new FakeDockRuntime();
+      const restarted: DockManager = createDock();
+      await restarted.start();
+      offerIcons(pageOf(0));
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      pageOf(0).report({ faviconUrl: 'https://web.whatsapp.com/favicon-unread.ico' });
+      await settle();
+      expect(pageOf(0).iconLinkReads).toBe(1);
+      expect(restarted.state.apps[0]?.iconUrl).toBe('data:image/png;base64,MTky');
+      expect(await new DockAppStore(database).list()).toMatchObject([{ iconUrl: 'data:image/png;base64,MTky' }]);
+    });
+
+    it('never replaces a chosen icon, and finds the sharp one when the site’s is asked for', async (): Promise<void> => {
+      const app: DockAppState = await addWhatsApp();
+      await dock.update({ appId: app.id, chosenIconUrl: 'data:image/png;base64,BBBB' });
+      offerIcons(pageOf(0));
+      pageOf(0).report({ faviconUrl: favicon });
+      await settle();
+      expect(pageOf(0).iconLinkReads).toBe(0);
+      expect(pageOf(0).session.fetchedIcons).toEqual([]);
+
+      await dock.update({ appId: app.id, useSiteIcon: true });
+      await settle();
+      expect(dock.state.apps[0]).toMatchObject({ iconUrl: 'data:image/png;base64,MTky', hasChosenIcon: false });
+    });
   });
 
   it('reorders apps and keeps the order across a restart', async (): Promise<void> => {
