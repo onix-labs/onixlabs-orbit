@@ -6,6 +6,7 @@ import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 import { pressDialogButton } from './press-dialog-button';
+import { popupShadowInset } from '../src/shared/popups/popup-shadow-inset';
 
 /**
  * Waits for the interactive pop-up window (menus and dialogs) to show something, and answers with
@@ -745,7 +746,10 @@ test('shows a hovered link’s address over the foot of the page, and zooms the 
     // Web pages are native views, so where the pill is drawn is checked against the page's own
     // bounds: its window must sit inside the page, at its bottom-left corner.
     const placement: ReadonlyArray<number> = await orbit.application.evaluate(
-      ({ BrowserWindow, WebContentsView }, pageUrl: string): Array<number> => {
+      (
+        { BrowserWindow, WebContentsView },
+        { pageUrl, inset }: { readonly pageUrl: string; readonly inset: number },
+      ): Array<number> => {
         const all: Array<BrowserWindow> = BrowserWindow.getAllWindows();
         const pill: BrowserWindow | undefined = all.find((window: BrowserWindow): boolean =>
           window.webContents.getURL().includes('/popup?mode=status'),
@@ -764,16 +768,16 @@ test('shows a hovered link’s address over the foot of the page, and zooms the 
         }
         const content: Rectangle = main.getContentBounds();
         const pillBox: Rectangle = pill.getBounds();
-        // The pill's panel sits 12px inside its window (the shadow's margin).
+        // The pill's panel sits the shadow's margin inside its window.
         return [
           pill.isVisible() ? 1 : 0,
-          pillBox.x + 12 - (content.x + pageBox.x),
-          content.y + pageBox.y + pageBox.height - (pillBox.y + pillBox.height - 12),
-          pillBox.width - 24,
+          pillBox.x + inset - (content.x + pageBox.x),
+          content.y + pageBox.y + pageBox.height - (pillBox.y + pillBox.height - inset),
+          pillBox.width - 2 * inset,
           pageBox.width,
         ];
       },
-      site.url('/links'),
+      { pageUrl: site.url('/links'), inset: popupShadowInset },
     );
     expect(placement[0], 'the pill shows').toBe(1);
     expect(placement[1], 'the pill starts just inside the page’s left edge').toBe(4);
