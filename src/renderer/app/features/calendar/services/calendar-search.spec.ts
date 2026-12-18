@@ -3,7 +3,7 @@ import type { CalendarOccurrence } from '@shared/calendar/models/calendar-occurr
 import { isCalendarEventId } from '@shared/calendar/models/is-calendar-event-id';
 import type { SearchEventsRequest } from '@shared/calendar/requests/search-events-request';
 import type { SearchEventsResult } from '@shared/calendar/requests/search-events-result';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CheckedPreviewCalendar } from '../../../../../testing/checked-preview-calendar';
 import { CheckedPreviewOrbitBridge } from '../../../../../testing/checked-preview-orbit-bridge';
@@ -58,6 +58,17 @@ async function foundOnServer(bridge: AccountsBridge, title: string, uid: string)
 }
 
 describe('CalendarSearch with accounts', (): void => {
+  // The preview's week starts on the Monday of today; its Dentist is that Friday at 10:00. A Monday
+  // morning keeps the Dentist upcoming, whatever day the tests run.
+  beforeEach((): void => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T08:00:00'));
+  });
+
+  afterEach((): void => {
+    vi.useRealTimers();
+  });
+
   it('adds what the accounts found once this computer’s answer is in, in date order', async (): Promise<void> => {
     const bridge: AccountsBridge = new AccountsBridge();
     const old: CalendarOccurrence = await foundOnServer(bridge, 'Dentist in 2019', 'old-dentist');

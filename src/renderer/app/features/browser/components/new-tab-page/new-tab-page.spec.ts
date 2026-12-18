@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { BookmarkKind } from '@shared/browser/bookmark-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { hostElement } from '../../../../../../testing/host-element';
 import { queryByTestId } from '../../../../../../testing/query-by-test-id';
 import { queryInputByTestId } from '../../../../../../testing/query-input-by-test-id';
 import { NewTabPage } from './new-tab-page';
@@ -50,6 +51,25 @@ describe('NewTabPage', (): void => {
 
   it('takes the keyboard when it opens', (): void => {
     expect(document.activeElement).toBe(queryInputByTestId(fixture, 'new-tab-search'));
+  });
+
+  it('shows each tile’s site icon where one is kept, and its symbol where none is', async (): Promise<void> => {
+    fixture.componentRef.setInput('topSites', [
+      { url: 'https://news.example/today', title: 'News' },
+      { url: 'https://quiet.example/', title: 'Quiet' },
+    ]);
+    fixture.componentRef.setInput(
+      'icons',
+      new Map<string, string>([
+        ['orbit.example', 'data:image/png;base64,T1JC'],
+        ['news.example', 'data:image/png;base64,TkVX'],
+      ]),
+    );
+    await fixture.whenStable();
+    const icons: ReadonlyArray<string | null> = [
+      ...hostElement(fixture).querySelectorAll<HTMLElement>('.start__badge'),
+    ].map((badge: HTMLElement): string | null => badge.querySelector('img')?.getAttribute('src') ?? null);
+    expect(icons).toEqual(['data:image/png;base64,T1JC', 'data:image/png;base64,TkVX', null]);
   });
 });
 

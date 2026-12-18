@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { PopupKind } from '@shared/popups/popup-kind';
 import type { PopupContent } from '@shared/popups/popup-content';
+import { popupShadowInset } from '@shared/popups/popup-shadow-inset';
 
 import { PopupDialog } from '../../components/popup-dialog/popup-dialog';
 import { PopupMenu } from '../../components/popup-menu/popup-menu';
@@ -45,12 +46,14 @@ export class PopupPage {
     this.content = session.content;
     // The window is transparent; only the panel and its shadow are drawn.
     document.documentElement.classList.add('orbit-popup');
-    // The window starts tiny, so the longest a pop-up may be comes from the screen, not the window.
+    // The window starts tiny, so the longest a pop-up may be comes from the screen, not the window:
+    // about three quarters of it, so a long menu scrolls rather than running to the screen's foot.
     const available: number = document.defaultView?.screen.availHeight ?? 800;
     document.documentElement.style.setProperty(
       '--orbit-popup-max-height',
-      `${String(Math.max(available - 64, 200))}px`,
+      `${String(Math.max(Math.round(available * 0.75), 200))}px`,
     );
+    document.documentElement.style.setProperty('--orbit-popup-inset', `${String(popupShadowInset)}px`);
     const report: () => void = (): void => {
       const rectangle: DOMRect = host.nativeElement.getBoundingClientRect();
       session.reportSize(rectangle.width, rectangle.height);

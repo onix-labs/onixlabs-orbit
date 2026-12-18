@@ -60,7 +60,7 @@
 }
 
 .start__shortcut {
-  @include pebble.surface(lg);
+  @include pebble.tile(lg);
 
   display: flex;
   flex-direction: column;
@@ -78,8 +78,20 @@
   }
 }
 
+// The site's icon, or a bookmark or clock where none is kept; the same height either way, so the
+// tiles' names line up.
 .start__badge {
+  display: flex;
+  align-items: center;
+  height: 1.25rem;
   color: var(--pebble-primary);
+}
+
+.start__favicon {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--pebble-radius-sm);
+  object-fit: contain;
 }
 
 .start__name,

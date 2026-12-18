@@ -671,16 +671,18 @@ export class BrowserModule extends FeatureModule {
           });
       },
     );
-    // The new tab page's most visited pages: none in a private window.
+    // The new tab page's most visited pages: none in a private window. Their icons are fetched for
+    // any site whose icon isn't kept yet, as bookmarks' are, so each tile can show one.
     context.ipc.handle(
       listTopSitesContract,
-      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TopSite>> =>
-        windows.forSender(sender.senderId).isPrivate
-          ? []
-          : (await history.mostVisited('', 8)).map((page: VisitedPage): TopSite => ({
-              url: page.url,
-              title: page.title,
-            })),
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<TopSite>> => {
+        if (windows.forSender(sender.senderId).isPrivate) {
+          return [];
+        }
+        const pages: ReadonlyArray<VisitedPage> = await history.mostVisited('', 8);
+        siteIcons.fillFor(pages.map((page: VisitedPage): string => page.url));
+        return pages.map((page: VisitedPage): TopSite => ({ url: page.url, title: page.title }));
+      },
     );
     // Tabs dragged between windows: only a drag Orbit's own strip started moves a tab.
     const tabDrags: TabDrags = new TabDrags();

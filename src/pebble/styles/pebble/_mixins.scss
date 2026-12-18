@@ -28,6 +28,17 @@
   box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-sm);
 }
 
+/// A tile raised on a surface: a card on a panel, a shortcut on the new tab page. The surface's
+/// light and dark edges, over a fill a step lighter than the surface, so it reads as standing on it
+/// rather than as the surface outlined. What a tile's own controls sink to is the surface itself.
+///
+/// @param {String} $radius - Radius token suffix: sm, md, lg or xl
+@mixin tile($radius: md) {
+  @include surface($radius);
+  --pebble-recess: var(--pebble-surface);
+  background: var(--pebble-tile);
+}
+
 /// A recessed panel: below the surface rather than above it (secondary panels,
 /// output wells, previews).
 ///
@@ -129,8 +140,9 @@
   }
 }
 
-/// A text, number or URL input: a recessed well with a soft border.
+/// A text, number or URL input, or a text area: sunk into what it sits on, as the address bar is.
 @mixin field {
+  @include sunken-edges;
   display: block;
   // Inputs size their content box by default and selects their border box;
   // without this an input is its padding and border taller than a select.
@@ -138,17 +150,19 @@
   width: 100%;
   min-height: 2.5rem;
   padding: 0.45rem 0.75rem;
-  border: var(--pebble-border-width) solid var(--pebble-field-border);
-  border-radius: var(--pebble-radius-sm);
+  border: none;
+  border-radius: var(--pebble-radius-md);
   corner-shape: var(--pebble-corner-shape);
-  background: var(--pebble-field);
+  // A step below whatever it sits on, as the address bar is: the page's well on the page, a
+  // surface's own shade inside a surface.
+  background: var(--pebble-recess, var(--pebble-surface-alt));
   color: var(--pebble-text);
   font-family: var(--pebble-font);
   font-size: var(--pebble-text-sm);
   line-height: 1.4;
-  box-shadow: none;
+  box-shadow: var(--pebble-edge-shadow);
   transition:
-    border-color var(--pebble-transition),
+    background-color var(--pebble-transition),
     box-shadow var(--pebble-transition);
 
   &::placeholder {
@@ -156,21 +170,40 @@
   }
 
   &:disabled {
-    background-color: var(--pebble-surface-alt);
     color: var(--pebble-text-muted);
     cursor: not-allowed;
+    opacity: 0.7;
   }
 
   &[aria-invalid='true'] {
-    border-color: var(--pebble-danger);
+    box-shadow:
+      var(--pebble-edge-shadow),
+      inset 0 0 0 var(--pebble-border-width) var(--pebble-danger);
   }
 }
 
-/// A native select drawn as a Pebble field, with a chevron.
+/// The edges of something sunk into what it sits on, the reverse of a raised surface: a dark edge
+/// along the top and a light one along the bottom, a tad brighter than a surface's own light edge so
+/// the lower lip reads against the darker fill. Text boxes, the address bar, an open select.
+@mixin sunken-edges {
+  --pebble-edge-top: var(--pebble-edge-dark);
+  --pebble-edge-bottom: color-mix(in srgb, var(--pebble-edge-light), white 8%);
+}
+
+/// A native select drawn as a Pebble control, with a chevron: raised like a tile while it rests, as
+/// a button is, and sunk like a text box while its list is open.
 @mixin select {
   @include field;
   @include select-chevron(0.75rem, $color: var(--pebble-text-muted));
+  --pebble-edge-top: var(--pebble-edge-light);
+  --pebble-edge-bottom: var(--pebble-edge-dark);
+  background-color: var(--pebble-tile);
   cursor: pointer;
+
+  &:open {
+    @include sunken-edges;
+    background-color: var(--pebble-recess, var(--pebble-surface-alt));
+  }
 
   option {
     background: var(--pebble-surface);
@@ -534,7 +567,7 @@
 /// @param {String} $radius - Radius token suffix: sm, md, lg or xl
 @mixin floating($radius: lg) {
   @include surface($radius);
-  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-md);
+  box-shadow: var(--pebble-edge-shadow), var(--pebble-shadow-popup);
 }
 
 /// The tab in the title strip that shows, drawn as the raised tile's own surface reaching up into
