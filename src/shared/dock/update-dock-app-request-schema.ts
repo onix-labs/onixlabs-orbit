@@ -5,6 +5,7 @@ import { dockHomeUrlSchema } from './dock-home-url-schema';
 import { DockIconSource } from './dock-icon-source';
 import { dockIconUrlSchema } from './dock-icon-url-schema';
 import { dockNameSchema } from './dock-name-schema';
+import { DockUnreadSource } from './dock-unread-source';
 import { DockUserAgent } from './dock-user-agent';
 import type { UpdateDockAppRequest } from './update-dock-app-request';
 
@@ -19,6 +20,7 @@ export const updateDockAppRequestSchema: ZodType<UpdateDockAppRequest> = z
     homeUrl: dockHomeUrlSchema.optional(),
     isMuted: z.boolean().optional(),
     userAgent: z.enum(DockUserAgent).optional(),
+    unreadSource: z.enum(DockUnreadSource).optional(),
     iconSource: z.enum(DockIconSource).optional(),
     chosenIconUrl: dockIconUrlSchema.optional(),
   })

@@ -20,7 +20,8 @@ export class DockAppStore {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
       'SELECT id, name, home_url AS homeUrl, icon_url AS iconUrl, has_chosen_icon AS hasChosenIcon, ' +
         'icon_source AS iconSource, partition, ' +
-        'is_muted AS isMuted, user_agent AS userAgent, zoom_factor AS zoomFactor FROM dock_apps ORDER BY position, rowid',
+        'is_muted AS isMuted, user_agent AS userAgent, zoom_factor AS zoomFactor, ' +
+        'unread_source AS unreadSource FROM dock_apps ORDER BY position, rowid',
       [],
     );
     return rows.flatMap((row: SqliteRow): Array<DockAppRecord> => {
@@ -39,10 +40,12 @@ export class DockAppStore {
       {
         sql:
           'INSERT INTO dock_apps (id, name, home_url, icon_url, has_chosen_icon, icon_source, partition, is_muted, ' +
-          'position, user_agent, zoom_factor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET ' +
+          'position, user_agent, zoom_factor, unread_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+          'ON CONFLICT (id) DO UPDATE SET ' +
           'name = excluded.name, home_url = excluded.home_url, icon_url = excluded.icon_url, ' +
           'has_chosen_icon = excluded.has_chosen_icon, icon_source = excluded.icon_source, ' +
-          'is_muted = excluded.is_muted, user_agent = excluded.user_agent, zoom_factor = excluded.zoom_factor',
+          'is_muted = excluded.is_muted, user_agent = excluded.user_agent, zoom_factor = excluded.zoom_factor, ' +
+          'unread_source = excluded.unread_source',
         parameters: [
           record.id,
           record.name,
@@ -56,6 +59,7 @@ export class DockAppStore {
           position,
           record.userAgent,
           record.zoomFactor,
+          record.unreadSource,
         ],
       },
     ]);
@@ -89,6 +93,7 @@ export class DockAppStore {
       isMuted: row.isMuted !== 0,
       userAgent: row.userAgent,
       zoomFactor: row.zoomFactor,
+      unreadSource: row.unreadSource,
     };
   }
 

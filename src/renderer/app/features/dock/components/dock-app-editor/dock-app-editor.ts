@@ -9,6 +9,7 @@ import {
   type Signal,
   type WritableSignal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Avatar } from '@pebble/components/avatar/avatar';
 import { AvatarSize } from '@pebble/components/avatar/avatar-size';
@@ -22,7 +23,9 @@ import { TextField } from '@pebble/components/text-field/text-field';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import type { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import type { DockUserAgent } from '@shared/dock/dock-user-agent';
+import { isDockUnreadSource } from '@shared/dock/is-dock-unread-source';
 import { isDockUserAgent } from '@shared/dock/is-dock-user-agent';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 
@@ -31,11 +34,12 @@ import { readIconFile } from '../../services/read-icon-file';
 import { toHomeUrl } from '../../services/to-home-url';
 import type { DockAppEditorControls } from './dock-app-editor-controls';
 import type { DockIconChoice } from './dock-icon-choice';
+import { dockUnreadSourceHints, dockUnreadSourceOptions } from './dock-unread-source-options';
 import { dockUserAgentOptions } from './dock-user-agent-options';
 
 /**
- * Edits a docked app: its name, home address, icon, whether it is muted, and the browser it says it
- * is. Its sign-in is kept whatever changes. Closes with the change, or with nothing when cancelled.
+ * Edits a docked app: its name, home address, icon, which signal its unread count follows, whether
+ * it is muted, and the browser it says it is. Its sign-in is kept whatever changes. Closes with the change, or with nothing when cancelled.
  *
  * The icon is the site's sharp app icon, its favicon, or a picture of the user's: the site's two are
  * shown side by side, fetched from the app's page when the editor opens (at once from the last time).
@@ -51,6 +55,7 @@ export class DockAppEditor implements OnInit {
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly large: AvatarSize = AvatarSize.Large;
   protected readonly userAgentOptions: ReadonlyArray<SelectOption> = dockUserAgentOptions;
+  protected readonly unreadSourceOptions: ReadonlyArray<SelectOption> = dockUnreadSourceOptions;
   protected readonly form: FormGroup<DockAppEditorControls>;
   protected readonly iconError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly addressError: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
@@ -64,6 +69,8 @@ export class DockAppEditor implements OnInit {
   protected readonly iconUrl: Signal<string | undefined>;
   /** The site offered nothing, as when the app hasn't shown a page on its own site yet. */
   protected readonly hasNoSiteIcons: Signal<boolean>;
+  /** What the chosen unread signal means, shown under the choice. */
+  protected readonly unreadSourceHint: Signal<string>;
   private chosenIconUrl: string | undefined = undefined;
 
   public constructor(
@@ -76,8 +83,13 @@ export class DockAppEditor implements OnInit {
       name: formBuilder.control<string>(app.name),
       homeUrl: formBuilder.control<string>(app.homeUrl),
       userAgent: formBuilder.control<string>(app.userAgent),
+      unreadSource: formBuilder.control<string>(app.unreadSource),
       isMuted: formBuilder.control<boolean>(app.isMuted),
     });
+    const unreadSource: Signal<string> = toSignal(this.form.controls.unreadSource.valueChanges, {
+      initialValue: app.unreadSource,
+    });
+    this.unreadSourceHint = computed<string>((): string => dockUnreadSourceHints[toUnreadSource(unreadSource(), app)]);
     this.options = signal<DockIconOptions | undefined>(store.cachedIconOptions(app.id));
     this.source = signal<DockIconSource>(app.iconSource);
     this.picture = signal<string | undefined>(app.iconSource === DockIconSource.Chosen ? app.iconUrl : undefined);
@@ -134,6 +146,7 @@ export class DockAppEditor implements OnInit {
       homeUrl,
       userAgent,
       isMuted: this.form.controls.isMuted.value,
+      ...this.unreadSourceChange(),
       ...this.iconChange(),
     });
   }
@@ -146,6 +159,12 @@ export class DockAppEditor implements OnInit {
       // The icons are a nicety: without them the choice still stands, shown with the app's initial.
       this.options.set(this.options() ?? {});
     }
+  }
+
+  // Only when another signal was chosen.
+  private unreadSourceChange(): Pick<UpdateDockAppRequest, 'unreadSource'> {
+    const unreadSource: DockUnreadSource = toUnreadSource(this.form.controls.unreadSource.value, this.app);
+    return unreadSource === this.app.unreadSource ? {} : { unreadSource };
   }
 
   // Only what changed: a new picture, or another of the site's icons.
@@ -192,4 +211,9 @@ export class DockAppEditor implements OnInit {
     // Until the site's icon comes, the app keeps the one it has, unless that is the user's picture.
     return siteIcon ?? (this.app.iconSource === DockIconSource.Chosen ? undefined : this.app.iconUrl);
   }
+}
+
+// The select only offers the known signals; anything else keeps the app's own.
+function toUnreadSource(value: string, app: DockAppState): DockUnreadSource {
+  return isDockUnreadSource(value) ? value : app.unreadSource;
 }

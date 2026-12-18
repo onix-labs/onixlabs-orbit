@@ -3,6 +3,7 @@ import { z, type ZodType } from 'zod';
 import { dockAppIdSchema } from './dock-app-id-schema';
 import type { DockAppState } from './dock-app-state';
 import { DockIconSource } from './dock-icon-source';
+import { DockUnreadSource } from './dock-unread-source';
 import { DockUserAgent } from './dock-user-agent';
 
 /**
@@ -16,6 +17,7 @@ export const dockAppStateSchema: ZodType<DockAppState> = z.object({
   iconSource: z.enum(DockIconSource),
   isMuted: z.boolean(),
   userAgent: z.enum(DockUserAgent),
+  unreadSource: z.enum(DockUnreadSource),
   unreadCount: z.number().int().min(0),
   hasUnread: z.boolean(),
   url: z.string(),

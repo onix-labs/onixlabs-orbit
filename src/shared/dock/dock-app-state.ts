@@ -1,5 +1,6 @@
 import type { DockAppId } from './dock-app-id';
 import type { DockIconSource } from './dock-icon-source';
+import type { DockUnreadSource } from './dock-unread-source';
 import type { DockUserAgent } from './dock-user-agent';
 
 /**
@@ -15,6 +16,8 @@ export interface DockAppState {
   readonly iconSource: DockIconSource;
   readonly isMuted: boolean;
   readonly userAgent: DockUserAgent;
+  /** Which of the page's signals {@link unreadCount} follows, as the user chose. */
+  readonly unreadSource: DockUnreadSource;
   /** Unread items, from the page's title, its app badge or its notifications. */
   readonly unreadCount: number;
   /** Something is unread even when there is no count, as when a site sets a badge without a number. */

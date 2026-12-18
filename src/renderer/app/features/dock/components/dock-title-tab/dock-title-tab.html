@@ -1,7 +1,7 @@
 @let current = app();
 <div class="strip" data-testid="dock-title-strip">
   <div class="tab" [attr.title]="current.title" data-testid="dock-title-tab">
-    <app-dock-app-icon class="tab__icon" [app]="current" />
+    <app-dock-app-icon class="tab__icon" [app]="current" [showsUnread]="false" />
     <span class="tab__name">{{ current.name }}</span>
     <span class="tab__buttons">
       <button

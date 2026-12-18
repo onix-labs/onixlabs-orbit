@@ -63,6 +63,13 @@
         data-testid="dock-editor-user-agent"
         [options]="userAgentOptions"
       />
+      <pebble-select
+        label="Unread count from"
+        formControlName="unreadSource"
+        data-testid="dock-editor-unread-source"
+        [hint]="unreadSourceHint()"
+        [options]="unreadSourceOptions"
+      />
       <pebble-switch formControlName="isMuted" data-testid="dock-editor-muted">
         Mute notifications and leave out of the unread total
       </pebble-switch>

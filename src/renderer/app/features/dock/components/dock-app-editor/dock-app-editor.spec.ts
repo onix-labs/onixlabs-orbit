@@ -12,6 +12,7 @@ import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
 import { firstValueFrom } from 'rxjs';
@@ -96,6 +97,45 @@ describe('DockAppEditor', (): void => {
       userAgent: DockUserAgent.Chrome,
       isMuted: true,
     });
+  });
+
+  async function unreadSourceSelect(): Promise<SelectHarness> {
+    const selects: Array<SelectHarness> = await (await loader.getHarness(DialogHarness)).getAllHarnesses(SelectHarness);
+    for (const select of selects) {
+      if ((await select.getLabel()).includes('Unread count from')) {
+        return select;
+      }
+    }
+    throw new Error('No unread count choice.');
+  }
+
+  it('offers the signals an app’s unread count can follow, starting on automatic', async (): Promise<void> => {
+    await open();
+    const select: SelectHarness = await unreadSourceSelect();
+    expect(await select.getValue()).toBe(DockUnreadSource.Automatic);
+    expect(await select.getOptionLabels()).toEqual([
+      "Automatic (the site's title or badge, else its notifications)",
+      'The page title',
+      "The site's badge",
+      'Notifications only',
+      "Don't show a count",
+    ]);
+    expect(byTestId('dock-editor-unread-source').textContent).toContain('YouTube');
+  });
+
+  it('explains the chosen signal, and sends it when it changes', async (): Promise<void> => {
+    await open();
+    const select: SelectHarness = await unreadSourceSelect();
+    await select.choose(DockUnreadSource.None);
+    expect(byTestId('dock-editor-unread-source').textContent).toContain('mute it to stop them');
+    await (await loader.getHarness(DialogHarness)).clickAction('Save');
+    await expect(result).resolves.toMatchObject({ appId: app.id, unreadSource: DockUnreadSource.None });
+  });
+
+  it('sends nothing about the unread count when the choice is unchanged', async (): Promise<void> => {
+    await open();
+    await (await loader.getHarness(DialogHarness)).clickAction('Save');
+    expect(await result).not.toHaveProperty('unreadSource');
   });
 
   it('closes with nothing when cancelled', async (): Promise<void> => {

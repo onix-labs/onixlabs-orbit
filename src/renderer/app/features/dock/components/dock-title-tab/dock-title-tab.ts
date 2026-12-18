@@ -16,7 +16,8 @@ import { DockAppIcon } from '../dock-app-icon/dock-app-icon';
  * In app mode, the docked app as the title strip's only tab, from Neo: drawn like the browser's
  * active tab, joined to the app's tile, with its icon and name, and its Back, Forward, Reload and
  * Home buttons (and its settings) where a browser tab's close button would be. It can't be closed
- * or dragged; the app leaves the window by switching back to the browser.
+ * or dragged; the app leaves the window by switching back to the browser. It never shows the app's
+ * unread count: the side strip does.
  */
 @Component({
   selector: 'app-dock-title-tab',

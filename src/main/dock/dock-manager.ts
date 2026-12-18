@@ -6,6 +6,7 @@ import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { DockIconOptions } from '@shared/dock/dock-icon-options';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import type { DockPageBadge } from '@shared/dock/dock-page-badge';
 import type { DockPageNotification } from '@shared/dock/dock-page-notification';
 import type { DockState } from '@shared/dock/dock-state';
@@ -86,6 +87,7 @@ export class DockManager implements DockPageReports {
       isMuted: false,
       userAgent: request.userAgent ?? defaultDockUserAgent(request.homeUrl),
       zoomFactor: 1,
+      unreadSource: DockUnreadSource.Automatic,
     };
     await this.services.store.save(record, this.entries.length);
     const entry: DockEntry = this.launch(record);
@@ -113,6 +115,7 @@ export class DockManager implements DockPageReports {
       homeUrl: request.homeUrl ?? before.homeUrl,
       isMuted: request.isMuted ?? before.isMuted,
       userAgent: request.userAgent ?? before.userAgent,
+      unreadSource: request.unreadSource ?? before.unreadSource,
       iconSource,
       iconUrl: this.iconUrlAfter(before, iconSource, request.chosenIconUrl),
     };
@@ -621,7 +624,7 @@ export class DockManager implements DockPageReports {
   }
 
   private stateOf(entry: DockEntry): DockAppState {
-    const unread: UnreadSummary = summariseUnread(entry);
+    const unread: UnreadSummary = summariseUnread(entry, entry.record.unreadSource);
     const page: PageViewState = entry.pageState;
     return {
       id: entry.record.id,
@@ -631,6 +634,7 @@ export class DockManager implements DockPageReports {
       iconSource: entry.record.iconSource,
       isMuted: entry.record.isMuted,
       userAgent: entry.record.userAgent,
+      unreadSource: entry.record.unreadSource,
       unreadCount: unread.count,
       hasUnread: unread.hasUnread,
       url: page.url,

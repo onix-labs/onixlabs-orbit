@@ -52,9 +52,44 @@ test('reads the unread count from the site title, app badge and notifications', 
   try {
     await dockByAddress(orbit.window, 'Test chat', site.url);
     // The title says 3 and the badge 5; the site's own larger count wins.
-    // The app's tab in the title strip shows the same badge, so read the one on the dock.
     await expect(orbit.window.getByTestId('dock-app-Test chat').getByTestId('dock-unread')).toHaveText('5');
     await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat, 5 unread');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('follows the unread signal chosen for an app, and never shows a count in its tab', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    const count: ReturnType<Page['getByTestId']> = orbit.window
+      .getByTestId('dock-app-Test chat')
+      .getByTestId('dock-unread');
+    const tab: ReturnType<Page['getByTestId']> = orbit.window.getByTestId('title-strip').getByTestId('dock-title-tab');
+    await expect(count).toHaveText('5');
+    await expect(tab.getByTestId('dock-unread')).toHaveCount(0);
+    await expect(tab.getByTestId('dock-unread-dot')).toHaveCount(0);
+
+    // The title says 3 and the badge 5: following the title alone shows 3.
+    await tab.getByTestId('dock-edit').click();
+    let editor: ReturnType<Page['getByRole']> = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
+    await editor.getByLabel('Unread count from').selectOption('title');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(count).toHaveText('3');
+    await expect(tab.getByTestId('dock-unread')).toHaveCount(0);
+
+    await tab.getByTestId('dock-edit').click();
+    editor = orbit.window.getByRole('dialog', { name: 'Edit Test chat' });
+    await expect(editor.getByLabel('Unread count from')).toHaveValue('title');
+    await editor.getByLabel('Unread count from').selectOption('none');
+    await editor.getByRole('button', { name: 'Save' }).click();
+    await expect(count).toHaveCount(0);
+    await expect(orbit.window.getByTestId('dock-app-Test chat').getByTestId('dock-unread-dot')).toHaveCount(0);
+    await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat');
+    await expect(tab.getByTestId('dock-unread')).toHaveCount(0);
   } finally {
     await orbit.dispose();
     await site.stop();

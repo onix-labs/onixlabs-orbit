@@ -10,6 +10,7 @@ import { DockIconSource } from '@shared/dock/dock-icon-source';
 import type { DockPageBoundsRequest } from '@shared/dock/dock-page-bounds-request';
 import type { DockState } from '@shared/dock/dock-state';
 import type { DockStateListener } from '@shared/dock/dock-state-listener';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
 import type { MoveDockAppRequest } from '@shared/dock/move-dock-app-request';
@@ -53,6 +54,7 @@ export class PreviewDock implements DockApi {
       iconSource: DockIconSource.AppIcon,
       isMuted: false,
       userAgent: request.userAgent ?? DockUserAgent.Orbit,
+      unreadSource: DockUnreadSource.Automatic,
       unreadCount: 0,
       hasUnread: false,
       url: request.homeUrl,
@@ -77,6 +79,7 @@ export class PreviewDock implements DockApi {
         homeUrl: request.homeUrl ?? app.homeUrl,
         isMuted: request.isMuted ?? app.isMuted,
         userAgent: request.userAgent ?? app.userAgent,
+        unreadSource: request.unreadSource ?? app.unreadSource,
         iconSource: request.iconSource ?? app.iconSource,
         iconUrl: this.iconUrlAfter(app, request),
       };

@@ -17,6 +17,7 @@ import type { DockAppState } from '@shared/dock/dock-app-state';
 /**
  * A docked app's icon (or its initials, until the site sends one), with its unread count: a number
  * when the site gives one, a dot when it only says something is unread. Muted apps' counts are grey.
+ * Where the count is shown elsewhere, as in the app's tab, it can be left off.
  */
 @Component({
   selector: 'app-dock-app-icon',
@@ -31,6 +32,8 @@ import type { DockAppState } from '@shared/dock/dock-app-state';
 export class DockAppIcon {
   public readonly app: InputSignal<DockAppState> = input.required<DockAppState>();
   public readonly size: InputSignal<AvatarSize> = input<AvatarSize>(AvatarSize.Small);
+  /** Whether the unread count (or dot) is drawn on the icon. */
+  public readonly showsUnread: InputSignal<boolean> = input<boolean>(true);
 
   protected readonly countLabel: Signal<string> = computed<string>((): string => {
     const count: number = this.app().unreadCount;

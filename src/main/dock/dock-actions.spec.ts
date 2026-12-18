@@ -5,6 +5,7 @@ import type { DockAppId } from '@shared/dock/dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
 import { DockIconSource } from '@shared/dock/dock-icon-source';
+import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { describe, expect, it } from 'vitest';
 
 import { ActionRegistry } from '../actions/action-registry';
@@ -22,6 +23,7 @@ function app(id: DockAppId, name: string, isMuted: boolean): DockAppState {
     iconSource: DockIconSource.AppIcon,
     isMuted,
     userAgent: DockUserAgent.Orbit,
+    unreadSource: DockUnreadSource.Automatic,
     unreadCount: 2,
     hasUnread: true,
     url: 'https://example.com/',
