@@ -1,3 +1,5 @@
+import { type Portal, TemplatePortal } from '@angular/cdk/portal';
+import type { EmbeddedViewRef } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -11,6 +13,7 @@ import { queryInputByTestId } from '../../../../../../testing/query-input-by-tes
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from '../../../../core/platform/preview-orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
+import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { SettingsPage } from './settings-page';
 
 describe('SettingsPage', (): void => {
@@ -110,7 +113,7 @@ describe('SettingsPage', (): void => {
   });
 });
 
-describe('SettingsPage’s ×', (): void => {
+describe('SettingsPage’s title strip', (): void => {
   let harness: RouterTestingHarness;
 
   beforeEach(async (): Promise<void> => {
@@ -128,10 +131,31 @@ describe('SettingsPage’s ×', (): void => {
     harness = await RouterTestingHarness.create();
   });
 
+  // What the window's title strip would draw from the template Settings hands it.
+  async function shown(): Promise<HTMLElement> {
+    await harness.fixture.whenStable();
+    const portal: Portal<unknown> | undefined = TestBed.inject(TitleStripSlot).portal();
+    if (!(portal instanceof TemplatePortal)) {
+      throw new Error('Settings put nothing in the title strip.');
+    }
+    const view: EmbeddedViewRef<unknown> = portal.viewContainerRef.createEmbeddedView(portal.templateRef);
+    view.detectChanges();
+    const strip: HTMLElement = document.createElement('header');
+    strip.append(...view.rootNodes.filter((node: unknown): node is Node => node instanceof Node));
+    return strip;
+  }
+
   async function close(): Promise<void> {
-    harness.routeNativeElement?.querySelector<HTMLElement>('[data-testid="settings-close"]')?.click();
+    (await shown()).querySelector<HTMLElement>('[data-testid="settings-close"]')?.click();
     await harness.fixture.whenStable();
   }
+
+  it('names Settings in the title strip while it shows, and gives the strip back after', async (): Promise<void> => {
+    await harness.navigateByUrl('/settings', SettingsPage);
+    expect((await shown()).querySelector('h1')?.textContent).toBe('Settings');
+    await harness.navigateByUrl('/mail');
+    expect(TestBed.inject(TitleStripSlot).portal()).toBeUndefined();
+  });
 
   it('goes back to the page shown before, whichever area was chosen', async (): Promise<void> => {
     await harness.navigateByUrl('/mail');

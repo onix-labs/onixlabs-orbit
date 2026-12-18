@@ -1,11 +1,17 @@
+import { TemplatePortal } from '@angular/cdk/portal';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   resource,
   type ResourceRef,
   type Signal,
   signal,
+  type TemplateRef,
+  viewChild,
+  ViewContainerRef,
   type WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,6 +35,7 @@ import type { OptionalPart } from '@shared/models/optional-part';
 import { AppPath } from '../../../../app-path';
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
 import { SettingsState } from '../../../../core/settings/settings-state';
+import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
 import { BackupSettings } from '../../components/backup-settings/backup-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
@@ -57,7 +64,8 @@ import { SettingsSection } from './settings-section';
  * Orbit's settings, one tab per area: appearance, accounts, the browser, downloads, backup, the
  * assistant and about. Parts with settings of their own (downloads, the assistant, each calendar and list)
  * keep them on their own pages; this page links there rather than repeating them. It takes the whole
- * window, the areas listed down the left, and its × goes back to where the user was.
+ * window: its name and an × in the title strip, the areas down the left and their settings on the
+ * right. The × goes back to where the user was.
  */
 @Component({
   selector: 'app-settings-page',
@@ -110,13 +118,30 @@ export class SettingsPage {
   protected readonly vertical: Orientation = Orientation.Vertical;
   /** Where the × goes: the page shown before Settings, or the browser when Settings came first. */
   private readonly returnUrl: string;
+  private readonly titleBar: Signal<TemplateRef<unknown> | undefined> = viewChild<TemplateRef<unknown>>('titleBar');
 
   public constructor(
     private readonly settings: SettingsState,
     private readonly router: Router,
     route: ActivatedRoute,
     bridge: OrbitBridge,
+    titleStrip: TitleStripSlot,
+    viewContainer: ViewContainerRef,
+    destroyRef: DestroyRef,
   ) {
+    let portal: TemplatePortal | undefined = undefined;
+    afterNextRender((): void => {
+      const template: TemplateRef<unknown> | undefined = this.titleBar();
+      if (template !== undefined) {
+        portal = new TemplatePortal(template, viewContainer);
+        titleStrip.claim(portal);
+      }
+    });
+    destroyRef.onDestroy((): void => {
+      if (portal !== undefined) {
+        titleStrip.release(portal);
+      }
+    });
     const before: string | undefined = router.currentNavigation()?.previousNavigation?.finalUrl?.toString();
     this.returnUrl = before === undefined || before.startsWith(`/${AppPath.Settings}`) ? `/${AppPath.Browser}` : before;
     this.colorScheme = settings.colorScheme;

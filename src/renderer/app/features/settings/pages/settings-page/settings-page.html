@@ -1,3 +1,18 @@
+<!-- In the window's title strip while Settings shows: its name in the middle, and the × at the end. -->
+<ng-template #titleBar>
+  <h1 class="settings__title">Settings</h1>
+  <span class="settings__spacer"></span>
+  <button
+    type="button"
+    class="settings__close"
+    pebble-close-button
+    aria-label="Close settings"
+    title="Close settings"
+    data-testid="settings-close"
+    (click)="close()"
+  ></button>
+</ng-template>
+
 <pebble-tabs
   class="settings"
   label="Settings"
@@ -5,7 +20,6 @@
   [selected]="section()"
   (selectedChange)="choose($event)"
 >
-  <h1 class="settings__heading" pebbleTabsStart>Settings</h1>
   <pebble-tab [value]="sections.Appearance" label="Appearance" icon="palette">
     <pebble-card>
       <h2 class="settings__section">Appearance</h2>
@@ -142,12 +156,3 @@
     </pebble-card>
   </pebble-tab>
 </pebble-tabs>
-<button
-  type="button"
-  class="settings__close"
-  pebble-close-button
-  aria-label="Close settings"
-  title="Close settings"
-  data-testid="settings-close"
-  (click)="close()"
-></button>

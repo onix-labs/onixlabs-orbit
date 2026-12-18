@@ -68,6 +68,7 @@
 :host([data-orientation='vertical']) {
   display: grid;
   grid-template-columns: var(--pebble-tabs-side-width, 15rem) minmax(0, 1fr);
+  column-gap: var(--pebble-tabs-gap, var(--pebble-space-4));
   height: 100%;
   min-height: 0;
 
