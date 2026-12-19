@@ -11,6 +11,7 @@ import type { TodosApi } from '@shared/ipc/todos-api';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { AccountsApi } from '@shared/ipc/accounts-api';
 import type { BackupApi } from '@shared/ipc/backup-api';
+import type { MediaApi } from '@shared/ipc/media-api';
 
 import { OrbitBridge } from './orbit-bridge';
 
@@ -30,6 +31,7 @@ export class PreloadOrbitBridge extends OrbitBridge {
   public readonly accounts: AccountsApi;
   public readonly calendar: CalendarApi;
   public readonly backup: BackupApi;
+  public readonly media: MediaApi;
 
   public constructor(api: RendererApi) {
     super();
@@ -45,5 +47,6 @@ export class PreloadOrbitBridge extends OrbitBridge {
     this.accounts = api.accounts;
     this.calendar = api.calendar;
     this.backup = api.backup;
+    this.media = api.media;
   }
 }

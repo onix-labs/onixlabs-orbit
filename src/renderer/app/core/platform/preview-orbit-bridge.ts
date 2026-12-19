@@ -24,6 +24,7 @@ import { PreviewMail } from './preview-mail';
 import { PreviewAccounts } from './preview-accounts';
 import { PreviewCalendar } from './preview-calendar';
 import { PreviewBackup } from './preview-backup';
+import { PreviewMedia } from './preview-media';
 
 /**
  * An in-memory {@link OrbitBridge}, used by unit tests and when the window is opened in an
@@ -73,6 +74,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
 
   public readonly calendar: PreviewCalendar = new PreviewCalendar();
   public readonly backup: PreviewBackup = new PreviewBackup();
+  public readonly media: PreviewMedia = new PreviewMedia();
 
   public readonly settings: SettingsApi = {
     get: async (): Promise<OrbitSettings> => Promise.resolve(this.current),

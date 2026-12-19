@@ -12,6 +12,7 @@ import { createTodosApi } from './create-todos-api';
 import { createMailApi } from './create-mail-api';
 import { createAccountsApi } from './create-accounts-api';
 import { createBackupApi } from './create-backup-api';
+import { createMediaApi } from './create-media-api';
 import type { IpcRendererPort } from './ipc-renderer-port';
 
 /**
@@ -34,5 +35,6 @@ export function createRendererApi(port: IpcRendererPort): RendererApi {
     accounts: createAccountsApi(port),
     calendar: createCalendarApi(port),
     backup: createBackupApi(port),
+    media: createMediaApi(port),
   };
 }

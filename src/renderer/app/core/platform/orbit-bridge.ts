@@ -11,6 +11,7 @@ import type { TodosApi } from '@shared/ipc/todos-api';
 import type { MailApi } from '@shared/ipc/mail-api';
 import type { AccountsApi } from '@shared/ipc/accounts-api';
 import type { BackupApi } from '@shared/ipc/backup-api';
+import type { MediaApi } from '@shared/ipc/media-api';
 
 /**
  * The window's only way to the operating system. Components and stores depend on this abstraction;
@@ -29,4 +30,5 @@ export abstract class OrbitBridge implements RendererApi {
   public abstract readonly accounts: AccountsApi;
   public abstract readonly calendar: CalendarApi;
   public abstract readonly backup: BackupApi;
+  public abstract readonly media: MediaApi;
 }
