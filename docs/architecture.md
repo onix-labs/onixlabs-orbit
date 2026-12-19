@@ -73,7 +73,9 @@ From Neo, and as true of Orbit:
 - **A docked app has one page**, shown in one window at a time; the window that last showed the app
   has it.
 - **Web pages are never trusted**: no Orbit preload in them, nothing written into them
-  (`executeJavaScript`), and their messages only through `listenToPages` contracts.
+  (`executeJavaScript`), and their messages only through `listenToPages` contracts. The only code
+  put in a page's own world is the page preloads' fixed wrappers (the dock's notifications and
+  badge, and the media player's Media Session watcher), which send nothing but plain data.
 
 ## How the parts fit together
 
@@ -411,6 +413,22 @@ window reports.
   moves a tab only when Orbit's own strip started that drag (`TabDrags`), so drag data a web page
   makes up moves nothing. Private windows' tabs never move into another window (each private window
   has its own session); Move Tab to New Window there reopens the address in a new private window.
+- **Media player** (title strip, `src/main/media/`, `src/preload/page-media/`): every tab's and
+  docked app's page reports Electron's `media-started-playing`/`media-paused`, its title and its
+  navigations to one `NowPlaying`; each window's player (`app-media-widget`) shows the page that
+  most recently started playing, keeps it after a pause, and drops it when it closes or goes to
+  another site. A private window's pages show only in that window's player. Mute is the page's
+  `setAudioMuted` (through the tab, so its speaker shows it). Electron has no API for a page's
+  Media Session, so the page preloads (tab and dock) run a tiny script in the top frame's own world
+  (`wrap-media-session.ts`, via `contextBridge.executeInMainWorld`) that wraps `setActionHandler`
+  and `metadata`. It keeps the page's handlers in its closure and reports only JSON of text and
+  booleans (which actions have handlers) in an `orbit-media-session` event with a random token;
+  the preload asks for an action with an `orbit-media-command` event, which only runs the page's
+  own handler. It is safe because nothing crosses but plain data, nothing is ever evaluated, and
+  the page can at worst forge its own track's label or press its own buttons: the preload and main
+  each check the report with zod, cut text to 200 characters and keep only `https:` or small
+  raster `data:image/` artwork. A page with no play/pause handlers is played or paused through
+  its own `<audio>`/`<video>` elements from the isolated world; next and previous are greyed out.
 - **Smaller pieces** (#25): the page menu has a video's or sound's Open in New Tab, Save As and
   Copy Address, and Play/Pause, Mute, Loop, Show Controls and Picture in Picture, from the state
   Chromium reports (`mediaFlags`). The page preload in the frame right-clicked remembers the element

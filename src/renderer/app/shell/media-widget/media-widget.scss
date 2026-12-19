@@ -13,7 +13,6 @@
   align-items: center;
   gap: var(--pebble-space-1);
   min-width: 0;
-  max-width: 16.25rem;
   color: var(--pebble-text-muted);
   -webkit-app-region: no-drag;
 }
@@ -24,6 +23,8 @@
   align-items: center;
   gap: var(--pebble-space-2);
   min-width: 0;
+  // About 260px: a long title ends in an ellipsis rather than pushing the strip's tabs aside.
+  max-width: 16.25rem;
   height: var(--orbit-title-button, 1.875rem);
   padding: 0 var(--pebble-space-2);
   border: none;

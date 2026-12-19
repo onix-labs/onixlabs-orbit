@@ -23,6 +23,25 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
     ),
   ],
   [
+    // A player that tells the browser its track and answers next and previous, as music sites do.
+    '/player',
+    page(
+      'Player page',
+      `<h1>Player</h1><audio id="sound" loop preload="auto" src="/silence.wav"></audio>
+       <button id="play" onclick="document.getElementById('sound').play()">Play</button>
+       <p>Next: <span id="next">0</span>, previous: <span id="previous">0</span></p>
+       <script>
+         navigator.mediaSession.metadata = new MediaMetadata({ title: 'Quiet Song', artist: 'The Testers' });
+         const bump = (id) => () => {
+           const counter = document.getElementById(id);
+           counter.textContent = String(Number(counter.textContent) + 1);
+         };
+         navigator.mediaSession.setActionHandler('nexttrack', bump('next'));
+         navigator.mediaSession.setActionHandler('previoustrack', bump('previous'));
+       </script>`,
+    ),
+  ],
+  [
     '/find',
     page(
       'Find me',
