@@ -8,11 +8,14 @@ import type { DockPageOutgoing } from './dock-page/dock-page-outgoing';
 import { readDockPageMessage } from './dock-page/read-dock-page-message';
 import { wrapPageApis } from './dock-page/wrap-page-apis';
 import { reportUserActivation } from './page-activation/report-user-activation';
+import { installMediaSession } from './page-media/install-media-session';
 
 // Links to other apps (a meeting link in a chat app, say) follow only from the user's own input.
 reportUserActivation();
 
 contextBridge.executeInMainWorld({ func: wrapPageApis });
+// The media player in Orbit's title strip: what the app plays, and its play, pause and track buttons.
+installMediaSession(ipcRenderer);
 
 window.addEventListener('orbit-dock-page', (event: Event): void => {
   const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
