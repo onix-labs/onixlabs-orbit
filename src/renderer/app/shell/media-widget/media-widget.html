@@ -3,25 +3,24 @@
   <div class="media" role="group" aria-label="Media playing" data-testid="media-widget">
     <button
       type="button"
-      class="media__title"
+      class="media__show"
       data-testid="media-show"
       [attr.aria-label]="showLabel() + ': ' + label()"
-      [pebbleTooltip]="label()"
+      [title]="label()"
       (click)="run(commands.Show)"
     >
-      @if (current.artworkUrl !== undefined) {
-        <img class="media__artwork" alt="" referrerpolicy="no-referrer" [src]="current.artworkUrl" />
+      @if (current.artworkUrl ?? current.iconUrl; as picture) {
+        <img class="media__picture" alt="" referrerpolicy="no-referrer" [src]="picture" />
       } @else {
-        <pebble-icon class="media__note" name="music-notes" />
+        <pebble-icon name="music-notes" />
       }
-      <span class="media__text" data-testid="media-title">{{ label() }}</span>
     </button>
     <button
       type="button"
       class="media__button"
       data-testid="media-previous"
       aria-label="Previous track"
-      pebbleTooltip="Previous track"
+      title="Previous track"
       [disabled]="!current.canGoPrevious"
       (click)="run(commands.Previous)"
     >
@@ -32,7 +31,7 @@
       class="media__button"
       data-testid="media-toggle"
       [attr.aria-label]="current.isPlaying ? 'Pause' : 'Play'"
-      [pebbleTooltip]="current.isPlaying ? 'Pause' : 'Play'"
+      [title]="current.isPlaying ? 'Pause' : 'Play'"
       (click)="run(commands.Toggle)"
     >
       <pebble-icon [name]="current.isPlaying ? 'pause' : 'play'" filled />
@@ -42,7 +41,7 @@
       class="media__button"
       data-testid="media-next"
       aria-label="Next track"
-      pebbleTooltip="Next track"
+      title="Next track"
       [disabled]="!current.canGoNext"
       (click)="run(commands.Next)"
     >
@@ -54,7 +53,7 @@
       data-testid="media-mute"
       [attr.aria-label]="current.isMuted ? 'Unmute' : 'Mute'"
       [attr.aria-pressed]="current.isMuted"
-      [pebbleTooltip]="current.isMuted ? 'Unmute' : 'Mute'"
+      [title]="current.isMuted ? 'Unmute' : 'Mute'"
       (click)="run(commands.ToggleMute)"
     >
       <pebble-icon [name]="current.isMuted ? 'volume-off' : 'volume'" />

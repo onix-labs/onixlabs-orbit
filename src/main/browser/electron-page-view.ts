@@ -272,6 +272,9 @@ export class ElectronPageView extends PageView {
     this.contents.on('did-navigate', (_event: Electron.Event, url: string): void => {
       media.navigated(id, url);
     });
+    this.contents.on('page-favicon-updated', (_event: Electron.Event, favicons: Array<string>): void => {
+      media.iconed(id, chooseFavicon(favicons));
+    });
     this.contents.on('audio-state-changed', (): void => {
       media.refreshed(id);
     });

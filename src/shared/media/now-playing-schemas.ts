@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 
 import { isAcceptableArtworkUrl } from './is-acceptable-artwork-url';
+import { isAcceptablePageIconUrl } from './is-acceptable-page-icon-url';
 import { maxMediaTextLength } from './media-text-limits';
 import { NowPlayingCommand } from './now-playing-command';
 import type { NowPlayingRequest } from './now-playing-request';
@@ -14,6 +15,7 @@ export const nowPlayingTrackSchema: ZodType<NowPlayingTrack> = z.strictObject({
   title: z.string().max(maxMediaTextLength),
   artist: z.string().max(maxMediaTextLength),
   artworkUrl: z.union([z.string().refine(isAcceptableArtworkUrl), z.undefined()]),
+  iconUrl: z.union([z.string().refine(isAcceptablePageIconUrl), z.undefined()]),
   isPlaying: z.boolean(),
   isMuted: z.boolean(),
   canGoNext: z.boolean(),

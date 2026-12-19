@@ -81,6 +81,7 @@ describe('NowPlaying', (): void => {
       title: 'Album page',
       artist: '',
       artworkUrl: undefined,
+      iconUrl: undefined,
       isPlaying: true,
       isMuted: false,
       canGoNext: false,
@@ -94,6 +95,22 @@ describe('NowPlaying', (): void => {
     media.described(10, session);
 
     expect(track()).toMatchObject({ title: 'Song', artist: 'Band', canGoNext: true, canGoPrevious: false });
+  });
+
+  it('shows the page’s icon, refuses one it may not show, and forgets it on another document', (): void => {
+    media.started(10);
+    media.iconed(10, 'https://music.example/icon.png');
+
+    expect(track()?.iconUrl).toBe('https://music.example/icon.png');
+
+    media.iconed(10, 'javascript:alert(1)');
+
+    expect(track()?.iconUrl).toBeUndefined();
+
+    media.iconed(10, 'https://music.example/icon.png');
+    media.navigated(10, 'https://music.example/other');
+
+    expect(track()?.iconUrl).toBeUndefined();
   });
 
   it('chooses the page that most recently started playing', (): void => {

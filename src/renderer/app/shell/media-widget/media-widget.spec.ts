@@ -14,6 +14,7 @@ const track: NowPlayingTrack = {
   title: 'Song',
   artist: 'Band',
   artworkUrl: undefined,
+  iconUrl: undefined,
   isPlaying: true,
   isMuted: false,
   canGoNext: true,
@@ -45,13 +46,34 @@ describe('MediaWidget', (): void => {
     bridge.media.show({ track });
     await fixture.whenStable();
 
-    expect(queryByTestId(fixture, 'media-title')?.textContent.trim()).toBe('Song — Band');
+    expect(button(fixture, 'media-show').title).toBe('Song — Band');
+    expect(button(fixture, 'media-show').textContent.trim()).toBe('');
     expect(button(fixture, 'media-toggle').getAttribute('aria-label')).toBe('Pause');
 
     bridge.media.show({ track: undefined });
     await fixture.whenStable();
 
     expect(queryByTestId(fixture, 'media-widget')).toBeUndefined();
+  });
+
+  it('shows the track’s artwork, else the page’s icon, else a note', async (): Promise<void> => {
+    const picture: () => string | null | undefined = (): string | null | undefined =>
+      button(fixture, 'media-show').querySelector('img')?.getAttribute('src');
+
+    bridge.media.show({
+      track: { ...track, artworkUrl: 'https://music.example/cover.png', iconUrl: 'https://music.example/icon.png' },
+    });
+    await fixture.whenStable();
+    expect(picture()).toBe('https://music.example/cover.png');
+
+    bridge.media.show({ track: { ...track, iconUrl: 'https://music.example/icon.png' } });
+    await fixture.whenStable();
+    expect(picture()).toBe('https://music.example/icon.png');
+
+    bridge.media.show({ track });
+    await fixture.whenStable();
+    expect(picture()).toBeUndefined();
+    expect(button(fixture, 'media-show').querySelector('pebble-icon')).not.toBeNull();
   });
 
   it('sends each button’s command', async (): Promise<void> => {

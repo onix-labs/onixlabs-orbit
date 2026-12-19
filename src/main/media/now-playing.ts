@@ -1,3 +1,4 @@
+import { isAcceptablePageIconUrl } from '@shared/media/is-acceptable-page-icon-url';
 import { maxMediaTextLength } from '@shared/media/media-text-limits';
 import { NowPlayingCommand } from '@shared/media/now-playing-command';
 import type { NowPlayingState } from '@shared/media/now-playing-state';
@@ -13,6 +14,7 @@ export type NowPlayingChangeListener = () => void;
 interface NowPlayingEntry {
   readonly page: NowPlayingPage;
   title: string;
+  iconUrl: string | undefined;
   url: string;
   session: PageMediaSession | undefined;
   isPlaying: boolean;
@@ -39,6 +41,7 @@ export class NowPlaying {
     this.entries.set(page.contentsId, {
       page,
       title: '',
+      iconUrl: undefined,
       url: '',
       session: undefined,
       isPlaying: false,
@@ -73,6 +76,13 @@ export class NowPlaying {
     });
   }
 
+  /** The page's icon changed, which the player shows when the page gives no artwork. */
+  public iconed(contentsId: number, iconUrl: string | undefined): void {
+    this.update(contentsId, (entry: NowPlayingEntry): void => {
+      entry.iconUrl = iconUrl;
+    });
+  }
+
   /** The page says what it plays (through the Media Session API), as its preload read it. */
   public described(contentsId: number, session: PageMediaSession): void {
     this.update(contentsId, (entry: NowPlayingEntry): void => {
@@ -92,6 +102,7 @@ export class NowPlaying {
       }
       entry.url = url;
       entry.session = undefined;
+      entry.iconUrl = undefined;
     });
   }
 
@@ -195,6 +206,7 @@ function trackOf(entry: NowPlayingEntry): NowPlayingTrack {
     title: title === '' ? hostOf(entry.url) : title,
     artist: session?.artist ?? '',
     artworkUrl: session?.artworkUrl,
+    iconUrl: entry.iconUrl !== undefined && isAcceptablePageIconUrl(entry.iconUrl) ? entry.iconUrl : undefined,
     isPlaying: entry.isPlaying,
     isMuted: entry.page.controls.isMuted(),
     canGoNext: session?.canGoNext === true,

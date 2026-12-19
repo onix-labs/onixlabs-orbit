@@ -30,7 +30,7 @@ test('the title strip’s media player shows the track playing and controls it f
     await expect(player).toBeHidden();
 
     await page.locator('#play').click();
-    await expect(player.getByTestId('media-title')).toHaveText('Quiet Song — The Testers');
+    await expect(player.getByTestId('media-show')).toHaveAttribute('title', 'Quiet Song — The Testers');
     await expect(player.getByTestId('media-toggle')).toHaveAttribute('aria-label', 'Pause');
     await expect(player.getByTestId('media-next')).toBeEnabled();
 
@@ -58,7 +58,7 @@ test('the title strip’s media player shows the track playing and controls it f
     // Away in Mail, the player stays in the title strip, and its title goes back to the tab.
     await orbit.window.getByTestId('part-mail').click();
     await expect(orbit.window).toHaveURL(/\/mail/);
-    await expect(player.getByTestId('media-title')).toHaveText('Quiet Song — The Testers');
+    await expect(player.getByTestId('media-show')).toHaveAttribute('title', 'Quiet Song — The Testers');
     await player.getByTestId('media-mute').click();
     await expect.poll(async (): Promise<boolean> => isMuted(orbit, '/player')).toBe(false);
     await player.getByTestId('media-show').click();

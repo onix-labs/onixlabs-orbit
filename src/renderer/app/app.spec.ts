@@ -114,6 +114,7 @@ describe('App over Settings', (): void => {
         title: 'Song',
         artist: '',
         artworkUrl: undefined,
+        iconUrl: undefined,
         isPlaying: true,
         isMuted: false,
         canGoNext: false,
@@ -123,7 +124,7 @@ describe('App over Settings', (): void => {
     await settle(fixture);
 
     expect(
-      hostElement(fixture).querySelector('.title-strip__end [data-testid="media-title"]')?.textContent.trim(),
+      hostElement(fixture).querySelector('.title-strip__end [data-testid="media-show"]')?.getAttribute('title'),
     ).toBe('Song');
   });
 });
