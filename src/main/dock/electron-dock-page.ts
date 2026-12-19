@@ -1,4 +1,5 @@
 import { dockPageNotificationClickedContract } from '@shared/ipc/contracts/dock-page-notification-clicked-contract';
+import { NowPlayingSourceKind } from '@shared/media/now-playing-source-kind';
 import { BrowserWindow, type Session, type WebContents, webContents } from 'electron';
 
 import type { PageDelegates } from '../browser/page-delegates';
@@ -9,6 +10,8 @@ import type { PageViewObserver } from '../browser/page-view-observer';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { ViewBounds } from '../browser/view-bounds';
 import type { AppLogger } from '../logging/app-logger';
+import type { NowPlaying } from '../media/now-playing';
+import { AppNowPlayingControls, type DockPageShower } from './app-now-playing-controls';
 import { DockPage } from './dock-page';
 import { iconLinksWorldId, readIconLinksScript } from './icons/read-icon-links-script';
 
@@ -89,6 +92,22 @@ export class ElectronDockPage extends DockPage {
 
   public setMuted(isMuted: boolean): void {
     this.view.setMuted(isMuted);
+  }
+
+  /**
+   * Tells every window's media player about the page's sound. A docked app's page may show in any
+   * window, so every window's player may show it.
+   * @param media The media player's record of every page.
+   * @param showPage Brings the app forward in the window whose player asked.
+   */
+  public followMedia(media: NowPlaying, showPage: DockPageShower): void {
+    media.register({
+      contentsId: this.view.contentsId,
+      kind: NowPlayingSourceKind.App,
+      privateWindowId: undefined,
+      controls: new AppNowPlayingControls(this.view, showPage),
+    });
+    this.view.followMedia(media);
   }
 
   public setZoomFactor(factor: number): void {

@@ -11,6 +11,8 @@ import { WebSessionKind } from '../web/web-session-kind';
 import type { BrowserWindowEntry } from './browser-window-entry';
 import type { BrowserWindowsDependencies } from './browser-windows-dependencies';
 import { ElectronPageViewFactory } from './electron-page-view-factory';
+import type { ElectronPageView } from './electron-page-view';
+import { TabNowPlayingControls } from './tab-now-playing-controls';
 import { StoredHistoryRecorder } from './history/stored-history-recorder';
 import { AppCommand } from './menus/app-command';
 import { MemoryZoomLevels } from './memory-zoom-levels';
@@ -34,6 +36,7 @@ import { HttpsUpgrades } from './https-first/https-upgrades';
 import type { MovingTab, WindowRequest } from './window-request';
 import type { TabEntry } from './tab-entry';
 import type { TabId } from '@shared/browser/tab-id';
+import { NowPlayingSourceKind } from '@shared/media/now-playing-source-kind';
 import type { MoveTarget } from './window/move-target';
 import type { PageView } from './page-view';
 import { TabCommand } from '@shared/browser/tab-command';
@@ -235,6 +238,23 @@ export class BrowserWindows extends BrowserCommands {
   /** Counts a request the blocker stopped for a tab's page. */
   public pageBlocked(contentsId: number, referrer: string): void {
     this.controllerForPage(contentsId)?.tabs.pageBlocked(contentsId, referrer);
+  }
+
+  /**
+   * Tells every window's media player about a tab's page: a private window's to that window alone.
+   * @param view The tab's page.
+   * @param privateWindowId The private window it belongs to, or `undefined` for an ordinary one.
+   */
+  private followMedia(view: ElectronPageView, privateWindowId: number | undefined): void {
+    this.dependencies.nowPlaying.register({
+      contentsId: view.contentsId,
+      kind: NowPlayingSourceKind.Tab,
+      privateWindowId,
+      controls: new TabNowPlayingControls(view, (contentsId: number): BrowserWindowController | undefined =>
+        this.controllerForPage(contentsId),
+      ),
+    });
+    view.followMedia(this.dependencies.nowPlaying);
   }
 
   /** The window whose tab (or sign-in window) shows a page. */
@@ -566,6 +586,9 @@ export class BrowserWindows extends BrowserCommands {
           localFiles: isPrivate ? undefined : this.dependencies.localFiles,
         },
         this.dependencies.logger,
+        (view: ElectronPageView): void => {
+          this.followMedia(view, isPrivate ? id : undefined);
+        },
       ),
       ids: this.dependencies.ids,
       homePage: this.dependencies.homePage,

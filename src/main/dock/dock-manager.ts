@@ -385,6 +385,18 @@ export class DockManager implements DockPageReports {
     await this.services.windows.bringForward(appId, entry.hostWindowId);
   }
 
+  /**
+   * Brings forward, in a window, the app whose page this is (its media player's sound, say).
+   * @param contentsId The app's page.
+   * @param windowId The window to show it in.
+   */
+  public async showPage(contentsId: number, windowId: number): Promise<void> {
+    const entry: DockEntry | undefined = this.entryForPage(contentsId);
+    if (entry !== undefined) {
+      await this.services.windows.bringForward(entry.record.id, windowId);
+    }
+  }
+
   public dispose(): void {
     for (const entry of this.entries) {
       entry.page.close();

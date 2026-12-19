@@ -11,13 +11,14 @@ import { TodosModule } from '../todos/todos-module';
 import { CalendarModule } from '../calendar/calendar-module';
 import type { FeatureModule } from './feature-module';
 import { MailModule } from '../mail/mail-module';
+import { NowPlaying } from '../media/now-playing';
 import { WindowMenusSlot } from '../popups/window-menus-slot';
 
 /**
  * Every part's module, in start order. Mail provides the account directory, so it starts before
  * calendar and to-dos; the AI engine starts last, once every part's actions are registered. The dock
  * is part of the browser and borrows its sign-in windows and its windows' pop-ups, and lends the
- * browser's windows the apps they show.
+ * browser's windows the apps they show; both report the sound their pages play to `nowPlaying`.
  */
 export function createFeatureModules(): ReadonlyArray<FeatureModule> {
   const signInWindows: SignInWindowsSlot = new SignInWindowsSlot();
@@ -25,9 +26,10 @@ export function createFeatureModules(): ReadonlyArray<FeatureModule> {
   const dockedPages: DockedAppPagesSlot = new DockedAppPagesSlot();
   const appLinks: AppLinksSlot = new AppLinksSlot();
   const prompts: PagePromptsSlot = new PagePromptsSlot();
+  const nowPlaying: NowPlaying = new NowPlaying();
   return [
-    new BrowserModule(signInWindows, windowMenus, dockedPages, appLinks, prompts),
-    new DockModule(signInWindows, windowMenus, dockedPages, { appLinks, prompts }),
+    new BrowserModule(signInWindows, windowMenus, dockedPages, appLinks, prompts, nowPlaying),
+    new DockModule(signInWindows, windowMenus, dockedPages, { appLinks, prompts }, nowPlaying),
     new DownloadsModule(),
     new MailModule(),
     new CalendarModule(),

@@ -4,6 +4,8 @@ import type { PageDelegates } from '../browser/page-delegates';
 import type { SignInWindowOpener } from '../browser/sign-in-window-opener';
 import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { AppLogger } from '../logging/app-logger';
+import type { NowPlaying } from '../media/now-playing';
+import type { DockPageShower } from './app-now-playing-controls';
 import { WebSessionKind } from '../web/web-session-kind';
 import type { WebSessions } from '../web/web-sessions';
 import type { DockPage } from './dock-page';
@@ -24,6 +26,8 @@ export class ElectronDockRuntime extends DockRuntime {
     private readonly delegates: PageDelegates,
     private readonly webSessions: WebSessions,
     private readonly logger: AppLogger,
+    private readonly nowPlaying: NowPlaying,
+    private readonly showPage: DockPageShower,
   ) {
     super();
   }
@@ -53,6 +57,7 @@ export class ElectronDockRuntime extends DockRuntime {
       this.logger,
     );
     session.attach(page.contentsId);
+    page.followMedia(this.nowPlaying, this.showPage);
     return page;
   }
 }

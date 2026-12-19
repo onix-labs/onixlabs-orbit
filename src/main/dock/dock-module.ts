@@ -13,6 +13,7 @@ import type { UserAgentParts } from '../browser/user-agent-parts';
 import type { WindowMenus } from '../popups/window-menus';
 import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
+import type { NowPlaying } from '../media/now-playing';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
 import { WebSessionKind } from '../web/web-session-kind';
@@ -47,12 +48,14 @@ export class DockModule extends FeatureModule {
    * @param shownPages Where the dock lends the browser's windows the apps they show.
    * @param pageDelegates The browser's handling of links to other apps and of page prompts, which
    * docked apps' pages use.
+   * @param nowPlaying What every window's media player shows, shared with the browser.
    */
   public constructor(
     private readonly signInWindows: SignInWindowOpener,
     private readonly menus: WindowMenus,
     private readonly shownPages: DockedAppPagesSlot,
     private readonly pageDelegates: PageDelegates,
+    private readonly nowPlaying: NowPlaying,
   ) {
     super();
   }
@@ -79,6 +82,10 @@ export class DockModule extends FeatureModule {
         this.pageDelegates,
         context.webSessions,
         context.logger,
+        this.nowPlaying,
+        (contentsId: number, windowId: number): void => {
+          void this.dock?.showPage(contentsId, windowId);
+        },
       ),
       ids: new DockAppIdSource(),
       notifier: new ElectronDesktopNotifier(),

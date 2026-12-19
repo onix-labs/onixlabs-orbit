@@ -28,6 +28,7 @@ import type { SignInWindowOpener } from './sign-in-window-opener';
 import type { SuggestionService } from './suggestions/suggestion-service';
 import type { TabIdSource } from './tab-id-source';
 import type { ZoomLevels } from './zoom-levels';
+import type { NowPlaying } from '../media/now-playing';
 import type { LocalFileAccess } from './local-files/local-file-access';
 import type { DockedAppPages } from './window/docked-app-pages';
 import type { SiteIconRecorder } from './icons/site-icon-recorder';
@@ -39,6 +40,8 @@ export interface BrowserWindowsDependencies {
   readonly windows: AppWindows;
   /** The docked apps windows show in place of their tabs. */
   readonly dockedPages: DockedAppPages;
+  /** What every window's media player shows: each tab's page reports its sound here. */
+  readonly nowPlaying: NowPlaying;
   readonly session: Session;
   readonly sessionSetup: BrowserSessionSetup;
   readonly webSessions: WebSessions;

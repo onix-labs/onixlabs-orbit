@@ -3,8 +3,11 @@ import { type BrowserWindow, type ContextMenuParams, type Session, type WebConte
 import type { CertificateProblem } from '@shared/browser/certificate-problem';
 import type { MediaAction } from '@shared/browser/media-action';
 import { pageMediaActionContract } from '@shared/ipc/contracts/page-media-action-contract';
+import { pageMediaCommandContract } from '@shared/ipc/contracts/page-media-session-contracts';
+import type { PageMediaAction } from '@shared/media/page-media-action';
 
 import type { AppLogger } from '../logging/app-logger';
+import type { NowPlaying } from '../media/now-playing';
 import { AppLinkKind } from './app-links/app-link-kind';
 import { classifyAppLink } from './app-links/classify-app-link';
 import { ArrivingPage } from './arriving-page';
@@ -244,6 +247,47 @@ export class ElectronPageView extends PageView {
 
   public setMuted(isMuted: boolean): void {
     this.contents.setAudioMuted(isMuted);
+  }
+
+  public isMuted(): boolean {
+    return !this.contents.isDestroyed() && this.contents.isAudioMuted();
+  }
+
+  /**
+   * Reports to the media player when the page starts and stops playing, what it is called, where
+   * it goes, and when it closes. The page must already be registered with it.
+   * @param media The media player's record of every page.
+   */
+  public followMedia(media: NowPlaying): void {
+    const id: number = this.contentsId;
+    this.contents.on('media-started-playing', (): void => {
+      media.started(id);
+    });
+    this.contents.on('media-paused', (): void => {
+      media.paused(id);
+    });
+    this.contents.on('page-title-updated', (_event: Electron.Event, title: string): void => {
+      media.titled(id, title);
+    });
+    this.contents.on('did-navigate', (_event: Electron.Event, url: string): void => {
+      media.navigated(id, url);
+    });
+    this.contents.on('audio-state-changed', (): void => {
+      media.refreshed(id);
+    });
+    this.contents.once('destroyed', (): void => {
+      media.closed(id);
+    });
+  }
+
+  /** Asks the page preload in the top frame to play, pause, or change track. */
+  public sendMediaCommand(action: PageMediaAction): void {
+    if (!this.contents.isDestroyed()) {
+      this.contents.mainFrame.send(
+        pageMediaCommandContract.channel,
+        pageMediaCommandContract.payload.parse({ action }),
+      );
+    }
   }
 
   public setZoomFactor(factor: number): void {

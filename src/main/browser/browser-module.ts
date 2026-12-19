@@ -56,6 +56,8 @@ import { type ClientCertificate, ClientCertificateChooser } from './certificates
 import { listTopSitesContract, type TopSite } from '@shared/ipc/contracts/list-top-sites-contract';
 import { onePagePerSite } from './history/one-page-per-site';
 import type { VisitedPage } from './history/visited-page';
+import type { NowPlaying } from '../media/now-playing';
+import { NowPlayingHandlers } from '../media/now-playing-handlers';
 import { type PageHistoryButton, pageHistoryButtonContract } from '@shared/ipc/contracts/page-history-button-contract';
 import type { PageArticle } from '@shared/web/page-article';
 import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
@@ -206,6 +208,7 @@ export class BrowserModule extends FeatureModule {
    * @param sharedSignInWindows Where the browser lends its sign-in windows to the dock.
    * @param sharedMenus Where the browser lends its windows' pop-up menus to the dock.
    * @param dockedPages The apps the dock shows in the browser's windows, lent by the dock.
+   * @param nowPlaying What every window's media player shows, shared with the dock.
    * @param sharedAppLinks Where the browser lends its handling of links to other apps to the dock.
    * @param sharedPrompts Where the browser lends its page prompts to the dock.
    */
@@ -215,6 +218,7 @@ export class BrowserModule extends FeatureModule {
     private readonly dockedPages: DockedAppPages,
     private readonly sharedAppLinks: AppLinksSlot,
     private readonly sharedPrompts: PagePromptsSlot,
+    private readonly nowPlaying: NowPlaying,
   ) {
     super();
   }
@@ -473,6 +477,7 @@ export class BrowserModule extends FeatureModule {
     const windows: BrowserWindows = new BrowserWindows({
       windows: context.windows,
       dockedPages: this.dockedPages,
+      nowPlaying: this.nowPlaying,
       session: browserSession,
       sessionSetup,
       webSessions: context.webSessions,
@@ -639,6 +644,15 @@ export class BrowserModule extends FeatureModule {
 
     context.ipc.listenToPages(pageHistoryButtonContract, (button: PageHistoryButton, message: PageMessage): void => {
       windows.pageHistoryButton(message.senderId, button.isBack);
+    });
+    // The media player in every window's title strip: tabs report their sound here, as docked apps do.
+    const nowPlaying: NowPlayingHandlers = new NowPlayingHandlers(this.nowPlaying, context.events);
+    nowPlaying.register(context.ipc);
+    context.windows.onOpened((window: BrowserWindow): void => {
+      const windowId: number = window.webContents.id;
+      window.on('closed', (): void => {
+        nowPlaying.windowClosed(windowId);
+      });
     });
     // A site asking for one of the user's certificates: asked about, never sent without asking.
     const clientCertificates: ClientCertificateChooser = new ClientCertificateChooser(

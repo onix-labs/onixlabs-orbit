@@ -9,7 +9,7 @@ import { PageViewFactory } from './page-view-factory';
 import type { SignInWindowOpener } from './sign-in-window-opener';
 
 /**
- * Creates one window's pages, in that window's browser session.
+ * Creates one window's pages, in that window's browser session, and tells `created` of each.
  */
 export class ElectronPageViewFactory extends PageViewFactory {
   public constructor(
@@ -19,6 +19,7 @@ export class ElectronPageViewFactory extends PageViewFactory {
     private readonly signInWindows: SignInWindowOpener,
     private readonly delegates: PageDelegates,
     private readonly logger: AppLogger,
+    private readonly created: (view: ElectronPageView) => void = (): void => undefined,
   ) {
     super();
   }
@@ -36,7 +37,7 @@ export class ElectronPageViewFactory extends PageViewFactory {
   }
 
   public create(): PageView {
-    return new ElectronPageView(
+    const view: ElectronPageView = new ElectronPageView(
       this.window,
       this.session,
       this.userAgents,
@@ -44,5 +45,7 @@ export class ElectronPageViewFactory extends PageViewFactory {
       this.delegates,
       this.logger,
     );
+    this.created(view);
+    return view;
   }
 }

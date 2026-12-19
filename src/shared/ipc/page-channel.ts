@@ -37,6 +37,10 @@ export enum PageChannel {
   HistoryButton = 'page:history-button',
   /** Main process to page: play, pause, mute or loop the video or sound last right-clicked. */
   MediaAction = 'page:media-action',
+  /** Page to main process: what the page's Media Session says it plays, and which actions it answers. */
+  MediaSession = 'page:media-session',
+  /** Main process to page: play, pause, or go to the next or previous track (the media player). */
+  MediaCommand = 'page:media-command',
   /** Docked app's page to main process: the site showed a notification. */
   DockPageNotification = 'dock-page:notification',
   /** Docked app's page to main process: the site set or cleared its app badge. */
