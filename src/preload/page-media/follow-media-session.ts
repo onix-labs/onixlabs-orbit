@@ -32,7 +32,10 @@ export function followMediaSession(port: MediaSessionPort, token: string, page: 
   let lastPlayed: WeakRef<HTMLMediaElement> | undefined = undefined;
 
   page.addEventListener('orbit-media-session', (event: Event): void => {
-    const session: PageMediaSession | undefined = readReport(event instanceof CustomEvent ? event.detail : undefined, token);
+    const session: PageMediaSession | undefined = readReport(
+      event instanceof CustomEvent ? event.detail : undefined,
+      token,
+    );
     if (session === undefined) {
       return;
     }

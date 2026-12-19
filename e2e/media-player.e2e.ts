@@ -36,7 +36,9 @@ test('the title strip’s media player shows the track playing and controls it f
 
     // Play and pause run on the page's own sound, which set no handlers for them.
     await player.getByTestId('media-toggle').click();
-    await expect.poll(async (): Promise<boolean> => sound.evaluate((audio: HTMLAudioElement) => audio.paused)).toBe(true);
+    await expect
+      .poll(async (): Promise<boolean> => sound.evaluate((audio: HTMLAudioElement) => audio.paused))
+      .toBe(true);
     await expect(player.getByTestId('media-toggle')).toHaveAttribute('aria-label', 'Play');
     await player.getByTestId('media-toggle').click();
     await expect

@@ -155,8 +155,7 @@ export class NowPlaying {
   private sourceFor(windowId: number): NowPlayingEntry | undefined {
     let latest: NowPlayingEntry | undefined = undefined;
     for (const entry of this.entries.values()) {
-      const isVisible: boolean =
-        entry.page.privateWindowId === undefined || entry.page.privateWindowId === windowId;
+      const isVisible: boolean = entry.page.privateWindowId === undefined || entry.page.privateWindowId === windowId;
       if (
         isVisible &&
         entry.startedAt !== undefined &&
@@ -189,7 +188,8 @@ export class NowPlaying {
 
 function trackOf(entry: NowPlayingEntry): NowPlayingTrack {
   const session: PageMediaSession | undefined = entry.session;
-  const title: string = session !== undefined && session.title !== '' ? session.title : entry.title.slice(0, maxMediaTextLength);
+  const title: string =
+    session !== undefined && session.title !== '' ? session.title : entry.title.slice(0, maxMediaTextLength);
   return {
     kind: entry.page.kind,
     title: title === '' ? hostOf(entry.url) : title,

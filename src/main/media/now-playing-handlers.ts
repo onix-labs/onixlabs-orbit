@@ -29,10 +29,13 @@ export class NowPlayingHandlers {
   ) {}
 
   public register(registry: IpcRegistry): void {
-    registry.handle(getNowPlayingContract, async (_request: unknown, sender: IpcInvocation): Promise<NowPlayingState> => {
-      this.windows.add(sender.senderId);
-      return Promise.resolve(this.nowPlaying.stateFor(sender.senderId));
-    });
+    registry.handle(
+      getNowPlayingContract,
+      async (_request: unknown, sender: IpcInvocation): Promise<NowPlayingState> => {
+        this.windows.add(sender.senderId);
+        return Promise.resolve(this.nowPlaying.stateFor(sender.senderId));
+      },
+    );
     registry.handle(
       runNowPlayingCommandContract,
       async (request: NowPlayingRequest, sender: IpcInvocation): Promise<NowPlayingState> => {
