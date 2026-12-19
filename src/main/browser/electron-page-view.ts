@@ -18,6 +18,7 @@ import { isWebUrl } from './is-web-url';
 import type { CertificateDecision } from './certificates/certificate-decision';
 import type { PageDelegates } from './page-delegates';
 import { pageWebPreferences } from './page-web-preferences';
+import { keepPageUndraggable } from './keep-page-undraggable';
 import { keepTabHistory } from './keep-tab-history';
 import { mediaMenuStateOf } from './media-menu-state-of';
 import type { TabHistory } from './tab-history';
@@ -402,6 +403,7 @@ export class ElectronPageView extends PageView {
     const report: () => void = (): void => {
       this.report();
     };
+    keepPageUndraggable(this.contents);
     this.contents.on('did-start-loading', report);
     this.contents.on('did-stop-loading', (): void => {
       this.followIdentity();

@@ -39,6 +39,15 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
     ),
   ],
   [
+    '/drag-bars',
+    page(
+      'Drag bars',
+      `<style>.bar { -webkit-app-region: drag !important; } .pane { -webkit-app-region: drag; }</style>
+       <div id="bar" class="bar"><h1>A site that is also a desktop app</h1></div>
+       <div id="pane" class="pane"><button id="press">Press me</button></div>`,
+    ),
+  ],
+  [
     '/login',
     page(
       'Sign in',

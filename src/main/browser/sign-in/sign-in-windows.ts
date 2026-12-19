@@ -21,6 +21,7 @@ import { WindowOpening } from '../window-opening';
 import { describeSignInPage } from './describe-sign-in-page';
 import type { SignInWindowEntry } from './sign-in-window-entry';
 import { signInWindowSize } from './sign-in-window-size';
+import { keepPageUndraggable } from '../keep-page-undraggable';
 
 // Matches the address strip's height in the sign-in window's page.
 const stripHeight: number = 40;
@@ -77,6 +78,7 @@ export class SignInWindows extends SignInWindowOpener {
       signInWindowSize(parent.getBounds(), options.width, options.height, stripHeight, this.windows.backgroundColour()),
     );
     const view: WebContentsView = new WebContentsView({ webContents: page });
+    keepPageUndraggable(page);
     window.contentView.addChildView(view);
     const layout: () => void = (): void => {
       if (!window.isDestroyed()) {

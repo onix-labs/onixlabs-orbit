@@ -733,6 +733,32 @@ test('lists every tab from the chevron, switches to one and closes another there
   }
 });
 
+test('keeps a page’s own drag areas from turning into window drag areas, as browsers do', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/drag-bars'));
+    const page: Page = await ui.webPage('/drag-bars');
+    await expect(page.locator('#press')).toBeVisible();
+    // Sites built to double as desktop apps mark bars and panels as drag areas for their own
+    // shells; on macOS Electron would honour that and the page would stop taking the mouse there.
+    await expect
+      .poll(async (): Promise<ReadonlyArray<string>> =>
+        page.evaluate((): ReadonlyArray<string> =>
+          ['#bar', '#pane', '#press'].map((selector: string): string => {
+            const element: Element | null = document.querySelector(selector);
+            return element === null ? 'missing' : getComputedStyle(element).getPropertyValue('-webkit-app-region');
+          }),
+        ),
+      )
+      .toEqual(['no-drag', 'no-drag', 'no-drag']);
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
 test('shows a hovered link’s address over the foot of the page, and zooms the page from the menu', async (): Promise<void> => {
   const site: BrowserSite = await BrowserSite.start();
   const orbit: OrbitApp = await OrbitApp.launch();
