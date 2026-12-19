@@ -56,6 +56,9 @@
 .title-strip__end {
   display: flex;
   flex: none;
+  // The strip's full height, so the media player can sit on the tabs' line while the buttons stay
+  // centred.
+  align-self: stretch;
   align-items: center;
   gap: var(--pebble-space-2);
   margin: 0 var(--pebble-space-3) 0 auto;
