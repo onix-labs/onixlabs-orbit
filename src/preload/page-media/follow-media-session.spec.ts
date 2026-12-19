@@ -8,6 +8,7 @@ import { followMediaSession, type MediaSessionPort, readReport } from './follow-
 import type { PageMessageListener } from './page-message-listener';
 
 const token: string = 'secret-token';
+const commandChannel: string = PageChannel.MediaCommand;
 
 const report: Readonly<Record<string, unknown>> = {
   token,
@@ -21,6 +22,10 @@ const report: Readonly<Record<string, unknown>> = {
   canGoPrevious: false,
 };
 
+function titleOf(payload: unknown): unknown {
+  return typeof payload === 'object' && payload !== null ? Reflect.get(payload, 'title') : undefined;
+}
+
 function detailOf(changes: Readonly<Record<string, unknown>>): string {
   return JSON.stringify({ ...report, ...changes });
 }
@@ -30,7 +35,7 @@ class FakePort implements MediaSessionPort {
   private listener: PageMessageListener | undefined = undefined;
 
   public on(channel: string, listener: PageMessageListener): void {
-    if (channel === PageChannel.MediaCommand) {
+    if (channel === commandChannel) {
       this.listener = listener;
     }
   }
@@ -116,7 +121,7 @@ describe('followMediaSession', (): void => {
     window.addEventListener(
       'orbit-media-command',
       (event: Event): void => {
-        commands.push(String((event as CustomEvent<string>).detail));
+        commands.push(event instanceof CustomEvent ? String(event.detail) : '');
       },
       { signal: listening.signal },
     );
@@ -133,9 +138,10 @@ describe('followMediaSession', (): void => {
     reportFromPage({ title: 'Next song' });
     reportFromPage({ token: 'forged' });
 
-    expect(port.sent.map((each: { readonly payload: unknown }): unknown => Reflect.get(each.payload as object, 'title'))).toEqual(
-      ['Song', 'Next song'],
-    );
+    expect(port.sent.map((each: { readonly payload: unknown }): unknown => titleOf(each.payload))).toEqual([
+      'Song',
+      'Next song',
+    ]);
   });
 
   it('asks the page’s world to run the handlers the page set, and nothing else', (): void => {

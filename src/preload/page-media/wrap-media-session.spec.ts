@@ -24,7 +24,7 @@ const token: string = 'secret-token';
 
 describe('wrapMediaSession', (): void => {
   let session: FakeMediaSession;
-  let reports: Array<Record<string, unknown>>;
+  let reports: Array<unknown>;
   let listening: AbortController;
 
   beforeEach((): void => {
@@ -36,7 +36,8 @@ describe('wrapMediaSession', (): void => {
     window.addEventListener(
       'orbit-media-session',
       (event: Event): void => {
-        reports.push(JSON.parse(String((event as CustomEvent<string>).detail)) as Record<string, unknown>);
+        const report: unknown = JSON.parse(event instanceof CustomEvent ? String(event.detail) : 'null');
+        reports.push(report);
       },
       { signal: listening.signal },
     );
@@ -57,12 +58,12 @@ describe('wrapMediaSession', (): void => {
     mediaSession.setActionHandler('nexttrack', (): void => undefined);
     mediaSession.setActionHandler('play', (): void => undefined);
     mediaSession.setActionHandler('seekto', (): void => undefined);
-    (mediaSession as unknown as { metadata: unknown }).metadata = {
+    Reflect.set(mediaSession, 'metadata', {
       title: 'Song',
       artist: 'Band',
       album: 7,
       artwork: [{ src: 'https://cdn.example/small.png' }, { src: 'https://cdn.example/large.png' }],
-    };
+    });
     vi.runAllTimers();
 
     expect(session.set).toEqual(['nexttrack', 'play', 'seekto']);

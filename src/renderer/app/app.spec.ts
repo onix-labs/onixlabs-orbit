@@ -10,6 +10,7 @@ import { App } from './app';
 import { OrbitBridge } from './core/platform/orbit-bridge';
 import { PreviewOrbitBridge } from './core/platform/preview-orbit-bridge';
 import { SettingsState } from './core/settings/settings-state';
+import { NowPlayingSourceKind } from '@shared/media/now-playing-source-kind';
 import { AssistantPanelRequests } from './shared/parts/assistant-panel-requests';
 
 async function settle(fixture: ComponentFixture<App>): Promise<void> {
@@ -97,5 +98,32 @@ describe('App over Settings', (): void => {
     await settle(fixture);
     expect(shell()?.classList.contains('shell--side-hidden')).toBe(false);
     expect(toggle()).not.toBeNull();
+  });
+
+  it('keeps the media player in the title strip while Settings shows', async (): Promise<void> => {
+    const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'settings', children: [] }]), { provide: OrbitBridge, useValue: bridge }],
+    });
+    await TestBed.inject(SettingsState).start();
+    const fixture: ComponentFixture<App> = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/settings?section=accounts');
+    bridge.media.show({
+      track: {
+        kind: NowPlayingSourceKind.App,
+        title: 'Song',
+        artist: '',
+        artworkUrl: undefined,
+        isPlaying: true,
+        isMuted: false,
+        canGoNext: false,
+        canGoPrevious: false,
+      },
+    });
+    await settle(fixture);
+
+    expect(
+      hostElement(fixture).querySelector('.title-strip__end [data-testid="media-title"]')?.textContent.trim(),
+    ).toBe('Song');
   });
 });

@@ -50,8 +50,9 @@
 }
 
 // In the flow, after the browser's tabs (which fill the strip), so they never run under it: the
-// approval tray's button (only while something waits) and the downloads button. The right margin
-// matches the content's, so the strip's end lines up with the page's.
+// media player (only once something has played), the approval tray's button (only while something
+// waits) and the downloads button. The right margin matches the content's, so the strip's end lines
+// up with the page's.
 .title-strip__end {
   display: flex;
   flex: none;

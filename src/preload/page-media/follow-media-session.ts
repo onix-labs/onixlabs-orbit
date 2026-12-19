@@ -90,7 +90,9 @@ export function readReport(detail: unknown, token: string): PageMediaSession | u
   if (Reflect.get(message, 'token') !== token) {
     return undefined;
   }
-  const { token: _token, ...rest }: Record<string, unknown> = message as Record<string, unknown>;
+  const rest: Record<string, unknown> = Object.fromEntries(
+    Object.entries(message).filter(([key]: [string, unknown]): boolean => key !== 'token'),
+  );
   const checked: ZodSafeParseResult<PageMediaSession> = pageMediaSessionContract.payload.safeParse(rest);
   return checked.success ? checked.data : undefined;
 }

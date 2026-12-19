@@ -21,6 +21,7 @@ import { AppPath } from './app-path';
 import { SettingsState } from './core/settings/settings-state';
 import { DockStrip } from './features/dock/components/dock-strip/dock-strip';
 import { ApprovalTray } from './features/ai/components/approval-tray/approval-tray';
+import { MediaWidget } from './shell/media-widget/media-widget';
 import { AssistantPanel } from './features/ai/components/assistant-panel/assistant-panel';
 import { AssistantPanelRequests } from './shared/parts/assistant-panel-requests';
 import { AssistantPanelLayout } from './shell/assistant-panel-layout';
@@ -50,6 +51,7 @@ import { WaitingReminderCount } from './shell/waiting-reminder-count';
     CdkPortalOutlet,
     DockStrip,
     ApprovalTray,
+    MediaWidget,
     AssistantPanel,
     SidebarMenu,
     Badge,

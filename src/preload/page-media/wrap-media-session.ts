@@ -17,17 +17,17 @@
  * @param token The preload's random token, which marks its messages and the page's reports.
  */
 export function wrapMediaSession(token: string): void {
-  const session: MediaSession | undefined = (navigator as Partial<Navigator>).mediaSession;
-  if (session === undefined) {
+  if (!('mediaSession' in navigator)) {
     return;
   }
-  const watched: ReadonlyArray<string> = ['play', 'pause', 'nexttrack', 'previoustrack'];
-  const handlers: Map<string, MediaSessionActionHandler> = new Map<string, MediaSessionActionHandler>();
+  const session: MediaSession = navigator.mediaSession;
+  const watched: ReadonlyArray<MediaSessionAction> = ['play', 'pause', 'nexttrack', 'previoustrack'];
+  const handlers: Map<MediaSessionAction, MediaSessionActionHandler> = new Map<
+    MediaSessionAction,
+    MediaSessionActionHandler
+  >();
   const setActionHandler: MediaSession['setActionHandler'] = session.setActionHandler.bind(session);
-  const metadata: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(session) as object,
-    'metadata',
-  );
+  const prototype: unknown = Object.getPrototypeOf(session);
   let isPending: boolean = false;
 
   const text: (value: unknown) => string = (value: unknown): string =>
@@ -38,13 +38,14 @@ export function wrapMediaSession(token: string): void {
     const artwork: ReadonlyArray<MediaImage> = current?.artwork ?? [];
     // The last picture is usually the largest; the preload and Orbit decide whether to show it.
     const picture: MediaImage | undefined = artwork.length > 0 ? artwork[artwork.length - 1] : undefined;
-    const source: string = typeof picture?.src === 'string' ? picture.src : '';
+    const source: unknown = picture?.src;
     const detail: string = JSON.stringify({
       token,
       title: text(current?.title),
       artist: text(current?.artist),
       album: text(current?.album),
-      artworkUrl: source.length > 0 && source.length <= 70_000 ? source : undefined,
+      // Longer than any artwork Orbit shows: left out rather than cut.
+      artworkUrl: typeof source === 'string' && source.length > 0 && source.length <= 70_000 ? source : undefined,
       canPlay: handlers.has('play'),
       canPause: handlers.has('pause'),
       canGoNext: handlers.has('nexttrack'),
@@ -71,15 +72,14 @@ export function wrapMediaSession(token: string): void {
       report();
     }
   };
-  if (metadata?.get !== undefined && metadata.set !== undefined) {
-    const get: () => unknown = metadata.get;
-    const set: (value: unknown) => void = metadata.set;
+  // The track is the session's own `metadata`, read and written through the browser's accessor.
+  if (typeof prototype === 'object' && prototype !== null && Reflect.has(prototype, 'metadata')) {
     Object.defineProperty(session, 'metadata', {
       configurable: true,
       enumerable: true,
-      get: (): unknown => get.call(session),
+      get: (): unknown => Reflect.get(prototype, 'metadata', session),
       set: (value: unknown): void => {
-        set.call(session, value);
+        Reflect.set(prototype, 'metadata', value, session);
         report();
       },
     });
@@ -102,12 +102,12 @@ export function wrapMediaSession(token: string): void {
     if (typeof message !== 'object' || message === null || Reflect.get(message, 'token') !== token) {
       return;
     }
-    const action: unknown = Reflect.get(message, 'action');
-    const handler: MediaSessionActionHandler | undefined =
-      typeof action === 'string' && watched.includes(action) ? handlers.get(action) : undefined;
-    if (handler !== undefined) {
+    const asked: unknown = Reflect.get(message, 'action');
+    const action: MediaSessionAction | undefined = watched.find((each: MediaSessionAction): boolean => each === asked);
+    const handler: MediaSessionActionHandler | undefined = action === undefined ? undefined : handlers.get(action);
+    if (action !== undefined && handler !== undefined) {
       try {
-        handler({ action: action as MediaSessionAction });
+        handler({ action });
       } catch {
         // The page's own handler failed; it is the page's to report.
       }
