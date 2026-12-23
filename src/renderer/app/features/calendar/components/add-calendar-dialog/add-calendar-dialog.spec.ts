@@ -70,6 +70,42 @@ describe('AddCalendarDialog', (): void => {
     });
   });
 
+  it('makes a birthdays calendar from a contacts file, and says when there are none', async (): Promise<void> => {
+    const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
+    const loader: HarnessLoader = TestbedHarnessEnvironment.documentRootLoader(fixture);
+    const ref: DialogRef<AddCalendarResult, AddCalendarDialog> = TestBed.inject(PebbleDialog).open<
+      AddCalendarResult,
+      AddCalendarData,
+      AddCalendarDialog
+    >(AddCalendarDialog, { data: { calendars: [] } });
+    const result: Promise<AddCalendarResult | undefined> = firstValueFrom(ref.closed);
+    const dialog: DialogHarness = await loader.getHarness(DialogHarness);
+    const segment: Element | null = document.querySelector('[data-testid="segment-birthdays"]');
+    if (segment instanceof HTMLElement) {
+      segment.click();
+    }
+    await fixture.whenStable();
+    const choose: (text: string) => void = (text: string): void => {
+      const input: Element | null = document.querySelector('[data-testid="contacts-file"]');
+      if (input instanceof HTMLInputElement) {
+        Object.defineProperty(input, 'files', { configurable: true, value: [new File([text], 'people.vcf')] });
+        input.dispatchEvent(new Event('change'));
+      }
+    };
+
+    choose('BEGIN:VCARD\nFN:Ada\nEND:VCARD\n');
+    await expect
+      .poll(async (): Promise<string> => dialog.getBodyText())
+      .toContain('No one in that file has a birthday.');
+    choose('BEGIN:VCARD\nFN:Ada\nBDAY:1815-12-10\nEND:VCARD\n');
+    await expect.poll(async (): Promise<string> => dialog.getBodyText()).toContain('people.vcf: 1 birthday');
+    await dialog.clickAction('Add');
+
+    const added: AddCalendarResult | undefined = await result;
+    expect(added).toMatchObject({ mode: AddCalendarMode.Birthdays, name: 'Birthdays' });
+    expect(added?.text).toContain('SUMMARY:Ada’s birthday');
+  });
+
   it("chooses the holidays of the user's own country first", (): void => {
     expect(holidayCalendarForLocale(holidayCalendars, 'en-GB')?.name).toBe('United Kingdom');
     expect(holidayCalendarForLocale(holidayCalendars, 'de')?.name).toBe('Germany');

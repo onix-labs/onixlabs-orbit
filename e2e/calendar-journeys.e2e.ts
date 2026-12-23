@@ -139,6 +139,39 @@ test('imports the events of an .ics file into Orbit’s own calendar', async ():
   }
 });
 
+test('makes a birthdays calendar from a contacts file, and a second file adds no copies', async (): Promise<void> => {
+  const folder: string = await mkdtemp(join(tmpdir(), 'orbit-vcf-'));
+  const soon: Date = new Date();
+  soon.setDate(soon.getDate() + 2);
+  const day: string = dayKey(soon).slice(5);
+  const file: string = join(folder, 'people.vcf');
+  await writeFile(
+    file,
+    `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada Lovelace\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-${day}\r\nEND:VCARD\r\n`,
+  );
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await openCalendar(orbit);
+    for (let time: number = 0; time < 2; time++) {
+      await orbit.window.getByTestId('add-calendar').click();
+      const dialog: Locator = orbit.window.getByTestId('add-calendar-dialog');
+      await dialog.getByText('Birthdays', { exact: true }).click();
+      await dialog.getByTestId('contacts-file').setInputFiles(file);
+      await expect(dialog.getByTestId('birthdays-found')).toContainText('1 birthday');
+      await orbit.window.screenshot({ path: 'test-results/dialog.png' });
+      await dialog.locator('button[type="submit"]').click();
+      await expect(dialog).toHaveCount(0);
+      await expect(orbit.window.getByText('Added 1 birthday').first()).toBeVisible();
+    }
+    await orbit.window.keyboard.press('a');
+    await expect(orbit.window.getByTestId('agenda').getByText('Ada Lovelace’s birthday')).toHaveCount(1);
+    await orbit.window.screenshot({ path: 'test-results/birthdays.png' });
+  } finally {
+    await orbit.dispose();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
 test('makes a custom repeat, then changes this and following occurrences only', async (): Promise<void> => {
   test.setTimeout(60_000);
   const orbit: OrbitApp = await OrbitApp.launch();

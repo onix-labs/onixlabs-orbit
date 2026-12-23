@@ -551,6 +551,27 @@ export class CalendarViewStore {
     });
   }
 
+  /**
+   * Puts birthdays in Orbit's own calendar of that name, making it the first time; the same
+   * person's birthday is updated, not added again.
+   * @param name The calendar's name.
+   * @param color Its colour, when it is new.
+   * @param text The birthdays, as an .ics file.
+   * @returns Returns how many birthdays there were, or `undefined` when they could not be added.
+   */
+  public async addBirthdays(name: string, color: CalendarColor, text: string): Promise<number | undefined> {
+    let count: number | undefined;
+    await this.attempt('Orbit could not add the birthdays.', async (): Promise<void> => {
+      const existing: CalendarSummary | undefined = this.calendars().find(
+        (calendar: CalendarSummary): boolean => calendar.source === CalendarSourceKind.Local && calendar.name === name,
+      );
+      const calendar: CalendarSummary = existing ?? (await this.bridge.calendar.createCalendar({ name, color }));
+      const result: ImportResult = await this.bridge.calendar.importIcs({ calendarId: calendar.id, text });
+      count = result.added + result.updated;
+    });
+    return count;
+  }
+
   public async removeCalendar(calendar: CalendarSummary): Promise<boolean> {
     return this.attempt(`Orbit could not remove ${calendar.name}.`, async (): Promise<void> => {
       await this.bridge.calendar.deleteCalendar({ calendarId: calendar.id });

@@ -616,7 +616,7 @@ export class CalendarPage implements OnInit {
       AddCalendarResult,
       AddCalendarData,
       AddCalendarDialog
-    >(AddCalendarDialog, { data: { calendars: this.calendars() }, label: 'Add a calendar' });
+    >(AddCalendarDialog, { data: { calendars: this.calendars() }, label: 'Add a calendar', width: '40rem' });
     const result: AddCalendarResult | undefined = await firstValueFrom(ref.closed);
     if (result === undefined) {
       return;
@@ -627,6 +627,13 @@ export class CalendarPage implements OnInit {
           this.toasts.show(`Added ${result.name}`, Intent.Success);
         }
         return;
+      case AddCalendarMode.Birthdays: {
+        const count: number | undefined = await this.store.addBirthdays(result.name, result.color, result.text);
+        if (count !== undefined) {
+          this.toasts.show(`Added ${String(count)} birthday${count === 1 ? '' : 's'}`, Intent.Success);
+        }
+        return;
+      }
       // The dialog turns a country's holidays into a subscription to its published calendar.
       case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:

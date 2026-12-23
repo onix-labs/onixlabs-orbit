@@ -22,6 +22,9 @@ import type { SelectOption } from '@pebble/components/select/select-option';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
 import { Intent } from '@pebble/core/intent';
+import type { Birthday } from '@shared/calendar/birthdays/birthday';
+import { readBirthdays } from '@shared/calendar/birthdays/read-birthdays';
+import { writeBirthdaysCalendar } from '@shared/calendar/birthdays/write-birthdays-calendar';
 import { CalendarColor } from '@shared/calendar/models/calendar-color';
 import { CalendarSourceKind } from '@shared/calendar/models/calendar-source-kind';
 import type { CalendarSummary } from '@shared/calendar/models/calendar-summary';
@@ -39,10 +42,13 @@ import { holidayCalendarForLocale } from './holiday-calendar-for-locale';
 import { holidayCalendars } from './holiday-calendars';
 
 const maximumFile: number = 10_000_000;
+/** A contacts file holds everyone's photos, so it can be far larger than a calendar. */
+const maximumContactsFile: number = 200_000_000;
 
 /**
- * Adds a calendar: a new one of Orbit's own, a country's public holidays picked from a list, a
- * subscription to a published calendar, or the events of an .ics file.
+ * Adds a calendar: a new one of Orbit's own, a country's public holidays picked from a list, the
+ * birthdays in a contacts file, a subscription to a published calendar, or the events of an .ics
+ * file.
  */
 @Component({
   selector: 'app-add-calendar-dialog',
@@ -55,6 +61,7 @@ export class AddCalendarDialog {
   protected readonly modes: ReadonlyArray<SegmentedOption> = [
     { value: AddCalendarMode.Create, label: 'New calendar' },
     { value: AddCalendarMode.Holidays, label: 'Holidays' },
+    { value: AddCalendarMode.Birthdays, label: 'Birthdays' },
     { value: AddCalendarMode.Subscribe, label: 'Subscribe' },
     { value: AddCalendarMode.Import, label: 'Import .ics' },
   ];
@@ -76,11 +83,14 @@ export class AddCalendarDialog {
   protected readonly form: FormGroup<AddCalendarControls>;
   protected readonly mode: WritableSignal<AddCalendarMode> = signal<AddCalendarMode>(AddCalendarMode.Create);
   protected readonly fileName: WritableSignal<string> = signal<string>('');
+  protected readonly birthdays: WritableSignal<ReadonlyArray<Birthday>> = signal<ReadonlyArray<Birthday>>([]);
+  protected readonly contactsName: WritableSignal<string> = signal<string>('');
   protected readonly error: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   protected readonly color: Signal<string>;
   protected readonly actionLabel: Signal<string> = computed<string>((): string => {
     switch (this.mode()) {
       case AddCalendarMode.Create:
+      case AddCalendarMode.Birthdays:
         return 'Add';
       case AddCalendarMode.Holidays:
       case AddCalendarMode.Subscribe:
@@ -143,6 +153,22 @@ export class AddCalendarDialog {
     this.error.set(undefined);
   }
 
+  protected async readContacts(event: Event): Promise<void> {
+    const file: File | undefined = event.target instanceof HTMLInputElement ? event.target.files?.[0] : undefined;
+    if (file === undefined) {
+      return;
+    }
+    this.birthdays.set([]);
+    this.contactsName.set(file.name);
+    if (file.size > maximumContactsFile) {
+      this.error.set('That file is too large to read.');
+      return;
+    }
+    const birthdays: ReadonlyArray<Birthday> = readBirthdays(await file.text());
+    this.birthdays.set(birthdays);
+    this.error.set(birthdays.length === 0 ? 'No one in that file has a birthday.' : undefined);
+  }
+
   protected cancel(): void {
     this.dialogRef.close();
   }
@@ -170,6 +196,21 @@ export class AddCalendarDialog {
         url: holiday.url,
         calendarId: undefined,
         text: '',
+      });
+      return;
+    }
+    if (mode === AddCalendarMode.Birthdays) {
+      if (this.birthdays().length === 0) {
+        this.error.set('Choose a contacts file with birthdays in it.');
+        return;
+      }
+      this.dialogRef.close({
+        mode,
+        name: 'Birthdays',
+        color,
+        url: '',
+        calendarId: undefined,
+        text: writeBirthdaysCalendar(this.birthdays()),
       });
       return;
     }

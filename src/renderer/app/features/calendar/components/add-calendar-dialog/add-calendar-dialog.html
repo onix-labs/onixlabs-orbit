@@ -22,6 +22,27 @@
         </p>
         <pebble-select label="Country" [options]="holidays" formControlName="holiday" />
       }
+      @case (modeKinds.Birthdays) {
+        <p class="add__text">
+          Makes a calendar of the birthdays in your contacts. In Contacts, select everyone and choose File › Export ›
+          Export vCard; Google and Outlook can export a vCard too. The file is read on this computer only, and nothing
+          but names and birthdays is kept. Choose a newer file any time to add to it.
+        </p>
+        <label class="add__file">
+          <span class="add__file-label">Contacts file</span>
+          <input
+            type="file"
+            accept=".vcf,.vcard,text/vcard,text/x-vcard"
+            data-testid="contacts-file"
+            (change)="readContacts($event)"
+          />
+          @if (birthdays().length; as count) {
+            <span class="add__file-name" data-testid="birthdays-found">
+              {{ contactsName() }}: {{ count }} {{ count === 1 ? 'birthday' : 'birthdays' }}
+            </span>
+          }
+        </label>
+      }
       @case (modeKinds.Subscribe) {
         <p class="add__text">
           A read-only calendar someone publishes: public holidays, fixtures, or a shared iCloud calendar's public link.
