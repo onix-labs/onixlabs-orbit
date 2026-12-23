@@ -9,6 +9,8 @@ FROM node:${NODE_VERSION}-bookworm
 # - xvfb and xauth: the virtual display Electron draws to (`xvfb-run`).
 # - The libraries Electron's Chromium loads: GTK, NSS, sound, the GPU buffer manager and the X
 #   extensions it asks for; libsecret for safeStorage.
+# - dovecot-imapd: a real mail server for the IMAP journeys (e2e/mail-test-server.ts).
+# - dbus: the desktop’s media controls (MPRIS), which a keyboard’s media keys go through.
 # - procps: `ps`, used when the suite checks processes; fonts so pages and screenshots have text.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
@@ -16,6 +18,7 @@ RUN apt-get update \
     libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libxshmfence1 libxkbcommon0 \
     libatk-bridge2.0-0 libdrm2 libcups2 libxcomposite1 libxdamage1 libxrandr2 libpango-1.0-0 \
     libsecret-1-0 \
+    dovecot-imapd dbus \
     procps fonts-dejavu-core fonts-noto-color-emoji \
   && rm -rf /var/lib/apt/lists/*
 

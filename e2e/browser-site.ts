@@ -34,7 +34,7 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
     '/player',
     page(
       'Player page',
-      `<h1>Player</h1><audio id="sound" loop preload="auto" src="/silence.wav"></audio>
+      `<h1>Player</h1><audio id="sound" loop preload="auto" src="/song.wav"></audio>
        <button id="play" onclick="document.getElementById('sound').play()">Play</button>
        <p>Next: <span id="next">0</span>, previous: <span id="previous">0</span></p>
        <script>
@@ -300,8 +300,8 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
 
 // A one-page PDF that says hello, with its cross-reference table worked out.
 // Two seconds of silence as a WAV (8 kHz, 8-bit, mono), for the page menu's sound items.
-function silentWav(): Buffer {
-  const samples: number = 16000;
+function silentWav(seconds: number = 2): Buffer {
+  const samples: number = 8000 * seconds;
   const header: Buffer = Buffer.alloc(44);
   header.write('RIFF', 0, 'latin1');
   header.writeUInt32LE(36 + samples, 4);
@@ -395,6 +395,10 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
   } else if (url.pathname === '/silence.wav') {
     response.writeHead(200, { 'Content-Type': 'audio/wav' });
     response.end(silentWav());
+  } else if (url.pathname === '/song.wav') {
+    // Chromium gives the media keys to sounds of more than five seconds, not to short effects.
+    response.writeHead(200, { 'Content-Type': 'audio/wav' });
+    response.end(silentWav(20));
   } else if (url.pathname === '/doc.pdf') {
     response.writeHead(200, { 'Content-Type': 'application/pdf' });
     response.end(tinyPdf());
