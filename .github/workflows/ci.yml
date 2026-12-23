@@ -67,8 +67,10 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
       # Unsigned until the Apple developer identity exists, so macOS asks before opening it. Kept a
-      # day: each push packages the app afresh, and the account's artifact storage is small.
+      # day: each push packages the app afresh, and the account's artifact storage is small. When that
+      # storage is full the copy is lost, but the app did package, so the job still passes.
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: orbit-macos
           path: |
