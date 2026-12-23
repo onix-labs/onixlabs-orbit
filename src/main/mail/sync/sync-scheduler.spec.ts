@@ -123,4 +123,42 @@ describe('SyncScheduler', (): void => {
 
     expect(timer.waits).toEqual([180_000, 10_000]);
   });
+
+  it('looks again soon when asked while a sync runs, however soon that one ends', async (): Promise<void> => {
+    const timer: ManualTimer = new ManualTimer();
+    const clock: { at: number } = { at: 0 };
+    let finish: () => void = (): void => undefined;
+    const scheduler: SyncScheduler = new SyncScheduler(
+      timer,
+      async (): Promise<void> =>
+        new Promise<void>((resolve: () => void): void => {
+          finish = resolve;
+        }),
+      180_000,
+      (): number => 0.5,
+      createSilentLogger(),
+      (): number => clock.at,
+    );
+    scheduler.start(0);
+
+    const quick: Promise<void> = scheduler.runNow();
+    scheduler.requestSoon();
+    clock.at = 400;
+    finish();
+    await quick;
+    expect(timer.waits.at(-1)).toBe(600);
+
+    clock.at = 1000;
+    const slow: Promise<void> = scheduler.runNow();
+    scheduler.requestSoon();
+    clock.at = 9000;
+    finish();
+    await slow;
+    expect(timer.waits.at(-1)).toBe(0);
+
+    const last: Promise<void> = scheduler.runNow();
+    finish();
+    await last;
+    expect(timer.waits.at(-1)).toBe(180_000);
+  });
 });

@@ -72,9 +72,14 @@ export class SyncScheduler {
     }
   }
 
-  /** Brings the next sync forward to about a second from now. */
+  /**
+   * Brings the next sync forward to about a second from now. Asked while a sync runs, another
+   * follows it: the running one may already have looked where the news is.
+   */
   public requestSoon(): void {
-    if (!this.stopped) {
+    if (this.running !== undefined) {
+      this.wakeIn(1000);
+    } else if (!this.stopped) {
       this.schedule(1000);
     }
   }
@@ -100,6 +105,10 @@ export class SyncScheduler {
     this.cancel?.();
     do {
       this.again = false;
+      // What was asked for by now is seen to by this sync; what is asked for from here needs another.
+      if (this.wakeAt !== undefined && this.wakeAt <= this.now()) {
+        this.wakeAt = undefined;
+      }
       try {
         await this.task();
       } catch (error: unknown) {
@@ -109,7 +118,7 @@ export class SyncScheduler {
     if (!this.stopped) {
       const wake: number | undefined = this.wakeAt === undefined ? undefined : this.wakeAt - this.now();
       this.wakeAt = undefined;
-      this.schedule(wake !== undefined && wake > 0 ? Math.min(wake, this.jittered()) : this.jittered());
+      this.schedule(wake === undefined ? this.jittered() : Math.min(Math.max(0, wake), this.jittered()));
     }
   }
 

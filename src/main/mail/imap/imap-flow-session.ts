@@ -113,9 +113,14 @@ export class ImapFlowSession extends ImapSession {
 
   public async state(path: string): Promise<ImapFolderState> {
     const client: ImapFlow = await this.connection();
-    const status: StatusObject | false = await this.guard(async (): Promise<StatusObject | false> =>
-      client.status(path, { messages: true, uidNext: true, uidValidity: true, highestModseq: true }),
-    );
+    const status: StatusObject | false = await this.guard(async (): Promise<StatusObject | false> => {
+      // A server may answer STATUS on the open mailbox from what this connection was last told
+      // (RFC 3501, 6.3.10), hiding new mail. A NOOP brings the connection up to date first.
+      if (client.mailbox !== false && client.mailbox.path.toUpperCase() === path.toUpperCase()) {
+        await client.noop();
+      }
+      return client.status(path, { messages: true, uidNext: true, uidValidity: true, highestModseq: true });
+    });
     if (status === false) {
       throw new MailUnsupportedError('That folder is not on the server any more.');
     }

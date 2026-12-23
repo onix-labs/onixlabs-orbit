@@ -24,6 +24,8 @@ test('turns an out-of-office reply on, shows it in Mail, and turns it off there'
     await dialog.getByTestId('auto-reply-save').click();
     await expect(dialog).toBeHidden();
 
+    // Settings hides the side strip.
+    await orbit.window.getByTestId('settings-close').click();
     await orbit.window.getByTestId('part-mail').click();
     const banner: Locator = orbit.window.getByText('Out of office is on');
     await expect(banner).toBeVisible();
@@ -50,6 +52,8 @@ test('adds a rule, turns it off, and blocks a sender from a message', async (): 
     await expect(dialog.getByTestId('rule-toggle').getByRole('switch')).not.toBeChecked();
     await dialog.getByTestId('rules-close').click();
 
+    // Settings hides the side strip.
+    await orbit.window.getByTestId('settings-close').click();
     await orbit.window.getByTestId('part-mail').click();
     await orbit.window.getByTestId('message-row').first().click();
     await orbit.window.getByTestId('block-sender').click();
