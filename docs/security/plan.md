@@ -42,7 +42,7 @@ Gaps already visible:
 - **No tests that play the attacker.** The protections above have unit tests, but no end-to-end test checks them from a hostile page's point of view.
 - **No automatic checks for vulnerable packages, leaked secrets or Electron settings** in CI.
 - **No update channel yet.** Packaged builds can't update themselves, so fixes can't reach users quickly.
-- **No signed release yet.** The workflow that signs and notarises one is written (#78) but hasn't run. Until it has, builds can be swapped or tampered with on the way to the user.
+- **No signed release yet.** The workflow that signs and notarises one works (#78; its dry run passed on 23 Dec 2026), but nothing has been released with it. Until then, builds can be swapped or tampered with on the way to the user.
 
 ## The rule for every new feature
 
