@@ -81,6 +81,9 @@
   display: grid;
   flex: 1;
   grid-template-columns: 1fr;
+  // A row of a fixed height: one sized by its content would measure the whole rendered note again
+  // at every key typed beside it.
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--pebble-space-4);
   min-height: 0;
 }
