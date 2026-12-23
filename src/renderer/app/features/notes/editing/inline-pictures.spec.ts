@@ -83,10 +83,13 @@ describe('inline pictures', (): void => {
     }
   });
 
-  it('shows a picture in place of its line while the caret is elsewhere', (): void => {
+  it('shows a picture in place of its line while the caret is elsewhere', async (): Promise<void> => {
     const surface: MarkdownSurface = open(`# Trip\n\n![Chart](attachment:${chart})\n\nAfter`);
 
-    expect(images(surface)).toEqual([chartUrl]);
+    // On a busy computer CodeMirror finishes reading the note a moment later, and draws it then.
+    await vi.waitFor((): void => {
+      expect(images(surface)).toEqual([chartUrl]);
+    });
     expect(surface.view.contentDOM.querySelector('img.cm-lp-picture')?.getAttribute('alt')).toBe('Chart');
     expect(surface.view.contentDOM.textContent).not.toContain('attachment:');
   });

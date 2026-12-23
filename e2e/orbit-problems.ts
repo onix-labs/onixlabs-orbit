@@ -1,9 +1,11 @@
 import type { ConsoleMessage, ElectronApplication, Page } from '@playwright/test';
 
 // Chromium's own complaints about the machine it runs on, not about Orbit: a Linux container has no
-// desktop message bus and no GPU, so Chromium logs these at every start and carries on without them.
+// desktop message bus, no GPU and a coarse clock, so Chromium logs these and carries on regardless.
 const environmentNoise: ReadonlyArray<RegExp> = [
   /ERROR:dbus\/bus\.cc.*Failed to connect to the bus/,
+  /ERROR:dbus\/object_proxy\.cc.*Failed to call method: org\.freedesktop\.DBus\.NameHasOwner/,
+  /ERROR:components\/viz\/service\/display\/display\.cc.*Frame latency is negative/,
   /ERROR:components\/viz\/service\/main\/viz_main_impl\.cc.*Exiting GPU process due to errors during initialization/,
 ];
 
