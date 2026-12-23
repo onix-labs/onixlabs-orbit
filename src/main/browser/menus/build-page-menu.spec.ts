@@ -115,6 +115,15 @@ describe('buildPageMenu', (): void => {
     );
     expect(video.slice(0, 3)).toEqual(['open-media-in-new-tab', 'save-media', 'copy-media-address']);
     expect(ids(buildPageMenu({ ...plain, isInFrame: true }, released))).toContain('reload-frame');
+    expect(ids(buildPageMenu({ ...plain, isInFrame: true, frameUrl: 'https://frame.example/' }, released))).toContain(
+      'view-frame-source',
+    );
+    expect(ids(buildPageMenu({ ...plain, isInFrame: true, frameUrl: 'about:srcdoc' }, released))).not.toContain(
+      'view-frame-source',
+    );
+    expect(ids(buildPageMenu({ ...plain, frameUrl: 'https://page.example/' }, released))).not.toContain(
+      'view-frame-source',
+    );
     expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, released))).toContain('look-up');
     expect(ids(buildPageMenu({ ...plain, selectionText: 'comet' }, released))).toContain('save-selection-to-notes');
     expect(ids(buildPageMenu(plain, released))).not.toContain('save-selection-to-notes');

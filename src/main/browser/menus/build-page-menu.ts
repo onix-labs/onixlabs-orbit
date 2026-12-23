@@ -115,6 +115,10 @@ export function buildPageMenu(request: PageContextMenuRequest, context: PageMenu
       icon: 'file-code',
       shortcut: shortcut('Alt+CmdOrCtrl+U'),
     });
+    // A frame written by the page itself (`about:srcdoc`) has no address to fetch a source from.
+    if (request.isInFrame === true && isWebUrl(request.frameUrl ?? '')) {
+      menu.item(PageMenuCommand.ViewFrameSource, 'View Frame Source', { icon: 'file-code' });
+    }
   }
   if (!context.isPackaged || context.allowsDeveloperTools === true) {
     menu.separator().item(PageMenuCommand.Inspect, 'Inspect', { icon: 'code' });

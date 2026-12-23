@@ -20,6 +20,7 @@ import { providePrompt } from './page-prompt/provide-prompt';
 import { watchSignInForms } from './page-passwords/watch-sign-in-forms';
 import { answerArticleRequests } from './page-article/answer-article-requests';
 import { reportHistoryButtons } from './page-activation/report-history-buttons';
+import { reportHistorySwipes } from './page-activation/report-history-swipes';
 import { answerMediaActions } from './page-media/answer-media-actions';
 import { installMediaSession } from './page-media/install-media-session';
 
@@ -29,6 +30,7 @@ providePrompt();
 watchSignInForms(ipcRenderer);
 answerArticleRequests(ipcRenderer);
 reportHistoryButtons(ipcRenderer);
+reportHistorySwipes(ipcRenderer);
 answerMediaActions(ipcRenderer);
 installMediaSession(ipcRenderer);
 

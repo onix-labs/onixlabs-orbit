@@ -40,6 +40,8 @@ import { PageArticleReader } from '../web/page-article/page-article-reader';
 import { ElectronPageArticleSender } from '../web/page-article/electron-page-article-sender';
 import { pageArticleContract, pageReaderableContract } from '@shared/ipc/contracts/page-article-contracts';
 import { readArticleContract } from '@shared/ipc/contracts/read-article-contract';
+import { openDroppedFileContract } from '@shared/ipc/contracts/open-dropped-file-contract';
+import type { DroppedFile } from '@shared/browser/dropped-file';
 import { dragTabOutContract, dropTabContract, startTabDragContract } from '@shared/ipc/contracts/tab-drag-contracts';
 import type { TabDragOut, TabDrop } from '@shared/browser/tab-drag';
 import { TabDrags } from './window/tab-drags';
@@ -58,6 +60,7 @@ import { onePagePerSite } from './history/one-page-per-site';
 import type { VisitedPage } from './history/visited-page';
 import type { NowPlaying } from '../media/now-playing';
 import { NowPlayingHandlers } from '../media/now-playing-handlers';
+import { pageHistorySwipeContract } from '@shared/ipc/contracts/page-history-swipe-contract';
 import { type PageHistoryButton, pageHistoryButtonContract } from '@shared/ipc/contracts/page-history-button-contract';
 import type { PageArticle } from '@shared/web/page-article';
 import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
@@ -114,6 +117,8 @@ import { DiskLocalFileReader } from './local-files/disk-local-file-reader';
 import { makeDefaultBrowserContract } from '@shared/ipc/contracts/make-default-browser-contract';
 import { isAcceptableIncomingLink } from './is-acceptable-incoming-link';
 import { localPageExtensions } from './local-page-extensions';
+import { SwipeCooldown } from './swipe-cooldown';
+import { SwipePreference } from './swipe-preference';
 import { toLocalPageUrl } from './to-local-page-url';
 import type { AppLogger } from '../logging/app-logger';
 import type { PagePromptQuestion } from '@shared/browser/page-prompt-question';
@@ -645,6 +650,14 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageHistoryButtonContract, (button: PageHistoryButton, message: PageMessage): void => {
       windows.pageHistoryButton(message.senderId, button.isBack);
     });
+    // A two-finger swipe does the same, unless the Mac's own trackpad setting turns that off.
+    const swipePreference: SwipePreference = new SwipePreference();
+    const swipeCooldown: SwipeCooldown = new SwipeCooldown();
+    context.ipc.listenToPages(pageHistorySwipeContract, (swipe: PageHistoryButton, message: PageMessage): void => {
+      if (message.isTopFrame && swipePreference.isOn() && swipeCooldown.accept(message.senderId)) {
+        windows.pageHistoryButton(message.senderId, swipe.isBack);
+      }
+    });
     // The media player in every window's title strip: tabs report their sound here, as docked apps do.
     const nowPlaying: NowPlayingHandlers = new NowPlayingHandlers(this.nowPlaying, context.events);
     nowPlaying.register(context.ipc);
@@ -721,6 +734,18 @@ export class BrowserModule extends FeatureModule {
       }
       return Promise.resolve(undefined);
     });
+    // A file dropped on a window's strip opens there, private window or not, as the user chose it.
+    context.ipc.handle(
+      openDroppedFileContract,
+      async (request: DroppedFile, sender: IpcInvocation): Promise<undefined> => {
+        const target: BrowserWindowController = windows.forSender(sender.senderId);
+        const url: string | undefined = await toLocalPageUrl(request.path);
+        if (url === undefined || !windows.openLocalFileIn(target, url)) {
+          await target.sayFileNotOpened();
+        }
+        return undefined;
+      },
+    );
     // Reader view: a tab's article, read by its preload, and whether its page looks like one.
     context.ipc.listenToPages(pageArticleContract, (answer: PageArticleAnswer, message: PageMessage): void => {
       articles.receive(answer, message);

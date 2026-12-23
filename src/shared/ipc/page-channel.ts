@@ -35,6 +35,8 @@ export enum PageChannel {
   Readerable = 'page:readerable',
   /** Page to main process: the mouse's back or forward button was pressed in the page. */
   HistoryButton = 'page:history-button',
+  /** Page to main process: the user swiped sideways with two fingers past the page's edge. */
+  HistorySwipe = 'page:history-swipe',
   /** Main process to page: play, pause, mute or loop the video or sound last right-clicked. */
   MediaAction = 'page:media-action',
   /** Page to main process: what the page's Media Session says it plays, and which actions it answers. */

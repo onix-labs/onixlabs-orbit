@@ -42,6 +42,7 @@ export enum PageMenuCommand {
   SavePdf = 'save-pdf',
   Print = 'print',
   ReloadFrame = 'reload-frame',
+  ViewFrameSource = 'view-frame-source',
   SaveSelectionToNotes = 'save-selection-to-notes',
   TranslatePage = 'translate-page',
 }

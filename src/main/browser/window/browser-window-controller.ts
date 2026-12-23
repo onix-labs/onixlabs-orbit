@@ -889,6 +889,17 @@ export class BrowserWindowController {
     this.dependencies.shell.bringToFront();
   }
 
+  /** Says why a file dropped on the tab strip didn't open. */
+  public async sayFileNotOpened(): Promise<void> {
+    await this.dependencies.popups.showNotice(this.pageTop(), PopupPlacement.BelowCenter, {
+      title: 'Not opened',
+      icon: 'alert-triangle',
+      message: 'A tab can open web page files only (.html or .htm).',
+      buttons: [],
+      durationMs: keptNoticeMs,
+    });
+  }
+
   /**
    * Takes the window to a new message in Orbit's mail, filled from a `mailto:` link in a page.
    * @param mailto The link.
@@ -1537,6 +1548,9 @@ export class BrowserWindowController {
         return;
       case PageMenuCommand.ViewSource:
         this.viewSource(request.pageUrl);
+        return;
+      case PageMenuCommand.ViewFrameSource:
+        this.viewSource(request.frameUrl ?? '');
         return;
       case PageMenuCommand.Inspect:
         if (!this.dependencies.isPackaged || this.dependencies.developerTools?.() === true) {

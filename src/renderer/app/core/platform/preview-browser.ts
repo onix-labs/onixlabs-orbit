@@ -110,6 +110,7 @@ export class PreviewBrowser implements BrowserApi {
   public shortcuts: ReadonlyArray<ShortcutEntry> = [];
   public readonly tabDrops: Array<TabDrop> = [];
   public readonly tabDragsOut: Array<TabDragOut> = [];
+  public readonly droppedFiles: Array<string> = [];
   public readonly otherBrowserImports: Array<OtherBrowserImportRequest> = [];
   public readonly savedPasswords: Map<string, string> = new Map<string, string>();
   /** What `suggest` answers, when set; else a search for what was typed. */
@@ -591,6 +592,11 @@ export class PreviewBrowser implements BrowserApi {
 
   public async dragTabOut(request: TabDragOut): Promise<void> {
     this.tabDragsOut.push(request);
+    await Promise.resolve();
+  }
+
+  public async openDroppedFile(file: File): Promise<void> {
+    this.droppedFiles.push(file.name);
     await Promise.resolve();
   }
 

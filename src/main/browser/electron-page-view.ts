@@ -523,6 +523,7 @@ export class ElectronPageView extends PageView {
         mediaUrl: params.mediaType === 'video' || params.mediaType === 'audio' ? params.srcURL : '',
         mediaKind: params.mediaType === 'video' || params.mediaType === 'audio' ? params.mediaType : undefined,
         isInFrame: params.frame !== null && params.frame !== this.contents.mainFrame,
+        frameUrl: params.frameURL,
         media:
           params.mediaType === 'video' || params.mediaType === 'audio'
             ? mediaMenuStateOf(params.mediaFlags)

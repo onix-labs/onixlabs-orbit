@@ -159,6 +159,8 @@ export interface BrowserApi {
   pauseShortcuts(request: ShortcutPause): Promise<void>;
   dropTab(request: TabDrop): Promise<void>;
   dragTabOut(request: TabDragOut): Promise<void>;
+  /** Opens a web page file the user dropped on the tab strip, in a new tab. */
+  openDroppedFile(file: File): Promise<void>;
   importOtherBrowser(request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult>;
   /** The sites other sites' cookies are let through on. */
   listCookieExceptions(): Promise<ReadonlyArray<string>>;

@@ -68,8 +68,9 @@ test('saves a page as a PDF from its menu, and shows the pages visited most on a
       .toBe('%PDF');
 
     await orbit.window.getByTestId('new-tab').click();
+    // One tile for each site, by its page visited most.
     await expect(orbit.window.getByTestId('top-sites')).toContainText('Page A');
-    await expect(orbit.window.getByTestId('top-sites')).toContainText('Page B');
+    await expect(orbit.window.getByTestId('top-sites')).not.toContainText('Page B');
   } finally {
     await orbit.dispose();
     await site.stop();

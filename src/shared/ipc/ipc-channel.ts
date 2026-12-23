@@ -235,6 +235,7 @@ export enum IpcChannel {
   BrowserStartTabDrag = 'browser:start-tab-drag',
   BrowserDropTab = 'browser:drop-tab',
   BrowserDragTabOut = 'browser:drag-tab-out',
+  BrowserOpenDroppedFile = 'browser:open-dropped-file',
   BrowserListTopSites = 'browser:list-top-sites',
   ShortcutsList = 'shortcuts:list',
   ShortcutsChange = 'shortcuts:change',

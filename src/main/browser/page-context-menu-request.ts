@@ -34,4 +34,6 @@ export interface PageContextMenuRequest {
   readonly media?: MediaMenuState | undefined;
   /** Whether the pointer was in a frame inside the page, rather than the page itself. */
   readonly isInFrame?: boolean | undefined;
+  /** The address of that frame, for View Frame Source. */
+  readonly frameUrl?: string | undefined;
 }

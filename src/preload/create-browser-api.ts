@@ -1,4 +1,8 @@
+import { webUtils } from 'electron';
 import type { BrowserApi } from '@shared/ipc/browser-api';
+import type { DroppedFile } from '@shared/browser/dropped-file';
+import type { EmptyResponse } from '@shared/ipc/empty-response';
+import { openDroppedFileContract } from '@shared/ipc/contracts/open-dropped-file-contract';
 import { activateTabContract } from '@shared/ipc/contracts/activate-tab-contract';
 import { listEveryTabContract } from '@shared/ipc/contracts/list-every-tab-contract';
 import { showTabAnywhereContract } from '@shared/ipc/contracts/show-tab-anywhere-contract';
@@ -87,6 +91,7 @@ import { siteIconsChangedContract } from '@shared/ipc/contracts/site-icons-chang
 
 import { createEmptyInvoker } from './create-empty-invoker';
 import { createInvoker } from './create-invoker';
+import type { Invoker } from './invoker';
 import { createSubscriber } from './create-subscriber';
 import type { IpcRendererPort } from './ipc-renderer-port';
 
@@ -97,6 +102,7 @@ import type { IpcRendererPort } from './ipc-renderer-port';
  * @returns Returns the API.
  */
 export function createBrowserApi(port: IpcRendererPort): BrowserApi {
+  const openDroppedFile: Invoker<DroppedFile, EmptyResponse> = createInvoker(port, openDroppedFileContract);
   return {
     getState: createEmptyInvoker(port, getBrowserStateContract),
     newTab: createInvoker(port, newTabContract),
@@ -169,6 +175,13 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     pauseShortcuts: createInvoker(port, pauseShortcutsContract),
     dropTab: createInvoker(port, dropTabContract),
     dragTabOut: createInvoker(port, dragTabOutContract),
+    openDroppedFile: async (file: File): Promise<void> => {
+      // Only a file the user really dropped has a path; one a script made has none.
+      const path: string = webUtils.getPathForFile(file);
+      if (path !== '') {
+        await openDroppedFile({ path });
+      }
+    },
     importOtherBrowser: createInvoker(port, importOtherBrowserContract),
     listCookieSites: createEmptyInvoker(port, listCookieSitesContract),
     clearCookieSite: createInvoker(port, clearCookieSiteContract),

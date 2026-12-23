@@ -162,10 +162,21 @@ export class BrowserWindows extends BrowserCommands {
    * @returns Returns `false` when it isn't a file on this computer.
    */
   public async openLocalFile(url: string): Promise<boolean> {
+    return this.openLocalFileIn(await this.ordinaryToOpenIn(), url);
+  }
+
+  /**
+   * Opens a page file the user dropped on a window's tab strip in that window, granting it as
+   * {@link openLocalFile} does.
+   * @param target The window it was dropped on.
+   * @param url The page's `file:` address, at its real path (`toLocalPageUrl`).
+   * @returns Returns `false` when it isn't a file on this computer.
+   */
+  public openLocalFileIn(target: BrowserWindowController, url: string): boolean {
     if (!this.dependencies.localFiles.grant(url)) {
       return false;
     }
-    (await this.ordinaryToOpenIn()).openIncomingLink(url);
+    target.openIncomingLink(url);
     return true;
   }
 

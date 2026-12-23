@@ -90,6 +90,24 @@ describe('TabStrip', (): void => {
     expect(opened).toEqual(['https://dropped.example/page']);
   });
 
+  it('hands over files dropped on the strip, not their addresses', (): void => {
+    const files: Array<string> = [];
+    const links: Array<string> = [];
+    fixture.componentInstance.openFile.subscribe((file: File): void => {
+      files.push(file.name);
+    });
+    fixture.componentInstance.openDropped.subscribe((url: string): void => {
+      links.push(url);
+    });
+    const event: Event = dragEvent('drop', {});
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { files: [new File(['<h1>Hi</h1>'], 'page.html')], getData: (): string => '' },
+    });
+    queryByTestId(fixture, 'tab-strip')?.dispatchEvent(event);
+    expect(files).toEqual(['page.html']);
+    expect(links).toEqual([]);
+  });
+
   it('gives a tab dropped outside every window a window of its own', (): void => {
     const started: Array<TabId> = [];
     const outs: Array<unknown> = [];

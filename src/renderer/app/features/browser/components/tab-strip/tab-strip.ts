@@ -23,6 +23,9 @@ import { anchorOf } from '../../services/anchor-of';
 
 import type { TabMove } from './tab-move';
 
+/** More files at once than anyone means to open in tabs. */
+const mostDroppedFiles: number = 20;
+
 /**
  * The window's tabs, in the title strip: pinned tabs as icons first, each tab's sound, and a button
  * for a new tab. Tabs are dragged to reorder them, and right-clicked for their menu (drawn over the
@@ -59,6 +62,8 @@ export class TabStrip {
   public readonly dragOut: OutputEmitterRef<TabDragOut> = output<TabDragOut>();
   /** A link (from a page, another app or the desktop) was dropped on the strip: it opens in a new tab. */
   public readonly openDropped: OutputEmitterRef<string> = output<string>();
+  /** A file (from the Finder or the desktop) was dropped on the strip. */
+  public readonly openFile: OutputEmitterRef<File> = output<File>();
   /** The chevron at the end of the strip was pressed: list every tab, from under it. */
   public readonly allTabs: OutputEmitterRef<PopupAnchor> = output<PopupAnchor>();
 
@@ -126,10 +131,16 @@ export class TabStrip {
         }
         return;
       }
-      // A link: only web addresses open (the main process checks again); a file opens nothing.
+      // A link: only web addresses open (the main process checks again). It goes first, as a picture
+      // dragged from a page carries both its address and a copy of its file.
       const link: string = droppedLink(event);
       if (link !== '') {
         this.openDropped.emit(link);
+        return;
+      }
+      // Files: the main process opens those that are web pages, by where they really are.
+      for (const file of [...(event.dataTransfer?.files ?? [])].slice(0, mostDroppedFiles)) {
+        this.openFile.emit(file);
       }
       return;
     }

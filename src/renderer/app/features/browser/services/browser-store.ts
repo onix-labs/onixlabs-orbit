@@ -190,6 +190,10 @@ export class BrowserStore implements OnDestroy {
     await this.bridge.browser.dragTabOut({ tabId, x, y });
   }
 
+  public async openDroppedFile(file: File): Promise<void> {
+    await this.bridge.browser.openDroppedFile(file);
+  }
+
   /** A tab's article, for reader view, or `null` when its page has none. */
   public async readArticle(tabId: TabId): Promise<PageArticle | null> {
     return this.bridge.browser.readArticle({ tabId });

@@ -261,6 +261,10 @@ export class BrowserPage implements OnInit {
     await this.store.newTab(url);
   }
 
+  protected async openDroppedFile(file: File): Promise<void> {
+    await this.store.openDroppedFile(file);
+  }
+
   protected async startTabDrag(tabId: TabId): Promise<void> {
     await this.store.startTabDrag(tabId);
   }

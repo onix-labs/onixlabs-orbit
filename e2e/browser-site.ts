@@ -16,6 +16,13 @@ const pages: ReadonlyMap<string, string> = new Map<string, string>([
   ['/b', page('Page B', '<h1>Page B</h1><p>The second page.</p>')],
   ['/c', page('Page C', '<h1>Page C</h1><p>The third page.</p>')],
   [
+    '/wide',
+    page(
+      'Wide',
+      `<h1>Wide</h1><div id="strip" style="overflow-x: auto; width: 400px"><div style="width: 5000px; height: 80px">A long strip</div></div>`,
+    ),
+  ],
+  [
     '/sound',
     page(
       'Sound',
