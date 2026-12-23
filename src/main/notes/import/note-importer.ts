@@ -25,8 +25,10 @@ import type { FrontMatter } from './front-matter';
 import { htmlToMarkdown } from './html-to-markdown';
 import type { ImportDraft } from './import-draft';
 import type { ImportMetadata } from './import-metadata';
+import { inlineTags } from './inline-tags';
 import { parseCsv } from './parse-csv';
 import { parseFrontMatter } from './parse-front-matter';
+import { VaultLinks } from './vault-links';
 
 const noteExtensions: ReadonlySet<string> = new Set<string>(['md', 'markdown', 'txt', 'html', 'htm']);
 const maximumFiles: number = 50_000;
@@ -60,7 +62,9 @@ const tagKeys: ReadonlyArray<string> = ['tags', 'tag', 'keywords', 'labels', 'ca
  * become notebooks (the chosen folder itself the top one), front matter gives titles, tags and
  * dates (the files' own dates otherwise), and images the notes refer to are kept as attachments.
  * For a Notion export it also strips Notion's ids from names, takes tags and dates from database
- * CSVs and page properties, and turns links between pages into `[[links]]`.
+ * CSVs and page properties, and turns links between pages into `[[links]]`. For an Obsidian vault
+ * it points links by file name, path, alias or heading at the note's title, and takes the tags
+ * written in the text.
  *
  * Every path an imported note refers to is resolved inside the chosen folder; anything that would
  * reach outside it is left as it was and never read. Links and symbolic links are not followed.
@@ -91,11 +95,20 @@ export class NoteImporter {
     const metadata: ReadonlyMap<string, ReadonlyMap<string, ImportMetadata>> = isNotion
       ? await this.readNotionDatabases(root, paths)
       : new Map<string, ReadonlyMap<string, ImportMetadata>>();
+    const isVault: boolean = !isNotion && (await this.isObsidianVault(root));
     const drafts: Array<ImportDraft> = [];
     for (const path of paths) {
       const extension: string = posix.extname(path).slice(1).toLowerCase();
       if (noteExtensions.has(extension)) {
-        const draft: ImportDraft | undefined = await this.draft(root, path, extension, isNotion, metadata, skipped);
+        const draft: ImportDraft | undefined = await this.draft(
+          root,
+          path,
+          extension,
+          isNotion,
+          isVault,
+          metadata,
+          skipped,
+        );
         if (draft !== undefined) {
           drafts.push(draft);
         }
@@ -106,6 +119,7 @@ export class NoteImporter {
     const titles: ReadonlyMap<string, string> = new Map<string, string>(
       drafts.map((draft: ImportDraft): [string, string] => [draft.path, deriveTitle(draft.customTitle, draft.body)]),
     );
+    const links: VaultLinks | undefined = isNotion ? undefined : new VaultLinks(drafts, titles);
     const folders: Map<string, NotebookId> = new Map<string, NotebookId>();
     const kept: Map<string, Attachment> = new Map<string, Attachment>();
     const now: string = this.clock.now().toISOString();
@@ -115,7 +129,13 @@ export class NoteImporter {
       const before: number = folders.size;
       const notebookId: NotebookId = await this.notebookFor(topName, posix.dirname(draft.path), folders, isNotion, now);
       notebooks += folders.size - before;
-      const body: string = await this.rewriteLinks(root, draft, images, titles, kept);
+      const body: string = await this.rewriteLinks(
+        root,
+        links === undefined ? draft : { ...draft, body: links.rewrite(draft.body, draft.path) },
+        images,
+        titles,
+        kept,
+      );
       await this.notes.save({
         id: createNoteId(),
         notebookId,
@@ -130,6 +150,13 @@ export class NoteImporter {
       });
     }
     return { notebooks, notes: drafts.length, attachments: kept.size, skipped };
+  }
+
+  /** Obsidian keeps a vault's settings in a hidden folder at its top. */
+  private async isObsidianVault(root: string): Promise<boolean> {
+    return (await this.files.list(root)).some(
+      (entry: FileEntry): boolean => entry.isDirectory && entry.name === '.obsidian',
+    );
   }
 
   /** Lists the files under the root, relative to it with `/` between folders. */
@@ -171,6 +198,7 @@ export class NoteImporter {
     path: string,
     extension: string,
     isNotion: boolean,
+    isVault: boolean,
     metadata: ReadonlyMap<string, ReadonlyMap<string, ImportMetadata>>,
     skipped: Array<string>,
   ): Promise<ImportDraft | undefined> {
@@ -202,6 +230,7 @@ export class NoteImporter {
       ...this.list(tagKeys.map((key: string): string | ReadonlyArray<string> | undefined => front.attributes.get(key))),
       ...this.list(tagKeys.map((key: string): string | undefined => properties.get(key))),
       ...(row?.tags ?? []),
+      ...(isVault ? inlineTags(body) : []),
     ]);
     const createdAt: string =
       this.date(
@@ -222,6 +251,9 @@ export class NoteImporter {
       customTitle,
       body,
       tags,
+      aliases: this.list([front.attributes.get('aliases'), front.attributes.get('alias')]).map(
+        (alias: string): string => alias.trim(),
+      ),
       createdAt,
       updatedAt: updatedAt < createdAt ? createdAt : updatedAt,
     };

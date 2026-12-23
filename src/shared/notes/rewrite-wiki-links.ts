@@ -1,3 +1,4 @@
+import { mapOutsideCode } from './map-outside-code';
 import type { RewrittenLinks } from './rewritten-links';
 import { titleKey } from './title-key';
 
@@ -14,30 +15,14 @@ const linkPattern: RegExp = /\[\[([^[\]\n|]+)((?:\|[^[\]\n]*)?)\]\]/g;
  */
 export function rewriteWikiLinks(body: string, from: ReadonlySet<string>, to: string): RewrittenLinks {
   let count: number = 0;
-  let inFence: boolean = false;
-  const lines: ReadonlyArray<string> = body.split('\n').map((line: string): string => {
-    if (/^\s*(`{3,}|~{3,})/.test(line)) {
-      inFence = !inFence;
-      return line;
-    }
-    if (inFence) {
-      return line;
-    }
-    // Inline code is kept aside so a link-like run inside it is never changed.
-    return line
-      .split(/(`[^`]*`)/)
-      .map((part: string): string =>
-        part.startsWith('`')
-          ? part
-          : part.replace(linkPattern, (whole: string, title: string, label: string): string => {
-              if (!from.has(titleKey(title)) || title.trim() === to) {
-                return whole;
-              }
-              count += 1;
-              return `[[${to}${label}]]`;
-            }),
-      )
-      .join('');
-  });
-  return { body: lines.join('\n'), count };
+  const rewritten: string = mapOutsideCode(body, (text: string): string =>
+    text.replace(linkPattern, (whole: string, title: string, label: string): string => {
+      if (!from.has(titleKey(title)) || title.trim() === to) {
+        return whole;
+      }
+      count += 1;
+      return `[[${to}${label}]]`;
+    }),
+  );
+  return { body: rewritten, count };
 }

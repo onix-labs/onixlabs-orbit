@@ -123,4 +123,51 @@ describe('NoteImporter', (): void => {
     await importer.importFolder(source, ImportSource.Folder);
     expect((await all())[0]?.body).toMatch(/^Today !\[photo\.png\]\(attachment:[0-9a-f]{64}\.png\)$/);
   });
+
+  it('keeps an Obsidian vault’s links, tags and pictures', async (): Promise<void> => {
+    await bed.files.write(join(source, '.obsidian', 'app.json'), '{}');
+    await bed.files.write(
+      join(source, 'Index.md'),
+      [
+        '[[2024-plan]], [[Work/2024-plan#Budget]], [[2024-plan#^a1|the block]], [[The Plan]], [[Todo]]',
+        '![[2024-plan]] and [[Nowhere]] and [[#Later]] and ![[photo.png|300]]',
+        '| [[2024-plan\\|cell]] | [[2024-plan]] |',
+        '`[[2024-plan]] #not-code` #Idea #area/home #2024 a#b',
+        '```',
+        '[[2024-plan]] #nor-this',
+        '```',
+      ].join('\n'),
+    );
+    await bed.files.write(
+      join(source, 'Work', '2024-plan.md'),
+      '---\naliases:\n  - The Plan\ntags: work\n---\n# Plan for the year\n\nSee [[Todo]].\n',
+    );
+    await bed.files.write(join(source, 'Work', 'Todo.md'), '# Work list\n');
+    await bed.files.write(join(source, 'Todo.md'), '# Home list\n');
+    await bed.files.write(join(source, 'files', 'photo.png'), png);
+
+    const result: ImportResult = await importer.importFolder(source, ImportSource.Folder);
+
+    expect(result).toMatchObject({ notes: 4, attachments: 1, skipped: [] });
+    const notes: ReadonlyArray<Note> = await all();
+    const index: Note | undefined = notes.find((note: Note): boolean => note.title === 'Index');
+    expect(index?.tags).toEqual(['idea', 'area/home']);
+    expect(index?.body.replace(/attachment:[0-9a-f]{64}/, 'attachment:x').split('\n')).toEqual([
+      '[[Plan for the year|2024-plan]], [[Plan for the year|Work/2024-plan > Budget]], [[Plan for the year|the block]], [[Plan for the year|The Plan]], [[Home list|Todo]]',
+      '[[Plan for the year|2024-plan]] and [[Nowhere]] and [[Index|Later]] and ![photo.png](attachment:x.png)',
+      '| [[Plan for the year\\|cell]] | [[Plan for the year\\|2024-plan]] |',
+      '`[[2024-plan]] #not-code` #Idea #area/home #2024 a#b',
+      '```',
+      '[[2024-plan]] #nor-this',
+      '```',
+    ]);
+    const plan: Note | undefined = notes.find((note: Note): boolean => note.title === 'Plan for the year');
+    expect(plan).toMatchObject({ tags: ['work'], body: '# Plan for the year\n\nSee [[Work list|Todo]].\n' });
+  });
+
+  it('leaves # words alone in a folder that is no Obsidian vault', async (): Promise<void> => {
+    await bed.files.write(join(source, 'Issues.md'), 'Fixed #bug today');
+    await importer.importFolder(source, ImportSource.Folder);
+    expect((await all())[0]?.tags).toEqual([]);
+  });
 });
