@@ -385,6 +385,7 @@ test('sets a signature in Settings, which new messages end with', async (): Prom
     await dialog.getByLabel('Signature', { exact: true }).fill('Ada Lovelace\nAnalytical Engines');
     await dialog.getByTestId('signature-save').click();
     await expect(orbit.window.getByText('Signature saved')).toBeVisible();
+    await orbit.window.getByTestId('settings-close').click();
 
     await openMail(orbit);
     await orbit.window.locator('body').press('c');

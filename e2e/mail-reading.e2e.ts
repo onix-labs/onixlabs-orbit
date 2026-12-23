@@ -64,6 +64,7 @@ test('shows plain mail in dark colours in dark mode, with the original a click a
     await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByText('Dark', { exact: true }).click();
     await expect(orbit.window.locator('html')).toHaveAttribute('data-color-scheme', 'dark');
+    await orbit.window.getByTestId('settings-close').click();
     await openMail(orbit);
     await row(orbit, 'Project kickoff on Monday').click();
     const background: () => Promise<string> = async (): Promise<string> =>

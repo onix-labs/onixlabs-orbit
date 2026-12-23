@@ -29,6 +29,7 @@ test('holds a message for Undo, sends nothing when undone, and sends once the ti
     await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Accounts' }).click();
     await orbit.window.getByTestId('undo-send').locator('select').selectOption('5');
+    await orbit.window.getByTestId('settings-close').click();
     await openMail(orbit);
 
     const dialog: Locator = await write(orbit, 'Second thoughts');

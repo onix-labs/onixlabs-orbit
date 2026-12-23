@@ -78,6 +78,7 @@ test('stays quiet once notifications are turned off in Settings', async (): Prom
     await orbit.application.evaluate(({ powerMonitor }): void => {
       powerMonitor.emit('resume');
     });
+    await orbit.window.getByTestId('settings-close').click();
     await orbit.window.getByTestId('part-mail').click();
     await expect(
       orbit.window.getByTestId('message-row').filter({ hasText: 'Quick question about the budget' }),
