@@ -54,6 +54,7 @@ import type { GmailProfileDto } from './dto/gmail-profile-dto';
 import { gmailProfileSchema } from './dto/gmail-profile-schema';
 import type { GmailClient } from './gmail-client';
 import { GmailMessageMapper } from './gmail-message-mapper';
+import { isWithinDays } from '../search/is-within-days';
 import { buildGmailQuery } from '../search/build-gmail-query';
 import type { SearchHits } from '../providers/search-hits';
 import { asGmailFolderId } from './as-gmail-folder-id';
@@ -330,7 +331,8 @@ export class GmailMailProvider extends MailProvider {
     );
     return {
       messages: found.filter(
-        (summary: MailMessageSummary | undefined): summary is MailMessageSummary => summary !== undefined,
+        (summary: MailMessageSummary | undefined): summary is MailMessageSummary =>
+          summary !== undefined && isWithinDays(summary.receivedAt, filters),
       ),
       folderIdsOf: labels,
     };

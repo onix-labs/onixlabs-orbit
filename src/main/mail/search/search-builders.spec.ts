@@ -15,7 +15,7 @@ describe('buildGmailQuery', (): void => {
         before: '2026-02-01',
       }),
     ).toBe(
-      '"quarterly" "report" from:"Ada Lovelace" has:attachment is:unread is:starred after:2026/01/01 before:2026/02/01',
+      '"quarterly" "report" from:"Ada Lovelace" has:attachment is:unread is:starred after:1767139200 before:1769904000',
     );
   });
 
@@ -29,7 +29,7 @@ describe('buildGmailQuery', (): void => {
 describe('buildGraphSearch', (): void => {
   it('makes every word a phrase and turns filters into KQL properties', (): void => {
     expect(buildGraphSearch('budget', { from: 'ada@example.com', hasAttachment: true, after: '2026-01-01' })).toBe(
-      '"\\"budget\\" from:\\"ada@example.com\\" hasAttachments:true received>=2026-01-01"',
+      '"\\"budget\\" from:\\"ada@example.com\\" hasAttachments:true received>=2025-12-31"',
     );
   });
 

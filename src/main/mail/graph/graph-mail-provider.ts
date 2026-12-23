@@ -52,6 +52,7 @@ import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
 import type { OlderPage } from '../providers/older-page';
+import { isWithinDays } from '../search/is-within-days';
 import { buildGraphSearch } from '../search/build-graph-search';
 import type { SearchHits } from '../providers/search-hits';
 import type { BatchOutcome } from '../providers/batch-outcome';
@@ -233,8 +234,14 @@ export class GraphMailProvider extends MailProvider {
   ): Promise<SearchHits> {
     const scope: string =
       folder === undefined ? '/me/messages' : `/me/mailFolders/${encodeURIComponent(folder.id)}/messages`;
+    // Filters applied to what Graph finds would leave few of a short page, so a long one is asked for.
+    const isNarrowedHere: boolean =
+      filters?.isUnread === true ||
+      filters?.isFlagged === true ||
+      filters?.after !== undefined ||
+      filters?.before !== undefined;
     const page: GraphMessagePageDto = await this.graph.get(
-      `${scope}?$search=${encodeURIComponent(buildGraphSearch(query, filters))}&$top=${String(Math.min(limit, 250))}&$select=${messageSelect}`,
+      `${scope}?$search=${encodeURIComponent(buildGraphSearch(query, filters))}&$top=${String(isNarrowedHere ? 250 : Math.min(limit, 250))}&$select=${messageSelect}`,
       graphMessagePageSchema,
     );
     // Graph can't search by read or flag state, so those filters apply to what it found.
@@ -248,8 +255,11 @@ export class GraphMailProvider extends MailProvider {
       })
       .filter(
         (summary: MailMessageSummary): boolean =>
-          (filters?.isUnread !== true || !summary.isRead) && (filters?.isFlagged !== true || summary.isFlagged),
-      );
+          (filters?.isUnread !== true || !summary.isRead) &&
+          (filters?.isFlagged !== true || summary.isFlagged) &&
+          isWithinDays(summary.receivedAt, filters),
+      )
+      .slice(0, limit);
     return { messages };
   }
 
