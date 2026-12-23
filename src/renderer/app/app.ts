@@ -74,7 +74,7 @@ export class App {
   /** Reminders shown or missed and not yet dismissed or snoozed. */
   protected readonly waitingReminders: Signal<number>;
   protected readonly isSideStripShown: Signal<boolean>;
-  /** Settings takes the whole window: no sidebar or assistant beside it, and an × to close it. */
+  /** Settings, and the setup wizard, take the whole window: no sidebar or assistant beside it, and an × to close it. */
   protected readonly isSettingsShown: Signal<boolean>;
   /** The assistant beside the part; not over the assistant's own page, nor in pop-ups. */
   protected readonly isAssistantPanelShown: Signal<boolean>;
@@ -110,7 +110,9 @@ export class App {
     this.shownPart = computed<OrbitPartName | undefined>((): OrbitPartName | undefined => partOfUrl(url()));
     this.isSettingsShown = computed<boolean>((): boolean => {
       const path: string = url().split(/[?#]/)[0] ?? '';
-      return path === `/${AppPath.Settings}`;
+      // Before the first page is in, a window about to open on the wizard has no address yet.
+      const isStartingSetup: boolean = path === '/' && !settings.settings().isSetupDone;
+      return isStartingSetup || path === `/${AppPath.Settings}` || path === `/${AppPath.Setup}`;
     });
     this.isAssistantPanelShown = computed<boolean>(
       (): boolean =>

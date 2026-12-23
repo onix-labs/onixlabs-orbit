@@ -100,6 +100,25 @@ describe('App over Settings', (): void => {
     expect(toggle()).not.toBeNull();
   });
 
+  it('never shows the sidebar on the way in to the setup wizard', async (): Promise<void> => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'setup', children: [] }]),
+        { provide: OrbitBridge, useValue: new PreviewOrbitBridge() },
+      ],
+    });
+    await TestBed.inject(SettingsState).update({ isSetupDone: false });
+    const fixture: ComponentFixture<App> = TestBed.createComponent(App);
+    const isHidden: () => boolean | undefined = (): boolean | undefined =>
+      hostElement(fixture).querySelector('.shell')?.classList.contains('shell--side-hidden');
+
+    await fixture.whenStable();
+    expect(isHidden()).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/setup');
+    await settle(fixture);
+    expect(isHidden()).toBe(true);
+  });
+
   it('keeps the media player in the title strip while Settings shows', async (): Promise<void> => {
     const bridge: PreviewOrbitBridge = new PreviewOrbitBridge();
     TestBed.configureTestingModule({

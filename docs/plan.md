@@ -511,7 +511,7 @@ pretend mail account and the echo AI provider (which calls an action when told `
 | 1.5 Logging | Done | Secrets hidden in every line; rotating file when packaged |
 | 1.6 Tests and CI | Done | Vitest both sides; the Playwright suite runs in a Linux container (`npm run test:e2e`) |
 | 1.7 Packaging, signing, updates | Partial | Unsigned `.dmg` settings only; signing and updates wait for the Apple identity |
-| 1.8 Shared app services | Partial | Notifications per part and light/dark/system themes; user-editable shortcuts and a first-run setup not started |
+| 1.8 Shared app services | Partial | Notifications per part and light/dark/system themes; user-editable shortcuts; the setup wizard on a first start (#77) |
 | **2 Pebble and the shell** | | |
 | 2.1 Pebble foundations | Done | |
 | 2.2 Core building blocks | Done for what the parts use | Not checked item by item against Stride's list |

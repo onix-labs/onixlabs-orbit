@@ -20,10 +20,8 @@ import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { ButtonVariant } from '@pebble/components/button/button-variant';
 import { Card } from '@pebble/components/card/card';
-import { Icon } from '@pebble/components/icon/icon';
 import { List } from '@pebble/components/list/list';
 import { ListItem } from '@pebble/components/list-item/list-item';
-import { Notice } from '@pebble/components/notice/notice';
 import { Switch } from '@pebble/components/switch/switch';
 import { TextField } from '@pebble/components/text-field/text-field';
 import { TextFieldType } from '@pebble/components/text-field/text-field-type';
@@ -36,19 +34,14 @@ import { AccountProvider } from '@shared/accounts/account-provider';
 import type { ConnectedAccount } from '@shared/accounts/connected-account';
 import { googleClientIdPattern } from '@shared/accounts/google-client-id-pattern';
 import { microsoftClientIdPattern } from '@shared/accounts/microsoft-client-id-pattern';
-import { SignInOutcome } from '@shared/accounts/sign-in-outcome';
-import type { SignInResult } from '@shared/accounts/sign-in-result';
 import type { SignInSettings } from '@shared/accounts/sign-in-settings';
 import type { Unsubscribe } from '@shared/ipc/unsubscribe';
 import type { MailSignature } from '@shared/mail/mail-signature';
 import { firstValueFrom } from 'rxjs';
 
 import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
-import { CalendarServerDialog } from '../calendar-server-dialog/calendar-server-dialog';
-import type { CalendarServerDialogData } from '../calendar-server-dialog/calendar-server-dialog-data';
-import { ICloudDialog } from '../icloud-dialog/icloud-dialog';
-import { MailServerDialog } from '../mail-server-dialog/mail-server-dialog';
-import type { MailServerDialogData } from '../mail-server-dialog/mail-server-dialog-data';
+import { AccountSignIn } from '../../services/account-sign-in';
+import { AddAccount } from '../add-account/add-account';
 import { SignatureDialog } from '../signature-dialog/signature-dialog';
 import { AutoReplyDialog } from '../auto-reply-dialog/auto-reply-dialog';
 import type { MailboxDialogData } from '../auto-reply-dialog/mailbox-dialog-data';
@@ -57,7 +50,6 @@ import { MailRulesDialog } from '../mail-rules-dialog/mail-rules-dialog';
 import { MailNotificationSettingsPanel } from '../mail-notification-settings/mail-notification-settings-panel';
 import { MailStorageSettingsPanel } from '../mail-storage-settings/mail-storage-settings-panel';
 import type { SignatureDialogData } from '../signature-dialog/signature-dialog-data';
-import type { AppleAccountDialogData } from '../icloud-dialog/apple-account-dialog-data';
 import { providerNames } from './provider-names';
 import type { SignInSetupControls } from './sign-in-setup-controls';
 
@@ -72,19 +64,19 @@ const googleCredentials: string = 'https://console.cloud.google.com/apis/credent
  */
 @Component({
   selector: 'app-accounts-settings',
+  providers: [AccountSignIn],
   imports: [
+    AddAccount,
     ReactiveFormsModule,
     Avatar,
     Badge,
     Button,
     Card,
-    Icon,
     List,
     ListItem,
     MailNotificationSettingsPanel,
     MailStorageSettingsPanel,
     Select,
-    Notice,
     Switch,
     TextField,
   ],
@@ -98,17 +90,11 @@ export class AccountsSettings implements OnInit {
   protected readonly ghost: ButtonVariant = ButtonVariant.Ghost;
   protected readonly small: ButtonSize = ButtonSize.Small;
   protected readonly password: TextFieldType = TextFieldType.Password;
-  protected readonly info: Intent = Intent.Info;
-  protected readonly danger: Intent = Intent.Danger;
   protected readonly warning: Intent = Intent.Warning;
   protected readonly accounts: WritableSignal<ReadonlyArray<ConnectedAccount>> = signal<
     ReadonlyArray<ConnectedAccount>
   >([]);
   protected readonly setup: WritableSignal<SignInSettings | undefined> = signal<SignInSettings | undefined>(undefined);
-  protected readonly signingIn: WritableSignal<AccountProvider | undefined> = signal<AccountProvider | undefined>(
-    undefined,
-  );
-  protected readonly failure: WritableSignal<string | undefined> = signal<string | undefined>(undefined);
   /** Mail replies go below the quoted original rather than above it. */
   protected readonly replyBelowQuote: WritableSignal<boolean> = signal<boolean>(false);
   /** Whether Orbit is the Mac's mail app, and whether it can become it from here. */
@@ -129,6 +115,7 @@ export class AccountsSettings implements OnInit {
   protected readonly form: FormGroup<SignInSetupControls>;
 
   public constructor(
+    protected readonly signIn: AccountSignIn,
     private readonly bridge: OrbitBridge,
     private readonly confirm: PebbleConfirm,
     private readonly dialogs: PebbleDialog,
@@ -157,65 +144,6 @@ export class AccountsSettings implements OnInit {
 
   protected nameOf(provider: AccountProvider): string {
     return providerNames.get(provider) ?? provider;
-  }
-
-  protected signingInText(provider: AccountProvider): string {
-    return provider === AccountProvider.Pretend
-      ? 'Adding the pretend inbox…'
-      : `Orbit opened ${this.nameOf(provider)}’s sign-in page in your web browser, where your password manager and passkeys work. Come back here once you have signed in.`;
-  }
-
-  protected async add(provider: AccountProvider): Promise<void> {
-    this.failure.set(undefined);
-    this.signingIn.set(provider);
-    try {
-      this.report(await this.bridge.accounts.add({ provider }));
-    } catch {
-      this.failure.set('Orbit could not start signing in. Try again.');
-    } finally {
-      this.signingIn.set(undefined);
-    }
-  }
-
-  protected async addICloud(): Promise<void> {
-    this.failure.set(undefined);
-    await this.askForICloudPassword({});
-  }
-
-  protected async addMailServer(): Promise<void> {
-    this.failure.set(undefined);
-    await this.askForMailServer({});
-  }
-
-  protected async addCalendarServer(): Promise<void> {
-    this.failure.set(undefined);
-    await this.askForCalendarServer({});
-  }
-
-  protected async reconnect(account: ConnectedAccount): Promise<void> {
-    this.failure.set(undefined);
-    if (account.provider === AccountProvider.CalDav) {
-      await this.askForCalendarServer({ accountId: account.id, email: account.email });
-      return;
-    }
-    if (account.provider === AccountProvider.ICloud) {
-      await this.askForICloudPassword({ accountId: account.id, email: account.email });
-      return;
-    }
-    if (account.provider === AccountProvider.Imap) {
-      await this.askForMailServer({ accountId: account.id, email: account.email });
-      return;
-    }
-    this.signingIn.set(account.provider);
-    try {
-      this.report(await this.bridge.accounts.reconnect({ accountId: account.id }));
-    } finally {
-      this.signingIn.set(undefined);
-    }
-  }
-
-  protected async cancel(): Promise<void> {
-    await this.bridge.accounts.cancelSignIn();
   }
 
   protected hasMail(account: ConnectedAccount): boolean {
@@ -342,48 +270,9 @@ export class AccountsSettings implements OnInit {
     });
     const result: MailboxDialogResult | undefined = await firstValueFrom(ref.closed);
     if (result === MailboxDialogResult.Reconnect) {
-      await this.reconnect(account);
+      await this.signIn.reconnect(account);
     } else if (result === MailboxDialogResult.Saved && savedMessage !== undefined) {
       this.toasts.show(savedMessage, Intent.Success);
-    }
-  }
-
-  private async askForMailServer(data: MailServerDialogData): Promise<void> {
-    const result: SignInResult | undefined = await firstValueFrom(
-      this.dialogs.open<SignInResult, MailServerDialogData, MailServerDialog>(MailServerDialog, {
-        data,
-        label: data.accountId === undefined ? 'Connect a mail account' : 'Sign in to your mail again',
-        width: '40rem',
-      }).closed,
-    );
-    if (result !== undefined) {
-      this.report(result);
-    }
-  }
-
-  private async askForCalendarServer(data: CalendarServerDialogData): Promise<void> {
-    const result: SignInResult | undefined = await firstValueFrom(
-      this.dialogs.open<SignInResult, CalendarServerDialogData, CalendarServerDialog>(CalendarServerDialog, {
-        data,
-        label: data.accountId === undefined ? 'Connect a calendar account' : 'Sign in to your calendars again',
-        width: '36rem',
-      }).closed,
-    );
-    if (result !== undefined) {
-      this.report(result);
-    }
-  }
-
-  private async askForICloudPassword(data: AppleAccountDialogData): Promise<void> {
-    const result: SignInResult | undefined = await firstValueFrom(
-      this.dialogs.open<SignInResult, AppleAccountDialogData, ICloudDialog>(ICloudDialog, {
-        data,
-        label: data.accountId === undefined ? 'Connect iCloud' : 'Sign in to iCloud again',
-        width: '36rem',
-      }).closed,
-    );
-    if (result !== undefined) {
-      this.report(result);
     }
   }
 
@@ -439,23 +328,5 @@ export class AccountsSettings implements OnInit {
       googleClientId: settings.googleClientId,
       googleClientSecret: '',
     });
-  }
-
-  private report(result: SignInResult): void {
-    switch (result.outcome) {
-      case SignInOutcome.Added:
-      case SignInOutcome.Reconnected:
-        this.toasts.show(result.message, Intent.Success);
-        return;
-      case SignInOutcome.Cancelled:
-        this.toasts.show(result.message, Intent.Neutral);
-        return;
-      case SignInOutcome.NotConfigured:
-        this.failure.set(`${result.message} The steps are under Sign-in setup, below.`);
-        return;
-      case SignInOutcome.Failed:
-        this.failure.set(result.message);
-        return;
-    }
   }
 }

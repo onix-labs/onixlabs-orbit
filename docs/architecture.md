@@ -237,6 +237,15 @@ Browser (home page, search engine, site permissions, clearing data), Downloads (
 downloads page, which keeps its settings), Assistant (links to its own pages) and About; `?section=`
 opens a tab.
 
+**Setup wizard.** A first start opens on `/setup` (`features/settings/pages/setup-page`): how Orbit
+looks, importing from another browser and being the default one, accounts, and where everything is. It
+reuses Settings' own components, and changes nothing unless its button is pressed. `Application` records
+`isSetupDone: false` when the database is empty before its migrations run; the default is `true`, so an
+Orbit already in use, or a restored backup from before the wizard, never shows it. `setupGuard` sends a
+window opening on the browser there until it is finished or skipped, but not private or sign-in windows.
+Settings › General opens it again. Account kinds that need the user's own app registration first (Gmail,
+until ONIXLabs has one) are left out of it, with a note. Tests see it only with `ORBIT_SHOW_SETUP=1`.
+
 ## The browser
 
 Each tab is a `WebContentsView` in a browser session (`persist:browser`, or a private window's

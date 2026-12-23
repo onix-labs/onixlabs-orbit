@@ -1,0 +1,103 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+}
+
+// A column in the middle of the window. At least as tall as it, so the buttons stay near its foot
+// whichever step shows; a longer step scrolls.
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-5);
+  box-sizing: border-box;
+  max-width: 44rem;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--pebble-space-5);
+}
+
+.setup__header,
+.setup__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+}
+
+.setup__header {
+  justify-content: space-between;
+  // As tall with the Skip button as without it, so the last step's heading doesn't jump.
+  min-height: 2.5rem;
+}
+
+.setup__spacer {
+  flex: 1;
+}
+
+.setup__progress,
+.setup__note {
+  margin: 0;
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}
+
+.setup__step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--pebble-space-4);
+}
+
+.setup__heading {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-3xl);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.setup__lead {
+  margin: 0 0 var(--pebble-space-2);
+  color: var(--pebble-text-muted);
+}
+
+.setup__section {
+  margin: 0;
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.setup__accounts,
+.setup__parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pebble-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup__account,
+.setup__part {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-3);
+  color: var(--pebble-text);
+}
+
+.setup__part-icon {
+  --pebble-icon-size: 1.5rem;
+
+  flex: none;
+}
+
+.setup__part-name {
+  display: block;
+  color: var(--pebble-heading);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.setup__part-text {
+  color: var(--pebble-text-muted);
+  font-size: var(--pebble-text-sm);
+}

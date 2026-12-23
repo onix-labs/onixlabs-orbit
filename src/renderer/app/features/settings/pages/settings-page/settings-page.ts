@@ -117,6 +117,7 @@ export class SettingsPage {
   protected readonly assistantLinks: ReadonlyArray<AssistantLink> = assistantLinks;
   protected readonly assistantPath: AppPath = AppPath.Assistant;
   protected readonly downloadsPath: AppPath = AppPath.Downloads;
+  protected readonly setupPath: AppPath = AppPath.Setup;
   protected readonly vertical: Orientation = Orientation.Vertical;
   /** Where the × goes: the page shown before Settings, or the browser when Settings came first. */
   private readonly returnUrl: string;

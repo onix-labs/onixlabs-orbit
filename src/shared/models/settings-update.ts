@@ -16,4 +16,5 @@ export interface SettingsUpdate {
   readonly pagesFollowTheme?: boolean | undefined;
   readonly keepsRunningInMenuBar?: boolean | undefined;
   readonly opensAtLogin?: boolean | undefined;
+  readonly isSetupDone?: boolean | undefined;
 }

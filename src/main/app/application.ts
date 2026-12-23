@@ -40,6 +40,7 @@ import { ExternalUrlPolicy } from '../security/external-url-policy';
 import { ShellExternalOpener } from '../security/shell-external-opener';
 import { SettingsStore } from '../settings/settings-store';
 import type { Database } from '../storage/database';
+import { isEmptyDatabase } from '../storage/is-empty-database';
 import type { Migration } from '../storage/migration';
 import { orbitMigrations } from '../storage/migrations/orbit-migrations';
 import { Migrator } from '../storage/migrator';
@@ -110,6 +111,7 @@ export class Application {
     }
     const database: Database = WorkerDatabase.open(join(__dirname, 'sqlite-worker.js'), dataPaths.databasePath);
     this.database = database;
+    const isFirstStart: boolean = await isEmptyDatabase(database);
     const migrations: ReadonlyArray<Migration> = [
       ...orbitMigrations,
       ...this.modules.flatMap((module: FeatureModule): ReadonlyArray<Migration> => module.migrations),
@@ -120,6 +122,9 @@ export class Application {
 
     const settings: SettingsStore = new SettingsStore(database);
     this.applyColorScheme(await settings.load());
+    if (isFirstStart && this.offersSetup()) {
+      await settings.update({ isSetupDone: false });
+    }
     settings.onChanged((changed: OrbitSettings): void => {
       this.applyColorScheme(changed);
     });
@@ -342,6 +347,11 @@ export class Application {
   private isTestRun(): boolean {
     const folder: string | undefined = process.env['ORBIT_USER_DATA_DIR'];
     return !app.isPackaged && folder !== undefined && folder !== '';
+  }
+
+  /** Whether a first start opens on the setup wizard: always, but for tests that don't ask for it. */
+  private offersSetup(): boolean {
+    return !this.isTestRun() || process.env['ORBIT_SHOW_SETUP'] === '1';
   }
 
   // End-to-end tests run each launch against a throwaway folder. Only honoured unpackaged, so a

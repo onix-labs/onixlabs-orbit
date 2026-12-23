@@ -1,0 +1,98 @@
+<section class="setup" aria-labelledby="setup-heading" data-testid="setup">
+  <header class="setup__header">
+    <p class="setup__progress" aria-live="polite" data-testid="setup-progress">{{ progress() }}</p>
+    @if (!isLast()) {
+      <button type="button" pebble-button data-testid="setup-skip" [variant]="ghost" (click)="finish()">
+        Skip setup
+      </button>
+    }
+  </header>
+
+  <div class="setup__step">
+    @switch (step()) {
+      @case (steps.Welcome) {
+        <h1 class="setup__heading" id="setup-heading">Welcome to Orbit</h1>
+        <p class="setup__lead">
+          Your browser, mail, calendar, to-dos and notes in one window. Setting up takes a couple of minutes, and you
+          can skip any of it.
+        </p>
+        <pebble-card>
+          <h2 class="setup__section">How should Orbit look?</h2>
+          <pebble-segmented-control
+            label="Colour scheme"
+            data-testid="setup-color-scheme"
+            [options]="colorSchemeOptions"
+            [value]="colorScheme()"
+            (valueChange)="chooseColorScheme($event)"
+          />
+        </pebble-card>
+      }
+      @case (steps.Browser) {
+        <h1 class="setup__heading" id="setup-heading">Make it your browser</h1>
+        <p class="setup__lead">Bring your bookmarks and history with you, and open links from other apps in Orbit.</p>
+        <app-other-browser-import [isBrief]="true" />
+        <pebble-card>
+          <h2 class="setup__section">Default browser</h2>
+          <app-default-browser />
+        </pebble-card>
+      }
+      @case (steps.Accounts) {
+        <h1 class="setup__heading" id="setup-heading">Add your mail and calendars</h1>
+        <p class="setup__lead">
+          Your sign-in is locked in this Mac’s keychain, and your mail goes straight between this Mac and your provider.
+        </p>
+        <pebble-card>
+          @if (accounts().length > 0) {
+            <ul class="setup__accounts" data-testid="setup-accounts">
+              @for (account of accounts(); track account.id) {
+                <li class="setup__account"><pebble-icon name="check" /> {{ account.email }}</li>
+              }
+            </ul>
+          }
+          <app-add-account [hidden]="hiddenProviders()" />
+          @if (needsGoogleSetup()) {
+            <p class="setup__note" data-testid="setup-google-note">
+              Using Gmail? It needs a few extra steps for now. They’re in Settings, under Accounts.
+            </p>
+          }
+        </pebble-card>
+      }
+      @case (steps.Ready) {
+        <h1 class="setup__heading" id="setup-heading">You’re ready</h1>
+        <p class="setup__lead">Everything is in the sidebar on the left. Settings is in the Orbit menu, or press ⌘,</p>
+        <pebble-card>
+          <ul class="setup__parts">
+            @for (part of parts; track part.name) {
+              <li class="setup__part">
+                <pebble-icon class="setup__part-icon" duotone [name]="part.icon" />
+                <span>
+                  <strong class="setup__part-name">{{ part.name }}</strong>
+                  <span class="setup__part-text">{{ part.text }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        </pebble-card>
+      }
+    }
+  </div>
+
+  <footer class="setup__footer">
+    @if (!isFirst()) {
+      <button type="button" pebble-button data-testid="setup-back" [variant]="ghost" (click)="back()">Back</button>
+    }
+    <span class="setup__spacer"></span>
+    @if (isLast()) {
+      <button type="button" pebble-button data-testid="setup-assistant" (click)="setUpAssistant()">
+        Set up the assistant
+      </button>
+      <button type="button" pebble-button data-testid="setup-finish" [variant]="primary" (click)="finish()">
+        Start using Orbit
+      </button>
+    } @else {
+      <button type="button" pebble-button data-testid="setup-next" [variant]="primary" (click)="next()">
+        Continue
+      </button>
+    }
+  </footer>
+</section>

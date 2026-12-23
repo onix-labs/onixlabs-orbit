@@ -19,7 +19,7 @@
         <span pebbleListTrailing class="accounts__actions">
           @if (account.needsSignIn) {
             <pebble-badge [intent]="warning">Needs sign-in</pebble-badge>
-            <button type="button" pebble-button [size]="small" (click)="reconnect(account)">Sign in</button>
+            <button type="button" pebble-button [size]="small" (click)="signIn.reconnect(account)">Sign in</button>
           } @else if (account.needsNewPermission) {
             <button
               type="button"
@@ -28,8 +28,8 @@
               [variant]="ghost"
               [attr.aria-label]="'Reconnect ' + account.email + ' to grant its new permission'"
               [attr.data-testid]="'reconnect-' + account.provider"
-              [disabled]="signingIn() !== undefined"
-              (click)="reconnect(account)"
+              [disabled]="signIn.signingIn() !== undefined"
+              (click)="signIn.reconnect(account)"
             >
               Reconnect
             </button>
@@ -135,83 +135,7 @@
   <app-mail-notification-settings [accounts]="accounts()" />
   <app-mail-storage-settings />
 
-  @if (signingIn(); as provider) {
-    <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">
-      {{ signingInText(provider) }}
-      @if (provider !== providers.Pretend) {
-        <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="cancel()">Cancel</button>
-      }
-    </pebble-notice>
-  }
-  @if (failure(); as message) {
-    <pebble-notice
-      heading="The account was not connected"
-      data-testid="sign-in-failure"
-      dismissible
-      [intent]="danger"
-      (dismissed)="failure.set(undefined)"
-    >
-      {{ message }}
-    </pebble-notice>
-  }
-
-  <div class="accounts__add">
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-microsoft"
-      [disabled]="signingIn() !== undefined"
-      (click)="add(providers.Microsoft)"
-    >
-      <pebble-icon name="brand-windows" /> Add Outlook.com or Microsoft 365
-    </button>
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-google"
-      [disabled]="signingIn() !== undefined"
-      (click)="add(providers.Google)"
-    >
-      <pebble-icon name="brand-google" /> Add Gmail
-    </button>
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-icloud"
-      [disabled]="signingIn() !== undefined"
-      (click)="addICloud()"
-    >
-      <pebble-icon name="brand-apple" /> Add iCloud
-    </button>
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-mail-server"
-      [disabled]="signingIn() !== undefined"
-      (click)="addMailServer()"
-    >
-      <pebble-icon name="mail" /> Add another mail account
-    </button>
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-calendar-server"
-      [disabled]="signingIn() !== undefined"
-      (click)="addCalendarServer()"
-    >
-      <pebble-icon name="calendar" /> Add another calendar account
-    </button>
-    <button
-      type="button"
-      pebble-button
-      data-testid="add-pretend"
-      [variant]="ghost"
-      [disabled]="signingIn() !== undefined"
-      (click)="add(providers.Pretend)"
-    >
-      <pebble-icon name="flask" /> Add the pretend inbox
-    </button>
-  </div>
+  <app-add-account />
 </pebble-card>
 
 <pebble-card data-testid="sign-in-setup">

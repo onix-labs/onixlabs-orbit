@@ -90,6 +90,7 @@ export class PreviewOrbitBridge extends OrbitBridge {
         pagesFollowTheme: update.pagesFollowTheme ?? this.current.pagesFollowTheme,
         keepsRunningInMenuBar: update.keepsRunningInMenuBar ?? this.current.keepsRunningInMenuBar,
         opensAtLogin: update.opensAtLogin ?? this.current.opensAtLogin,
+        isSetupDone: update.isSetupDone ?? this.current.isSetupDone,
       };
       for (const listener of this.listeners) {
         listener(this.current);

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, type OnInit, signal, type WritableSignal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  type InputSignal,
+  type OnInit,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { Button } from '@pebble/components/button/button';
 import { ButtonSize } from '@pebble/components/button/button-size';
 import { Card } from '@pebble/components/card/card';
@@ -20,6 +28,9 @@ import { OrbitBridge } from '../../../../core/platform/orbit-bridge';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OtherBrowserImport implements OnInit {
+  /** Says only what someone new needs, and offers no choices when there is nothing to import. */
+  public readonly isBrief: InputSignal<boolean> = input<boolean>(false);
+
   protected readonly profiles: WritableSignal<ReadonlyArray<OtherBrowserProfile>> = signal<
     ReadonlyArray<OtherBrowserProfile>
   >([]);

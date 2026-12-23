@@ -44,6 +44,8 @@ test('the packaged app starts, migrates its database and opens mail', async (): 
     if (window === undefined) {
       throw new Error(`No Orbit window. Log:\n${lines.join('')}`);
     }
+    // A first start opens on the setup wizard.
+    await window.getByTestId('setup-skip').click({ timeout: 20_000 });
     await expect(window.getByTestId('side-strip')).toBeVisible({ timeout: 20_000 });
     await window.getByTestId('part-mail').click();
     await expect(window.getByTestId('mail')).toBeVisible();

@@ -34,6 +34,20 @@ describe('OtherBrowserImport', (): void => {
     await fixture.whenStable();
   }
 
+  it('says less in the setup wizard, and offers no choices when there is nothing to import', async (): Promise<void> => {
+    fixture.componentRef.setInput('isBrief', true);
+    await fixture.whenStable();
+    expect(queryByTestId(fixture, 'other-import-bookmarks')).toBeDefined();
+    expect(queryByTestId(fixture, 'other-browsers')?.textContent).toContain('Google Chrome');
+
+    bridge.browser.otherBrowsers = [];
+    fixture = TestBed.createComponent(OtherBrowserImport);
+    fixture.componentRef.setInput('isBrief', true);
+    await settle();
+    expect(queryByTestId(fixture, 'other-import-bookmarks')).toBeUndefined();
+    expect(queryByTestId(fixture, 'other-browsers-empty')).toBeDefined();
+  });
+
   it('lists the browsers found, with Safari’s way round', (): void => {
     const list: string = queryByTestId(fixture, 'other-browsers')?.textContent ?? '';
     expect(list).toContain('Google Chrome');

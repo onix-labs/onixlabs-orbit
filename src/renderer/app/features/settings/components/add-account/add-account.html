@@ -1,0 +1,83 @@
+@if (signIn.signingIn(); as provider) {
+  <pebble-notice heading="Finish signing in in your browser" data-testid="signing-in" [intent]="info">
+    {{ signingInText(provider) }}
+    @if (provider !== providers.Pretend) {
+      <button type="button" pebble-button pebbleNoticeActions [size]="small" (click)="signIn.cancel()">Cancel</button>
+    }
+  </pebble-notice>
+}
+@if (signIn.failure(); as message) {
+  <pebble-notice
+    heading="The account was not connected"
+    data-testid="sign-in-failure"
+    dismissible
+    [intent]="danger"
+    (dismissed)="signIn.dismissFailure()"
+  >
+    {{ message }}
+  </pebble-notice>
+}
+
+<div class="add__choices">
+  @if (!hidden().includes(providers.Microsoft)) {
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-microsoft"
+      [disabled]="signIn.signingIn() !== undefined"
+      (click)="signIn.add(providers.Microsoft)"
+    >
+      <pebble-icon name="brand-windows" /> Add Outlook.com or Microsoft 365
+    </button>
+  }
+  @if (!hidden().includes(providers.Google)) {
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-google"
+      [disabled]="signIn.signingIn() !== undefined"
+      (click)="signIn.add(providers.Google)"
+    >
+      <pebble-icon name="brand-google" /> Add Gmail
+    </button>
+  }
+  <button
+    type="button"
+    pebble-button
+    data-testid="add-icloud"
+    [disabled]="signIn.signingIn() !== undefined"
+    (click)="signIn.addICloud()"
+  >
+    <pebble-icon name="brand-apple" /> Add iCloud
+  </button>
+  <button
+    type="button"
+    pebble-button
+    data-testid="add-mail-server"
+    [disabled]="signIn.signingIn() !== undefined"
+    (click)="signIn.addMailServer()"
+  >
+    <pebble-icon name="mail" /> Add another mail account
+  </button>
+  <button
+    type="button"
+    pebble-button
+    data-testid="add-calendar-server"
+    [disabled]="signIn.signingIn() !== undefined"
+    (click)="signIn.addCalendarServer()"
+  >
+    <pebble-icon name="calendar" /> Add another calendar account
+  </button>
+  @if (!hidden().includes(providers.Pretend)) {
+    <button
+      type="button"
+      pebble-button
+      data-testid="add-pretend"
+      [variant]="ghost"
+      [disabled]="signIn.signingIn() !== undefined"
+      (click)="signIn.add(providers.Pretend)"
+    >
+      <pebble-icon name="flask" /> Add the pretend inbox
+    </button>
+  }
+</div>

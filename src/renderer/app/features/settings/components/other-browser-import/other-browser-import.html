@@ -1,30 +1,36 @@
 <pebble-card>
   <h2 class="other__heading">Import from another browser</h2>
-  <p class="other__muted">
-    Bookmarks go into a folder of their own, leaving out ones you have; history keeps its dates. The other browser’s
-    files are only read, so it can stay open. For passwords, export them from that browser as a CSV file and use Import
-    in Passwords. Cookies aren’t imported: you sign in to sites again.
-  </p>
-  <div class="other__choices">
-    <label class="other__choice">
-      <input
-        type="checkbox"
-        data-testid="other-import-bookmarks"
-        [checked]="withBookmarks()"
-        (change)="onBookmarks($event)"
-      />
-      Bookmarks
-    </label>
-    <label class="other__choice">
-      <input
-        type="checkbox"
-        data-testid="other-import-history"
-        [checked]="withHistory()"
-        (change)="onHistory($event)"
-      />
-      History
-    </label>
-  </div>
+  @if (!isBrief()) {
+    <p class="other__muted">
+      Bookmarks go into a folder of their own, leaving out ones you have; history keeps its dates. The other browser’s
+      files are only read, so it can stay open. For passwords, export them from that browser as a CSV file and use
+      Import in Passwords. Cookies aren’t imported: you sign in to sites again.
+    </p>
+  } @else if (profiles().length > 0) {
+    <p class="other__muted">Your other browser stays as it is. You’ll need to sign in to sites again in Orbit.</p>
+  }
+  @if (!isBrief() || profiles().length > 0) {
+    <div class="other__choices">
+      <label class="other__choice">
+        <input
+          type="checkbox"
+          data-testid="other-import-bookmarks"
+          [checked]="withBookmarks()"
+          (change)="onBookmarks($event)"
+        />
+        Bookmarks
+      </label>
+      <label class="other__choice">
+        <input
+          type="checkbox"
+          data-testid="other-import-history"
+          [checked]="withHistory()"
+          (change)="onHistory($event)"
+        />
+        History
+      </label>
+    </div>
+  }
   @if (profiles().length === 0) {
     <p class="other__muted" data-testid="other-browsers-empty">No other browser was found on this computer.</p>
   } @else {

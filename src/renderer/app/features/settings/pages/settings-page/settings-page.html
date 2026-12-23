@@ -74,6 +74,15 @@
         Open Orbit when you log in
       </pebble-switch>
     </pebble-card>
+    <pebble-card>
+      <h2 class="settings__section">Setup</h2>
+      <p class="settings__muted">
+        The welcome steps from when Orbit first opened. Going through them again keeps everything you have.
+      </p>
+      <div class="settings__links">
+        <a pebble-button [routerLink]="['/', setupPath]" data-testid="open-setup">Open setup again</a>
+      </div>
+    </pebble-card>
   </pebble-tab>
 
   <pebble-tab [value]="sections.Accounts" label="Accounts" icon="user-circle">

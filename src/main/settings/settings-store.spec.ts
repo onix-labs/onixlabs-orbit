@@ -26,6 +26,18 @@ describe('SettingsStore', (): void => {
     expect(reloaded.colorScheme).toBe(ColorScheme.Dark);
   });
 
+  it('never offers the setup wizard to an Orbit in use before there was one', async (): Promise<void> => {
+    await database.transaction([
+      { sql: 'INSERT INTO settings (key, value) VALUES (?, ?)', parameters: ['colorScheme', '"dark"'] },
+    ]);
+    expect((await new SettingsStore(database).load()).isSetupDone).toBe(true);
+  });
+
+  it('remembers that setup is unfinished across a restart', async (): Promise<void> => {
+    await new SettingsStore(database).update({ isSetupDone: false });
+    expect((await new SettingsStore(database).load()).isSetupDone).toBe(false);
+  });
+
   it('falls back to the default for a stored value that is no longer valid', async (): Promise<void> => {
     await database.transaction([
       { sql: 'INSERT INTO settings (key, value) VALUES (?, ?)', parameters: ['colorScheme', '"purple"'] },

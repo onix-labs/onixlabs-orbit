@@ -1,6 +1,8 @@
+import type { Type } from '@angular/core';
 import type { Routes } from '@angular/router';
 
 import { AppPath } from './app-path';
+import { setupGuard } from './shell/setup-guard';
 
 /**
  * The top-level routes. Every part is lazy, so a window only loads what it shows.
@@ -9,6 +11,7 @@ export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: AppPath.Browser },
   {
     path: AppPath.Browser,
+    canMatch: [setupGuard],
     loadChildren: async (): Promise<Routes> => (await import('./features/browser/browser.routes')).browserRoutes,
   },
   {
@@ -34,6 +37,12 @@ export const appRoutes: Routes = [
   {
     path: AppPath.Settings,
     loadChildren: async (): Promise<Routes> => (await import('./features/settings/settings.routes')).settingsRoutes,
+  },
+  {
+    path: AppPath.Setup,
+    title: 'Welcome · Orbit',
+    loadComponent: async (): Promise<Type<unknown>> =>
+      (await import('./features/settings/pages/setup-page/setup-page')).SetupPage,
   },
   {
     path: AppPath.Catalog,
