@@ -24,9 +24,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run format:check && npm run lint && npm run build && npm test && npm run test:main",
-    "package": "npm run build && node scripts/build-location-helper.mjs && electron-builder --mac --publish never",
+    "package": "npm run build && node scripts/build-location-helper.mjs && electron-builder --mac --publish never -c.mac.identity=null",
     "postinstall": "install-electron",
-    "test:packaged": "npm run build && electron-builder --mac --dir -c.electronDist=node_modules/electron/dist -c.mac.identity=null && playwright test -c e2e/capture.config.ts e2e/packaged.capture.ts",
+    "test:packaged": "npm run build && electron-builder --mac --dir -c.electronDist=node_modules/electron/dist -c.mac.identity=null -c.electronFuses.enableNodeCliInspectArguments=true && playwright test -c e2e/capture.config.ts e2e/packaged.capture.ts",
     "test:e2e:local": "npm run build && playwright test -c e2e/playwright.config.ts",
     "capture:screens": "node scripts/e2e-docker.mjs -c e2e/capture.config.ts e2e/screens.capture.ts"
   },

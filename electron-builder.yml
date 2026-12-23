@@ -10,15 +10,30 @@ files:
   - dist/renderer/**
   - package.json
 asar: true
-# Electron's fuses, switches burned into the packaged app. Only one is set so far:
+artifactName: orbit-${version}-${os}-${arch}.${ext}
+# The release workflow drafts the release itself, once it has checked what was built.
+publish: null
+# Electron's fuses, switches burned into the packaged app.
+#
+# The first five stop another program on the Mac running its own code as Orbit, and so with what the
+# user has let Orbit do: as plain Node.js, through Node's environment variables, by attaching a
+# debugger, or by changing or replacing Orbit's code (`app.asar`). Playwright drives the packaged app
+# through that debugger, so `npm run test:packaged` turns that one back on for its own build.
+#
 # GrantFileProtocolExtraPrivileges is deliberately OFF (the user's decision, 17 Dec 2026, #25), so a
 # `file:` page has only what it would have in Chrome: it can't fetch other files, start service
 # workers or script other local pages in its frames. Orbit doesn't need those: its own screens come
 # from `app://orbit`, and a local `.html` file the user opens still loads as a tab, through the
-# browser session's own `file` handler (`LocalFileServer`). Flipping a fuse breaks the Electron
-# binary's ad-hoc signature, which Apple-chip Macs refuse to run, so it is signed ad hoc again
-# (until signing arrives with feature 1.7).
+# browser session's own `file` handler (`LocalFileServer`).
+#
+# Flipping a fuse breaks the Electron binary's ad-hoc signature, which Apple-chip Macs refuse to run,
+# so it is signed ad hoc again (a release is then signed over that).
 electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
   grantFileProtocolExtraPrivileges: false
   resetAdHocDarwinSignature: true
 # Orbit can be the Mac's web browser: it takes web links (Settings › Browser makes it the default).
@@ -51,7 +66,13 @@ mac:
       arch: universal
     - target: zip
       arch: universal
+  # Signed and notarised by the release workflow, which supplies the credentials and checks the result.
+  # No `identity` here, which would fail every Mac without the certificate; `npm run package` turns
+  # signing off, so an everyday build never reaches for the keychain. Notarisation needs the hardened
+  # runtime and the exceptions to it in the entitlements.
   hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   # Location for pages the user lets see it, from the Mac's own location service, by a small helper
   # (scripts/build-location-helper.mjs; skipped where Swift isn't installed).
   extraResources:
@@ -62,5 +83,6 @@ mac:
   extendInfo:
     NSLocationUsageDescription: Orbit tells a website where you are only when you allow that site to know.
     NSLocationWhenInUseUsageDescription: Orbit tells a website where you are only when you allow that site to know.
-  # Signing and notarisation arrive with feature 1.7, once the Apple developer identity exists.
-  identity: null
+    NSCameraUsageDescription: Orbit lets a website use the camera only when you allow that site to.
+    NSMicrophoneUsageDescription: Orbit lets a website use the microphone only when you allow that site to.
+    NSAppleEventsUsageDescription: Orbit reads Apple Notes when you import them, and Apple Reminders when you link them.

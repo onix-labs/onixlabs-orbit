@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The exceptions to the hardened runtime a signed, notarised Orbit asks for. Notarisation requires the
+  hardened runtime, which refuses each of these unless it is declared here. Used for the app and,
+  through `entitlementsInherit`, for every helper signed inside it. Declaring one only lets Orbit ask:
+  macOS still asks the user, and Orbit asks for each site first.
+
+  Not `disable-library-validation`: everything Orbit loads is signed by the same team. Not
+  `allow-unsigned-executable-memory`: Electron needs only `allow-jit`.
+-->
+<plist version="1.0">
+  <dict>
+    <!-- V8 compiles JavaScript and WebAssembly to machine code at run time. -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <!-- Sites the user lets use the camera and microphone, such as video calls. -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <!-- Sites the user lets see where they are, through the orbit-location helper. -->
+    <key>com.apple.security.personal-information.location</key>
+    <true/>
+    <!-- Importing from Apple Notes and linking Apple Reminders, both through `osascript`. -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+  </dict>
+</plist>

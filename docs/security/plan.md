@@ -37,12 +37,12 @@ Already in place:
 
 Gaps already visible:
 
-- **Most of Electron's "fuses" aren't set.** These are switches burned into the packaged app that turn off ways to misuse it, such as running it as plain Node.js or loading code from outside the app bundle. Only `GrantFileProtocolExtraPrivileges` is set so far, deliberately off (17 Dec 2026, #25), so `file:` pages get no more than Chrome gives them.
+- **Electron's "fuses" are set** (23 Dec 2026, #78). These are switches burned into the packaged app that turn off ways to misuse it: running it as plain Node.js, steering it through Node's environment variables, attaching a debugger, and loading changed code or code from outside the app bundle. `GrantFileProtocolExtraPrivileges` is off too (17 Dec 2026, #25), so `file:` pages get no more than Chrome gives them. The release workflow reads them back from the finished app. Cookie encryption is still not set.
 - **The docked-site helper.** Docked apps get a small script inside the site's page to read unread counts. It's the one place Orbit code runs next to a stranger's page, so it needs the closest look.
 - **No tests that play the attacker.** The protections above have unit tests, but no end-to-end test checks them from a hostile page's point of view.
 - **No automatic checks for vulnerable packages, leaked secrets or Electron settings** in CI.
 - **No update channel yet.** Packaged builds can't update themselves, so fixes can't reach users quickly.
-- **No signing.** Unsigned apps can be swapped or tampered with on the way to the user (waits on the Apple developer identity).
+- **No signed release yet.** The workflow that signs and notarises one is written (#78) but hasn't run. Until it has, builds can be swapped or tampered with on the way to the user.
 
 ## The rule for every new feature
 

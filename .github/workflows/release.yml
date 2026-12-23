@@ -1,0 +1,133 @@
+# Release: builds Orbit for macOS, signs and notarises it, checks the result and only then drafts a
+# GitHub Release holding it. Started by hand (Actions › Release › Run workflow), from `main`.
+#
+#   1. Bump `version` in package.json on `main`, and wait for CI to pass.
+#   2. Run this with "Draft a release" off: a dry run, which signs, notarises and checks, and stops.
+#   3. Run it again with it on. Read the draft's notes, try its disk image, then publish it; publishing
+#      is what makes the `v<version>` tag.
+#
+# Signed with the ONIXLABS LIMITED Developer ID Application certificate, which expires on 2027-12-25
+# (MAC_CERTIFICATE_P12_BASE64, MAC_CERTIFICATE_PASSWORD), and notarised with an App Store Connect team
+# key (APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER). The same five sign every ONIXLabs Mac app.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Draft a release (off is a dry run)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Sign, notarise and check
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    # Apple's notary service usually answers in minutes, but has taken over half an hour.
+    timeout-minutes: 120
+    permissions:
+      # Drafting the release. Only the steps given the token have it: checkout doesn't keep it.
+      contents: write
+      actions: read
+    env:
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the version
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Orbit $version"
+
+      - name: Refuse a version already released, or a commit CI has not passed
+        if: inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          # Drafts count too. Each answer is taken first, so a failed request stops the release. A tag
+          # left without a release would win over the commit this builds.
+          releases="$(gh api --paginate "repos/$REPO/releases" --jq '.[].tag_name')"
+          tags="$(gh api --paginate "repos/$REPO/git/matching-refs/tags/$TAG" --jq '.[].ref | ltrimstr("refs/tags/")')"
+          if printf '%s\n%s\n' "$releases" "$tags" | grep -qxF "$TAG"; then
+            echo "::error::$TAG already exists, as a release, a draft or a tag. Bump the version in package.json, or delete it."
+            exit 1
+          fi
+          passed="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::CI has not passed on $GITHUB_SHA."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/build-location-helper.mjs
+
+      # One step has the credentials, and nothing outlives it: electron-builder takes the certificate and
+      # the key as files, deleted as the step ends, however it ends. An empty secret fails, by name.
+      - name: Package, sign and notarise
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          API_KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        shell: bash
+        run: |
+          missing=0
+          for name in CERTIFICATE CSC_KEY_PASSWORD API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret for $name is empty: Orbit cannot be signed and notarised without it."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+          export CSC_LINK="$RUNNER_TEMP/developer-id.p12" APPLE_API_KEY="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$CSC_LINK" "$APPLE_API_KEY"' EXIT
+          umask 077
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$CSC_LINK"
+          printf '%s\n' "$API_KEY" > "$APPLE_API_KEY"
+          unset CERTIFICATE API_KEY
+          # Without any whitespace a paste brought with them.
+          APPLE_API_KEY_ID="${APPLE_API_KEY_ID//[[:space:]]/}"
+          APPLE_API_ISSUER="${APPLE_API_ISSUER//[[:space:]]/}"
+          umask 022
+
+          npx electron-builder --mac --publish never -c.forceCodeSigning=true
+
+      - name: Check it is signed and notarised
+        run: scripts/verify-mac-release.sh release
+      - name: Check it starts
+        run: scripts/smoke-mac-app.sh release/mac-universal/Orbit.app
+
+      # In this job rather than one of its own, so what is drafted is the very files checked above.
+      - name: Draft the release
+        if: inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          (cd release && shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          prerelease=()
+          case "$VERSION" in 0.* | *-*) prerelease=(--prerelease) ;; esac
+          gh release create "v$VERSION" release/*.dmg release/*.zip release/SHA256SUMS.txt \
+            --repo "$REPO" --draft ${prerelease[@]+"${prerelease[@]}"} --target "$GITHUB_SHA" \
+            --title "Orbit $VERSION" --generate-notes

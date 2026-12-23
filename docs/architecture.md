@@ -507,8 +507,9 @@ window reports.
   geolocation override (the DevTools protocol over Electron's `debugger`); nothing goes to Google.
   The first time, a notice says macOS will ask too; with no location (another system, no helper,
   macOS refusing) the page gets a refusal and a notice says why. Private windows ask every time.
-  `NSLocationUsageDescription` is in `electron-builder.yml`. Signing with the hardened runtime will
-  need the `com.apple.security.personal-information.location` entitlement.
+  `NSLocationUsageDescription` is in `electron-builder.yml`. Signed with the hardened runtime, it
+  needs the `com.apple.security.personal-information.location` entitlement
+  (`build/entitlements.mac.plist`).
 - **Safe Browsing** (#20): not built. Google's Safe Browsing needs an API key and sends hashed
   address prefixes to Google, and Electron doesn't include Chrome's client; Orbit relies on the
   filter lists and certificate checks instead. A user decision if wanted later.

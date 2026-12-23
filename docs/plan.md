@@ -157,7 +157,7 @@ The project itself, and the borrowed pieces every other epic stands on.
 
 **1.7 Packaging, signing and updates (L, partly waits on the user)**
 - Package with electron-builder (a `.dmg` for the Mac).
-- Sign and notarise the app, once the Apple developer identity exists.
+- Sign and notarise the app, with the ONIXLabs Apple developer identity.
 - Update automatically from GitHub Releases. On the Mac this only works for signed apps, so it also
   waits on signing.
 - Set up a release workflow.
@@ -510,7 +510,7 @@ pretend mail account and the echo AI provider (which calls an action when told `
 | 1.4 Storage | Done | SQLite on its own thread, per-part migrations, settings, encrypted secrets |
 | 1.5 Logging | Done | Secrets hidden in every line; rotating file when packaged |
 | 1.6 Tests and CI | Done | Vitest both sides; the Playwright suite runs in a Linux container (`npm run test:e2e`) |
-| 1.7 Packaging, signing, updates | Partial | Unsigned `.dmg` settings only; signing and updates wait for the Apple identity |
+| 1.7 Packaging, signing, updates | Partial | The release workflow that signs, notarises and drafts a release is written (#78) but hasn't run yet: it waits for the signing secrets. Updates need a public place for releases |
 | 1.8 Shared app services | Partial | Notifications per part and light/dark/system themes; user-editable shortcuts; the setup wizard on a first start (#77) |
 | **2 Pebble and the shell** | | |
 | 2.1 Pebble foundations | Done | |

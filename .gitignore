@@ -11,3 +11,6 @@ playwright-report/
 release/
 .studio/*.user.json
 .claude/worktrees/
+
+# The location helper, built when Orbit is packaged (scripts/build-location-helper.mjs).
+build/native/

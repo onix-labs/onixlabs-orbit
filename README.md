@@ -170,6 +170,9 @@ Building is done in two halves — the Angular screens and the Electron main and
 packaging wraps the result into an unsigned `.dmg` and `.zip` in `release/`, one download for
 Apple-chip and Intel Macs. CI keeps the same files as its `orbit-macos` artifact.
 
+Releases are signed and notarised on GitHub instead, by the **Release** workflow, started by hand: its
+first lines ([release.yml](.github/workflows/release.yml)) say how.
+
 ```bash
 npm run build            # build the screens, then type-check + bundle main and preload
 npm run build:electron   # main and preload only
