@@ -8,6 +8,7 @@ import { BrowserSite } from './browser-site';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
 import { pressDialogButton } from './press-dialog-button';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 /** Orbit's interactive pop-up, when it is showing saved sign-ins. */
@@ -57,6 +58,7 @@ test('saves a sign-in when asked, fills it on that site only after the user pick
     await expect(row).toContainText('••••••••');
     await row.getByTestId('login-show').click();
     await expect(row).toContainText('correct horse');
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
 
     // Back on the sign-in page: nothing is filled until the user picks the sign-in.

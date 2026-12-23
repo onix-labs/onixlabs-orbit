@@ -5,6 +5,7 @@ import { chooseMenuItem } from './choose-menu-item';
 import { pressDialogButton } from './press-dialog-button';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function openBrowserSettings(window: Page): Promise<void> {
@@ -37,6 +38,7 @@ test('holds back other sites’ cookies when asked, and lets them through on a s
     await expect(orbit.window.getByTestId('block-third-party-cookies').getByRole('switch')).toBeChecked();
     // The site data list names localhost with its cookies.
     await expect(orbit.window.getByTestId('cookie-sites')).toContainText('localhost');
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
 
     const blocked: string = await visitTrackedPage(ui, site);
@@ -83,6 +85,7 @@ test('tries plain pages securely first, and opens one over http only when the us
     await openBrowserSettings(orbit.window);
     await orbit.window.getByTestId('https-first').click();
     await expect(orbit.window.getByTestId('https-first').getByRole('switch')).toBeChecked();
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
 
     await ui.go(`http://plain.orbit-test:${port}/a`);

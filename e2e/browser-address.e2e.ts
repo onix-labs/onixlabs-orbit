@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { BrowserSite } from './browser-site';
 import { chooseMenuItem } from './choose-menu-item';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
@@ -97,6 +98,7 @@ test('searches one site with a search shortcut added in Settings', async (): Pro
     await orbit.window.getByTestId('shortcut-url').locator('input').fill(site.url('/search?q=%s'));
     await orbit.window.getByTestId('add-shortcut').click();
     await expect(orbit.window.getByTestId('search-shortcuts')).toContainText('Test site');
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
     await ui.go('t hello there');
     await expect(tab(orbit, 'Results for hello there')).toHaveCount(1);
