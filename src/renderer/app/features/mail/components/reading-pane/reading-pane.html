@@ -483,6 +483,19 @@
         Block sender
       </button>
     }
+    @if (canReportPhishing()) {
+      <button
+        type="button"
+        pebble-button
+        data-testid="report-phishing"
+        title="Report this message as an attempt to steal details, and move it to Junk"
+        [size]="small"
+        [variant]="ghost"
+        (click)="reportPhishing.emit()"
+      >
+        Report phishing
+      </button>
+    }
     @if (canShowDark()) {
       <button
         type="button"

@@ -30,12 +30,14 @@ import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { InlinePart } from '../providers/inline-part';
 import { inlinePictureLimits } from '../providers/inline-picture-limits';
 import { MailProvider } from '../providers/mail-provider';
+import { MailReport } from '../providers/mail-report';
 import type { OlderPage } from '../providers/older-page';
 import type { SearchHits } from '../providers/search-hits';
 import type { ImapFolderState } from './imap-folder-state';
 import { imapFolderId, imapFolderPath, imapMessageAddress, imapMessageId, imapThreadId } from './imap-ids';
 import type { ImapItem } from './imap-item';
 import type { ImapLink } from './imap-link';
+import type { ImapMark } from './imap-mark';
 import type { ImapListing } from './imap-listing';
 import type { ImapMailbox } from './imap-mailbox';
 import type { ImapMessageAddress } from './imap-message-address';
@@ -57,6 +59,9 @@ const relistEvery: number = 15 * 60_000;
 const mostSearchedFolders: number = 20;
 
 const seen: string = '\\Seen';
+const junkKeyword: string = '$Junk';
+const notJunkKeyword: string = '$NotJunk';
+const phishingKeyword: string = '$Phishing';
 const flagged: string = '\\Flagged';
 
 const roleOfUse: ReadonlyMap<string, MailFolderRole> = new Map<string, MailFolderRole>([
@@ -420,11 +425,50 @@ export class ImapMailProvider extends MailProvider {
     messages: ReadonlyArray<MailMessageSummary>,
     destination: MailFolderId,
   ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.moveMarked(messages, destination, []);
+  }
+
+  // The registered keywords mail filters learn from ($Junk, $NotJunk, $Phishing), which go along
+  // with the message. A server that keeps no keywords of its own ignores them.
+  public override async reportMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    report: MailReport,
+    destination: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    switch (report) {
+      case MailReport.Junk:
+        return this.moveMarked(messages, destination, [
+          { flag: notJunkKeyword, isOn: false },
+          { flag: junkKeyword, isOn: true },
+        ]);
+      case MailReport.Phishing:
+        return this.moveMarked(messages, destination, [
+          { flag: notJunkKeyword, isOn: false },
+          { flag: junkKeyword, isOn: true },
+          { flag: phishingKeyword, isOn: true },
+        ]);
+      case MailReport.NotJunk:
+        return this.moveMarked(messages, destination, [
+          { flag: junkKeyword, isOn: false },
+          { flag: phishingKeyword, isOn: false },
+          { flag: notJunkKeyword, isOn: true },
+        ]);
+    }
+  }
+
+  private async moveMarked(
+    messages: ReadonlyArray<MailMessageSummary>,
+    destination: MailFolderId,
+    marks: ReadonlyArray<ImapMark>,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
     const { session } = await this.link();
     const target: string = imapFolderPath(destination);
     return this.byFolder(
       messages,
       async (path: string, uids: ReadonlyArray<number>): Promise<ReadonlyMap<number, MailMessageId>> => {
+        for (const mark of marks) {
+          await session.setFlag(path, uids, mark.flag, mark.isOn);
+        }
         const moved: { readonly uidValidity: string | undefined; readonly uids: ReadonlyMap<number, number> } =
           await session.move(path, uids, target);
         const ids: Map<number, MailMessageId> = new Map<number, MailMessageId>();

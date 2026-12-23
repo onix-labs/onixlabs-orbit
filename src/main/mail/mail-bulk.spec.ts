@@ -96,6 +96,22 @@ describe('MailService acting on many messages', (): void => {
     expect(await idsIn(inbox)).toEqual(expect.arrayContaining([...two]));
   });
 
+  it('moves a message reported as phishing to Junk', async (): Promise<void> => {
+    const [one]: ReadonlyArray<MailMessageId> = await idsIn(inbox);
+    if (one === undefined) {
+      throw new Error('No mail.');
+    }
+
+    const result: BulkMailResult = await rig.service.applyToMany({
+      accountId: pretendAccount.id,
+      messageIds: [one],
+      action: BulkAction.ReportPhishing,
+    });
+
+    expect(result.failed).toBe(0);
+    expect(await idsIn(inbox)).not.toContain(one);
+  });
+
   it('marks a whole folder read', async (): Promise<void> => {
     const result: FolderActionResult = await rig.service.applyToFolder({
       folder: inbox,

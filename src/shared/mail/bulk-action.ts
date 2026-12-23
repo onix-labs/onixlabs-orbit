@@ -11,4 +11,6 @@ export enum BulkAction {
   Unflag = 'unflag',
   Junk = 'junk',
   NotJunk = 'not-junk',
+  /** Moved to Junk, and reported to the account's service as phishing where it takes such reports. */
+  ReportPhishing = 'report-phishing',
 }

@@ -51,6 +51,7 @@ import type { GraphMessagePageDto } from './dto/graph-message-page-dto';
 import { graphMessagePageSchema } from './dto/graph-message-page-schema';
 import { graphMessageSchema } from './dto/graph-message-schema';
 import type { GraphClient } from './graph-client';
+import type { MailReport } from '../providers/mail-report';
 import type { OlderPage } from '../providers/older-page';
 import { isWithinDays } from '../search/is-within-days';
 import { buildGraphSearch } from '../search/build-graph-search';
@@ -519,6 +520,27 @@ export class GraphMailProvider extends MailProvider {
     return this.moveInBatches(messages, destination);
   }
 
+  // Outlook moves a message it is told about. A mailbox that takes no reports has it moved all the same.
+  public override async reportMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    report: MailReport,
+    destination: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    const reported: ReadonlyArray<BatchOutcome> = await this.changeIdsInBatches(messages, 'reportMessage', {
+      IsMessageMoveRequested: true,
+      ReportAction: report,
+    });
+    const refused: ReadonlyArray<MailMessageSummary> = reported
+      .filter((outcome: BatchOutcome): boolean => outcome.newId === undefined)
+      .map((outcome: BatchOutcome): MailMessageSummary => outcome.message);
+    return refused.length === 0
+      ? reported
+      : [
+          ...reported.filter((outcome: BatchOutcome): boolean => outcome.newId !== undefined),
+          ...(await this.moveInBatches(refused, destination)),
+        ];
+  }
+
   public override async archiveMany(messages: ReadonlyArray<MailMessageSummary>): Promise<ReadonlyArray<BatchOutcome>> {
     return this.moveInBatches(messages, 'archive');
   }
@@ -732,12 +754,21 @@ export class GraphMailProvider extends MailProvider {
     messages: ReadonlyArray<MailMessageSummary>,
     destination: string,
   ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.changeIdsInBatches(messages, 'move', { destinationId: destination });
+  }
+
+  // Runs an action that moves each message and answers with it, by its new id.
+  private async changeIdsInBatches(
+    messages: ReadonlyArray<MailMessageSummary>,
+    action: string,
+    body: unknown,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
     const answers: ReadonlyArray<GraphBatchResponseItemDto> = await runGraphBatch(
       this.graph,
       messages.map((message: MailMessageSummary): GraphBatchRequest => ({
         method: HttpMethod.Post,
-        url: `/me/messages/${encodeURIComponent(message.id)}/move`,
-        body: { destinationId: destination },
+        url: `/me/messages/${encodeURIComponent(message.id)}/${action}`,
+        body,
       })),
     );
     return messages.map((message: MailMessageSummary, index: number): BatchOutcome => {

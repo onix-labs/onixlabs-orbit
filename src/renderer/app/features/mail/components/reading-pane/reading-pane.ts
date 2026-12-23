@@ -124,6 +124,8 @@ export class ReadingPane {
   /** Whether the message's account keeps rules Orbit can add a block to (Outlook, Gmail). */
   public readonly canBlockSender: InputSignal<boolean> = input<boolean>(false);
   public readonly blockSender: OutputEmitterRef<void> = output();
+  public readonly canReportPhishing: InputSignal<boolean> = input<boolean>(false);
+  public readonly reportPhishing: OutputEmitterRef<void> = output();
   public readonly snooze: OutputEmitterRef<void> = output();
   public readonly togglePin: OutputEmitterRef<void> = output();
   /** Whether the message is pinned to the top of the list. */

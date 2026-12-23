@@ -63,3 +63,18 @@ test('adds a rule, turns it off, and blocks a sender from a message', async (): 
     await orbit.dispose();
   }
 });
+
+test('reports a message as phishing, after asking, and moves it to Junk', async (): Promise<void> => {
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await orbit.window.getByTestId('part-mail').click();
+    const rows: Locator = orbit.window.getByTestId('message-row');
+    await rows.first().click();
+    await orbit.window.getByTestId('report-phishing').click();
+    await expect(orbit.window.getByText('Report this message as phishing?')).toBeVisible();
+    await orbit.window.getByTestId('confirm-ok').click();
+    await expect(orbit.window.getByText('Reported and moved to Junk')).toBeVisible();
+  } finally {
+    await orbit.dispose();
+  }
+});

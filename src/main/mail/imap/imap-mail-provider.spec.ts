@@ -19,6 +19,7 @@ import { MailNotFoundError } from '../errors/mail-not-found-error';
 import { MailUnsupportedError } from '../errors/mail-unsupported-error';
 import type { AttachmentContent } from '../providers/attachment-content';
 import type { BatchOutcome } from '../providers/batch-outcome';
+import { MailReport } from '../providers/mail-report';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { InlinePart } from '../providers/inline-part';
@@ -283,6 +284,45 @@ describe('ImapMailProvider', (): void => {
     expect(
       moved.map((id: MailMessageId | undefined): string => (id === undefined ? '' : imapMessageAddress(id).path)),
     ).toEqual(['Projects', 'Projects']);
+  });
+
+  it('marks a message reported as phishing for the server’s filter, then moves it to Junk', async (): Promise<void> => {
+    session.addMailbox('Spam', '\\Junk');
+    session.deliver('INBOX', original, ['$NotJunk']);
+    const messages: ReadonlyArray<MailMessageSummary> = await inboxMessages();
+
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.reportMany(
+      messages,
+      MailReport.Phishing,
+      imapFolderId('Spam'),
+    );
+
+    expect(outcomes.every((outcome: BatchOutcome): boolean => outcome.newId !== undefined)).toBe(true);
+    const [uid] = session.uidsIn('Spam');
+    expect([...(session.flagsOf('Spam', uid ?? 0) ?? [])].sort()).toEqual(['$Junk', '$Phishing']);
+  });
+
+  it('takes the junk marks off a message that isn’t junk', async (): Promise<void> => {
+    session.addMailbox('Spam', '\\Junk');
+    session.deliver('INBOX', original);
+    await provider.reportMany(await inboxMessages(), MailReport.Phishing, imapFolderId('Spam'));
+    const [id] = session.uidsIn('Spam');
+    const spam: MailFolder | undefined = (await provider.listFolders()).find(
+      (folder: MailFolder): boolean => folder.id === imapFolderId('Spam'),
+    );
+    if (spam === undefined) {
+      throw new Error('No Spam.');
+    }
+
+    await provider.reportMany(
+      (await provider.syncFolder(spam, undefined)).changed,
+      MailReport.NotJunk,
+      imapFolderId('INBOX'),
+    );
+
+    expect(id).toBeDefined();
+    const [uid] = session.uidsIn('INBOX');
+    expect([...(session.flagsOf('INBOX', uid ?? 0) ?? [])]).toEqual(['$NotJunk']);
   });
 
   it('makes an Archive folder the first time one is needed', async (): Promise<void> => {

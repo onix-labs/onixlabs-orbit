@@ -861,6 +861,33 @@ export class MailPage implements OnInit {
     }
   }
 
+  /** Mail that came to the user, not what they wrote or already threw out. */
+  protected canReportPhishing(): boolean {
+    const role: MailFolderRole | undefined = this.store.selectedFolder()?.role;
+    return (
+      role !== MailFolderRole.Junk &&
+      role !== MailFolderRole.Sent &&
+      role !== MailFolderRole.Drafts &&
+      role !== MailFolderRole.Trash
+    );
+  }
+
+  /** Reports the open message as phishing, after asking, since the service is sent the message. */
+  protected async reportPhishing(message: MailMessage): Promise<void> {
+    const provider: AccountProvider | undefined = this.store
+      .accounts()
+      .find((account: ConnectedAccount): boolean => account.id === message.accountId)?.provider;
+    const isSure: boolean = await this.confirm.ask({
+      heading: 'Report this message as phishing?',
+      message: phishingNote(provider),
+      confirmLabel: 'Report',
+      destructive: true,
+    });
+    if (isSure) {
+      await this.store.reportPhishing();
+    }
+  }
+
   /**
    * Opens an attachment in its default app; one that could run programs, or isn't what its name
    * says, only after asking.
@@ -1068,5 +1095,17 @@ export class MailPage implements OnInit {
         this.showShortcuts();
         return;
     }
+  }
+}
+
+// What reporting does at each service, so nobody thinks more was reported than was.
+function phishingNote(provider: AccountProvider | undefined): string {
+  switch (provider) {
+    case AccountProvider.Microsoft:
+      return 'Orbit moves it to Junk and reports it to Microsoft as phishing.';
+    case AccountProvider.Google:
+      return 'Orbit moves it to Spam, which Gmail learns from. Gmail takes phishing reports only on its own website.';
+    default:
+      return 'Orbit moves it to Junk and marks it as phishing for your mail server’s filter, where it has one.';
   }
 }

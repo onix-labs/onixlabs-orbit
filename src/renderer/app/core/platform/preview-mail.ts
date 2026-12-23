@@ -691,6 +691,7 @@ export class PreviewMail implements MailApi {
       case BulkAction.Delete:
         return this.mailbox.folderFor(MailFolderRole.Trash);
       case BulkAction.Junk:
+      case BulkAction.ReportPhishing:
         return this.mailbox.folderFor(MailFolderRole.Junk);
       case BulkAction.NotJunk:
         return this.mailbox.folderFor(MailFolderRole.Inbox);

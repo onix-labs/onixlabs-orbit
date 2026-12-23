@@ -25,6 +25,7 @@ import { MailThrottledError } from '../errors/mail-throttled-error';
 import type { FetchedMessage } from '../providers/fetched-message';
 import type { FolderSyncPage } from '../providers/folder-sync-page';
 import type { BatchOutcome } from '../providers/batch-outcome';
+import { MailReport } from '../providers/mail-report';
 import type { InlinePart } from '../providers/inline-part';
 import type { OlderPage } from '../providers/older-page';
 import type { SearchHits } from '../providers/search-hits';
@@ -433,6 +434,39 @@ describe('GraphMailProvider', (): void => {
     const asked: URL = new URL(http.sent[0]?.url ?? '');
     expect(asked.searchParams.get('$search')).toBe('"\\"budget\\""');
     expect(hits.messages.map((summary: MailMessageSummary): string => summary.id)).toEqual(['AAMk-1']);
+  });
+
+  it('reports phishing to Microsoft, and still moves a message it takes no report of', async (): Promise<void> => {
+    http.reply({
+      method: HttpMethod.Post,
+      url: /\/\$batch$/,
+      body: {
+        responses: [
+          { id: '0', status: 200, body: { id: 'reported-0' } },
+          { id: '1', status: 400, body: {} },
+        ],
+      },
+    });
+    http.reply({
+      method: HttpMethod.Post,
+      url: /\/\$batch$/,
+      body: { responses: [{ id: '0', status: 201, body: { id: 'moved-1' } }] },
+    });
+
+    const outcomes: ReadonlyArray<BatchOutcome> = await provider.reportMany(
+      ['AAMk-0', 'AAMk-1'].map((id: string): MailMessageSummary => ({ ...summaryOf(message), id: asMessageId(id) })),
+      MailReport.Phishing,
+      asFolderId('junk-id'),
+    );
+
+    expect(outcomes.map((outcome: BatchOutcome): string | undefined => outcome.newId)).toEqual([
+      'reported-0',
+      'moved-1',
+    ]);
+    const [reported, moved]: ReadonlyArray<HttpRequest> = http.sentTo(/\$batch$/);
+    expect(reported?.body).toContain('/reportMessage');
+    expect(reported?.body).toContain('{"IsMessageMoveRequested":true,"ReportAction":"phish"}');
+    expect(moved?.body).toContain('"destinationId":"junk-id"');
   });
 
   it('moves fifty messages in batches of twenty, noting the ones Graph refused', async (): Promise<void> => {

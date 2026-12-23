@@ -547,6 +547,8 @@
             (unsubscribe)="unsubscribe(message)"
             [canBlockSender]="canBlockSender(message)"
             (blockSender)="blockSender(message)"
+            [canReportPhishing]="canReportPhishing()"
+            (reportPhishing)="reportPhishing(message)"
             (snooze)="snooze()"
             (togglePin)="store.togglePinned(message)"
             [isPinned]="store.isPinned(message)"

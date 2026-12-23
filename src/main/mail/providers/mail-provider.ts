@@ -18,6 +18,7 @@ import { inlinePictureLimits } from './inline-picture-limits';
 import type { FetchedMessage } from './fetched-message';
 import type { FolderSyncPage } from './folder-sync-page';
 import type { BatchOutcome } from './batch-outcome';
+import type { MailReport } from './mail-report';
 import type { MessageChange } from './message-change';
 import type { OlderPage } from './older-page';
 import type { SearchHits } from './search-hits';
@@ -262,6 +263,24 @@ export abstract class MailProvider {
     return this.eachOf(messages, async (message: MailMessageSummary): Promise<MailMessageId> =>
       this.move(message, destination, source),
     );
+  }
+
+  /**
+   * Moves messages in or out of Junk and tells the service why, so its own filter learns. By
+   * default the move alone says it, as Gmail's Spam does.
+   * @param messages The messages.
+   * @param _report What the user says they are.
+   * @param destination The folder they go to.
+   * @param source The folder they are listed in, where messages can be in several.
+   * @returns Returns what happened to each.
+   */
+  public async reportMany(
+    messages: ReadonlyArray<MailMessageSummary>,
+    _report: MailReport,
+    destination: MailFolderId,
+    source?: MailFolderId,
+  ): Promise<ReadonlyArray<BatchOutcome>> {
+    return this.moveMany(messages, destination, source);
   }
 
   /** Archives many messages; providers that can batch override this. */

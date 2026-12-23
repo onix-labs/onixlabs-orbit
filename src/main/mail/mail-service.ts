@@ -120,6 +120,7 @@ import type { MessageDetailLoader } from './message-detail-loader';
 import type { AttachmentContent } from './providers/attachment-content';
 import { MailFolderModel } from './providers/mail-folder-model';
 import type { MailProvider } from './providers/mail-provider';
+import { MailReport } from './providers/mail-report';
 import type { MailProviderRegistry } from './providers/mail-provider-registry';
 import type { MailSynchronizer } from './sync/mail-synchronizer';
 
@@ -139,6 +140,13 @@ const maximumFolderDepth: number = 64;
 const folderActionBatch: number = 1000;
 /** The most messages kept for one account; beyond it, the oldest are let go. */
 const maximumKeptMessages: number = 20_000;
+
+/** What a move in or out of Junk tells the account's service. */
+const reports: ReadonlyMap<BulkAction, MailReport> = new Map<BulkAction, MailReport>([
+  [BulkAction.Junk, MailReport.Junk],
+  [BulkAction.NotJunk, MailReport.NotJunk],
+  [BulkAction.ReportPhishing, MailReport.Phishing],
+]);
 
 /**
  * Everything windows and agents can do with mail. Reads come from the local cache (fast and
@@ -1086,6 +1094,7 @@ export class MailService {
       case BulkAction.Move:
       case BulkAction.Junk:
       case BulkAction.NotJunk:
+      case BulkAction.ReportPhishing:
         return this.destinationOf(account, request);
       default:
         return undefined;
@@ -1765,9 +1774,10 @@ export class MailService {
         return this.deleteAll(account, provider, messages, request.fromFolderId);
       case BulkAction.Move:
       case BulkAction.Junk:
-      case BulkAction.NotJunk: {
+      case BulkAction.NotJunk:
+      case BulkAction.ReportPhishing: {
         const destination: MailFolder = await this.destinationOf(account, request);
-        return this.moveAll(provider, messages, destination, request.fromFolderId);
+        return this.moveAll(provider, messages, destination, request.fromFolderId, reports.get(request.action));
       }
     }
   }
@@ -1776,7 +1786,7 @@ export class MailService {
     if (request.action === BulkAction.Move && request.folderId !== undefined) {
       return this.folderOf({ accountId: account.id, folderId: request.folderId });
     }
-    const role: MailFolderRole = request.action === BulkAction.Junk ? MailFolderRole.Junk : MailFolderRole.Inbox;
+    const role: MailFolderRole = request.action === BulkAction.NotJunk ? MailFolderRole.Inbox : MailFolderRole.Junk;
     const folder: MailFolder | undefined = await this.cache.folderByRole(account.id, role);
     if (folder === undefined) {
       throw new MailNotFoundError('The account has no such folder.');
@@ -1790,11 +1800,15 @@ export class MailService {
     messages: ReadonlyArray<MailMessageSummary>,
     destination: MailFolder,
     source: MailFolderId | undefined,
+    report?: MailReport,
   ): Promise<BulkMailResult> {
     const moving: ReadonlyArray<MailMessageSummary> = messages.filter(
       (message: MailMessageSummary): boolean => (source ?? message.folderId) !== destination.id,
     );
-    const outcomes: ReadonlyArray<BatchOutcome> = await provider.moveMany(moving, destination.id, source);
+    const outcomes: ReadonlyArray<BatchOutcome> =
+      report === undefined
+        ? await provider.moveMany(moving, destination.id, source)
+        : await provider.reportMany(moving, report, destination.id, source);
     const isLabelled: boolean = provider.folderModel === MailFolderModel.Labels;
     const moved: Array<MovedMessage> = [];
     for (const done of succeeded(outcomes)) {

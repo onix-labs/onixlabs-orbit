@@ -86,6 +86,7 @@ const bulkVerbs: ReadonlyMap<BulkAction, string> = new Map<BulkAction, string>([
   [BulkAction.Unflag, 'Took the flag off'],
   [BulkAction.Junk, 'Moved to Junk'],
   [BulkAction.NotJunk, 'Moved to the inbox'],
+  [BulkAction.ReportPhishing, 'Reported and moved to Junk'],
 ]);
 
 /** Where pinned rows are kept between launches. */
@@ -835,6 +836,19 @@ export class MailStore implements OnDestroy, ComposeOutbox {
   /** Moves the selection, or else the open message, to Junk. */
   public async junk(): Promise<void> {
     await this.moveByRole(BulkAction.Junk, 'Moved to Junk');
+  }
+
+  /** Moves the open message to Junk, reporting it to the account's service as phishing. */
+  public async reportPhishing(): Promise<void> {
+    const message: MailMessage | undefined = this.openMessage();
+    if (message !== undefined) {
+      await this.leave(
+        message,
+        async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.ReportPhishing),
+        'Reported and moved to Junk',
+        'Orbit could not report that message, so it stays here. Check your connection, then try again.',
+      );
+    }
   }
 
   /** Moves the selection, or else the open message, out of Junk to the inbox. */
