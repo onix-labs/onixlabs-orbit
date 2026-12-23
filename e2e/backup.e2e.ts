@@ -7,6 +7,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function openBackupSettings(window: Page): Promise<void> {
@@ -66,6 +67,7 @@ test('keeps notes as plain files in a chosen folder, following changes, renames 
     await orbit.window.getByTestId('choose-notes-mirror').click();
     await expect(orbit.window.getByTestId('notes-mirror-folder')).toContainText('Orbit Notes');
     expect(await readFile(join(copy, 'Shopping.md'), 'utf8')).toContain('Milk');
+    await closeSettings(orbit.window);
 
     await orbit.window.getByTestId('part-notes').click();
     await orbit.window.getByTestId('note-Shopping').click();
@@ -87,6 +89,7 @@ test('restores a backup from Settings, and the restore can be undone', async ():
   const first: OrbitApp = await OrbitApp.launch();
   await writeNote(first.window, '# Kept\n\nFrom before.');
   await backUpNow(first.window);
+  await closeSettings(first.window);
   await writeNote(first.window, '# Added later\n\nAfter the backup.');
   await openBackupSettings(first.window);
   const closed: Promise<unknown> = first.application.waitForEvent('close');

@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const day: number = 86_400_000;
@@ -95,6 +96,7 @@ test('asks the account for older events beyond what is kept, and opens one on it
     await connect.getByTestId('calendar-server-allow-unencrypted').getByRole('switch').dispatchEvent('click');
     await connect.getByTestId('calendar-server-connect').dispatchEvent('click');
     await expect(connect).toBeHidden({ timeout: 15_000 });
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar-list')).toContainText('Family', { timeout: 15_000 });
 

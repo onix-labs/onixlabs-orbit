@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { fillNoteBody } from './note-body';
 import { OrbitApp } from './orbit-app';
+import { closeSettings } from './settings-window';
 import { TestSite } from './test-site';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
@@ -96,6 +97,7 @@ for (const scheme of ['light', 'dark']) {
       await shot('settings-accounts-icloud-dialog-error');
       await orbit.window.keyboard.press('Escape');
       await expect(orbit.window.getByTestId('icloud-dialog')).toBeHidden();
+      await closeSettings(orbit.window);
 
       await chooseFromSidebarMenu(orbit.window, 'menu-add-app');
       const dialog: Locator = orbit.window.getByRole('dialog', { name: 'Add an app' });

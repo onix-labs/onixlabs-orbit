@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const email: string = 'ada@icloud.example';
@@ -38,6 +39,8 @@ test('connects iCloud with an app-specific password and shows its calendars', as
     await expect(orbit.window.getByTestId('account-icloud')).toContainText(email);
     await expect(orbit.window.getByTestId('account-icloud')).toContainText('Ada Lovelace');
 
+    await closeSettings(orbit.window);
+
     // The calendar picks the new account up without a restart.
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar-list')).toContainText('Family', { timeout: 15_000 });
@@ -50,6 +53,7 @@ test('connects iCloud with an app-specific password and shows its calendars', as
     await orbit.window.getByTestId('remove-icloud').click();
     await orbit.window.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(orbit.window.getByTestId('account-icloud')).toHaveCount(0);
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar-list')).not.toContainText('Family');
   } finally {

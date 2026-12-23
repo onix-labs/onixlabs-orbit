@@ -7,6 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { BrowserSite } from './browser-site';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 async function openBrowserSettings(window: Page): Promise<void> {
@@ -53,6 +54,7 @@ test('chooses the reminder new to-dos get on the To-dos tab', async (): Promise<
     await orbit.window.getByRole('tab', { name: 'To-dos' }).click();
     await orbit.window.getByTestId('timed-reminder').getByText('10 minutes before').click();
     await expect(orbit.window.getByTestId('segment-ten-minutes-before')).toBeChecked();
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-todos').click();
     await orbit.window.getByTestId('list-To-dos').click();
     const quickAdd: Locator = orbit.window.getByTestId('quick-add').locator('input');
@@ -92,6 +94,7 @@ test('opens new windows, and new tabs when chosen, on the home page chosen in Se
 
     // New tabs show Orbit's new tab page until the home page is chosen for them.
     await orbit.window.getByTestId('new-tab-shows').locator('select').selectOption('home-page');
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
     await orbit.window.getByTestId('new-tab').click();
     await expect(ui.tabs).toHaveCount(2);
@@ -130,6 +133,7 @@ test('searches with the engine chosen in Settings, kept across a restart', async
     await first.window.getByTestId('search-suggestions').click();
     await expect(first.window.getByTestId('search-suggestions').getByRole('switch')).not.toBeChecked();
 
+    await closeSettings(first.window);
     await first.window.getByTestId('part-browser').click();
     const ui: OrbitUi = new OrbitUi(first);
     await ui.go('comet tails');
@@ -145,6 +149,7 @@ test('searches with the engine chosen in Settings, kept across a restart', async
       );
       await expect(second.window.getByTestId('search-suggestions').getByRole('switch')).not.toBeChecked();
       await second.window.getByTestId('search-engine').locator('select').selectOption('bing');
+      await closeSettings(second.window);
       await second.window.getByTestId('part-browser').click();
       await new OrbitUi(second).go('orbit');
       await expect
@@ -170,6 +175,7 @@ test('gives a site the identity chosen in Site compatibility, and lists the buil
     await orbit.window.getByTestId('add-user-agent-rule').click();
     await expect(orbit.window.getByTestId('user-agent-rule-127.0.0.1')).toBeVisible();
 
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
     await ui.go(site.url('/ua'));
     const page: Page = await ui.webPage('/ua');
@@ -214,6 +220,7 @@ test('imports Neo’s bookmarks and history once, and docks the apps Neo had', a
     await expect(orbit.window.getByTestId('neo-import-result')).toContainText('so left out: 2 bookmarks, 1 visit');
     await expect(orbit.window.getByTestId('neo-dock-Neo chat')).toBeVisible();
     await orbit.window.getByTestId('dock-neo-apps').click();
+    await closeSettings(orbit.window);
     await expect(orbit.window.getByTestId('dock-app-Neo chat')).toBeVisible();
 
     await orbit.window.getByTestId('part-browser').click();

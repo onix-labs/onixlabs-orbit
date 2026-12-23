@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const email: string = 'ada@nextcloud.example';
@@ -43,6 +44,8 @@ test('connects another CalDAV calendar account, not iCloud, and shows its calend
     await expect(orbit.window.getByTestId('account-caldav')).toContainText(email);
     await expect(orbit.window.getByTestId('account-caldav')).toContainText('Calendar server');
 
+    await closeSettings(orbit.window);
+
     // The calendar picks the new account up without a restart.
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar-list')).toContainText('Family', { timeout: 15_000 });
@@ -56,6 +59,7 @@ test('connects another CalDAV calendar account, not iCloud, and shows its calend
     await orbit.window.getByTestId('remove-caldav').click();
     await orbit.window.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(orbit.window.getByTestId('account-caldav')).toHaveCount(0);
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-calendar').click();
     await expect(orbit.window.getByTestId('calendar-list')).not.toContainText('Family');
   } finally {

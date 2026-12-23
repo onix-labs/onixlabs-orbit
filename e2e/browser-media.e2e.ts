@@ -7,6 +7,7 @@ import type { BrowserWindow, Rectangle, View, WebContents, WebContentsView, WebF
 import { BrowserSite } from './browser-site';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 /** Where the page whose address contains `part` is drawn, and the size of its window's content. */
@@ -102,6 +103,7 @@ test('opens a PDF in its tab, or downloads it when chosen in Settings', async ()
     await chooseFromSidebarMenu(orbit.window, 'part-settings');
     await orbit.window.getByRole('tab', { name: 'Downloads' }).click();
     await orbit.window.getByTestId('pdf-handling').locator('select').selectOption('download');
+    await closeSettings(orbit.window);
     await orbit.window.getByTestId('part-browser').click();
     await ui.go(site.url('/doc.pdf?again'));
     await expect

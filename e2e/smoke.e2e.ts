@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 const assistantPages: ReadonlyArray<string> = [
@@ -36,6 +37,7 @@ test('visits every part and page without an error', async (): Promise<void> => {
       await expect(window.getByRole('tab', { name: tab })).toHaveAttribute('aria-selected', 'true');
     }
 
+    await closeSettings(window);
     await window.getByTestId('part-browser').click();
     await chooseFromSidebarMenu(window, 'menu-downloads');
     await expect(window).toHaveURL(/\/downloads$/);

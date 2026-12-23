@@ -4,6 +4,7 @@ import { chooseMenuItem } from './choose-menu-item';
 import { FakeCalDavServer } from './fake-caldav-server';
 import { OrbitApp } from './orbit-app';
 import { OrbitUi } from './orbit-ui';
+import { closeSettings } from './settings-window';
 import { chooseFromSidebarMenu } from './sidebar-menu';
 
 // Changing events in place: dragging them in every view (past midnight and across a change of the
@@ -331,6 +332,7 @@ test('undoing a move puts the event back in the iCloud account too', async (): P
     await dialog.getByLabel('App-specific password').fill(password);
     await dialog.getByTestId('icloud-connect').click();
     await expect(dialog).toBeHidden();
+    await closeSettings(orbit.window);
 
     await openCalendar(orbit);
     // The dinner is tomorrow from 12:00 to 13:00 UTC: next week's, when today is Sunday.
