@@ -50,6 +50,7 @@ describe('TabStrip', (): void => {
   function dragEvent(type: string, data: Record<string, string>, dropEffect: string = 'move'): Event {
     const event: Event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', {
+      configurable: true,
       value: {
         types: Object.keys(data),
         getData: (kind: string): string => data[kind] ?? '',
