@@ -34,6 +34,7 @@ export interface NewLogin {
 export class LoginStore {
   public constructor(
     private readonly database: Database,
+    private readonly profileId: string,
     private readonly secrets: SecretStore,
     private readonly now: () => number = Date.now,
   ) {}
@@ -42,8 +43,8 @@ export class LoginStore {
   public async list(): Promise<ReadonlyArray<SavedLogin>> {
     return loginsOf(
       await this.database.query(
-        'SELECT id, origin, username, last_used_at FROM browser_logins ORDER BY origin, username',
-        [],
+        'SELECT id, origin, username, last_used_at FROM browser_logins WHERE profile_id = ? ORDER BY origin, username',
+        [this.profileId],
       ),
     );
   }
@@ -52,22 +53,26 @@ export class LoginStore {
   public async forOrigin(origin: string): Promise<ReadonlyArray<SavedLogin>> {
     return loginsOf(
       await this.database.query(
-        'SELECT id, origin, username, last_used_at FROM browser_logins WHERE origin = ? ' +
+        'SELECT id, origin, username, last_used_at FROM browser_logins WHERE profile_id = ? AND origin = ? ' +
           'ORDER BY last_used_at IS NULL, last_used_at DESC, username',
-        [origin],
+        [this.profileId, origin],
       ),
     );
   }
 
   public async find(id: string): Promise<SavedLogin | undefined> {
     return loginsOf(
-      await this.database.query('SELECT id, origin, username, last_used_at FROM browser_logins WHERE id = ?', [id]),
+      await this.database.query(
+        'SELECT id, origin, username, last_used_at FROM browser_logins WHERE profile_id = ? AND id = ?',
+        [this.profileId, id],
+      ),
     )[0];
   }
 
   /** A saved sign-in's password, decrypted. */
   public async password(id: string): Promise<string | undefined> {
-    return this.secrets.read(secretName(id));
+    // Another profile's sign-in is as unknown here as one that was never saved.
+    return (await this.find(id)) === undefined ? undefined : this.secrets.read(secretName(id));
   }
 
   /**
@@ -90,8 +95,8 @@ export class LoginStore {
     await this.secrets.save(secretName(id), login.password);
     await this.database.transaction([
       {
-        sql: 'INSERT INTO browser_logins (id, origin, username, created_at) VALUES (?, ?, ?, ?)',
-        parameters: [id, login.origin, login.username, this.now()],
+        sql: 'INSERT INTO browser_logins (profile_id, id, origin, username, created_at) VALUES (?, ?, ?, ?, ?)',
+        parameters: [this.profileId, id, login.origin, login.username, this.now()],
       },
     ]);
     return LoginSaveOutcome.Saved;
@@ -99,36 +104,65 @@ export class LoginStore {
 
   /** Changes a saved sign-in's username, and its password when one is given. */
   public async change(id: string, username: string, password: string | undefined): Promise<void> {
+    if ((await this.find(id)) === undefined) {
+      return;
+    }
     if (password !== undefined) {
       await this.secrets.save(secretName(id), password);
     }
     await this.database.transaction([
-      { sql: 'UPDATE OR IGNORE browser_logins SET username = ? WHERE id = ?', parameters: [username, id] },
+      {
+        sql: 'UPDATE OR IGNORE browser_logins SET username = ? WHERE profile_id = ? AND id = ?',
+        parameters: [username, this.profileId, id],
+      },
+    ]);
+  }
+
+  /** Removes every sign-in and its password, with the profile they belong to. */
+  public async clear(): Promise<void> {
+    for (const login of await this.list()) {
+      await this.remove(login.id);
+    }
+    await this.database.transaction([
+      { sql: 'DELETE FROM browser_login_never_sites WHERE profile_id = ?', parameters: [this.profileId] },
     ]);
   }
 
   public async markUsed(id: string): Promise<void> {
     await this.database.transaction([
-      { sql: 'UPDATE browser_logins SET last_used_at = ? WHERE id = ?', parameters: [this.now(), id] },
+      {
+        sql: 'UPDATE browser_logins SET last_used_at = ? WHERE profile_id = ? AND id = ?',
+        parameters: [this.now(), this.profileId, id],
+      },
     ]);
   }
 
   public async remove(id: string): Promise<void> {
-    await this.database.transaction([{ sql: 'DELETE FROM browser_logins WHERE id = ?', parameters: [id] }]);
+    if ((await this.find(id)) === undefined) {
+      return;
+    }
+    await this.database.transaction([
+      { sql: 'DELETE FROM browser_logins WHERE profile_id = ? AND id = ?', parameters: [this.profileId, id] },
+    ]);
     await this.secrets.delete(secretName(id));
   }
 
   /** Whether the user said never to save a sign-in for a site. */
   public async isNeverSaved(origin: string): Promise<boolean> {
     return (
-      (await this.database.query('SELECT origin FROM browser_login_never_sites WHERE origin = ?', [origin])).length > 0
+      (
+        await this.database.query('SELECT origin FROM browser_login_never_sites WHERE profile_id = ? AND origin = ?', [
+          this.profileId,
+          origin,
+        ])
+      ).length > 0
     );
   }
 
   public async neverSave(origin: string): Promise<void> {
     const statement: SqliteStatement = {
-      sql: 'INSERT INTO browser_login_never_sites (origin) VALUES (?) ON CONFLICT (origin) DO NOTHING',
-      parameters: [origin],
+      sql: 'INSERT INTO browser_login_never_sites (profile_id, origin) VALUES (?, ?) ON CONFLICT (profile_id, origin) DO NOTHING',
+      parameters: [this.profileId, origin],
     };
     await this.database.transaction([statement]);
   }

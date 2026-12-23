@@ -1,10 +1,12 @@
 import type { BrowserState } from '@shared/browser/browser-state';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
 import type { TabState } from '@shared/browser/tab-state';
 import type { MenuEntry } from '@shared/popups/menu-entry';
 
 import { BrowserMenuCommand } from './browser-menu-command';
 import { formatShortcut } from './format-shortcut';
 import { MenuEntries } from './menu-entries';
+import { profileMenuItem } from './profile-menu-item';
 
 /**
  * The browser's menu: windows, Orbit's own pages, zoom, finding, printing and translating (through
@@ -13,13 +15,18 @@ import { MenuEntries } from './menu-entries';
  * place, lock tabs, lock layout).
  * @param state The window's tabs.
  * @param platform The platform, for the shortcuts.
+ * @param otherProfiles The profiles besides the window's own, each offered a new window.
  * @returns Returns the menu's lines.
  */
-export function buildBrowserMenu(state: BrowserState, platform: string): ReadonlyArray<MenuEntry> {
+export function buildBrowserMenu(
+  state: BrowserState,
+  platform: string,
+  otherProfiles: ReadonlyArray<BrowserProfile> = [],
+): ReadonlyArray<MenuEntry> {
   const active: TabState | undefined = state.tabs.find((tab: TabState): boolean => tab.id === state.activeTabId);
   const isWebPage: boolean = active !== undefined && active.internalPage === undefined && active.error === undefined;
   const zoom: number = Math.round((active?.zoomFactor ?? 1) * 100);
-  return new MenuEntries()
+  const entries: MenuEntries = new MenuEntries()
     .item(BrowserMenuCommand.NewTab, 'New Tab', { icon: 'plus', shortcut: formatShortcut('CmdOrCtrl+T', platform) })
     .item(BrowserMenuCommand.NewWindow, 'New Window', {
       icon: 'app-window',
@@ -29,6 +36,11 @@ export function buildBrowserMenu(state: BrowserState, platform: string): Readonl
       icon: 'spy',
       shortcut: formatShortcut('CmdOrCtrl+Shift+N', platform),
     })
+    .separator();
+  for (const profile of otherProfiles) {
+    entries.item(profileMenuItem(profile.id), `New Window in ${profile.name}`, { icon: 'user-circle' });
+  }
+  return entries
     .separator()
     .item(BrowserMenuCommand.History, 'History', { icon: 'history', shortcut: formatShortcut('CmdOrCtrl+Y', platform) })
     .item(BrowserMenuCommand.Bookmarks, 'Bookmarks', {

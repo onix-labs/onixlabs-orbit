@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { describe, expect, it } from 'vitest';
 
 import { AppLogger } from '../../logging/app-logger';
@@ -12,12 +13,12 @@ describe('StoredZoomLevels', (): void => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     const logger: AppLogger = new AppLogger([], LogLevel.Error);
-    const zoom: StoredZoomLevels = new StoredZoomLevels(database, logger);
+    const zoom: StoredZoomLevels = new StoredZoomLevels(database, defaultProfileId, logger);
     zoom.set('a.example', 1.25);
     zoom.set('b.example', 1.5);
     zoom.set('b.example', 1);
     await Promise.resolve();
-    const reloaded: StoredZoomLevels = new StoredZoomLevels(database, logger);
+    const reloaded: StoredZoomLevels = new StoredZoomLevels(database, defaultProfileId, logger);
     await reloaded.load();
     expect(reloaded.factorFor('a.example')).toBe(1.25);
     expect(reloaded.factorFor('b.example')).toBeUndefined();

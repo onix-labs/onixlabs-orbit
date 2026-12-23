@@ -65,6 +65,20 @@ export class SessionRecorder {
     return window;
   }
 
+  /** Forgets every window of a profile, open or closed, as the profile is deleted. */
+  public forgetProfile(profileId: string): void {
+    for (const [id, window] of this.windows) {
+      if (window.profileId === profileId) {
+        this.windows.delete(id);
+      }
+    }
+    const kept: ReadonlyArray<SavedWindow> = this.closedWindows.filter(
+      (window: SavedWindow): boolean => window.profileId !== profileId,
+    );
+    this.closedWindows.splice(0, this.closedWindows.length, ...kept);
+    this.schedule();
+  }
+
   /** Starts from the windows closed before the last restart. */
   public restoreClosedWindows(windows: ReadonlyArray<SavedWindow>): void {
     this.closedWindows.splice(0, this.closedWindows.length, ...windows.slice(-closedWindowsKept));

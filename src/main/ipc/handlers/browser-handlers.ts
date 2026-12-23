@@ -78,18 +78,14 @@ import { removeUserAgentRuleContract } from '@shared/ipc/contracts/remove-user-a
 import { setUserAgentRuleContract } from '@shared/ipc/contracts/set-user-agent-rule-contract';
 import type { Suggestion } from '@shared/popups/suggestion';
 
-import type { BookmarkStore } from '../../browser/bookmarks/bookmark-store';
 import type { BrowserWindows } from '../../browser/browser-windows';
-import type { HistoryStore } from '../../browser/history/history-store';
 import { defaultUserAgentOverrides } from '../../browser/identity/default-user-agent-overrides';
 import { listUserAgentRules } from '@shared/browser/list-user-agent-rules';
+import type { ProfileBrowsing } from '../../browser/profiles/profile-browsing';
 import type { UserAgentRuleStore } from '../../browser/identity/user-agent-rule-store';
 import type { BrowserLayoutStore } from '../../browser/layout/browser-layout-store';
-import type { NeoImporter } from '../../browser/neo-import/neo-importer';
-import type { SitePermissionStore } from '../../browser/permissions/site-permission-store';
 import type { SearchSettingsStore } from '../../browser/search/search-settings-store';
 import type { BrowserPreferencesStore } from '../../browser/preferences/browser-preferences-store';
-import type { BlockingExceptionStore } from '../../browser/blocking/blocking-exception-store';
 import type { BlockingExceptionRequest } from '@shared/browser/blocking-exception-request';
 import { listBlockingExceptionsContract } from '@shared/ipc/contracts/list-blocking-exceptions-contract';
 import { removeBlockingExceptionContract } from '@shared/ipc/contracts/remove-blocking-exception-contract';
@@ -105,21 +101,16 @@ import type { IpcInvocation } from '../ipc-invocation';
 import type { IpcRegistry } from '../ipc-registry';
 
 /**
- * Answers the browser requests: tab requests for the window that sent them, and the history,
- * bookmarks and site permissions every window shares.
+ * Answers the browser requests: tab requests for the window that sent them; history, bookmarks and
+ * site permissions for that window's profile; and the choices every window shares.
  */
 export class BrowserHandlers {
   public constructor(
     private readonly windows: BrowserWindows,
-    private readonly history: HistoryStore,
-    private readonly bookmarks: BookmarkStore,
-    private readonly permissions: SitePermissionStore,
     private readonly search: SearchSettingsStore,
     private readonly userAgentRules: UserAgentRuleStore,
     private readonly layout: BrowserLayoutStore,
-    private readonly neo: NeoImporter,
     private readonly preferences: BrowserPreferencesStore,
-    private readonly blockingExceptions: BlockingExceptionStore,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -138,6 +129,10 @@ export class BrowserHandlers {
 
   private window(sender: IpcInvocation): BrowserWindowController {
     return this.windows.forSender(sender.senderId);
+  }
+
+  private profile(sender: IpcInvocation): ProfileBrowsing {
+    return this.windows.browsingOf(sender.senderId);
   }
 
   private registerTabs(registry: IpcRegistry): void {
@@ -199,10 +194,13 @@ export class BrowserHandlers {
       this.window(sender).tabs.stopFinding(request.tabId);
       return Promise.resolve(undefined);
     });
-    registry.handle(openWindowContract, async (request: OpenWindowRequest): Promise<undefined> => {
-      this.windows.openWindow(request.isPrivate);
-      return Promise.resolve(undefined);
-    });
+    registry.handle(
+      openWindowContract,
+      async (request: OpenWindowRequest, sender: IpcInvocation): Promise<undefined> => {
+        this.windows.openWindow(request.isPrivate, this.windows.profileOf(sender.senderId));
+        return Promise.resolve(undefined);
+      },
+    );
     registry.handle(setWindowLockContract, async (lock: WindowLock, sender: IpcInvocation): Promise<BrowserState> =>
       Promise.resolve(this.window(sender).setLock(lock)),
     );
@@ -277,14 +275,16 @@ export class BrowserHandlers {
     registry.handle(updateSearchSettingsContract, async (settings: SearchSettings): Promise<SearchSettings> =>
       this.search.update(settings),
     );
-    registry.handle(listBlockingExceptionsContract, async (): Promise<ReadonlyArray<string>> =>
-      Promise.resolve(this.blockingExceptions.sites),
+    registry.handle(
+      listBlockingExceptionsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<string>> =>
+        Promise.resolve(this.profile(sender).blockingExceptions.sites),
     );
     registry.handle(
       removeBlockingExceptionContract,
-      async (request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> => {
-        await this.blockingExceptions.remove(request.host);
-        return this.blockingExceptions.sites;
+      async (request: BlockingExceptionRequest, sender: IpcInvocation): Promise<ReadonlyArray<string>> => {
+        await this.profile(sender).blockingExceptions.remove(request.host);
+        return this.profile(sender).blockingExceptions.sites;
       },
     );
     registry.handle(getBrowserPreferencesContract, async (): Promise<BrowserPreferences> =>
@@ -319,59 +319,84 @@ export class BrowserHandlers {
   }
 
   private registerHistory(registry: IpcRegistry): void {
-    registry.handle(searchHistoryContract, async (query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>> =>
-      this.history.search(query),
+    registry.handle(
+      searchHistoryContract,
+      async (query: HistoryQuery, sender: IpcInvocation): Promise<ReadonlyArray<HistoryEntry>> =>
+        this.profile(sender).history.search(query),
     );
-    registry.handle(removeHistoryEntryContract, async (request: HistoryEntryRequest): Promise<undefined> => {
-      await this.history.remove(request.id);
-      return undefined;
-    });
-    registry.handle(clearHistoryContract, async (): Promise<undefined> => {
-      await this.history.clear();
+    registry.handle(
+      removeHistoryEntryContract,
+      async (request: HistoryEntryRequest, sender: IpcInvocation): Promise<undefined> => {
+        await this.profile(sender).history.remove(request.id);
+        return undefined;
+      },
+    );
+    registry.handle(clearHistoryContract, async (_request: undefined, sender: IpcInvocation): Promise<undefined> => {
+      await this.profile(sender).history.clear();
       return undefined;
     });
   }
 
   private registerBookmarks(registry: IpcRegistry): void {
-    registry.handle(getBookmarksContract, async (): Promise<Bookmarks> => Promise.resolve(this.bookmarks.bookmarks));
-    registry.handle(addBookmarkContract, async (request: NewBookmarkRequest): Promise<Bookmarks> =>
-      this.bookmarks.add(request),
+    registry.handle(getBookmarksContract, async (_request: undefined, sender: IpcInvocation): Promise<Bookmarks> =>
+      Promise.resolve(this.profile(sender).bookmarks.bookmarks),
     );
-    registry.handle(addBookmarkFolderContract, async (request: NewBookmarkFolderRequest): Promise<Bookmarks> =>
-      this.bookmarks.addFolder(request),
+    registry.handle(
+      addBookmarkContract,
+      async (request: NewBookmarkRequest, sender: IpcInvocation): Promise<Bookmarks> =>
+        this.profile(sender).bookmarks.add(request),
     );
-    registry.handle(updateBookmarkContract, async (request: UpdateBookmarkRequest): Promise<Bookmarks> =>
-      this.bookmarks.update(request),
+    registry.handle(
+      addBookmarkFolderContract,
+      async (request: NewBookmarkFolderRequest, sender: IpcInvocation): Promise<Bookmarks> =>
+        this.profile(sender).bookmarks.addFolder(request),
     );
-    registry.handle(moveBookmarkContract, async (request: MoveBookmarkRequest): Promise<Bookmarks> =>
-      this.bookmarks.move(request),
+    registry.handle(
+      updateBookmarkContract,
+      async (request: UpdateBookmarkRequest, sender: IpcInvocation): Promise<Bookmarks> =>
+        this.profile(sender).bookmarks.update(request),
     );
-    registry.handle(removeBookmarkContract, async (request: BookmarkRequest): Promise<Bookmarks> =>
-      this.bookmarks.remove(request.id),
+    registry.handle(
+      moveBookmarkContract,
+      async (request: MoveBookmarkRequest, sender: IpcInvocation): Promise<Bookmarks> =>
+        this.profile(sender).bookmarks.move(request),
     );
-    registry.handle(importBookmarksContract, async (): Promise<number> => this.windows.importBookmarks());
-    registry.handle(importFromNeoContract, async (request: NeoImportRequest): Promise<NeoImportResult> =>
-      this.neo.import(request),
+    registry.handle(
+      removeBookmarkContract,
+      async (request: BookmarkRequest, sender: IpcInvocation): Promise<Bookmarks> =>
+        this.profile(sender).bookmarks.remove(request.id),
     );
-    registry.handle(exportBookmarksContract, async (): Promise<boolean> => this.windows.exportBookmarks());
+    registry.handle(importBookmarksContract, async (_request: undefined, sender: IpcInvocation): Promise<number> =>
+      this.windows.importBookmarks(this.windows.profileOf(sender.senderId)),
+    );
+    registry.handle(
+      importFromNeoContract,
+      async (request: NeoImportRequest, sender: IpcInvocation): Promise<NeoImportResult> =>
+        this.profile(sender).neo.import(request),
+    );
+    registry.handle(exportBookmarksContract, async (_request: undefined, sender: IpcInvocation): Promise<boolean> =>
+      this.windows.exportBookmarks(this.windows.profileOf(sender.senderId)),
+    );
   }
 
   private registerPermissions(registry: IpcRegistry): void {
-    registry.handle(listSitePermissionsContract, async (): Promise<ReadonlyArray<SitePermissionEntry>> =>
-      Promise.resolve(this.permissions.list()),
+    registry.handle(
+      listSitePermissionsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<SitePermissionEntry>> =>
+        Promise.resolve(this.profile(sender).permissions.list()),
     );
     registry.handle(
       setSitePermissionContract,
-      async (entry: SitePermissionEntry): Promise<ReadonlyArray<SitePermissionEntry>> => {
-        await this.permissions.remember(entry);
-        return this.permissions.list();
+      async (entry: SitePermissionEntry, sender: IpcInvocation): Promise<ReadonlyArray<SitePermissionEntry>> => {
+        await this.profile(sender).permissions.remember(entry);
+        return this.profile(sender).permissions.list();
       },
     );
     registry.handle(
       removeSitePermissionContract,
-      async (key: SitePermissionKey): Promise<ReadonlyArray<SitePermissionEntry>> => {
-        await this.permissions.forget(key.origin, key.permission);
-        return this.permissions.list();
+      async (key: SitePermissionKey, sender: IpcInvocation): Promise<ReadonlyArray<SitePermissionEntry>> => {
+        await this.profile(sender).permissions.forget(key.origin, key.permission);
+        return this.profile(sender).permissions.list();
       },
     );
   }

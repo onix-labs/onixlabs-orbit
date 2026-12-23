@@ -9,7 +9,10 @@ import { textOf } from '../storage/text-of';
 export class BlockingExceptionStore {
   private readonly hosts: Set<string> = new Set<string>();
 
-  public constructor(private readonly database: Database) {}
+  public constructor(
+    private readonly database: Database,
+    private readonly profileId: string,
+  ) {}
 
   /** The sites, in order. */
   public get sites(): ReadonlyArray<string> {
@@ -22,8 +25,8 @@ export class BlockingExceptionStore {
 
   public async load(): Promise<void> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT host FROM browser_blocking_exceptions',
-      [],
+      'SELECT host FROM browser_blocking_exceptions WHERE profile_id = ?',
+      [this.profileId],
     );
     this.hosts.clear();
     for (const row of rows) {
@@ -37,8 +40,8 @@ export class BlockingExceptionStore {
     this.hosts.add(key);
     await this.database.transaction([
       {
-        sql: 'INSERT INTO browser_blocking_exceptions (host) VALUES (?) ON CONFLICT (host) DO NOTHING',
-        parameters: [key],
+        sql: 'INSERT INTO browser_blocking_exceptions (profile_id, host) VALUES (?, ?) ON CONFLICT (profile_id, host) DO NOTHING',
+        parameters: [this.profileId, key],
       },
     ]);
   }
@@ -48,7 +51,10 @@ export class BlockingExceptionStore {
     const key: string = host.toLowerCase();
     this.hosts.delete(key);
     await this.database.transaction([
-      { sql: 'DELETE FROM browser_blocking_exceptions WHERE host = ?', parameters: [key] },
+      {
+        sql: 'DELETE FROM browser_blocking_exceptions WHERE profile_id = ? AND host = ?',
+        parameters: [this.profileId, key],
+      },
     ]);
   }
 }

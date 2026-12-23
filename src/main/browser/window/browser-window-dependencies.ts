@@ -31,6 +31,8 @@ export interface BrowserWindowDependencies {
   /** The search page in use, with `%s` where the words go; the user can change it at any time. */
   readonly searchUrl: () => string;
   readonly isPrivate: boolean;
+  /** The profile the window browses in. */
+  readonly profileId: string;
   readonly isPackaged: boolean;
   /** Whether the user turned the developer tools on in Settings (offered in a packaged Orbit then). */
   readonly developerTools?: (() => boolean) | undefined;

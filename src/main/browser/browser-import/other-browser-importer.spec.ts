@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -59,9 +60,9 @@ describe('OtherBrowserImporter', (): void => {
 
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    bookmarks = new BookmarkStore(database);
+    bookmarks = new BookmarkStore(database, defaultProfileId);
     await bookmarks.load();
-    history = new HistoryStore(database);
+    history = new HistoryStore(database, defaultProfileId);
     importer = new OtherBrowserImporter(bookmarks, history, home, createSilentLogger());
   });
 

@@ -63,8 +63,9 @@ export class DockModule extends FeatureModule {
   public async start(context: FeatureContext): Promise<void> {
     let browserCookies: CookieStore | undefined = undefined;
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
+      // The first browser session is the first profile's; docked apps never see another profile's.
       if (entry.kind === WebSessionKind.Browser) {
-        browserCookies = entry.session;
+        browserCookies ??= entry.session;
       }
     });
     const identity: UserAgentParts = {

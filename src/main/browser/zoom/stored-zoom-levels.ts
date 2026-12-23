@@ -13,13 +13,17 @@ export class StoredZoomLevels extends ZoomLevels {
 
   public constructor(
     private readonly database: Database,
+    private readonly profileId: string,
     private readonly logger: AppLogger,
   ) {
     super();
   }
 
   public async load(): Promise<void> {
-    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT host, factor FROM site_zoom', []);
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT host, factor FROM site_zoom WHERE profile_id = ?',
+      [this.profileId],
+    );
     this.factors.clear();
     for (const row of rows) {
       this.factors.set(textOf(row, 'host'), numberOf(row, 'factor'));
@@ -41,17 +45,19 @@ export class StoredZoomLevels extends ZoomLevels {
 
   public async clear(): Promise<void> {
     this.factors.clear();
-    await this.database.transaction([{ sql: 'DELETE FROM site_zoom', parameters: [] }]);
+    await this.database.transaction([
+      { sql: 'DELETE FROM site_zoom WHERE profile_id = ?', parameters: [this.profileId] },
+    ]);
   }
 
   private async write(host: string, factor: number): Promise<void> {
     try {
       await this.database.transaction([
         factor === 1
-          ? { sql: 'DELETE FROM site_zoom WHERE host = ?', parameters: [host] }
+          ? { sql: 'DELETE FROM site_zoom WHERE profile_id = ? AND host = ?', parameters: [this.profileId, host] }
           : {
-              sql: 'INSERT INTO site_zoom (host, factor) VALUES (?, ?) ON CONFLICT (host) DO UPDATE SET factor = excluded.factor',
-              parameters: [host, factor],
+              sql: 'INSERT INTO site_zoom (profile_id, host, factor) VALUES (?, ?, ?) ON CONFLICT (profile_id, host) DO UPDATE SET factor = excluded.factor',
+              parameters: [this.profileId, host, factor],
             },
       ]);
     } catch (error: unknown) {

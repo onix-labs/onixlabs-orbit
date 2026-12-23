@@ -1,3 +1,6 @@
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
+import { ProfileColor } from '@shared/browser/profiles/profile-color';
 import type { PageBounds } from '@shared/browser/page-bounds';
 import { SearchEngine } from '@shared/browser/search-engine';
 import type { SearchSettings } from '@shared/browser/search-settings';
@@ -323,8 +326,17 @@ class RecordingCommands extends BrowserCommands {
   public cleared: BrowsingDataChoice | undefined = undefined;
   public readonly kept: Array<string> = [];
 
-  public openWindow(isPrivate: boolean): void {
-    this.windows.push(isPrivate ? 'private' : 'ordinary');
+  public profiles: ReadonlyArray<BrowserProfile> = [
+    { id: defaultProfileId, name: 'Personal', color: ProfileColor.Blue },
+  ];
+
+  public openWindow(isPrivate: boolean, profileId: string): void {
+    const kind: string = isPrivate ? 'private' : 'ordinary';
+    this.windows.push(profileId === defaultProfileId ? kind : `${kind} in ${profileId}`);
+  }
+
+  public listProfiles(): ReadonlyArray<BrowserProfile> {
+    return this.profiles;
   }
 
   public openUrlInNewWindow(url: string, isPrivate: boolean): void {
@@ -453,7 +465,7 @@ describe('BrowserWindowController', (): void => {
     site = new FakeSite();
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    bookmarks = new BookmarkStore(database);
+    bookmarks = new BookmarkStore(database, defaultProfileId);
     await bookmarks.load();
     views = new FakePageViewFactory();
     popups = new ScriptedPopups();
@@ -488,7 +500,7 @@ describe('BrowserWindowController', (): void => {
       events,
       bookmarks,
       suggestions: new SuggestionService(
-        new HistoryStore(database),
+        new HistoryStore(database, defaultProfileId),
         bookmarks,
         new NoPhrases(),
         (): SearchSettings => ({
@@ -500,6 +512,7 @@ describe('BrowserWindowController', (): void => {
       clipboard,
       commands,
       searchUrl: (): string => 'https://search.example/?q=%s',
+      profileId: defaultProfileId,
       isPrivate: false,
       isPackaged: true,
       platform: 'darwin',
@@ -995,5 +1008,18 @@ describe('BrowserWindowController', (): void => {
     expect(popups.notices.map((notice: NoticeRequest): string => notice.message)).toEqual(['Zoom 110%']);
     expect(popups.noticeAnchors[0]).toMatchObject({ x: 1192, y: 80 });
     expect(controller.state.tabs.map((tab: TabState): number => tab.zoomFactor)).toEqual([1]);
+  });
+
+  it('offers a window in each other profile, and opens it there', async (): Promise<void> => {
+    commands.profiles = [
+      ...commands.profiles,
+      { id: 'work', name: 'Work', color: ProfileColor.Coral },
+      { id: 'home', name: 'Home', color: ProfileColor.Teal },
+    ];
+    popups.menuAnswer = 'open-profile:work';
+    await controller.showBrowserMenu({ x: 0, y: 0, width: 0, height: 0 });
+    expect(commands.windows).toEqual(['ordinary in work']);
+    expect(JSON.stringify(popups.menus.at(-1))).toContain('New Window in Home');
+    expect(JSON.stringify(popups.menus.at(-1))).not.toContain('New Window in Personal');
   });
 });

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ProfileColor } from '@shared/browser/profiles/profile-color';
 import { ShellCommand } from '@shared/browser/shell-command';
 import { SuggestionKind } from '@shared/popups/suggestion-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -45,5 +46,11 @@ describe('BrowserStore', (): void => {
   it('passes on the suggestion chosen in the pop-up', (): void => {
     bridge.browser.chooseSuggestion({ kind: SuggestionKind.Search, title: 'x', url: 'https://duckduckgo.com/?q=x' });
     expect(store.chosenSuggestion()?.url).toBe('https://duckduckgo.com/?q=x');
+  });
+
+  it('names the window’s profile only once there is another', async (): Promise<void> => {
+    expect(store.profile()).toBeUndefined();
+    await bridge.browser.createProfile({ name: 'Work', color: ProfileColor.Coral });
+    expect(store.profile()?.name).toBe('Personal');
   });
 });

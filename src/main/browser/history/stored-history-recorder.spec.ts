@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import type { HistoryEntry } from '@shared/browser/history-entry';
 import { describe, expect, it } from 'vitest';
 
@@ -19,7 +20,7 @@ describe('StoredHistoryRecorder', (): void => {
   it('records visits until it is stopped', async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    const store: HistoryStore = new HistoryStore(database, (): number => 1_000);
+    const store: HistoryStore = new HistoryStore(database, defaultProfileId, (): number => 1_000);
     const recorder: StoredHistoryRecorder = new StoredHistoryRecorder(store, new AppLogger([], LogLevel.Error));
     recorder.visited('https://a.example/', 'A');
     await settle();

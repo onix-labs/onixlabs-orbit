@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import type { ActionSummary } from '@shared/actions/action-summary';
 import { ActionEffect } from '@shared/actions/action-effect';
 import type { TabId } from '@shared/browser/tab-id';
@@ -90,14 +91,19 @@ describe('BrowserActions', (): void => {
   beforeEach(async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    bookmarks = new BookmarkStore(database);
+    bookmarks = new BookmarkStore(database, defaultProfileId);
     await bookmarks.load();
     registry = new ActionRegistry();
     target = new FakeTarget();
     const sender: EchoSender = new EchoSender();
     const reader: PageTextReader = new PageTextReader(sender, (): string => 'token-0123456789abcdef');
     sender.reader = reader;
-    new BrowserActions(target, reader, bookmarks, (): string => 'https://duckduckgo.com/?q=%s').register(registry);
+    new BrowserActions(
+      target,
+      reader,
+      (): BookmarkStore => bookmarks,
+      (): string => 'https://duckduckgo.com/?q=%s',
+    ).register(registry);
   });
 
   function action(name: string): RegisteredAction {

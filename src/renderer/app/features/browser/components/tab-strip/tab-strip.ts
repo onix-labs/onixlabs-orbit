@@ -13,6 +13,7 @@ import {
 import { Badge } from '@pebble/components/badge/badge';
 import { Icon } from '@pebble/components/icon/icon';
 import { Intent } from '@pebble/core/intent';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
 import { isTabId } from '@shared/browser/is-tab-id';
 import { type TabDragOut, tabDragType, type TabDrop } from '@shared/browser/tab-drag';
 import type { TabId } from '@shared/browser/tab-id';
@@ -45,6 +46,8 @@ export class TabStrip {
   public readonly isPrivate: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
     transform: booleanAttribute,
   });
+  /** The window's profile, named once there is more than one. */
+  public readonly profile: InputSignal<BrowserProfile | undefined> = input<BrowserProfile | undefined>(undefined);
   public readonly isLocked: InputSignalWithTransform<boolean, unknown> = input<boolean, unknown>(false, {
     transform: booleanAttribute,
   });

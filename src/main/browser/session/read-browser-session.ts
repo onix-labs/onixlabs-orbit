@@ -77,7 +77,9 @@ function readWindow(value: Readonly<Record<string, unknown>>, placementKey: stri
     savedTabs.push(history === undefined ? saved : { ...saved, history });
   }
   const closedTabs: ReadonlyArray<ClosedTab> = readClosedTabs(value['closedTabs']);
+  const profileId: unknown = value['profileId'];
   const window: SavedWindow = {
+    ...(typeof profileId === 'string' ? { profileId } : {}),
     placement: isPlacement(placement) ? placement : undefined,
     tabs: savedTabs,
     activeIndex,

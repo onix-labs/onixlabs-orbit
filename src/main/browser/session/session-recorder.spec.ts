@@ -60,6 +60,25 @@ describe('SessionRecorder', (): void => {
     expect(reloaded.takeClosedWindow()).toBeUndefined();
   });
 
+  it('forgets the windows of a deleted profile, open and closed, and keeps the rest', async (): Promise<void> => {
+    recorder.update(1, { ...window('https://a.example/'), profileId: 'work' });
+    recorder.update(2, window('https://b.example/'));
+    recorder.update(3, { ...window('https://c.example/'), profileId: 'work' });
+    recorder.closed(3);
+    recorder.forgetProfile('work');
+    expect(recorder.hasClosedWindow).toBe(false);
+    await recorder.flush();
+    expect((await store.load())?.windows.map((saved: SavedWindow): string | undefined => saved.tabs[0]?.url)).toEqual([
+      'https://b.example/',
+    ]);
+  });
+
+  it('keeps which profile a window is in', async (): Promise<void> => {
+    recorder.update(1, { ...window('https://a.example/'), profileId: 'work' });
+    await recorder.flush();
+    expect((await store.load())?.windows[0]?.profileId).toBe('work');
+  });
+
   it('keeps every window when the app quits', async (): Promise<void> => {
     recorder.update(1, window('https://a.example/'));
     recorder.update(2, window('https://b.example/'));

@@ -12,6 +12,7 @@ import { HstsHosts } from './hsts-hosts';
 export class HstsHostStore extends HstsHosts {
   public constructor(
     private readonly database: Database,
+    private readonly profileId: string,
     now: () => number = Date.now,
   ) {
     super(now);
@@ -19,8 +20,8 @@ export class HstsHostStore extends HstsHosts {
 
   public async load(): Promise<void> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT host, include_subdomains, expires_at FROM browser_hsts_hosts WHERE expires_at > ?',
-      [this.now()],
+      'SELECT host, include_subdomains, expires_at FROM browser_hsts_hosts WHERE profile_id = ? AND expires_at > ?',
+      [this.profileId, this.now()],
     );
     this.entries.clear();
     for (const row of rows) {
@@ -42,16 +43,21 @@ export class HstsHostStore extends HstsHosts {
     const entry: HstsEntry | undefined = this.seen(host, header);
     await this.database.transaction([
       entry === undefined
-        ? { sql: 'DELETE FROM browser_hsts_hosts WHERE host = ?', parameters: [host.toLowerCase()] }
+        ? {
+            sql: 'DELETE FROM browser_hsts_hosts WHERE profile_id = ? AND host = ?',
+            parameters: [this.profileId, host.toLowerCase()],
+          }
         : {
-            sql: 'INSERT INTO browser_hsts_hosts (host, include_subdomains, expires_at) VALUES (?, ?, ?) ON CONFLICT (host) DO UPDATE SET include_subdomains = excluded.include_subdomains, expires_at = excluded.expires_at',
-            parameters: [entry.host, entry.includeSubdomains ? 1 : 0, entry.expiresAt],
+            sql: 'INSERT INTO browser_hsts_hosts (profile_id, host, include_subdomains, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (profile_id, host) DO UPDATE SET include_subdomains = excluded.include_subdomains, expires_at = excluded.expires_at',
+            parameters: [this.profileId, entry.host, entry.includeSubdomains ? 1 : 0, entry.expiresAt],
           },
     ]);
   }
 
   public override async clear(): Promise<void> {
     await super.clear();
-    await this.database.transaction([{ sql: 'DELETE FROM browser_hsts_hosts', parameters: [] }]);
+    await this.database.transaction([
+      { sql: 'DELETE FROM browser_hsts_hosts WHERE profile_id = ?', parameters: [this.profileId] },
+    ]);
   }
 }

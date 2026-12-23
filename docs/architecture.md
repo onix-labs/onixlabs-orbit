@@ -346,6 +346,20 @@ window reports.
   link with a target, a sign-in button) or on a site the user allowed (migration 113; a private
   window's are in memory); otherwise a notice says so, with "Always Allow", which opens it. Docked
   apps aren't blocked.
+- **Profiles** (`profiles/`, Settings › Browser › Profiles, migration 117): each has its own session
+  (`persist:browser` for the first, `persist:browser-<id>` for the others) and its own rows, marked
+  `profile_id`, in every table that remembers sites: history, bookmarks, permissions, zoom, icons,
+  links to other apps, secure-only sites, blocking, pop-up and cookie exceptions, and passwords. Each
+  store is made for one profile (a required argument) and filters every statement by it;
+  `ProfileBrowsing` bundles one profile's, and `BrowserProfiles.of` fails for an unknown profile
+  rather than falling back to another. A window belongs to one profile for life, a private window to
+  its opener's; requests are answered from the asking window's profile, and changes to bookmarks and
+  icons go to that profile's windows only. Tabs can't move between profiles. Shared by all: Orbit's
+  settings, search, layout, filter lists and the downloads list; Mail and Calendar accounts aren't
+  tied to profiles. Docked apps go by the first profile, which can't be deleted. The assistant can
+  see the ordinary windows of every profile. Deleting a profile closes its windows, clears its
+  session, passwords and rows; its emptied folder goes at the next start. A new table that remembers
+  sites needs a `profile_id` and a line in `ProfileStore`'s list and in `profile-isolation.spec.ts`.
 - **Privacy** (`cookies/`, `https-first/`, Settings › Browser › Privacy, both off by default):
   "Block cookies from other sites" drops the `Cookie` header from, and `Set-Cookie` from the answer
   to, every request whose site (registrable domain, by `tldts-experimental` with private suffixes)

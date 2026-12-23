@@ -13,6 +13,7 @@ import {
   revealSavedLoginContract,
 } from '@shared/ipc/contracts/saved-login-contracts';
 
+import type { IpcInvocation } from '../../ipc/ipc-invocation';
 import type { IpcRegistry } from '../../ipc/ipc-registry';
 import type { AppLogger } from '../../logging/app-logger';
 import type { FileChooser } from '../bookmarks/file-chooser';
@@ -30,47 +31,63 @@ const mostFileBytes: number = 20 * 1024 * 1024;
  */
 export class PasswordHandlers {
   public constructor(
-    private readonly store: LoginStore,
+    /** The saved sign-ins of the profile of the window that asks (by its page's id). */
+    private readonly storeOf: (senderId: number) => LoginStore,
     private readonly userCheck: UserCheck,
     private readonly files: FileChooser,
     private readonly logger: AppLogger,
   ) {}
 
   public register(registry: IpcRegistry): void {
-    registry.handle(listSavedLoginsContract, async (): Promise<ReadonlyArray<SavedLogin>> => this.store.list());
-    registry.handle(revealSavedLoginContract, async (request: SavedLoginRequest): Promise<PasswordReveal> =>
-      this.reveal(request.id),
-    );
-    registry.handle(changeSavedLoginContract, async (change: SavedLoginChange): Promise<ReadonlyArray<SavedLogin>> => {
-      await this.store.change(change.id, change.username, change.password);
-      return this.store.list();
-    });
     registry.handle(
-      removeSavedLoginContract,
-      async (request: SavedLoginRequest): Promise<ReadonlyArray<SavedLogin>> => {
-        await this.store.remove(request.id);
-        return this.store.list();
+      listSavedLoginsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<SavedLogin>> =>
+        this.storeOf(sender.senderId).list(),
+    );
+    registry.handle(
+      revealSavedLoginContract,
+      async (request: SavedLoginRequest, sender: IpcInvocation): Promise<PasswordReveal> =>
+        this.reveal(this.storeOf(sender.senderId), request.id),
+    );
+    registry.handle(
+      changeSavedLoginContract,
+      async (change: SavedLoginChange, sender: IpcInvocation): Promise<ReadonlyArray<SavedLogin>> => {
+        const store: LoginStore = this.storeOf(sender.senderId);
+        await store.change(change.id, change.username, change.password);
+        return store.list();
       },
     );
-    registry.handle(importPasswordsContract, async (): Promise<PasswordImportResult> => this.import());
+    registry.handle(
+      removeSavedLoginContract,
+      async (request: SavedLoginRequest, sender: IpcInvocation): Promise<ReadonlyArray<SavedLogin>> => {
+        const store: LoginStore = this.storeOf(sender.senderId);
+        await store.remove(request.id);
+        return store.list();
+      },
+    );
+    registry.handle(
+      importPasswordsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<PasswordImportResult> =>
+        this.import(this.storeOf(sender.senderId)),
+    );
   }
 
-  private async reveal(id: string): Promise<PasswordReveal> {
+  private async reveal(store: LoginStore, id: string): Promise<PasswordReveal> {
     if (!this.userCheck.isAvailable()) {
       return { refusal: 'Orbit shows saved passwords only after Touch ID, which isn’t set up on this computer.' };
     }
-    const login: SavedLogin | undefined = await this.store.find(id);
+    const login: SavedLogin | undefined = await store.find(id);
     if (login === undefined) {
       return { refusal: 'That sign-in isn’t saved any more.' };
     }
     if (!(await this.userCheck.confirm(`show the saved password for ${new URL(login.origin).host}`))) {
       return { refusal: 'Not shown: Touch ID didn’t confirm it was you.' };
     }
-    const password: string | undefined = await this.store.password(id);
+    const password: string | undefined = await store.password(id);
     return password === undefined ? { refusal: 'Orbit couldn’t read that password.' } : { password };
   }
 
-  private async import(): Promise<PasswordImportResult> {
+  private async import(store: LoginStore): Promise<PasswordImportResult> {
     const path: string | undefined = await this.files.chooseToOpen('Import Passwords', ['csv'], 'Passwords file');
     if (path === undefined) {
       return { isCancelled: true, imported: 0, skipped: 0 };
@@ -81,7 +98,7 @@ export class PasswordHandlers {
     const file: PasswordCsv = parsePasswordCsv(await readFile(path, 'utf8'));
     let imported: number = 0;
     for (const login of file.logins) {
-      await this.store.save(login);
+      await store.save(login);
       imported++;
     }
     this.logger.info('browser', `Imported ${String(imported)} passwords; skipped ${String(file.skipped)} rows.`);

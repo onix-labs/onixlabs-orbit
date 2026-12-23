@@ -1,7 +1,7 @@
 import { release } from 'node:os';
 import { join } from 'node:path';
 
-import { app, BrowserWindow, session as sessions, type Session, type WebContents, webContents } from 'electron';
+import { app, BrowserWindow, session as sessions, type WebContents, webContents } from 'electron';
 
 import type { FeatureContext } from '../app/feature-context';
 import { FeatureModule } from '../app/feature-module';
@@ -14,9 +14,7 @@ import type { WindowMenusSlot } from '../popups/window-menus-slot';
 import type { Migration } from '../storage/migration';
 import type { WebSessionEntry } from '../web/web-session-entry';
 import { WebSessionKind } from '../web/web-session-kind';
-import { bookmarksChangedContract } from '@shared/ipc/contracts/bookmarks-changed-contract';
 import { getSiteIconsContract } from '@shared/ipc/contracts/get-site-icons-contract';
-import { siteIconsChangedContract } from '@shared/ipc/contracts/site-icons-changed-contract';
 import { pagePasskeyDeclinedContract } from '@shared/ipc/contracts/page-passkey-declined-contract';
 import { pageTextContract } from '@shared/ipc/contracts/page-text-contract';
 import { NewTabShows } from '@shared/models/new-tab-shows';
@@ -26,15 +24,16 @@ import type { SearchSettings } from '@shared/browser/search-settings';
 import type { SearchShortcut } from '@shared/browser/search-shortcut';
 import type { MenuCommand } from '@shared/menus/menu-command';
 import { pageActivatedContract } from '@shared/ipc/contracts/page-activated-contract';
-import { AppLinkAnswerStore } from './app-links/app-link-answer-store';
-import { CertificateGate } from './certificates/certificate-gate';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
+import { BrowserProfiles } from './profiles/browser-profiles';
+import type { ProfileBrowsing } from './profiles/profile-browsing';
+import { ProfileBrowsingFactory } from './profiles/profile-browsing-factory';
+import { ProfileHandlers } from './profiles/profile-handlers';
+import { ProfileStore } from './profiles/profile-store';
+import { removeLeftoverProfileFolders } from './profiles/remove-leftover-profile-folders';
 import { MemoryPopupSites } from './popup-blocking/memory-popup-sites';
 import { PopupBlocker } from './popup-blocking/popup-blocker';
-import { PopupSiteStore } from './popup-blocking/popup-site-store';
-import { CookieExceptionStore } from './cookies/cookie-exception-store';
-import { CookiePolicy } from './cookies/cookie-policy';
-import type { SiteControls } from './cookies/site-controls';
-import { SessionSiteControls } from './cookies/session-site-controls';
 import { SiteDataHandlers } from './cookies/site-data-handlers';
 import { PageArticleReader } from '../web/page-article/page-article-reader';
 import { ElectronPageArticleSender } from '../web/page-article/electron-page-article-sender';
@@ -66,15 +65,14 @@ import type { PageArticle } from '@shared/web/page-article';
 import type { PageArticleAnswer, PageReaderable } from '@shared/web/page-article-schema';
 import type { TabRequest } from '@shared/browser/tab-request';
 import type { IpcInvocation } from '../ipc/ipc-invocation';
-import { OtherBrowserImporter } from './browser-import/other-browser-importer';
 import { importOtherBrowserContract, listOtherBrowsersContract } from '@shared/ipc/contracts/other-browser-contracts';
 import type {
   OtherBrowserImportRequest,
   OtherBrowserImportResult,
   OtherBrowserProfile,
 } from '@shared/browser/other-browser-profile';
-import { LoginStore } from './passwords/login-store';
-import { PasswordManager } from './passwords/password-manager';
+import type { LoginStore } from './passwords/login-store';
+import type { PasswordManager } from './passwords/password-manager';
 import { WindowPasswordPrompter } from './passwords/window-password-prompter';
 import { ElectronLoginPages } from './passwords/electron-login-pages';
 import { PasswordHandlers } from './passwords/password-handlers';
@@ -85,17 +83,13 @@ import {
   pageSignInSubmittedContract,
 } from '@shared/ipc/contracts/page-sign-in-contracts';
 import type { SignInFieldBox, SignInSubmission } from '@shared/browser/sign-in-form-messages';
-import { HttpsUpgrades } from './https-first/https-upgrades';
 import { WindowPopupNotifier } from './popup-blocking/window-popup-notifier';
-import { BlockingExceptionStore } from './blocking/blocking-exception-store';
 import { ContentBlocker } from './blocking/content-blocker';
 import { ElectronFilterListFetcher } from './blocking/electron-filter-list-fetcher';
 import { filterListSources } from './blocking/filter-list-sources';
 import { FilterListUpdater } from './blocking/filter-list-updater';
 import { NodeFilterListFiles } from './blocking/node-filter-list-files';
-import { StoredBlockingControls } from './blocking/stored-blocking-controls';
 import { WorkerFilterEngineBuilder } from './blocking/worker-filter-engine-builder';
-import { HstsHostStore } from './certificates/hsts-host-store';
 import { BrowserPreferencesStore } from './preferences/browser-preferences-store';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import { AppLinkGate } from './app-links/app-link-gate';
@@ -126,10 +120,6 @@ import { PagePromptGuard } from './page-prompts/page-prompt-guard';
 import { PagePrompts } from './page-prompts/page-prompts';
 import type { PagePromptsSlot } from './page-prompts/page-prompts-slot';
 import { WindowPagePrompter } from './page-prompts/window-page-prompter';
-import { SiteIcons } from './icons/site-icons';
-import { SiteIconStore } from './icons/site-icon-store';
-import { ElectronSiteIconFetcher } from './icons/electron-site-icon-fetcher';
-import { bookmarkUrls } from './bookmarks/bookmark-urls';
 import { BrowserActions } from './actions/browser-actions';
 import { ElectronPagePictureFetcher } from './actions/electron-page-picture-fetcher';
 import { PageHandoff } from './actions/page-handoff';
@@ -137,22 +127,17 @@ import { LinkShowing } from './actions/link-showing';
 import { PrivatePageReading } from './actions/private-page-reading';
 import { PrivateWindowsPageTarget } from './actions/private-windows-page-target';
 import { WindowsActionTarget } from './actions/windows-action-target';
-import { BookmarkFiles } from './bookmarks/bookmark-files';
-import { BookmarkStore } from './bookmarks/bookmark-store';
+import type { BookmarkStore } from './bookmarks/bookmark-store';
 import { ElectronFileChooser } from './bookmarks/electron-file-chooser';
 import { BrowserWindowMenus } from './browser-window-menus';
 import { WindowMenuHandlers } from './window-menu-handlers';
 import { BrowserWindows } from './browser-windows';
-import { BrowsingDataCleaner } from './data/browsing-data-cleaner';
-import { HistoryStore } from './history/history-store';
 import { composeBrowserIdentities } from './identity/compose-browser-identities';
 import { defaultUserAgentOverrides } from './identity/default-user-agent-overrides';
 import { effectiveUserAgentRules } from './identity/effective-user-agent-rules';
 import { UserAgentPolicy } from './identity/user-agent-policy';
 import { UserAgentRuleStore } from './identity/user-agent-rule-store';
 import { BrowserLayoutStore } from './layout/browser-layout-store';
-import { NeoImporter } from './neo-import/neo-importer';
-import { NodeNeoFiles } from './neo-import/node-neo-files';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { SiteIcon } from '@shared/browser/site-icon';
 import type { AppCommand } from './menus/app-command';
@@ -173,11 +158,9 @@ import { PageTextReader } from './page-text/page-text-reader';
 import { PasskeyNotices } from './passkeys/passkey-notices';
 import { UnavailablePasskeySupport } from './passkeys/unavailable-passkey-support';
 import { ElectronScreenSources } from './permissions/electron-screen-sources';
-import { PermissionGate } from './permissions/permission-gate';
 import { hasSystemScreenPicker } from './permissions/has-system-screen-picker';
 import { ScreenShareGate } from './permissions/screen-share-gate';
 import { TestScreenSources } from './permissions/test-screen-sources';
-import { SitePermissionStore } from './permissions/site-permission-store';
 import { WindowPermissionPrompter } from './permissions/window-permission-prompter';
 import { BrowserSessionSetup } from './session/browser-session-setup';
 import { SearchSettingsStore } from './search/search-settings-store';
@@ -189,11 +172,9 @@ import type { DockedAppPages } from './window/docked-app-pages';
 import { browserMigrations } from './storage/browser-migrations';
 import { EngineSuggestions } from './suggestions/engine-suggestions';
 import { ElectronHttpFetcher } from './suggestions/electron-http-fetcher';
-import { SuggestionService } from './suggestions/suggestion-service';
 import { TabIdSource } from './tab-id-source';
 import type { UserAgentParts } from './user-agent-parts';
 import type { BrowserWindowController } from './window/browser-window-controller';
-import { StoredZoomLevels } from './zoom/stored-zoom-levels';
 
 // A docked app's preload replaces the site's notifications with Orbit's own, so the real permission
 // is never given: it would let the site's service worker notify past the dock's mute.
@@ -241,61 +222,15 @@ export class BrowserModule extends FeatureModule {
       (): ReadonlyArray<UserAgentRule> => effectiveUserAgentRules(defaultUserAgentOverrides, userAgentRules.rules),
     );
 
-    const history: HistoryStore = new HistoryStore(context.database);
-    const bookmarks: BookmarkStore = new BookmarkStore(context.database);
-    const permissions: SitePermissionStore = new SitePermissionStore(context.database);
-    const appLinkAnswers: AppLinkAnswerStore = new AppLinkAnswerStore(context.database);
-    const hsts: HstsHostStore = new HstsHostStore(context.database);
     const preferences: BrowserPreferencesStore = new BrowserPreferencesStore(context.database, context.logger);
-    const blockingExceptions: BlockingExceptionStore = new BlockingExceptionStore(context.database);
-    const popupSites: PopupSiteStore = new PopupSiteStore(context.database);
-    const cookieExceptions: CookieExceptionStore = new CookieExceptionStore(context.database);
-    const blocker: ContentBlocker = new ContentBlocker((host: string): boolean => blockingExceptions.has(host));
-    const zoom: StoredZoomLevels = new StoredZoomLevels(context.database, context.logger);
+    const blocker: ContentBlocker = new ContentBlocker();
     const sessionStore: SessionStore = new SessionStore(context.database, context.logger);
     const search: SearchSettingsStore = new SearchSettingsStore(context.database, context.logger);
     const layout: BrowserLayoutStore = new BrowserLayoutStore(context.database, context.logger);
-    const siteIcons: SiteIcons = new SiteIcons(
-      new SiteIconStore(context.database),
-      // A session of its own, kept in memory: icons are fetched without the user's cookies.
-      new ElectronSiteIconFetcher(sessions.fromPartition('orbit-site-icons')),
-      context.logger,
-    );
-    await Promise.all([
-      siteIcons.load(),
-      bookmarks.load(),
-      permissions.load(),
-      appLinkAnswers.load(),
-      hsts.load(),
-      preferences.load(),
-      blockingExceptions.load(),
-      popupSites.load(),
-      cookieExceptions.load(),
-      zoom.load(),
-      search.load(),
-      userAgentRules.load(),
-      layout.load(),
-    ]);
+    await Promise.all([preferences.load(), search.load(), userAgentRules.load(), layout.load()]);
     const searchUrl: () => string = (): string => search.searchUrl();
     // The end-to-end tests point the importer at a fixture folder; a packaged Orbit reads Neo's own.
     const neoOverride: string | undefined = context.appInfo.isPackaged ? undefined : process.env['ORBIT_NEO_DATA_DIR'];
-    const neo: NeoImporter = new NeoImporter(
-      new NodeNeoFiles(),
-      new ElectronFileChooser(),
-      bookmarks,
-      history,
-      neoOverride === undefined || neoOverride === '' ? join(app.getPath('appData'), 'Neo') : neoOverride,
-      context.logger,
-    );
-    bookmarks.onChanged((tree: Bookmarks): void => {
-      context.events.publish(bookmarksChangedContract, tree);
-      siteIcons.fillFor(bookmarkUrls(tree));
-    });
-    siteIcons.onChanged((icons: ReadonlyArray<SiteIcon>): void => {
-      context.events.publish(siteIconsChangedContract, icons);
-    });
-
-    const browserSession: Session = sessions.fromPartition('persist:browser');
     const signInWindows: SignInWindows = new SignInWindows(
       context.windows,
       context.events,
@@ -344,15 +279,9 @@ export class BrowserModule extends FeatureModule {
       (contentsId: number): void => {
         this.windows?.pageBusy(contentsId);
       },
-      new CookiePolicy(
-        (): boolean => preferences.preferences.blockThirdPartyCookies,
-        (host: string): boolean => cookieExceptions.has(host),
-      ),
       location,
       new LocalFileServer(localFiles, new DiskLocalFileReader()),
     );
-    const httpsUpgrades: HttpsUpgrades = new HttpsUpgrades();
-    const gate: PermissionGate = new PermissionGate(permissions, prompter);
     // Links to other apps follow only a key or pointer press the page preload saw.
     const activations: UserActivations = new UserActivations();
     const appLinkPrompter: WindowAppLinkPrompter = new WindowAppLinkPrompter(
@@ -360,14 +289,6 @@ export class BrowserModule extends FeatureModule {
       (): BrowserWindowController | undefined => this.focusedWindow(),
     );
     const launcher: ElectronAppLauncher = new ElectronAppLauncher();
-    const appLinks: AppLinkGate = new AppLinkGate(
-      activations,
-      appLinkAnswers,
-      appLinkPrompter,
-      launcher,
-      context.logger,
-    );
-    this.sharedAppLinks.provide(appLinks);
     const popupNotifier: WindowPopupNotifier = new WindowPopupNotifier(
       (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
     );
@@ -404,55 +325,97 @@ export class BrowserModule extends FeatureModule {
     context.ipc.listenToPages(pageTypedContract, (_payload: undefined, message: PageMessage): void => {
       this.windows?.pageBusy(message.senderId);
     });
-    // Sites' sign-ins: saved when the user sends one, filled when the user picks one by its field.
-    const logins: LoginStore = new LoginStore(context.database, context.secrets);
-    const passwords: PasswordManager = new PasswordManager(
-      logins,
-      new WindowPasswordPrompter(
-        (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
-        (contentsId: number): BrowserWindowController | undefined => this.windows?.controllerForPage(contentsId),
-      ),
-      new ElectronLoginPages(
-        // A page in no known window counts as private: nothing of it is saved.
-        (contentsId: number): boolean => this.windowOf(contentsId, signInWindows)?.isPrivate ?? true,
-      ),
-      activations,
-      context.logger,
+    const profileStore: ProfileStore = new ProfileStore(context.database);
+    const homeOverride: string = context.appInfo.isPackaged ? '' : (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? '');
+    // Each profile browses with a session, history, bookmarks, passwords and answers of its own.
+    const profiles: BrowserProfiles = new BrowserProfiles(
+      profileStore,
+      new ProfileBrowsingFactory({
+        database: context.database,
+        secrets: context.secrets,
+        webSessions: context.webSessions,
+        sessionSetup,
+        preferences: (): BrowserPreferences => preferences.preferences,
+        searchSettings: (): SearchSettings => search.settings,
+        // Suggestions are fetched from the engine in use, in a session of their own: no cookies,
+        // nothing shared with pages.
+        engineSuggestions: new EngineSuggestions(
+          new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')),
+          (): SearchSettings => search.settings,
+          context.logger,
+        ),
+        permissionPrompter: prompter,
+        activations,
+        appLinkPrompter,
+        launcher,
+        popupNotifier,
+        passwordPrompter: new WindowPasswordPrompter(
+          (contentsId: number): BrowserWindowController | undefined => this.windowOf(contentsId, signInWindows),
+          (contentsId: number): BrowserWindowController | undefined => this.windows?.controllerForPage(contentsId),
+        ),
+        loginPages: new ElectronLoginPages(
+          // A page in no known window counts as private: nothing of it is saved.
+          (contentsId: number): boolean => this.windowOf(contentsId, signInWindows)?.isPrivate ?? true,
+        ),
+        neoFolder: neoOverride === undefined || neoOverride === '' ? join(app.getPath('appData'), 'Neo') : neoOverride,
+        // The end-to-end tests point it at a made-up home folder; a packaged Orbit looks in the user's.
+        homeFolder: homeOverride === '' ? app.getPath('home') : homeOverride,
+        bookmarksChanged: (profileId: string, tree: Bookmarks): void => {
+          this.windows?.tellBookmarks(profileId, tree);
+        },
+        siteIconsChanged: (profileId: string, icons: ReadonlyArray<SiteIcon>): void => {
+          this.windows?.tellSiteIcons(profileId, icons);
+        },
+        logger: context.logger,
+      }),
+      context.webSessions,
     );
+    await profiles.load();
+    await removeLeftoverProfileFolders(
+      join(app.getPath('sessionData'), 'Partitions'),
+      new Set<string>(profiles.list.map((profile: BrowserProfile): string => profile.id)),
+    ).catch((error: unknown): void => {
+      context.logger.warn('browser', 'Could not remove a deleted profile’s folder.', error);
+    });
+    // Docked apps go by the first profile's answers, and its links to other apps.
+    const first: ProfileBrowsing = profiles.first;
+    this.sharedAppLinks.provide(first.appLinks);
+    // Sites' sign-ins: saved when the user sends one, filled when the user picks one by its field,
+    // in the profile of the window the page is in. A page in no window has none.
+    const passwordsOf: (contentsId: number) => PasswordManager | undefined = (
+      contentsId: number,
+    ): PasswordManager | undefined => {
+      const window: BrowserWindowController | undefined = this.windowOf(contentsId, signInWindows);
+      return window === undefined || !profiles.has(window.profileId)
+        ? undefined
+        : profiles.of(window.profileId).passwords;
+    };
     context.ipc.listenToPages(
       pageSignInSubmittedContract,
       (submission: SignInSubmission, message: PageMessage): void => {
-        passwords.submitted(message, submission);
+        passwordsOf(message.senderId)?.submitted(message, submission);
       },
     );
     context.ipc.listenToPages(pageSignInSettledContract, (_payload: undefined, message: PageMessage): void => {
-      passwords.settled(message);
+      passwordsOf(message.senderId)?.settled(message);
     });
     context.ipc.listenToPages(pageSignInFocusedContract, (box: SignInFieldBox, message: PageMessage): void => {
-      void passwords.focused(message, box).catch((error: unknown): void => {
-        context.logger.warn('browser', 'Could not offer saved sign-ins.', error);
-      });
+      void passwordsOf(message.senderId)
+        ?.focused(message, box)
+        .catch((error: unknown): void => {
+          context.logger.warn('browser', 'Could not offer saved sign-ins.', error);
+        });
     });
-    new PasswordHandlers(
-      logins,
-      // Only an unpackaged app run by the end-to-end tests may skip Touch ID.
-      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_USER_CHECK'] === '1'
-        ? new TestUserCheck()
-        : new TouchIdUserCheck(),
-      new ElectronFileChooser(),
-      context.logger,
-    ).register(context.ipc);
-    sessionSetup.apply(browserSession, gate, httpsUpgrades, hsts);
-    context.webSessions.register({ session: browserSession, kind: WebSessionKind.Browser, label: 'Browser' });
     // Docked apps ask for permissions (and which screen to share) as the browser's pages do, in the
     // window showing them, and share the browser's remembered answers for their sites.
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
       if (entry.kind === WebSessionKind.DockApp) {
-        sessionSetup.applyPermissions(entry.session, gate, refusedForDockedApps);
+        sessionSetup.applyPermissions(entry.session, first.gate, refusedForDockedApps);
         // Off for docked apps unless the user turns it on: web apps break more easily.
         sessionSetup.applyBlocking(
           entry.session,
           (): boolean => preferences.preferences.blockAds && preferences.preferences.blockAdsInDockedApps,
+          (host: string): boolean => first.blockingExceptions.has(host),
         );
       }
     });
@@ -472,7 +435,7 @@ export class BrowserModule extends FeatureModule {
       spelling.apply();
     });
     context.ipc.handle(getSpellCheckOptionsContract, async (): Promise<SpellCheckOptions> =>
-      Promise.resolve(spelling.options(browserSession)),
+      Promise.resolve(spelling.options(first.session)),
     );
     this.sharedSignInWindows.provide(signInWindows);
 
@@ -483,7 +446,7 @@ export class BrowserModule extends FeatureModule {
       windows: context.windows,
       dockedPages: this.dockedPages,
       nowPlaying: this.nowPlaying,
-      session: browserSession,
+      profiles,
       sessionSetup,
       webSessions: context.webSessions,
       prompter,
@@ -492,59 +455,17 @@ export class BrowserModule extends FeatureModule {
       ids: new TabIdSource(),
       userAgents,
       signInWindows,
-      appLinks,
       privateAppLinks: (): AppLinkGate =>
         new AppLinkGate(activations, new MemoryAppLinkAnswers(), appLinkPrompter, launcher, context.logger),
       prompts: pagePrompts,
-      certificates: new CertificateGate(hsts),
-      hsts,
-      httpsUpgrades,
       files: new ElectronFileChooser(),
       developerTools: (): boolean => preferences.preferences.developerTools,
-      siteControls: (session: Session, isPrivate: boolean): SiteControls =>
-        new SessionSiteControls(
-          session,
-          (): BrowserPreferences => preferences.preferences,
-          cookieExceptions,
-          !isPrivate,
-        ),
       localFiles,
-      popupBlocker: new PopupBlocker(activations, popupSites, popupNotifier, context.logger),
       privatePopups: (): PopupBlocker =>
         new PopupBlocker(activations, new MemoryPopupSites(), popupNotifier, context.logger),
       sleepTabsAfterMinutes: (): number => preferences.preferences.sleepTabsAfterMinutes,
       searchShortcuts: (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
-      blocking: new StoredBlockingControls((): BrowserPreferences => preferences.preferences, blockingExceptions),
-      history,
-      bookmarks,
-      bookmarkFiles: new BookmarkFiles(bookmarks, new ElectronFileChooser()),
-      suggestions: new SuggestionService(
-        history,
-        bookmarks,
-        // Suggestions are fetched from the engine in use, in a session of their own: no cookies,
-        // nothing shared with pages.
-        new EngineSuggestions(
-          new ElectronHttpFetcher(sessions.fromPartition('orbit-suggestions')),
-          (): SearchSettings => search.settings,
-          context.logger,
-        ),
-        (): SearchSettings => search.settings,
-        (): ReadonlyArray<SearchShortcut> => preferences.preferences.searchShortcuts,
-      ),
-      zoom,
       recorder: new SessionRecorder(sessionStore, context.logger),
-      cleaner: new BrowsingDataCleaner(
-        browserSession,
-        history,
-        permissions,
-        appLinkAnswers,
-        popupSites,
-        hsts,
-        zoom,
-        siteIcons,
-        context.logger,
-      ),
-      siteIcons,
       handoff: new PageHandoff(context.actions, articles, new ElectronPagePictureFetcher()),
       homePage: (): string => context.settings.settings.homePage,
       newTabUrl: (): string | undefined =>
@@ -555,6 +476,18 @@ export class BrowserModule extends FeatureModule {
       logger: context.logger,
     });
     this.windows = windows;
+    const profileOf: (senderId: number) => ProfileBrowsing = (senderId: number): ProfileBrowsing =>
+      windows.browsingOf(senderId);
+    new ProfileHandlers(profiles, windows).register(context.ipc);
+    new PasswordHandlers(
+      (senderId: number): LoginStore => profileOf(senderId).logins,
+      // Only an unpackaged app run by the end-to-end tests may skip Touch ID.
+      !context.appInfo.isPackaged && process.env['ORBIT_FAKE_USER_CHECK'] === '1'
+        ? new TestUserCheck()
+        : new TouchIdUserCheck(),
+      new ElectronFileChooser(),
+      context.logger,
+    ).register(context.ipc);
     const windowMenus: BrowserWindowMenus = new BrowserWindowMenus(windows);
     this.sharedMenus.provide(windowMenus);
     new WindowMenuHandlers(windowMenus).register(context.ipc);
@@ -603,48 +536,23 @@ export class BrowserModule extends FeatureModule {
     });
 
     new PopupHandlers(popupHosts).register(context.ipc);
-    context.ipc.handle(getSiteIconsContract, async (): Promise<ReadonlyArray<SiteIcon>> =>
-      Promise.resolve(siteIcons.icons),
+    context.ipc.handle(
+      getSiteIconsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<SiteIcon>> =>
+        Promise.resolve(profileOf(sender.senderId).siteIcons.icons),
     );
-    siteIcons.fillFor(bookmarkUrls(bookmarks.bookmarks));
-    new BrowserHandlers(
-      windows,
-      history,
-      bookmarks,
-      permissions,
-      search,
-      userAgentRules,
-      layout,
-      neo,
-      preferences,
-      blockingExceptions,
-    ).register(context.ipc);
-    const otherBrowsers: OtherBrowserImporter = new OtherBrowserImporter(
-      bookmarks,
-      history,
-      // The end-to-end tests point it at a made-up home folder; a packaged Orbit looks in the user's.
-      context.appInfo.isPackaged || (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? '') === ''
-        ? app.getPath('home')
-        : (process.env['ORBIT_OTHER_BROWSERS_HOME'] ?? ''),
-      context.logger,
-    );
-    context.ipc.handle(listOtherBrowsersContract, async (): Promise<ReadonlyArray<OtherBrowserProfile>> =>
-      otherBrowsers.profiles(),
+    new BrowserHandlers(windows, search, userAgentRules, layout, preferences).register(context.ipc);
+    context.ipc.handle(
+      listOtherBrowsersContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<OtherBrowserProfile>> =>
+        profileOf(sender.senderId).otherBrowsers.profiles(),
     );
     context.ipc.handle(
       importOtherBrowserContract,
-      async (request: OtherBrowserImportRequest): Promise<OtherBrowserImportResult> => otherBrowsers.import(request),
+      async (request: OtherBrowserImportRequest, sender: IpcInvocation): Promise<OtherBrowserImportResult> =>
+        profileOf(sender.senderId).otherBrowsers.import(request),
     );
-    new SiteDataHandlers(
-      browserSession,
-      new SessionSiteControls(
-        browserSession,
-        (): BrowserPreferences => preferences.preferences,
-        cookieExceptions,
-        true,
-      ),
-      cookieExceptions,
-    ).register(context.ipc);
+    new SiteDataHandlers(profileOf).register(context.ipc);
     signInWindows.register(context.ipc);
 
     context.ipc.listenToPages(pageHistoryButtonContract, (button: PageHistoryButton, message: PageMessage): void => {
@@ -709,6 +617,7 @@ export class BrowserModule extends FeatureModule {
         if (windows.forSender(sender.senderId).isPrivate) {
           return [];
         }
+        const { history, siteIcons } = profileOf(sender.senderId);
         const pages: ReadonlyArray<VisitedPage> = onePagePerSite(await history.mostVisited('', 200), 8);
         siteIcons.fillFor(pages.map((page: VisitedPage): string => page.url));
         return pages.map((page: VisitedPage): TopSite => ({ url: page.url, title: page.title }));
@@ -773,7 +682,12 @@ export class BrowserModule extends FeatureModule {
         void this.windowOf(message.senderId, signInWindows)?.explainPasskey(site);
       }
     });
-    new BrowserActions(new WindowsActionTarget(windows), reader, bookmarks, searchUrl).register(context.actions);
+    new BrowserActions(
+      new WindowsActionTarget(windows),
+      reader,
+      (): BookmarkStore => profiles.of(windows.lastUsedOrdinary()?.profileId ?? defaultProfileId).bookmarks,
+      searchUrl,
+    ).register(context.actions);
     new PrivatePageReading(new PrivateWindowsPageTarget(windows), reader).register(context.actions);
     // A docked app's links open as tabs and bring the browser forward, for the user's own click;
     // a page already open in a tab asks first whether to switch to it.

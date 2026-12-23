@@ -1,0 +1,9 @@
+// Each profile colour is a stop of the ONIXLabs orb, so profiles stay within Pebble's palette.
+// Elements set `--profile-color` with one of these classes and draw with it.
+@mixin color-classes($block) {
+  @each $name in 'blue', 'violet', 'rose', 'coral', 'amber', 'green', 'teal', 'cyan' {
+    .#{$block}--#{$name} {
+      --profile-color: var(--pebble-brand-#{$name});
+    }
+  }
+}

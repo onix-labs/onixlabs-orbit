@@ -38,6 +38,7 @@ export class BookmarkStore {
 
   public constructor(
     private readonly database: Database,
+    private readonly profileId: string,
     private readonly newId: () => string = randomUUID,
     private readonly now: () => number = Date.now,
   ) {}
@@ -49,8 +50,8 @@ export class BookmarkStore {
 
   public async load(): Promise<Bookmarks> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT id, parent_id, kind, title, url, position FROM bookmarks',
-      [],
+      'SELECT id, parent_id, kind, title, url, position FROM bookmarks WHERE profile_id = ?',
+      [this.profileId],
     );
     this.rows = rows.map((row: SqliteRow): BookmarkRow => ({
       id: textOf(row, 'id'),
@@ -96,8 +97,13 @@ export class BookmarkStore {
     const title: string = request.title.trim() === '' ? (request.url ?? row.url ?? row.title) : request.title.trim();
     await this.database.transaction([
       {
-        sql: 'UPDATE bookmarks SET title = ?, url = ? WHERE id = ?',
-        parameters: [title, row.kind === BookmarkKind.Bookmark ? (request.url ?? row.url ?? null) : null, row.id],
+        sql: 'UPDATE bookmarks SET title = ?, url = ? WHERE profile_id = ? AND id = ?',
+        parameters: [
+          title,
+          row.kind === BookmarkKind.Bookmark ? (request.url ?? row.url ?? null) : null,
+          this.profileId,
+          row.id,
+        ],
       },
     ]);
     return this.load();
@@ -118,8 +124,8 @@ export class BookmarkStore {
     siblings.splice(Math.min(request.index, siblings.length), 0, row);
     await this.database.transaction(
       siblings.map((sibling: BookmarkRow, position: number): SqliteStatement => ({
-        sql: 'UPDATE bookmarks SET parent_id = ?, position = ? WHERE id = ?',
-        parameters: [request.parentId, position, sibling.id],
+        sql: 'UPDATE bookmarks SET parent_id = ?, position = ? WHERE profile_id = ? AND id = ?',
+        parameters: [request.parentId, position, this.profileId, sibling.id],
       })),
     );
     return this.load();
@@ -134,8 +140,8 @@ export class BookmarkStore {
     const doomed: ReadonlyArray<string> = [id, ...this.descendantsOf(id)];
     await this.database.transaction(
       doomed.map((victim: string): SqliteStatement => ({
-        sql: 'DELETE FROM bookmarks WHERE id = ?',
-        parameters: [victim],
+        sql: 'DELETE FROM bookmarks WHERE profile_id = ? AND id = ?',
+        parameters: [this.profileId, victim],
       })),
     );
     return this.load();
@@ -160,8 +166,9 @@ export class BookmarkStore {
         const id: string = this.newId();
         const isFolder: boolean = node.url === undefined;
         statements.push({
-          sql: 'INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          sql: 'INSERT INTO bookmarks (profile_id, id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           parameters: [
+            this.profileId,
             id,
             parentId,
             isFolder ? BookmarkKind.Folder : BookmarkKind.Bookmark,
@@ -179,8 +186,9 @@ export class BookmarkStore {
       });
     };
     statements.push({
-      sql: 'INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, NULL, ?, ?)',
+      sql: 'INSERT INTO bookmarks (profile_id, id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)',
       parameters: [
+        this.profileId,
         folderId,
         BookmarkFolderId.Root,
         BookmarkKind.Folder,
@@ -198,8 +206,9 @@ export class BookmarkStore {
   private async insert(nodes: ReadonlyArray<Pick<BookmarkRow, 'parentId' | 'kind' | 'title' | 'url'>>): Promise<void> {
     await this.database.transaction(
       nodes.map((node: Pick<BookmarkRow, 'parentId' | 'kind' | 'title' | 'url'>): SqliteStatement => ({
-        sql: 'INSERT INTO bookmarks (id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        sql: 'INSERT INTO bookmarks (profile_id, id, parent_id, kind, title, url, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         parameters: [
+          this.profileId,
           this.newId(),
           node.parentId ?? BookmarkFolderId.Root,
           node.kind,

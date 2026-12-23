@@ -36,7 +36,8 @@ export class BrowserActions {
   public constructor(
     private readonly target: BrowserActionTarget,
     private readonly reader: PageTextReader,
-    private readonly bookmarks: BookmarkStore,
+    /** The bookmarks of the window used last. */
+    private readonly bookmarks: () => BookmarkStore,
     private readonly searchUrl: () => string,
   ) {}
 
@@ -136,7 +137,7 @@ export class BrowserActions {
       input: z.strictObject({ url: webAddressSchema, title: z.string().max(500).optional() }),
       run: async (input: AddBookmarkInput): Promise<AddedBookmark> => {
         const title: string = input.title?.trim() ?? '';
-        await this.bookmarks.add({ url: input.url, title });
+        await this.bookmarks().add({ url: input.url, title });
         return { url: input.url, title: title === '' ? input.url : title };
       },
     };

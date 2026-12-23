@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { defaultSearchSettings } from '@shared/browser/default-search-settings';
 import { SearchEngine } from '@shared/browser/search-engine';
 import type { SearchSettings } from '@shared/browser/search-settings';
@@ -30,11 +31,16 @@ describe('SuggestionService', (): void => {
   beforeEach(async (): Promise<void> => {
     database = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    const bookmarks: BookmarkStore = new BookmarkStore(database);
+    const bookmarks: BookmarkStore = new BookmarkStore(database, defaultProfileId);
     await bookmarks.load();
     source = new RecordingSource();
     settings = defaultSearchSettings;
-    service = new SuggestionService(new HistoryStore(database), bookmarks, source, (): SearchSettings => settings);
+    service = new SuggestionService(
+      new HistoryStore(database, defaultProfileId),
+      bookmarks,
+      source,
+      (): SearchSettings => settings,
+    );
   });
 
   it('asks the search engine, and searches with the engine chosen', async (): Promise<void> => {

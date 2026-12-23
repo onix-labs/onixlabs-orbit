@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { Bookmarks } from '@shared/browser/bookmarks';
@@ -19,6 +20,7 @@ describe('BookmarkStore', (): void => {
     next = 1;
     store = new BookmarkStore(
       database,
+      defaultProfileId,
       (): string => `b${String(next++)}`,
       (): number => 0,
     );
@@ -42,7 +44,7 @@ describe('BookmarkStore', (): void => {
   it('files bookmarks in folders and keeps them across a restart', async (): Promise<void> => {
     await store.addFolder({ parentId: BookmarkFolderId.Root, title: 'Work' });
     await store.add({ parentId: 'b1', title: 'Mail', url: 'https://mail.example/' });
-    const reloaded: Bookmarks = await new BookmarkStore(database).load();
+    const reloaded: Bookmarks = await new BookmarkStore(database, defaultProfileId).load();
     expect(reloaded.root.children[0]).toMatchObject({ title: 'Work', children: [{ title: 'Mail' }] });
   });
 

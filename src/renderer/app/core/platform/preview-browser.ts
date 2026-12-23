@@ -79,6 +79,14 @@ import { UserAgentPreset } from '@shared/browser/user-agent-preset';
 import type { UserAgentRule } from '@shared/browser/user-agent-rule';
 import type { UserAgentRuleEntry } from '@shared/browser/user-agent-rule-entry';
 import type { UserAgentRuleHostRequest } from '@shared/browser/user-agent-rule-host-request';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
+import type { NewProfileRequest } from '@shared/browser/profiles/new-profile-request';
+import type { ProfileChangeResult } from '@shared/browser/profiles/profile-change-result';
+import { ProfileColor } from '@shared/browser/profiles/profile-color';
+import type { ProfileRequest } from '@shared/browser/profiles/profile-request';
+import type { ProfilesListener } from '@shared/browser/profiles/profiles-listener';
+import type { ProfilesState } from '@shared/browser/profiles/profiles-state';
 import type { SiteIcon } from '@shared/browser/site-icon';
 import type { SiteIconsListener } from '@shared/browser/site-icons-listener';
 import type { BrowserApi } from '@shared/ipc/browser-api';
@@ -96,6 +104,13 @@ export class PreviewBrowser implements BrowserApi {
   public lastBounds: PageBounds | undefined = undefined;
   public readonly history: Array<HistoryEntry> = [];
   public readonly opened: Array<OpenWindowRequest> = [];
+  public profiles: ReadonlyArray<BrowserProfile> = [
+    { id: defaultProfileId, name: 'Personal', color: ProfileColor.Blue },
+  ];
+  /** What the next change to the profiles is refused with. */
+  public profileProblem: string | undefined = undefined;
+  public readonly openedProfiles: Array<string> = [];
+  private readonly profileListeners: Set<ProfilesListener> = new Set<ProfilesListener>();
   public searchSettings: SearchSettings = defaultSearchSettings;
   public preferences: BrowserPreferences = defaultBrowserPreferences;
   public blockingExceptions: ReadonlyArray<string> = [];
@@ -341,6 +356,45 @@ export class PreviewBrowser implements BrowserApi {
   public async openWindow(request: OpenWindowRequest): Promise<void> {
     this.opened.push(request);
     await Promise.resolve();
+  }
+
+  public async listProfiles(): Promise<ProfilesState> {
+    return Promise.resolve({ profiles: this.profiles, currentId: defaultProfileId });
+  }
+
+  public async createProfile(request: NewProfileRequest): Promise<ProfileChangeResult> {
+    return this.changeProfiles([...this.profiles, { id: `profile-${String(this.profiles.length)}`, ...request }]);
+  }
+
+  public async updateProfile(changed: BrowserProfile): Promise<ProfileChangeResult> {
+    return this.changeProfiles(
+      this.profiles.map((profile: BrowserProfile): BrowserProfile => (profile.id === changed.id ? changed : profile)),
+    );
+  }
+
+  public async removeProfile(request: ProfileRequest): Promise<ProfileChangeResult> {
+    return this.changeProfiles(this.profiles.filter((profile: BrowserProfile): boolean => profile.id !== request.id));
+  }
+
+  public async openProfileWindow(request: ProfileRequest): Promise<void> {
+    this.openedProfiles.push(request.id);
+    await Promise.resolve();
+  }
+
+  public onProfilesChanged(listener: ProfilesListener): Unsubscribe {
+    return this.listen(this.profileListeners, listener);
+  }
+
+  private async changeProfiles(profiles: ReadonlyArray<BrowserProfile>): Promise<ProfileChangeResult> {
+    const problem: string | undefined = this.profileProblem;
+    if (problem === undefined) {
+      this.profiles = profiles;
+      const state: ProfilesState = await this.listProfiles();
+      for (const listener of this.profileListeners) {
+        listener(state);
+      }
+    }
+    return { state: await this.listProfiles(), problem };
   }
 
   public async setWindowLock(lock: WindowLock): Promise<BrowserState> {

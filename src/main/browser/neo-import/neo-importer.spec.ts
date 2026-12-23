@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { join } from 'node:path';
 
 import { NeoImportStatus } from '@shared/browser/neo-import-status';
@@ -46,9 +47,9 @@ describe('NeoImporter', (): void => {
   beforeEach(async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
-    bookmarks = new BookmarkStore(database);
+    bookmarks = new BookmarkStore(database, defaultProfileId);
     await bookmarks.load();
-    history = new HistoryStore(database);
+    history = new HistoryStore(database, defaultProfileId);
     chooser = new ChosenFolder();
   });
 

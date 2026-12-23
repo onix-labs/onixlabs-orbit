@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import type { SavedLogin } from '@shared/browser/saved-login';
 import type { SignInFieldBox, SignInFill } from '@shared/browser/sign-in-form-messages';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -94,7 +95,7 @@ describe('PasswordManager', (): void => {
   beforeEach(async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, [...orbitMigrations, ...browserMigrations]).migrate();
-    store = new LoginStore(database, new SecretStore(database, new MaskingEncryption()));
+    store = new LoginStore(database, defaultProfileId, new SecretStore(database, new MaskingEncryption()));
     prompter = new ScriptedPrompter();
     pages = new FakePages();
     activations = new UserActivations();
@@ -195,7 +196,11 @@ describe('LoginStore', (): void => {
   it('saves, updates, changes and removes sign-ins, with their passwords as secrets', async (): Promise<void> => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, [...orbitMigrations, ...browserMigrations]).migrate();
-    const store: LoginStore = new LoginStore(database, new SecretStore(database, new MaskingEncryption()));
+    const store: LoginStore = new LoginStore(
+      database,
+      defaultProfileId,
+      new SecretStore(database, new MaskingEncryption()),
+    );
     expect(await store.save({ origin: 'https://a.example', username: 'ada', password: 'one' })).toBe(
       LoginSaveOutcome.Saved,
     );

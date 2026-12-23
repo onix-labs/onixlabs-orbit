@@ -10,13 +10,16 @@ import type { KeptSiteIcon } from './kept-site-icon';
  * The kept site icons, in the `site_icons` table, one per host.
  */
 export class SiteIconStore {
-  public constructor(private readonly database: Database) {}
+  public constructor(
+    private readonly database: Database,
+    private readonly profileId: string,
+  ) {}
 
   /** Every kept icon. Rows that no longer pass their checks are skipped. */
   public async list(): Promise<ReadonlyArray<KeptSiteIcon>> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT host, icon_url, source_url FROM site_icons',
-      [],
+      'SELECT host, icon_url, source_url FROM site_icons WHERE profile_id = ?',
+      [this.profileId],
     );
     return rows.flatMap((row: SqliteRow): Array<KeptSiteIcon> => {
       const icon: SiteIcon = { host: textOf(row, 'host'), iconUrl: textOf(row, 'icon_url') };
@@ -28,16 +31,18 @@ export class SiteIconStore {
     await this.database.transaction([
       {
         sql:
-          'INSERT INTO site_icons (host, icon_url, source_url, updated_at) VALUES (?, ?, ?, ?) ' +
-          'ON CONFLICT (host) DO UPDATE SET icon_url = excluded.icon_url, source_url = excluded.source_url, ' +
+          'INSERT INTO site_icons (profile_id, host, icon_url, source_url, updated_at) VALUES (?, ?, ?, ?, ?) ' +
+          'ON CONFLICT (profile_id, host) DO UPDATE SET icon_url = excluded.icon_url, source_url = excluded.source_url, ' +
           'updated_at = excluded.updated_at',
-        parameters: [icon.host, icon.iconUrl, icon.sourceUrl, now],
+        parameters: [this.profileId, icon.host, icon.iconUrl, icon.sourceUrl, now],
       },
     ]);
   }
 
   /** Forgets every icon, with the rest of the browsing data. */
   public async clear(): Promise<void> {
-    await this.database.transaction([{ sql: 'DELETE FROM site_icons', parameters: [] }]);
+    await this.database.transaction([
+      { sql: 'DELETE FROM site_icons WHERE profile_id = ?', parameters: [this.profileId] },
+    ]);
   }
 }

@@ -5,56 +5,57 @@ import { clearCookieSiteContract } from '@shared/ipc/contracts/clear-cookie-site
 import { listCookieExceptionsContract } from '@shared/ipc/contracts/list-cookie-exceptions-contract';
 import { listCookieSitesContract } from '@shared/ipc/contracts/list-cookie-sites-contract';
 import { removeCookieExceptionContract } from '@shared/ipc/contracts/remove-cookie-exception-contract';
-import type { Session } from 'electron';
 
+import type { IpcInvocation } from '../../ipc/ipc-invocation';
 import type { IpcRegistry } from '../../ipc/ipc-registry';
-import type { CookieExceptionStore } from './cookie-exception-store';
+import type { ProfileBrowsing } from '../profiles/profile-browsing';
 import { cookieSites } from './cookie-sites';
-import type { SiteControls } from './site-controls';
 
 /**
  * Settings › Browser › Privacy: the sites the browser keeps cookies for (and clearing one), and
- * the sites other sites' cookies are let through on. Ordinary windows only; a private window's
- * cookies go when it closes.
+ * the sites other sites' cookies are let through on, in the asking window's profile. Ordinary
+ * windows only; a private window's cookies go when it closes.
  */
 export class SiteDataHandlers {
   /**
-   * @param session The browser's own session.
-   * @param controls The browser session's site controls, which clear a site.
-   * @param exceptions The sites other sites' cookies are let through on.
+   * @param profileOf What the profile of the window that asks (by its page's id) browses with.
    */
-  public constructor(
-    private readonly session: Session,
-    private readonly controls: SiteControls,
-    private readonly exceptions: CookieExceptionStore,
-  ) {}
+  public constructor(private readonly profileOf: (senderId: number) => ProfileBrowsing) {}
 
   public register(registry: IpcRegistry): void {
-    registry.handle(listCookieSitesContract, async (): Promise<ReadonlyArray<CookieSite>> => this.sites());
-    registry.handle(clearCookieSiteContract, async (request: CookieSiteRequest): Promise<ReadonlyArray<CookieSite>> => {
-      const site: string = request.site.toLowerCase();
-      // Its stored data goes from its usual addresses; cookies from every subdomain.
-      await this.controls.clearSite(site, [
-        `https://${site}`,
-        `https://www.${site}`,
-        `http://${site}`,
-        `http://www.${site}`,
-      ]);
-      return this.sites();
-    });
-    registry.handle(listCookieExceptionsContract, async (): Promise<ReadonlyArray<string>> =>
-      Promise.resolve(this.exceptions.sites),
+    registry.handle(
+      listCookieSitesContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<CookieSite>> =>
+        this.sites(this.profileOf(sender.senderId)),
+    );
+    registry.handle(
+      clearCookieSiteContract,
+      async (request: CookieSiteRequest, sender: IpcInvocation): Promise<ReadonlyArray<CookieSite>> => {
+        const profile: ProfileBrowsing = this.profileOf(sender.senderId);
+        const site: string = request.site.toLowerCase();
+        // Its stored data goes from its usual addresses; cookies from every subdomain.
+        await profile
+          .siteControls(profile.session, false)
+          .clearSite(site, [`https://${site}`, `https://www.${site}`, `http://${site}`, `http://www.${site}`]);
+        return this.sites(profile);
+      },
+    );
+    registry.handle(
+      listCookieExceptionsContract,
+      async (_request: undefined, sender: IpcInvocation): Promise<ReadonlyArray<string>> =>
+        Promise.resolve(this.profileOf(sender.senderId).cookieExceptions.sites),
     );
     registry.handle(
       removeCookieExceptionContract,
-      async (request: BlockingExceptionRequest): Promise<ReadonlyArray<string>> => {
-        await this.exceptions.set(request.host, false);
-        return this.exceptions.sites;
+      async (request: BlockingExceptionRequest, sender: IpcInvocation): Promise<ReadonlyArray<string>> => {
+        const { cookieExceptions } = this.profileOf(sender.senderId);
+        await cookieExceptions.set(request.host, false);
+        return cookieExceptions.sites;
       },
     );
   }
 
-  private async sites(): Promise<ReadonlyArray<CookieSite>> {
-    return cookieSites(await this.session.cookies.get({}));
+  private async sites(profile: ProfileBrowsing): Promise<ReadonlyArray<CookieSite>> {
+    return cookieSites(await profile.session.cookies.get({}));
   }
 }

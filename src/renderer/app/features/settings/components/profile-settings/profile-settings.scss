@@ -1,0 +1,103 @@
+@use '../../../../shared/profiles/profile-colors' as profiles;
+
+:host {
+  display: block;
+}
+
+@include profiles.color-classes('profiles__dot');
+@include profiles.color-classes('swatch');
+
+.profiles__heading {
+  margin: 0 0 var(--pebble-space-2);
+  color: var(--pebble-heading);
+  font-size: var(--pebble-text-lg);
+  font-weight: var(--pebble-weight-semibold);
+}
+
+.profiles__muted {
+  margin: 0 0 var(--pebble-space-3);
+  color: var(--pebble-text-muted);
+}
+
+.profiles__list {
+  margin: 0 0 var(--pebble-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.profiles__item {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  padding: var(--pebble-space-1) 0;
+}
+
+.profiles__dot {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--profile-color);
+}
+
+.profiles__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profiles__actions {
+  display: flex;
+  flex: none;
+  gap: var(--pebble-space-1);
+  margin-left: auto;
+}
+
+.profiles__ask,
+.profiles__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pebble-space-2);
+}
+
+.profiles__question {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.profiles__ask {
+  margin-bottom: var(--pebble-space-3);
+}
+
+.profiles__colors {
+  display: flex;
+  align-items: center;
+  gap: var(--pebble-space-2);
+  // As tall as the name field beside it, so the colours line up with it rather than with its label.
+  height: 2.5rem;
+}
+
+.profiles__new {
+  align-self: flex-start;
+  justify-self: start;
+}
+
+.swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid transparent;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--profile-color);
+  cursor: pointer;
+}
+
+.swatch--chosen {
+  border-color: var(--pebble-heading);
+  box-shadow: 0 0 0 2px var(--pebble-surface) inset;
+}
+
+.profiles__error {
+  margin: var(--pebble-space-2) 0 0;
+  color: var(--pebble-danger);
+}

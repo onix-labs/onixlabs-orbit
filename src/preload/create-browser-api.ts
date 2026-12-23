@@ -31,6 +31,14 @@ import { moveTabContract } from '@shared/ipc/contracts/move-tab-contract';
 import { navigateContract } from '@shared/ipc/contracts/navigate-contract';
 import { newTabContract } from '@shared/ipc/contracts/new-tab-contract';
 import { getSearchSettingsContract } from '@shared/ipc/contracts/get-search-settings-contract';
+import {
+  createProfileContract,
+  listProfilesContract,
+  openProfileWindowContract,
+  profilesChangedContract,
+  removeProfileContract,
+  updateProfileContract,
+} from '@shared/ipc/contracts/profile-contracts';
 import { openWindowContract } from '@shared/ipc/contracts/open-window-contract';
 import { removeBookmarkContract } from '@shared/ipc/contracts/remove-bookmark-contract';
 import { removeHistoryEntryContract } from '@shared/ipc/contracts/remove-history-entry-contract';
@@ -129,6 +137,12 @@ export function createBrowserApi(port: IpcRendererPort): BrowserApi {
     hideSuggestions: createEmptyInvoker(port, hideSuggestionsContract),
     onSuggestionChosen: createSubscriber(port, suggestionChosenContract),
     openWindow: createInvoker(port, openWindowContract),
+    listProfiles: createEmptyInvoker(port, listProfilesContract),
+    createProfile: createInvoker(port, createProfileContract),
+    updateProfile: createInvoker(port, updateProfileContract),
+    removeProfile: createInvoker(port, removeProfileContract),
+    openProfileWindow: createInvoker(port, openProfileWindowContract),
+    onProfilesChanged: createSubscriber(port, profilesChangedContract),
     setWindowLock: createInvoker(port, setWindowLockContract),
     searchHistory: createInvoker(port, searchHistoryContract),
     removeHistoryEntry: createInvoker(port, removeHistoryEntryContract),

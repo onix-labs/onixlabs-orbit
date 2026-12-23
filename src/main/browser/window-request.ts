@@ -6,6 +6,8 @@ import type { TabEntry } from './tab-entry';
  */
 export interface WindowRequest {
   readonly isPrivate: boolean;
+  /** The profile it browses in; a private window's is its opener's, for its bookmarks and passwords. */
+  readonly profileId: string;
   /** The one address its first tab opens, if it was opened for one. */
   readonly url: string | undefined;
   /** The last session's window it restores, if any. */

@@ -1,0 +1,105 @@
+<pebble-card data-testid="profile-settings">
+  <h2 class="profiles__heading">Profiles</h2>
+  <p class="profiles__muted">
+    Keep work and home apart. Each profile has its own sign-ins, history, bookmarks and saved passwords. Mail,
+    calendars, downloads and Orbit’s settings are the same in all of them.
+  </p>
+  <ul class="profiles__list" data-testid="profiles">
+    @for (profile of state().profiles; track profile.id) {
+      <li class="profiles__item" [attr.data-testid]="'profile-' + profile.name">
+        <span class="profiles__dot" [class]="'profiles__dot--' + profile.color" aria-hidden="true"></span>
+        <span class="profiles__name">{{ profile.name }}</span>
+        @if (profile.id === state().currentId) {
+          <pebble-badge>This window</pebble-badge>
+        }
+        <span class="profiles__actions">
+          <button
+            type="button"
+            pebble-button
+            [size]="small"
+            [attr.aria-label]="'Open a window in ' + profile.name"
+            data-testid="profile-open"
+            (click)="openWindow(profile)"
+          >
+            Open Window
+          </button>
+          <button
+            type="button"
+            pebble-button
+            [variant]="ghost"
+            [size]="small"
+            [attr.aria-label]="'Change ' + profile.name"
+            data-testid="profile-edit"
+            (click)="edit(profile)"
+          >
+            Change
+          </button>
+          @if (profile.id !== firstId && profile.id !== state().currentId) {
+            <button
+              type="button"
+              pebble-button
+              [variant]="ghost"
+              [size]="small"
+              [attr.aria-label]="'Delete ' + profile.name"
+              data-testid="profile-remove"
+              (click)="askToRemove(profile)"
+            >
+              Delete
+            </button>
+          }
+        </span>
+      </li>
+    }
+  </ul>
+  @if (removing(); as profile) {
+    <div class="profiles__ask" role="alertdialog" aria-labelledby="delete-profile" data-testid="profile-ask-remove">
+      <p class="profiles__question" id="delete-profile">
+        Delete “{{ profile.name }}”? Its windows close, and its sign-ins, history, bookmarks and saved passwords are
+        deleted from this computer. This can’t be undone.
+      </p>
+      <button type="button" pebble-button [disabled]="isBusy()" data-testid="profile-keep" (click)="keep()">
+        Cancel
+      </button>
+      <button
+        type="button"
+        pebble-button
+        [variant]="danger"
+        [disabled]="isBusy()"
+        data-testid="profile-confirm-remove"
+        (click)="remove(profile)"
+      >
+        Delete Profile
+      </button>
+    </div>
+  }
+  @if (isFormOpen()) {
+    <form class="profiles__form" [formGroup]="form" (ngSubmit)="save()" data-testid="profile-form">
+      <pebble-text-field label="Name" formControlName="name" data-testid="profile-name" />
+      <div class="profiles__colors" role="group" aria-label="Colour">
+        @for (option of colors; track option) {
+          <button
+            type="button"
+            class="swatch"
+            [class]="'swatch--' + option"
+            [class.swatch--chosen]="color() === option"
+            [attr.aria-label]="option"
+            [attr.aria-pressed]="color() === option"
+            [attr.data-testid]="'profile-color-' + option"
+            (click)="color.set(option)"
+          ></button>
+        }
+      </div>
+      <button type="button" pebble-button (click)="closeForm()">Cancel</button>
+      <button type="submit" pebble-button [variant]="primary" [disabled]="isBusy()" data-testid="profile-save">
+        {{ editing() === undefined ? 'Add Profile' : 'Save' }}
+      </button>
+    </form>
+  } @else {
+    <button type="button" class="profiles__new" pebble-button data-testid="profile-new" (click)="edit(undefined)">
+      New Profile…
+    </button>
+  }
+  @if (error(); as message) {
+    <p class="profiles__error" role="alert" data-testid="profile-error">{{ message }}</p>
+  }
+</pebble-card>

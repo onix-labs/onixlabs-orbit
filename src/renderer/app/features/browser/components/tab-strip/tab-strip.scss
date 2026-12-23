@@ -1,3 +1,4 @@
+@use '../../../../shared/profiles/profile-colors' as profiles;
 @use 'pebble/mixins' as pebble;
 
 // In the title strip: the window is dragged by the empty space, so only the tabs opt out.
@@ -33,6 +34,30 @@
 
   flex: none;
   align-self: center;
+}
+
+@include profiles.color-classes('strip__profile-dot');
+
+.strip__profile {
+  flex: none;
+  align-self: center;
+  // Level with the buttons before it.
+  margin-top: 6px;
+  max-width: 10rem;
+}
+
+.strip__profile-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: var(--pebble-radius-pill);
+  background: var(--profile-color);
+}
+
+.strip__profile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tabs {

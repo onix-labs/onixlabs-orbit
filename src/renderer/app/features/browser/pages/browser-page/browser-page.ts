@@ -20,6 +20,7 @@ import { SplitPane } from '@pebble/components/split-pane/split-pane';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import type { DialogRef } from '@angular/cdk/dialog';
 import { firstValueFrom } from 'rxjs';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
 import type { TabListing } from '@shared/browser/tab-listing';
 import type { WindowTabRequest } from '@shared/browser/window-tab-request';
 import { TabSearchDialog } from '../../components/tab-search/tab-search-dialog';
@@ -109,6 +110,7 @@ export class BrowserPage implements OnInit {
   protected readonly activeTabId: Signal<TabId | undefined>;
   protected readonly activeTab: Signal<TabState | undefined>;
   protected readonly isPrivate: Signal<boolean>;
+  protected readonly profile: Signal<BrowserProfile | undefined>;
   protected readonly lock: Signal<WindowLock>;
   protected readonly findResult: Signal<FindResult | undefined>;
   protected readonly bookmarks: Signal<Bookmarks>;
@@ -151,6 +153,7 @@ export class BrowserPage implements OnInit {
     this.activeTabId = store.activeTabId;
     this.activeTab = store.activeTab;
     this.isPrivate = store.isPrivate;
+    this.profile = store.profile;
     this.lock = store.lock;
     this.findResult = store.findResult;
     this.bookmarks = bookmarksState.bookmarks;

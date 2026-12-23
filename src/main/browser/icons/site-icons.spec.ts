@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AppLogger } from '../../logging/app-logger';
@@ -39,7 +40,7 @@ describe('SiteIcons', (): void => {
     database = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     fetcher = new ScriptedFetcher();
-    icons = new SiteIcons(new SiteIconStore(database), fetcher, logger, (): number => 1);
+    icons = new SiteIcons(new SiteIconStore(database, defaultProfileId), fetcher, logger, (): number => 1);
     await icons.load();
   });
 
@@ -51,7 +52,7 @@ describe('SiteIcons', (): void => {
     expect(fetcher.asked).toEqual(['https://github.com/favicon.svg']);
     expect(icons.icons).toEqual([{ host: 'github.com', iconUrl: png }]);
 
-    const restarted: SiteIcons = new SiteIcons(new SiteIconStore(database), fetcher, logger);
+    const restarted: SiteIcons = new SiteIcons(new SiteIconStore(database, defaultProfileId), fetcher, logger);
     await restarted.load();
     expect(restarted.icons).toEqual([{ host: 'github.com', iconUrl: png }]);
   });

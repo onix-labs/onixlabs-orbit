@@ -1,7 +1,14 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
+
 import type { SavedWindow } from './session/saved-window';
 import type { WindowRequest } from './window-request';
 
-const ordinaryWindow: WindowRequest = { isPrivate: false, url: undefined, saved: undefined };
+const ordinaryWindow: WindowRequest = {
+  isPrivate: false,
+  profileId: defaultProfileId,
+  url: undefined,
+  saved: undefined,
+};
 
 /**
  * Keeps what each browser window was opened for, by the window's id, from the moment the window is
@@ -61,9 +68,26 @@ export class WindowRequests {
       return prepared;
     }
     const saved: SavedWindow | undefined = isFirst ? this.queue.shift() : undefined;
-    const request: WindowRequest = saved === undefined ? ordinaryWindow : { ...ordinaryWindow, saved };
+    const request: WindowRequest =
+      saved === undefined
+        ? ordinaryWindow
+        : { ...ordinaryWindow, profileId: saved.profileId ?? defaultProfileId, saved };
     this.byWindow.set(windowId, request);
     return request;
+  }
+
+  /** The profile a window that hasn't asked for its tabs yet is for, or `undefined` for an unknown one. */
+  public profileOf(windowId: number): string | undefined {
+    return this.byWindow.get(windowId)?.profileId;
+  }
+
+  /** Drops the windows of a deleted profile that are still waiting to be opened. */
+  public forgetProfile(profileId: string): void {
+    this.queue.splice(
+      0,
+      this.queue.length,
+      ...this.queue.filter((saved: SavedWindow): boolean => saved.profileId !== profileId),
+    );
   }
 
   /**

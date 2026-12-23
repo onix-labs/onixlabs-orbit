@@ -1,3 +1,4 @@
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
 import type { TabId } from '@shared/browser/tab-id';
 
 import type { BrowserWindowController } from './browser-window-controller';
@@ -11,10 +12,13 @@ import type { SavedPage } from '../actions/saved-page';
  * What a browser window asks of the browser as a whole.
  */
 export abstract class BrowserCommands {
-  public abstract openWindow(isPrivate: boolean): void;
+  public abstract openWindow(isPrivate: boolean, profileId: string): void;
 
-  /** Opens a new window of the same kind (private or not) with one tab on an address. */
-  public abstract openUrlInNewWindow(url: string, isPrivate: boolean): void;
+  /** The browser's profiles, for the menu to open a window in another. */
+  public abstract listProfiles(): ReadonlyArray<BrowserProfile>;
+
+  /** Opens a new window of a profile, private or not, with one tab on an address. */
+  public abstract openUrlInNewWindow(url: string, isPrivate: boolean, profileId: string): void;
 
   /** Moves a tab, its page still running, into a new window (where it was dropped, if dragged out). */
   public abstract moveTabToNewWindow(
@@ -38,13 +42,14 @@ export abstract class BrowserCommands {
   /** The other windows a tab of this window can move to. */
   public abstract windowsToMoveTo(asking: BrowserWindowController): ReadonlyArray<MoveTarget>;
 
-  /** Asks for a bookmarks file and imports it; answers with how many were imported. */
-  public abstract importBookmarks(): Promise<number>;
+  /** Asks for a bookmarks file and imports it into a profile; answers with how many were imported. */
+  public abstract importBookmarks(profileId: string): Promise<number>;
 
-  /** Asks where to save the bookmarks and saves them; answers `false` when cancelled. */
-  public abstract exportBookmarks(): Promise<boolean>;
+  /** Asks where to save a profile's bookmarks and saves them; answers `false` when cancelled. */
+  public abstract exportBookmarks(profileId: string): Promise<boolean>;
 
-  public abstract clearBrowsingData(choice: BrowsingDataChoice): Promise<void>;
+  /** Clears what one profile keeps; the others' stays. */
+  public abstract clearBrowsingData(choice: BrowsingDataChoice, profileId: string): Promise<void>;
 
   /**
    * Saves a page as a note: its article with its pictures, or its link alone when it has none.

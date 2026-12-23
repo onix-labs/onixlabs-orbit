@@ -31,11 +31,6 @@ function isElectronType(type: string): type is ElectronRequestType {
 export class ContentBlocker {
   private engine: FiltersEngine | undefined = undefined;
 
-  /**
-   * @param isAllowedSite Whether the user turned blocking off for a site (by host).
-   */
-  public constructor(private readonly isAllowedSite: (host: string) => boolean) {}
-
   /** Whether lists are loaded. Until then nothing is blocked. */
   public get isReady(): boolean {
     return this.engine !== undefined;
@@ -52,8 +47,9 @@ export class ContentBlocker {
   /**
    * Whether to block a request.
    * @param request The request.
+   * @param isAllowedSite Whether the user turned blocking off for a site (by host), in the profile asking.
    */
-  public shouldBlock(request: BlockedRequest): boolean {
+  public shouldBlock(request: BlockedRequest, isAllowedSite: (host: string) => boolean): boolean {
     const engine: FiltersEngine | undefined = this.engine;
     const pageHost: string | undefined = hostOf(request.pageUrl);
     if (
@@ -61,7 +57,7 @@ export class ContentBlocker {
       pageHost === undefined ||
       !isWebUrl(request.url) ||
       !isElectronType(request.resourceType) ||
-      this.isAllowedSite(pageHost)
+      isAllowedSite(pageHost)
     ) {
       return false;
     }

@@ -62,7 +62,10 @@ class FakeFetcher extends FilterListFetcher {
 }
 
 function blocks(blocker: ContentBlocker, host: string): boolean {
-  return blocker.shouldBlock({ url: `https://${host}/x.js`, pageUrl: 'https://news.example/', resourceType: 'script' });
+  return blocker.shouldBlock(
+    { url: `https://${host}/x.js`, pageUrl: 'https://news.example/', resourceType: 'script' },
+    (): boolean => false,
+  );
 }
 
 describe('FilterListUpdater', (): void => {
@@ -76,7 +79,7 @@ describe('FilterListUpdater', (): void => {
     time = 10 * 24 * 60 * 60 * 1000;
     files = new MemoryFiles(checkFilterList(wholeList('shipped.example'), source) ?? '');
     fetcher = new FakeFetcher();
-    blocker = new ContentBlocker((): boolean => false);
+    blocker = new ContentBlocker();
     updater = new FilterListUpdater(
       [source],
       files,

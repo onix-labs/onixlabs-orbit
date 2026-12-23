@@ -14,6 +14,16 @@
   >
     <pebble-icon name="caret-circle-down" duotone />
   </button>
+  @if (profile(); as own) {
+    <pebble-badge
+      class="strip__profile"
+      [title]="'This window is in the ' + own.name + ' profile'"
+      data-testid="profile-badge"
+    >
+      <span class="strip__profile-dot" [class]="'strip__profile-dot--' + own.color" aria-hidden="true"></span>
+      <span class="strip__profile-name">{{ own.name }}</span>
+    </pebble-badge>
+  }
   @if (isPrivate()) {
     <pebble-badge class="strip__private" [intent]="info" data-testid="private-badge">
       <pebble-icon name="spy" /> Private

@@ -1,3 +1,4 @@
+import { defaultProfileId } from '@shared/browser/profiles/default-profile-id';
 import type { HistoryEntry } from '@shared/browser/history-entry';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,7 +16,7 @@ describe('HistoryStore', (): void => {
     const database: InProcessDatabase = new InProcessDatabase();
     await new Migrator(database, browserMigrations).migrate();
     clock = 1_000;
-    store = new HistoryStore(database, (): number => clock++);
+    store = new HistoryStore(database, defaultProfileId, (): number => clock++);
   });
 
   function titles(entries: ReadonlyArray<HistoryEntry>): ReadonlyArray<string> {

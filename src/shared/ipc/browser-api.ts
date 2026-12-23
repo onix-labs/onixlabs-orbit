@@ -1,3 +1,9 @@
+import type { BrowserProfile } from '../browser/profiles/browser-profile';
+import type { NewProfileRequest } from '../browser/profiles/new-profile-request';
+import type { ProfileChangeResult } from '../browser/profiles/profile-change-result';
+import type { ProfileRequest } from '../browser/profiles/profile-request';
+import type { ProfilesListener } from '../browser/profiles/profiles-listener';
+import type { ProfilesState } from '../browser/profiles/profiles-state';
 import type { AnchorRequest } from '../browser/anchor-request';
 import type { BookmarkRequest } from '../browser/bookmark-request';
 import type { Bookmarks } from '../browser/bookmarks';
@@ -97,6 +103,15 @@ export interface BrowserApi {
   hideSuggestions(): Promise<void>;
   onSuggestionChosen(listener: SuggestionListener): Unsubscribe;
   openWindow(request: OpenWindowRequest): Promise<void>;
+  /** The browser's profiles, and this window's own. */
+  listProfiles(): Promise<ProfilesState>;
+  createProfile(request: NewProfileRequest): Promise<ProfileChangeResult>;
+  updateProfile(profile: BrowserProfile): Promise<ProfileChangeResult>;
+  /** Deletes a profile with everything in it; ask the user first. */
+  removeProfile(request: ProfileRequest): Promise<ProfileChangeResult>;
+  /** Opens a new window in a profile. */
+  openProfileWindow(request: ProfileRequest): Promise<void>;
+  onProfilesChanged(listener: ProfilesListener): Unsubscribe;
   setWindowLock(lock: WindowLock): Promise<BrowserState>;
   searchHistory(query: HistoryQuery): Promise<ReadonlyArray<HistoryEntry>>;
   removeHistoryEntry(request: HistoryEntryRequest): Promise<void>;

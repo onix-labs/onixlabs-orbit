@@ -19,11 +19,16 @@ export async function openSidebarMenu(window: Page): Promise<Page> {
   await window.getByTestId('sidebar-menu').click();
   let popup: Page | undefined = undefined;
   await expect
-    .poll((): boolean => {
-      popup = window
-        .context()
-        .pages()
-        .find((page: Page): boolean => page.url().includes('/popup?mode=interactive'));
+    .poll(async (): Promise<boolean> => {
+      // Each of Orbit's windows has a pop-up of its own; the menu is in the one showing its items.
+      for (const page of window.context().pages()) {
+        if (
+          page.url().includes('/popup?mode=interactive') &&
+          (await page.locator('[data-testid^="menu-item-"]').first().isVisible())
+        ) {
+          popup = page;
+        }
+      }
       return popup !== undefined;
     })
     .toBe(true);

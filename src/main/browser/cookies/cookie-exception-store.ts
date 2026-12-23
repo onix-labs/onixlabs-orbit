@@ -9,7 +9,10 @@ import { textOf } from '../storage/text-of';
 export class CookieExceptionStore {
   private readonly hosts: Set<string> = new Set<string>();
 
-  public constructor(private readonly database: Database) {}
+  public constructor(
+    private readonly database: Database,
+    private readonly profileId: string,
+  ) {}
 
   /** The sites, in order. */
   public get sites(): ReadonlyArray<string> {
@@ -21,7 +24,10 @@ export class CookieExceptionStore {
   }
 
   public async load(): Promise<void> {
-    const rows: ReadonlyArray<SqliteRow> = await this.database.query('SELECT host FROM browser_cookie_exceptions', []);
+    const rows: ReadonlyArray<SqliteRow> = await this.database.query(
+      'SELECT host FROM browser_cookie_exceptions WHERE profile_id = ?',
+      [this.profileId],
+    );
     this.hosts.clear();
     for (const row of rows) {
       this.hosts.add(textOf(row, 'host'));
@@ -39,10 +45,13 @@ export class CookieExceptionStore {
     await this.database.transaction([
       isAllowed
         ? {
-            sql: 'INSERT INTO browser_cookie_exceptions (host) VALUES (?) ON CONFLICT (host) DO NOTHING',
-            parameters: [key],
+            sql: 'INSERT INTO browser_cookie_exceptions (profile_id, host) VALUES (?, ?) ON CONFLICT (profile_id, host) DO NOTHING',
+            parameters: [this.profileId, key],
           }
-        : { sql: 'DELETE FROM browser_cookie_exceptions WHERE host = ?', parameters: [key] },
+        : {
+            sql: 'DELETE FROM browser_cookie_exceptions WHERE profile_id = ? AND host = ?',
+            parameters: [this.profileId, key],
+          },
     ]);
   }
 }

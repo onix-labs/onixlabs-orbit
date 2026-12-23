@@ -1,4 +1,6 @@
 import { computed, Injectable, type OnDestroy, signal, type Signal, type WritableSignal } from '@angular/core';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
+import type { ProfilesState } from '@shared/browser/profiles/profiles-state';
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { ReaderStyle } from '@shared/browser/reader-style';
@@ -36,6 +38,7 @@ const emptyState: BrowserState = {
 @Injectable()
 export class BrowserStore implements OnDestroy {
   private readonly current: WritableSignal<BrowserState> = signal<BrowserState>(emptyState);
+  private readonly profiles: WritableSignal<ProfilesState | undefined> = signal<ProfilesState | undefined>(undefined);
   private readonly foundResult: WritableSignal<FindResult | undefined> = signal<FindResult | undefined>(undefined);
   // Every command and chosen suggestion is news, even one equal to the last.
   private readonly lastCommand: WritableSignal<ShellCommandEvent | undefined> = signal<ShellCommandEvent | undefined>(
@@ -59,6 +62,15 @@ export class BrowserStore implements OnDestroy {
     this.current().tabs.find((tab: TabState): boolean => tab.id === this.activeTabId()),
   );
   public readonly isPrivate: Signal<boolean> = computed<boolean>((): boolean => this.current().isPrivate);
+  /** The window's profile, once there is more than one to tell apart. */
+  public readonly profile: Signal<BrowserProfile | undefined> = computed<BrowserProfile | undefined>(
+    (): BrowserProfile | undefined => {
+      const state: ProfilesState | undefined = this.profiles();
+      return state === undefined || state.profiles.length < 2
+        ? undefined
+        : state.profiles.find((profile: BrowserProfile): boolean => profile.id === state.currentId);
+    },
+  );
   public readonly lock: Signal<WindowLock> = computed<WindowLock>((): WindowLock => this.current().lock);
   public readonly findResult: Signal<FindResult | undefined> = this.foundResult.asReadonly();
   public readonly command: Signal<ShellCommandEvent | undefined> = this.lastCommand.asReadonly();
@@ -75,6 +87,9 @@ export class BrowserStore implements OnDestroy {
       this.bridge.browser.onStateChanged((state: BrowserState): void => {
         this.current.set(state);
       }),
+      this.bridge.browser.onProfilesChanged((state: ProfilesState): void => {
+        this.profiles.set(state);
+      }),
       this.bridge.browser.onFindResult((result: FindResult): void => {
         this.foundResult.set(result);
       }),
@@ -86,6 +101,7 @@ export class BrowserStore implements OnDestroy {
       }),
     );
     this.current.set(await this.bridge.browser.getState());
+    this.profiles.set(await this.bridge.browser.listProfiles());
   }
 
   public ngOnDestroy(): void {

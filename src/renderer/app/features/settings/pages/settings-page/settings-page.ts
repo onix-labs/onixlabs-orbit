@@ -38,6 +38,7 @@ import { SettingsState } from '../../../../core/settings/settings-state';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
 import { AccountsSettings } from '../../components/accounts-settings/accounts-settings';
 import { BackupSettings } from '../../components/backup-settings/backup-settings';
+import { ProfileSettings } from '../../components/profile-settings/profile-settings';
 import { BrowserSettings } from '../../components/browser-settings/browser-settings';
 import { NeoImport } from '../../components/neo-import/neo-import';
 import { BlockingSettings } from '../../components/blocking-settings/blocking-settings';
@@ -83,6 +84,7 @@ import { SettingsSection } from './settings-section';
     BackupSettings,
     BlockingSettings,
     BrowserSettings,
+    ProfileSettings,
     NeoImport,
     PdfSettings,
     SearchShortcuts,

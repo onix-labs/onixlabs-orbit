@@ -1,4 +1,6 @@
 import { BookmarkFolderId } from '@shared/browser/bookmark-folder-id';
+import type { BrowserProfile } from '@shared/browser/profiles/browser-profile';
+import { profileOfMenuItem } from '../menus/profile-menu-item';
 import type { BookmarkNode } from '@shared/browser/bookmark-node';
 import type { BrowserState } from '@shared/browser/browser-state';
 import { describeSitePermission } from '@shared/browser/describe-site-permission';
@@ -97,6 +99,11 @@ export class BrowserWindowController {
     return this.dependencies.shell.contentsId;
   }
 
+  /** The profile the window browses in. */
+  public get profileId(): string {
+    return this.dependencies.profileId;
+  }
+
   public get isPrivate(): boolean {
     return this.dependencies.isPrivate;
   }
@@ -158,7 +165,7 @@ export class BrowserWindowController {
       anchor,
       PopupPlacement.BelowEnd,
       'Browser',
-      buildBrowserMenu(this.state, this.dependencies.platform),
+      buildBrowserMenu(this.state, this.dependencies.platform, this.otherProfiles()),
     );
     await this.runBrowserMenu(choice);
   }
@@ -990,7 +997,7 @@ export class BrowserWindowController {
         title: 'Clear browsing data',
         icon: 'trash',
         message:
-          'This clears it from every window. Bookmarks and passwords saved by sites are kept. Only history ' +
+          `${this.clearedWhere()} Bookmarks and passwords saved by sites are kept. Only history ` +
           'can be cleared by time; the rest is cleared in full.',
         fields: [
           {
@@ -1024,14 +1031,17 @@ export class BrowserWindowController {
     const range: ClearRange | undefined = clearRanges.find(
       (each: ClearRange): boolean => each.id === result.values['range'],
     );
-    await this.dependencies.commands.clearBrowsingData({
-      historySince: range?.ms === undefined ? undefined : Date.now() - range.ms,
-      history: isChosen('history'),
-      siteData: isChosen('siteData'),
-      cache: isChosen('cache'),
-      permissions: isChosen('permissions'),
-      zoom: isChosen('zoom'),
-    });
+    await this.dependencies.commands.clearBrowsingData(
+      {
+        historySince: range?.ms === undefined ? undefined : Date.now() - range.ms,
+        history: isChosen('history'),
+        siteData: isChosen('siteData'),
+        cache: isChosen('cache'),
+        permissions: isChosen('permissions'),
+        zoom: isChosen('zoom'),
+      },
+      this.dependencies.profileId,
+    );
   }
 
   /**
@@ -1049,7 +1059,7 @@ export class BrowserWindowController {
         return;
       case AppCommand.NewWindow:
       case AppCommand.NewPrivateWindow:
-        this.dependencies.commands.openWindow(command === AppCommand.NewPrivateWindow);
+        this.dependencies.commands.openWindow(command === AppCommand.NewPrivateWindow, this.dependencies.profileId);
         return;
       case AppCommand.CloseTab:
         // Without the browser showing, there is no tab to close: close the window, as on macOS.
@@ -1254,7 +1264,7 @@ export class BrowserWindowController {
     }
     const url: string | undefined = tabs.reopenableUrl(tabId);
     if (url !== undefined) {
-      this.dependencies.commands.openUrlInNewWindow(url, true);
+      this.dependencies.commands.openUrlInNewWindow(url, true, this.dependencies.profileId);
       tabs.close(tabId);
     }
   }
@@ -1278,16 +1288,41 @@ export class BrowserWindowController {
     }
   }
 
+  private otherProfiles(): ReadonlyArray<BrowserProfile> {
+    return this.dependencies.commands
+      .listProfiles()
+      .filter((profile: BrowserProfile): boolean => profile.id !== this.dependencies.profileId);
+  }
+
+  // What clearing reaches: said by name once there is another profile it leaves alone.
+  private clearedWhere(): string {
+    const profiles: ReadonlyArray<BrowserProfile> = this.dependencies.commands.listProfiles();
+    const own: BrowserProfile | undefined = profiles.find(
+      (profile: BrowserProfile): boolean => profile.id === this.dependencies.profileId,
+    );
+    return profiles.length > 1 && own !== undefined
+      ? `This clears it from the “${own.name}” profile; other profiles keep theirs.`
+      : 'This clears it from every window.';
+  }
+
   private async runBrowserMenu(choice: string | undefined): Promise<void> {
     const tabs: BrowserWindowDependencies['tabs'] = this.dependencies.tabs;
     const active: TabId | undefined = tabs.state.activeTabId;
+    const profileId: string | undefined = profileOfMenuItem(choice);
+    if (profileId !== undefined) {
+      this.dependencies.commands.openWindow(false, profileId);
+      return;
+    }
     switch (choice) {
       case BrowserMenuCommand.NewTab:
         await this.runAppCommand(AppCommand.NewTab, 0);
         return;
       case BrowserMenuCommand.NewWindow:
       case BrowserMenuCommand.NewPrivateWindow:
-        this.dependencies.commands.openWindow(choice === BrowserMenuCommand.NewPrivateWindow);
+        this.dependencies.commands.openWindow(
+          choice === BrowserMenuCommand.NewPrivateWindow,
+          this.dependencies.profileId,
+        );
         return;
       case BrowserMenuCommand.History:
         tabs.showInternal(InternalPage.History);
@@ -1299,10 +1334,10 @@ export class BrowserWindowController {
         tabs.showInternal(InternalPage.Permissions);
         return;
       case BrowserMenuCommand.ImportBookmarks:
-        await this.dependencies.commands.importBookmarks();
+        await this.dependencies.commands.importBookmarks(this.dependencies.profileId);
         return;
       case BrowserMenuCommand.ExportBookmarks:
-        await this.dependencies.commands.exportBookmarks();
+        await this.dependencies.commands.exportBookmarks(this.dependencies.profileId);
         return;
       case BrowserMenuCommand.ZoomIn:
       case BrowserMenuCommand.ZoomOut:
@@ -1453,10 +1488,14 @@ export class BrowserWindowController {
         tabs.openUrl(request.linkUrl, true);
         return true;
       case PageMenuCommand.OpenLinkInNewWindow:
-        this.dependencies.commands.openUrlInNewWindow(request.linkUrl, this.dependencies.isPrivate);
+        this.dependencies.commands.openUrlInNewWindow(
+          request.linkUrl,
+          this.dependencies.isPrivate,
+          this.dependencies.profileId,
+        );
         return true;
       case PageMenuCommand.OpenLinkInPrivateWindow:
-        this.dependencies.commands.openUrlInNewWindow(request.linkUrl, true);
+        this.dependencies.commands.openUrlInNewWindow(request.linkUrl, true, this.dependencies.profileId);
         return true;
       case PageMenuCommand.SaveLink:
         // Through the page's own session, so a link behind a sign-in saves too.

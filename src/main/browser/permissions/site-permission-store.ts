@@ -14,14 +14,17 @@ import { MemorySitePermissionAnswers } from './memory-site-permission-answers';
  * Chromium's synchronous checks.
  */
 export class SitePermissionStore extends MemorySitePermissionAnswers {
-  public constructor(private readonly database: Database) {
+  public constructor(
+    private readonly database: Database,
+    private readonly profileId: string,
+  ) {
     super();
   }
 
   public async load(): Promise<void> {
     const rows: ReadonlyArray<SqliteRow> = await this.database.query(
-      'SELECT origin, permission, decision FROM site_permissions',
-      [],
+      'SELECT origin, permission, decision FROM site_permissions WHERE profile_id = ?',
+      [this.profileId],
     );
     this.entries.clear();
     for (const row of rows) {
@@ -42,8 +45,8 @@ export class SitePermissionStore extends MemorySitePermissionAnswers {
     await super.remember(entry);
     await this.database.transaction([
       {
-        sql: 'INSERT INTO site_permissions (origin, permission, decision) VALUES (?, ?, ?) ON CONFLICT (origin, permission) DO UPDATE SET decision = excluded.decision',
-        parameters: [entry.origin, entry.permission, entry.decision],
+        sql: 'INSERT INTO site_permissions (profile_id, origin, permission, decision) VALUES (?, ?, ?, ?) ON CONFLICT (profile_id, origin, permission) DO UPDATE SET decision = excluded.decision',
+        parameters: [this.profileId, entry.origin, entry.permission, entry.decision],
       },
     ]);
   }
@@ -51,12 +54,17 @@ export class SitePermissionStore extends MemorySitePermissionAnswers {
   public override async forget(origin: string, permission: SitePermission): Promise<void> {
     await super.forget(origin, permission);
     await this.database.transaction([
-      { sql: 'DELETE FROM site_permissions WHERE origin = ? AND permission = ?', parameters: [origin, permission] },
+      {
+        sql: 'DELETE FROM site_permissions WHERE profile_id = ? AND origin = ? AND permission = ?',
+        parameters: [this.profileId, origin, permission],
+      },
     ]);
   }
 
   public override async clear(): Promise<void> {
     await super.clear();
-    await this.database.transaction([{ sql: 'DELETE FROM site_permissions', parameters: [] }]);
+    await this.database.transaction([
+      { sql: 'DELETE FROM site_permissions WHERE profile_id = ?', parameters: [this.profileId] },
+    ]);
   }
 }
