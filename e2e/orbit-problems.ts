@@ -6,6 +6,7 @@ const environmentNoise: ReadonlyArray<RegExp> = [
   /ERROR:dbus\/bus\.cc.*Failed to connect to the bus/,
   /ERROR:dbus\/object_proxy\.cc.*Failed to call method: org\.freedesktop\.DBus\.NameHasOwner/,
   /ERROR:components\/viz\/service\/display\/display\.cc.*Frame latency is negative/,
+  /ERROR:gpu\/ipc\/client\/command_buffer_proxy_impl\.cc.*kTransientFailure: Failed to send GpuControl\.CreateCommandBuffer/,
   /ERROR:components\/viz\/service\/main\/viz_main_impl\.cc.*Exiting GPU process due to errors during initialization/,
 ];
 
