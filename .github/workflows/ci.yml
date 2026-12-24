@@ -13,9 +13,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On Linux: GitHub is often short of Macs, and drops a job that waits 15 minutes for one. The tests
+  # that need a Mac run with the packaging.
   check:
     name: Format, lint, build and unit tests
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -63,6 +65,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Unit tests that need a Mac
+        run: npx vitest run --config vitest.main.config.mts src/main/security/xattr-file-quarantine.spec.ts
       - run: npm run package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
