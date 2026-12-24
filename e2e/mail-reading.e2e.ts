@@ -67,14 +67,12 @@ test('shows plain mail in dark colours in dark mode, with the original a click a
     await orbit.window.getByTestId('settings-close').click();
     await openMail(orbit);
     await row(orbit, 'Project kickoff on Monday').click();
-    const background: () => Promise<string> = async (): Promise<string> =>
-      frame(orbit)
-        .locator('body')
-        .evaluate((body: HTMLElement): string => getComputedStyle(body).backgroundColor);
-    await expect.poll(background).toBe('rgb(29, 33, 37)');
+    // Asked of the page rather than read once: the message reloads as its colours change.
+    const body: Locator = frame(orbit).locator('body');
+    await expect(body).toHaveCSS('background-color', 'rgb(29, 33, 37)');
 
     await orbit.window.getByTestId('original-colours').click();
-    await expect.poll(background).toBe('rgb(255, 255, 255)');
+    await expect(body).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 
     await orbit.window.getByTestId('zoom-in').click();
     await expect(orbit.window.getByTestId('zoom-level')).toHaveText('110%');
