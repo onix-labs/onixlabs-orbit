@@ -21,5 +21,6 @@ export const settingsUpdateSchema: ZodType<SettingsUpdate> = z.strictObject({
   pagesFollowTheme: z.boolean().optional(),
   keepsRunningInMenuBar: z.boolean().optional(),
   opensAtLogin: z.boolean().optional(),
+  updatesAutomatically: z.boolean().optional(),
   isSetupDone: z.boolean().optional(),
 });

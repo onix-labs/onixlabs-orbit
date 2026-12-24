@@ -1,0 +1,39 @@
+<pebble-card data-testid="update-settings">
+  <h2 class="updates__section">Updates</h2>
+  @if (status(); as current) {
+    <div class="updates__row">
+      <span class="updates__label">
+        @if (appInfo.value(); as info) {
+          <span data-testid="current-version">Orbit {{ info.version }}</span>
+        }
+        <span class="updates__muted" role="status" data-testid="update-status">{{ summary() }}</span>
+      </span>
+      @if (current.stage === stages.Ready) {
+        <button
+          type="button"
+          pebble-button
+          [variant]="primary"
+          [disabled]="isRestarting()"
+          data-testid="restart-to-update"
+          (click)="restart()"
+        >
+          Restart to Update
+        </button>
+      } @else {
+        <button type="button" pebble-button [disabled]="isBusy()" data-testid="check-for-updates" (click)="check()">
+          {{ current.stage === stages.Available ? 'Download Update' : 'Check for Updates' }}
+        </button>
+      }
+    </div>
+  }
+  <pebble-switch
+    data-testid="updates-automatically"
+    [value]="updatesAutomatically()"
+    (valueChange)="setUpdatesAutomatically($event)"
+  >
+    Download updates automatically
+    <span class="updates__muted">
+      (Orbit asks GitHub for the newest version every few hours, and never restarts by itself)
+    </span>
+  </pebble-switch>
+</pebble-card>

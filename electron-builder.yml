@@ -81,6 +81,8 @@ mac:
       filter:
         - orbit-location
   extendInfo:
+    # Orbit's updater never swaps in an older version, even one ONIXLabs signed.
+    ElectronSquirrelPreventDowngrades: true
     NSLocationUsageDescription: Orbit tells a website where you are only when you allow that site to know.
     NSLocationWhenInUseUsageDescription: Orbit tells a website where you are only when you allow that site to know.
     NSCameraUsageDescription: Orbit lets a website use the camera only when you allow that site to.

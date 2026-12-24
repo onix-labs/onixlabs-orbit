@@ -14,6 +14,14 @@ describe('targetOfMenuCommand', (): void => {
     expect(targetOfMenuCommand(MenuCommand.ShowBackgroundBudget)).toEqual({ path: 'assistant/usage', query: {} });
   });
 
+  it('asks Settings to look for an update, and only shows one that is ready', (): void => {
+    expect(targetOfMenuCommand(MenuCommand.CheckForUpdates)).toEqual({
+      path: 'settings',
+      query: { section: 'general', updates: 'check' },
+    });
+    expect(targetOfMenuCommand(MenuCommand.ShowUpdate)).toEqual({ path: 'settings', query: { section: 'general' } });
+  });
+
   it("asks notes for today's daily note", (): void => {
     expect(targetOfMenuCommand(MenuCommand.TodaysNote)).toEqual({ path: 'notes', query: { today: '1' } });
   });

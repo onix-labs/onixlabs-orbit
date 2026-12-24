@@ -12,6 +12,7 @@ import type { Database } from '../storage/database';
 import type { WebSessions } from '../web/web-sessions';
 import type { AccountsSlot } from './accounts-slot';
 import type { AttachmentsSlot } from './attachments-slot';
+import type { QuitEnding } from './quit-ending';
 import type { AppWindows } from '../windows/app-windows';
 import type { AppBadgeTotals } from '../dock/app-badge-totals';
 import type { DefaultApps } from '../system/default-apps';
@@ -55,5 +56,7 @@ export interface FeatureContext {
   readonly incomingFiles: IncomingFiles;
   /** Whether Orbit is the computer's app for a kind of link, and making it so. */
   readonly defaultApps: DefaultApps;
+  /** The last step of quitting, which updates replace to restart into a newer Orbit. */
+  readonly quitEnding: QuitEnding;
   readonly logger: AppLogger;
 }

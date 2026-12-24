@@ -11,6 +11,7 @@ import type { MailApi } from './mail-api';
 import type { AccountsApi } from './accounts-api';
 import type { BackupApi } from './backup-api';
 import type { MediaApi } from './media-api';
+import type { UpdatesApi } from './updates-api';
 
 /**
  * Everything the preload exposes to a window, as `window.orbit`. The only way a window reaches the
@@ -30,4 +31,5 @@ export interface RendererApi {
   readonly calendar: CalendarApi;
   readonly backup: BackupApi;
   readonly media: MediaApi;
+  readonly updates: UpdatesApi;
 }

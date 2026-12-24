@@ -17,6 +17,7 @@ export const defaultSettings: OrbitSettings = {
   pagesFollowTheme: true,
   keepsRunningInMenuBar: true,
   opensAtLogin: false,
+  updatesAutomatically: true,
   // An Orbit with no record of the setup wizard was in use before there was one, so it isn't shown;
   // a first start records `false` itself (see `Application`).
   isSetupDone: true,

@@ -29,6 +29,8 @@ export interface OrbitSettings {
   readonly keepsRunningInMenuBar: boolean;
   /** Whether Orbit starts when the user logs in to the computer. */
   readonly opensAtLogin: boolean;
+  /** Whether Orbit looks for newer versions of itself and downloads them; asking for one always works. */
+  readonly updatesAutomatically: boolean;
   /** Whether the setup wizard has been finished or skipped; until then Orbit opens on it. */
   readonly isSetupDone: boolean;
 }

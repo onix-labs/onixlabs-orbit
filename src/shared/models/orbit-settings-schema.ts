@@ -20,5 +20,6 @@ export const orbitSettingsSchema: ZodType<OrbitSettings> = z.object({
   pagesFollowTheme: z.boolean(),
   keepsRunningInMenuBar: z.boolean(),
   opensAtLogin: z.boolean(),
+  updatesAutomatically: z.boolean(),
   isSetupDone: z.boolean(),
 });

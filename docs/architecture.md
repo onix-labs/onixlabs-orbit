@@ -846,6 +846,28 @@ it, so a damaged database never loses the way to its backups).
 - **At start**, a database SQLite can't read is reported in a message box offering the newest sound
   backup (unpackaged test runs answer it with `ORBIT_RECOVERY_ANSWER`).
 
+## Updates
+
+`src/main/updates/` keeps a released Orbit up to date (#79). A minute after start and every six hours
+(unless Settings › General turns it off), or on Orbit › Check for Updates…, `UpdateService` looks for a
+newer version, downloads it in the background and leaves it to go in when Orbit next closes. It never
+restarts Orbit unless asked.
+
+- **Finding one.** `GitHubUpdateSource` reads `update-mac.json`, which the release workflow publishes
+  with each release (`scripts/update-feed.mjs`), through GitHub's `releases/latest`. So nothing marked a
+  pre-release is ever offered. It sends nothing about the user, follows only GitHub's own addresses, and
+  accepts one plain version whose download is in Orbit's own release. The updater is then given that
+  version's feed rather than `latest`.
+- **Putting it in.** `ElectronAppUpdater` is Electron's own updater (Squirrel.Mac), which refuses a
+  download not signed as the running Orbit is, and an older one (`ElectronSquirrelPreventDowngrades`).
+- **Restarting** is an ordinary quit, so everything is saved and the tabs come back: the update replaces
+  the last step (`QuitEnding` in the `FeatureContext`).
+- **Copies that can't update** (unpackaged, not signed by ONIXLabs, or run from the disk image) ask
+  GitHub nothing and say why; nor do test versions (`1.2.0-beta.1`), which the updater can't compare. Where
+  macOS would ask for a password (`NeedsPassword`), Orbit says a version is out and downloads it only when
+  asked. A dropped download is tried three times; one refused for its signature waits to be asked for.
+- A real update can only be tried with two signed releases on a Mac.
+
 ## The AI engine and the agents
 
 `src/main/ai/` (600–699), screens at `/assistant`.

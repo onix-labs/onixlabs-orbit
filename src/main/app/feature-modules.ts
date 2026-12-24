@@ -12,6 +12,7 @@ import { CalendarModule } from '../calendar/calendar-module';
 import type { FeatureModule } from './feature-module';
 import { MailModule } from '../mail/mail-module';
 import { NowPlaying } from '../media/now-playing';
+import { UpdatesModule } from '../updates/updates-module';
 import { WindowMenusSlot } from '../popups/window-menus-slot';
 
 /**
@@ -35,6 +36,7 @@ export function createFeatureModules(): ReadonlyArray<FeatureModule> {
     new CalendarModule(),
     new TodosModule(),
     new NotesModule(),
+    new UpdatesModule(),
     new AiModule(),
   ];
 }

@@ -11,6 +11,10 @@ export enum MenuCommand {
   GoAssistant = 'go-assistant',
   GoDownloads = 'go-downloads',
   OpenSettings = 'open-settings',
+  /** Orbit › Check for Updates…: opens Settings › General and looks for a newer Orbit there. */
+  CheckForUpdates = 'check-for-updates',
+  /** Not on a menu: the notice that an update is ready, clicked, opens Settings › General. */
+  ShowUpdate = 'show-update',
   NewMessage = 'new-message',
   /**
    * File › New (⌘N): something new in the part showing (a message, an event, a to-do, a note), or a

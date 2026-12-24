@@ -4,7 +4,7 @@
 #   1. Bump `version` in package.json on `main`, and wait for CI to pass.
 #   2. Run this with "Draft a release" off: a dry run, which signs, notarises and checks, and stops.
 #   3. Run it again with it on. Read the draft's notes, try its disk image, then publish it; publishing
-#      is what makes the `v<version>` tag.
+#      is what makes the `v<version>` tag, and what running Orbits then update themselves to.
 #
 # Signed with the ONIXLABS LIMITED Developer ID Application certificate, which expires on 2027-12-25
 # (MAC_CERTIFICATE_P12_BASE64, MAC_CERTIFICATE_PASSWORD), and notarised with an App Store Connect team
@@ -125,9 +125,12 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
+          node scripts/update-feed.mjs release
           (cd release && shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          # GitHub leaves pre-releases out of `latest`, where Orbit looks for updates: only test versions
+          # (1.2.0-beta.1) are marked as one.
           prerelease=()
-          case "$VERSION" in 0.* | *-*) prerelease=(--prerelease) ;; esac
-          gh release create "v$VERSION" release/*.dmg release/*.zip release/SHA256SUMS.txt \
+          case "$VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "v$VERSION" release/*.dmg release/*.zip release/update-mac.json release/SHA256SUMS.txt \
             --repo "$REPO" --draft ${prerelease[@]+"${prerelease[@]}"} --target "$GITHUB_SHA" \
             --title "Orbit $VERSION" --generate-notes

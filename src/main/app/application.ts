@@ -61,6 +61,7 @@ import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
 import { ElectronMenuBarHost } from './electron-menu-bar-host';
 import { MenuBarPresence } from './menu-bar-presence';
+import { QuitEnding } from './quit-ending';
 import { themeSourceFor } from './theme-source-for';
 
 // How long quitting waits for the parts to stop, and then for the windows' last saves.
@@ -83,6 +84,9 @@ export class Application {
   /** Set once the database has closed, after the windows have gone. */
   private hasClosed: boolean = false;
   private closing: Promise<void> | undefined = undefined;
+  private readonly quitEnding: QuitEnding = new QuitEnding((): void => {
+    app.quit();
+  });
   private readonly incomingLinks: IncomingLinks = new IncomingLinks(this.logger);
   private readonly incomingFiles: IncomingFiles = new IncomingFiles(this.logger);
 
@@ -176,6 +180,7 @@ export class Application {
       incomingLinks: this.incomingLinks,
       incomingFiles: this.incomingFiles,
       defaultApps: new ElectronDefaultApps(),
+      quitEnding: this.quitEnding,
       logger: this.logger,
     };
     for (const module of this.modules) {
@@ -253,7 +258,7 @@ export class Application {
         'the last saves were written',
       ).finally((): void => {
         this.hasClosed = true;
-        app.quit();
+        this.quitEnding.finish();
       });
     });
   }

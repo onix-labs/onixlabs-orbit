@@ -4,11 +4,12 @@ import type { AppMenuExtension } from './app-menu-extension';
 import { AppMenuSection } from './app-menu-section';
 
 /**
- * The shell's own additions to the application menu: Settings, a Go menu for the parts, and the
+ * The shell's own additions to the application menu: Check for Updates, Settings, a Go menu for the parts, and the
  * assistant's panel in View. The parts use Control and a number (⌃1…⌃6 on a Mac), since Command and
  * a number picks a tab.
  */
 export const shellMenuExtensions: ReadonlyArray<AppMenuExtension> = [
+  { section: AppMenuSection.App, label: 'Check for Updates…', command: MenuCommand.CheckForUpdates },
   { section: AppMenuSection.App, label: 'Settings…', accelerator: 'CmdOrCtrl+,', command: MenuCommand.OpenSettings },
   { section: AppMenuSection.Go, label: 'Browser', accelerator: 'Ctrl+1', command: MenuCommand.GoBrowser },
   { section: AppMenuSection.Go, label: 'Mail', accelerator: 'Ctrl+2', command: MenuCommand.GoMail },

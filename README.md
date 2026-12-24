@@ -171,7 +171,9 @@ packaging wraps the result into an unsigned `.dmg` and `.zip` in `release/`, one
 Apple-chip and Intel Macs. CI keeps the same files as its `orbit-macos` artifact.
 
 Releases are signed and notarised on GitHub instead, by the **Release** workflow, started by hand: its
-first lines ([release.yml](.github/workflows/release.yml)) say how.
+first lines ([release.yml](.github/workflows/release.yml)) say how. A released Orbit then updates itself:
+it asks GitHub for the newest version every few hours, sending nothing about you, and puts it in when you
+next quit. **Settings › General** turns that off.
 
 ```bash
 npm run build            # build the screens, then type-check + bundle main and preload

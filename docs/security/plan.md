@@ -41,7 +41,7 @@ Gaps already visible:
 - **The docked-site helper.** Docked apps get a small script inside the site's page to read unread counts. It's the one place Orbit code runs next to a stranger's page, so it needs the closest look.
 - **No tests that play the attacker.** The protections above have unit tests, but no end-to-end test checks them from a hostile page's point of view.
 - **No automatic checks for vulnerable packages, leaked secrets or Electron settings** in CI.
-- **No update channel yet.** Packaged builds can't update themselves, so fixes can't reach users quickly.
+- **Updates are built, but not yet tried for real** (24 Dec 2026, #79). Orbit trusts GitHub only to say what is newest: what goes in must be signed by ONIXLabs and newer than the running Orbit, checked by Electron's updater. Someone controlling the feed could at most hold updates back. `github-update-source.spec.ts` plays a hostile feed (other sites, other projects, other versions, disguised addresses, oversized answers) and `update-service.spec.ts` older, refused and missing versions. The signature check itself needs two signed releases to prove.
 - **No signed release yet.** The workflow that signs and notarises one works (#78; its dry run passed on 23 Dec 2026), but nothing has been released with it. Until then, builds can be swapped or tampered with on the way to the user.
 
 ## The rule for every new feature

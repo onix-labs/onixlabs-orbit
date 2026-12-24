@@ -15,7 +15,7 @@ vi.mock('electron', (): Readonly<Record<string, unknown>> => ({
 describe('createFeatureModules', (): void => {
   it('starts mail before calendar and to-dos, and the AI engine last', (): void => {
     const names: ReadonlyArray<string> = createFeatureModules().map((module: FeatureModule): string => module.name);
-    expect(names).toEqual(['browser', 'dock', 'downloads', 'mail', 'calendar', 'todos', 'notes', 'ai']);
+    expect(names).toEqual(['browser', 'dock', 'downloads', 'mail', 'calendar', 'todos', 'notes', 'updates', 'ai']);
   });
 
   it('gives every module its own migration versions', (): void => {

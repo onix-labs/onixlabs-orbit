@@ -53,6 +53,7 @@ import { SpellingSettings } from '../../components/spelling-settings/spelling-se
 import { PasswordSettings } from '../../components/password-settings/password-settings';
 import { OtherBrowserImport } from '../../components/other-browser-import/other-browser-import';
 import { ShortcutSettings } from '../../components/shortcut-settings/shortcut-settings';
+import { UpdateSettings } from '../../components/update-settings/update-settings';
 import type { AssistantLink } from './assistant-link';
 import { assistantLinks } from './assistant-links';
 import { colorSchemeOptions } from './color-scheme-options';
@@ -97,6 +98,7 @@ import { SettingsSection } from './settings-section';
     PasswordSettings,
     OtherBrowserImport,
     ShortcutSettings,
+    UpdateSettings,
   ],
   templateUrl: './settings-page.html',
   styleUrl: './settings-page.scss',

@@ -12,6 +12,7 @@ import type { MailApi } from '@shared/ipc/mail-api';
 import type { AccountsApi } from '@shared/ipc/accounts-api';
 import type { BackupApi } from '@shared/ipc/backup-api';
 import type { MediaApi } from '@shared/ipc/media-api';
+import type { UpdatesApi } from '@shared/ipc/updates-api';
 
 import { OrbitBridge } from './orbit-bridge';
 
@@ -32,6 +33,7 @@ export class PreloadOrbitBridge extends OrbitBridge {
   public readonly calendar: CalendarApi;
   public readonly backup: BackupApi;
   public readonly media: MediaApi;
+  public readonly updates: UpdatesApi;
 
   public constructor(api: RendererApi) {
     super();
@@ -48,5 +50,6 @@ export class PreloadOrbitBridge extends OrbitBridge {
     this.calendar = api.calendar;
     this.backup = api.backup;
     this.media = api.media;
+    this.updates = api.updates;
   }
 }
