@@ -55,8 +55,7 @@ jobs:
 
   package:
     name: Package for macOS
-    # An Intel Mac: GitHub is short of the Apple-chip ones, and the release starts Orbit on one of
-    # those. Not a `-large` label, which is paid for.
+    # An Intel Mac: GitHub is short of the Apple-chip ones. Not a `-large` label, which is paid for.
     runs-on: macos-26-intel
     needs: check
     timeout-minutes: 30

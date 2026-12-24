@@ -30,7 +30,9 @@ jobs:
   macos:
     name: Sign, notarise and check
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    # An Intel Mac, as in ci.yml: GitHub often has no Apple-chip one free, and drops the job. The app is
+    # built for both, but is only started on Intel here, so try the draft on an Apple-chip Mac.
+    runs-on: macos-26-intel
     # Apple's notary service usually answers in minutes, but has taken over half an hour.
     timeout-minutes: 120
     permissions:
