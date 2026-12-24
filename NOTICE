@@ -1,0 +1,11 @@
+Orbit
+Copyright 2026 ONIXLabs
+
+This product includes software developed at ONIXLabs.
+
+Orbit is built on other open source software, under its own licences. A packaged Orbit lists it all in
+its `licences` folder (Settings > About > Show Licences). Two parts are in this repository:
+
+- src/pebble/fonts/poppins: the Poppins typeface, under the SIL Open Font License 1.1 (OFL.txt there).
+- src/main/browser/blocking/lists: EasyList and EasyPrivacy, by The EasyList authors
+  (https://easylist.to/), used and shared under CC BY-SA 3.0 (NOTICE.txt there).

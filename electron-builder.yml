@@ -58,6 +58,10 @@ fileAssociations:
       - htm
     role: Viewer
     rank: Alternate
+# Orbit's licence and those of what it is built on (scripts/licences.mjs); Settings › About opens them.
+extraResources:
+  - from: dist/licences
+    to: licences
 mac:
   category: public.app-category.productivity
   # One download for Apple-chip and Intel Macs. Orbit ships for macOS only for now.

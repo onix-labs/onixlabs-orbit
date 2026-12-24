@@ -16,6 +16,9 @@ tests are written and type-checked but not run._
 | `src/testing/` | Renderer tests | Test helpers and jsdom stand-ins |
 | `e2e/` | Playwright | Tests that drive the built app |
 
+`scripts/licences.mjs` gathers the licences of everything bundled into `dist/licences`, which ships in the app
+(Settings › About opens it); the build fails on a package under a licence not agreed to there.
+
 `main`, `preload` and the storage thread are bundled by esbuild (`scripts/build-electron.mjs`) into
 `dist/electron/`. The screens are built by the Angular CLI into `dist/renderer/browser/`.
 

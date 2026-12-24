@@ -59,6 +59,7 @@ import { AttachmentsSlot } from './attachments-slot';
 import type { FeatureContext } from './feature-context';
 import type { FeatureModule } from './feature-module';
 import { createFeatureModules } from './feature-modules';
+import { ElectronLicencesFolder } from './electron-licences-folder';
 import { ElectronMenuBarHost } from './electron-menu-bar-host';
 import { MenuBarPresence } from './menu-bar-presence';
 import { QuitEnding } from './quit-ending';
@@ -149,6 +150,7 @@ export class Application {
       new ExternalUrlPolicy(),
       new ShellExternalOpener(),
       new ElectronClipboardWriter(),
+      new ElectronLicencesFolder(),
     ).register(ipc);
     new SettingsHandlers(settings, events).register(ipc);
     dataSafety.register(backups, ipc, events);

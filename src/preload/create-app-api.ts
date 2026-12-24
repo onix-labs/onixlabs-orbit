@@ -2,6 +2,7 @@ import { copyTextContract } from '@shared/ipc/contracts/copy-text-contract';
 import { getAppInfoContract } from '@shared/ipc/contracts/get-app-info-contract';
 import { menuCommandContract } from '@shared/ipc/contracts/menu-command-contract';
 import { openExternalContract } from '@shared/ipc/contracts/open-external-contract';
+import { showLicencesContract } from '@shared/ipc/contracts/show-licences-contract';
 import { showWindowMenuContract } from '@shared/ipc/contracts/show-window-menu-contract';
 import type { WindowMenuRequest } from '@shared/popups/window-menu-request';
 import type { AppApi } from '@shared/ipc/app-api';
@@ -29,11 +30,13 @@ export function createAppApi(port: IpcRendererPort): AppApi {
   const onMenuCommand: Subscriber<MenuCommandRequest> = createSubscriber(port, menuCommandContract);
   const showMenu: Invoker<WindowMenuRequest, string | undefined> = createInvoker(port, showWindowMenuContract);
   const copyText: Invoker<CopyTextRequest, boolean> = createInvoker(port, copyTextContract);
+  const showLicences: Invoker<undefined, boolean> = createInvoker(port, showLicencesContract);
   return {
     showMenu: async (request: WindowMenuRequest): Promise<string | undefined> => showMenu(request),
     getInfo: async (): Promise<AppInfo> => getInfo(undefined),
     openExternal: async (request: ExternalUrlRequest): Promise<boolean> => openExternal(request),
     copyText: async (request: CopyTextRequest): Promise<boolean> => copyText(request),
+    showLicences: async (): Promise<boolean> => showLicences(undefined),
     onMenuCommand: (listener: MenuCommandListener): Unsubscribe => onMenuCommand(listener),
   };
 }

@@ -71,6 +71,12 @@ describe('SettingsPage', (): void => {
     expect(about?.textContent).toContain('0.0.0-preview');
   });
 
+  it('opens the licences from About', async (): Promise<void> => {
+    queryByTestId(fixture, 'show-licences')?.click();
+    await fixture.whenStable();
+    expect(bridge.licencesShown).toBe(1);
+  });
+
   it('has a tab for each area, and opens one from the address', async (): Promise<void> => {
     const tabs: ReadonlyArray<string> = [...hostElement(fixture).querySelectorAll<HTMLElement>('[role="tab"]')].map(
       (tab: HTMLElement): string => tab.textContent.trim(),

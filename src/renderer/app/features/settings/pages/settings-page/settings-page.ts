@@ -129,7 +129,7 @@ export class SettingsPage {
     private readonly settings: SettingsState,
     private readonly router: Router,
     route: ActivatedRoute,
-    bridge: OrbitBridge,
+    private readonly bridge: OrbitBridge,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -170,6 +170,10 @@ export class SettingsPage {
 
   protected async close(): Promise<void> {
     await this.router.navigateByUrl(this.returnUrl);
+  }
+
+  protected async showLicences(): Promise<void> {
+    await this.bridge.app.showLicences();
   }
 
   protected choose(section: string): void {

@@ -14,6 +14,8 @@ export interface AppApi {
   getInfo(): Promise<AppInfo>;
   openExternal(request: ExternalUrlRequest): Promise<boolean>;
   copyText(request: CopyTextRequest): Promise<boolean>;
+  /** Opens the folder of licences that comes with Orbit. */
+  showLicences(): Promise<boolean>;
   /** Hears the application menu's contributed items (Go, Settings, New Message) sent to this window. */
   onMenuCommand(listener: MenuCommandListener): Unsubscribe;
 }

@@ -5,6 +5,7 @@ export enum IpcChannel {
   AppGetInfo = 'app:get-info',
   AppMenuCommand = 'app:menu-command',
   AppCopyText = 'app:copy-text',
+  AppShowLicences = 'app:show-licences',
   SettingsGet = 'settings:get',
   SettingsUpdate = 'settings:update',
   SettingsChanged = 'settings:changed',

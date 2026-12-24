@@ -246,4 +246,8 @@ brings its own security tests.
 
 ## License
 
-© ONIXLabs. A license has not been chosen yet.
+Copyright 2026 ONIXLabs. Licensed under the [Apache License 2.0](LICENSE), and so is anything you contribute.
+The licence does not cover the ONIXLabs and Orbit names and logos.
+
+Orbit is built on other open source software, under its own licences: a packaged Orbit carries them all,
+in **Settings › About**. See [NOTICE](NOTICE) for the parts kept in this repository.

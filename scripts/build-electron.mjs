@@ -4,8 +4,11 @@ import { cp } from 'node:fs/promises';
 
 import { build } from 'esbuild';
 
+import { writeLicences } from './licences.mjs';
+
 const shared = {
   bundle: true,
+  metafile: true,
   platform: 'node',
   format: 'cjs',
   target: 'node22',
@@ -15,7 +18,7 @@ const shared = {
   tsconfig: 'src/main/tsconfig.json',
 };
 
-await Promise.all([
+const results = await Promise.all([
   build({
     ...shared,
     entryPoints: {
@@ -41,3 +44,5 @@ await Promise.all([
 
 // The filter lists Orbit ships, beside the code that reads them.
 await cp('src/main/browser/blocking/lists', 'dist/electron/filter-lists', { recursive: true });
+
+await writeLicences(results.map((result) => result.metafile));

@@ -66,6 +66,14 @@ check() {
     return 1
   fi
   signed_by_onixlabs "$helper" || return 1
+  # Shipping Orbit means shipping the licences of what it is built on.
+  local licences="$app/Contents/Resources/licences"
+  if ! grep -q '^zod ' "$licences/THIRD-PARTY-NOTICES.txt" ||
+    ! grep -q '^Package: @angular/core' "$licences/THIRD-PARTY-NOTICES.txt" ||
+    [ ! -s "$licences/LICENSE.txt" ] || [ ! -s "$licences/LICENSES.chromium.html" ]; then
+    echo "::error::$app lacks some of the licences it must carry."
+    return 1
+  fi
   xcrun stapler validate "$app" || return 1
   verdict="$(spctl --assess --type execute --verbose=2 "$app" 2>&1)" || { echo "$verdict"; return 1; }
   echo "$verdict"

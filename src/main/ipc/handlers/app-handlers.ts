@@ -1,10 +1,12 @@
 import { copyTextContract } from '@shared/ipc/contracts/copy-text-contract';
 import { getAppInfoContract } from '@shared/ipc/contracts/get-app-info-contract';
 import { openExternalContract } from '@shared/ipc/contracts/open-external-contract';
+import { showLicencesContract } from '@shared/ipc/contracts/show-licences-contract';
 import type { AppInfo } from '@shared/models/app-info';
 import type { CopyTextRequest } from '@shared/models/copy-text-request';
 import type { ExternalUrlRequest } from '@shared/models/external-url-request';
 
+import type { LicencesFolder } from '../../app/licences-folder';
 import type { ClipboardWriter } from '../../browser/window/clipboard-writer';
 import type { ExternalUrlPolicy } from '../../security/external-url-policy';
 import type { ExternalOpener } from '../../security/external-opener';
@@ -19,6 +21,7 @@ export class AppHandlers {
     private readonly externalUrls: ExternalUrlPolicy,
     private readonly opener: ExternalOpener,
     private readonly clipboard: ClipboardWriter,
+    private readonly licences: LicencesFolder,
   ) {}
 
   public register(registry: IpcRegistry): void {
@@ -34,5 +37,6 @@ export class AppHandlers {
       this.clipboard.writeText(request.text);
       return Promise.resolve(true);
     });
+    registry.handle(showLicencesContract, async (): Promise<boolean> => this.licences.show());
   }
 }

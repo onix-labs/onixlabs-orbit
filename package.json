@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "ONIXLabs Orbit: a browser with an app dock, email, calendar, to-dos and notes, linked by bring-your-own AI.",
   "author": "ONIXLabs",
+  "license": "Apache-2.0",
   "private": true,
   "main": "dist/electron/main.js",
   "engines": {

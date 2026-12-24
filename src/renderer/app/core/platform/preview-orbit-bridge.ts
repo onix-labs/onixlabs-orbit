@@ -35,6 +35,8 @@ export class PreviewOrbitBridge extends OrbitBridge {
   public readonly openedLinks: Array<string> = [];
   /** What was put on the clipboard, in order. */
   public readonly copiedTexts: Array<string> = [];
+  /** How often the licences were opened. */
+  public licencesShown: number = 0;
 
   private current: OrbitSettings = defaultSettings;
   private readonly listeners: Set<SettingsChangedListener> = new Set<SettingsChangedListener>();
@@ -53,6 +55,10 @@ export class PreviewOrbitBridge extends OrbitBridge {
     },
     copyText: async (request: CopyTextRequest): Promise<boolean> => {
       this.copiedTexts.push(request.text);
+      return Promise.resolve(true);
+    },
+    showLicences: async (): Promise<boolean> => {
+      this.licencesShown += 1;
       return Promise.resolve(true);
     },
     onMenuCommand: (listener: MenuCommandListener): Unsubscribe => {
