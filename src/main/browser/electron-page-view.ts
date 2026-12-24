@@ -14,6 +14,7 @@ import { ArrivingPage } from './arriving-page';
 import { chooseWindowOpening } from './choose-window-opening';
 import { findInPageOptions } from './find-in-page-options';
 import { chooseFavicon } from './icons/choose-favicon';
+import { HistoryStep } from './history-step';
 import type { UserAgentSource } from './identity/user-agent-source';
 import { isLocalPageUrl } from './is-local-page-url';
 import { isTabUrl } from './is-tab-url';
@@ -66,6 +67,13 @@ export class ElectronPageView extends PageView {
   private certificateProblem: { readonly url: string; readonly problem: CertificateProblem } | undefined = undefined;
   // The document the page is on its way to, until it arrives or fails.
   private readonly arriving: ArrivingPage = new ArrivingPage();
+  private readonly step: HistoryStep = new HistoryStep((task: () => void): void => {
+    setImmediate((): void => {
+      if (!this.contents.isDestroyed()) {
+        task();
+      }
+    });
+  });
   private readonly unload: PageUnloadGuard;
   private menuFrame: Electron.WebFrameMain | undefined = undefined;
 
@@ -140,7 +148,9 @@ export class ElectronPageView extends PageView {
       this.unload.started((): void => {
         this.goBack();
       });
-      this.contents.navigationHistory.goBack();
+      this.step.take(this.isHandingOver(), (): void => {
+        this.contents.navigationHistory.goBack();
+      });
     }
   }
 
@@ -149,7 +159,9 @@ export class ElectronPageView extends PageView {
       this.unload.started((): void => {
         this.goForward();
       });
-      this.contents.navigationHistory.goForward();
+      this.step.take(this.isHandingOver(), (): void => {
+        this.contents.navigationHistory.goForward();
+      });
     }
   }
 
@@ -165,6 +177,7 @@ export class ElectronPageView extends PageView {
   }
 
   public stop(): void {
+    this.step.forget();
     this.contents.stop();
   }
 
@@ -446,6 +459,14 @@ export class ElectronPageView extends PageView {
     }
   }
 
+  // Whether a page has answered but isn't in the tab yet: past calling back, and about to arrive.
+  private isHandingOver(): boolean {
+    // Still loading, too: a download answers, and no page ever comes of it.
+    return (
+      this.arriving.url !== undefined && this.contents.isLoadingMainFrame() && !this.contents.isWaitingForResponse()
+    );
+  }
+
   private watch(): void {
     const report: () => void = (): void => {
       this.report();
@@ -453,6 +474,7 @@ export class ElectronPageView extends PageView {
     keepPageUndraggable(this.contents);
     this.contents.on('did-start-loading', report);
     this.contents.on('did-stop-loading', (): void => {
+      this.step.settled();
       this.followIdentity();
       this.report();
     });
@@ -460,6 +482,7 @@ export class ElectronPageView extends PageView {
     this.contents.on('audio-state-changed', report);
     this.contents.on('did-navigate', (_event: Electron.Event, url: string): void => {
       this.arriving.settled(url);
+      this.step.settled();
       this.faviconUrl = undefined;
       this.observer?.navigated(url);
       this.report();
@@ -472,6 +495,9 @@ export class ElectronPageView extends PageView {
     this.contents.on(
       'did-start-navigation',
       (details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>): void => {
+        if (details.isMainFrame) {
+          this.step.forget();
+        }
         if (details.isMainFrame && !details.isSameDocument) {
           this.arriving.setOff(details.url);
           this.observer?.navigationStarted(details.url);
@@ -491,6 +517,7 @@ export class ElectronPageView extends PageView {
       (_event: Electron.Event, code: number, description: string, url: string, isMainFrame: boolean): void => {
         if (isMainFrame) {
           this.arriving.settled(url);
+          this.step.settled();
           const problem: CertificateProblem | undefined =
             this.certificateProblem?.url === url ? this.certificateProblem.problem : undefined;
           this.certificateProblem = undefined;
