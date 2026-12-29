@@ -789,7 +789,7 @@ export class MailPage implements OnInit {
         confirmLabel: 'Unsubscribe',
       });
       if (isSure) {
-        await this.store.unsubscribeOneClick();
+        await this.store.unsubscribeOneClick(message);
       }
       return;
     }
@@ -872,7 +872,7 @@ export class MailPage implements OnInit {
     );
   }
 
-  /** Reports the open message as phishing, after asking, since the service is sent the message. */
+  /** Reports a message as phishing, after asking, since the service is sent the message. */
   protected async reportPhishing(message: MailMessage): Promise<void> {
     const provider: AccountProvider | undefined = this.store
       .accounts()
@@ -884,7 +884,7 @@ export class MailPage implements OnInit {
       destructive: true,
     });
     if (isSure) {
-      await this.store.reportPhishing();
+      await this.store.reportPhishing(message);
     }
   }
 

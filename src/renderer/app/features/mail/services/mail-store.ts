@@ -104,6 +104,13 @@ function readPins(): ReadonlySet<string> {
   }
 }
 
+function isSameMessage(
+  one: Pick<MailMessageSummary, 'accountId' | 'id'>,
+  other: Pick<MailMessageSummary, 'accountId' | 'id'>,
+): boolean {
+  return one.id === other.id && one.accountId === other.accountId;
+}
+
 /** Where the inbox tab chosen is kept between launches. */
 const categoryKey: string = 'orbit.mail.inboxTab';
 
@@ -547,27 +554,37 @@ export class MailStore implements OnDestroy, ComposeOutbox {
    * @param summary The message.
    */
   public async open(summary: Pick<MailMessageSummary, 'accountId' | 'id'>): Promise<void> {
+    const request: Pick<MailMessageSummary, 'accountId' | 'id'> = { accountId: summary.accountId, id: summary.id };
     this.opening.set(true);
-    this.requested.set({ accountId: summary.accountId, id: summary.id });
+    this.requested.set(request);
     try {
       const message: MailMessage = await this.bridge.mail.getMessage({
         accountId: summary.accountId,
         messageId: summary.id,
       });
+      // A later click is already loading another message; this one, arriving late, never replaces it.
+      if (this.requested() !== request) {
+        return;
+      }
       this.ownPictures.set(new Map<string, string>());
       this.openMessage.set(message);
       void this.loadOwnPictures(message);
       void this.loadThread(message);
       if (!message.isRead) {
         await this.bridge.mail.markRead({ accountId: message.accountId, messageId: message.id, isRead: true });
-        this.openMessage.set({ ...message, isRead: true });
+        const open: MailMessage | undefined = this.openMessage();
+        if (open !== undefined && isSameMessage(open, message)) {
+          this.openMessage.set({ ...open, isRead: true });
+        }
       }
     } catch {
-      this.toasts.show('Orbit could not open that message.', Intent.Danger);
+      if (this.requested() === request) {
+        this.toasts.show('Orbit could not open that message.', Intent.Danger);
+      }
     } finally {
-      this.opening.set(false);
-      // A later click may already be loading another message; that one is still the one shown.
-      if (this.requested()?.id === summary.id && this.requested()?.accountId === summary.accountId) {
+      // Otherwise a later click is still loading its message, and that is the one shown.
+      if (this.requested() === request) {
+        this.opening.set(false);
         this.requested.set(undefined);
       }
     }
@@ -838,17 +855,17 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     await this.moveByRole(BulkAction.Junk, 'Moved to Junk');
   }
 
-  /** Moves the open message to Junk, reporting it to the account's service as phishing. */
-  public async reportPhishing(): Promise<void> {
-    const message: MailMessage | undefined = this.openMessage();
-    if (message !== undefined) {
-      await this.leave(
-        message,
-        async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.ReportPhishing),
-        'Reported and moved to Junk',
-        'Orbit could not report that message, so it stays here. Check your connection, then try again.',
-      );
-    }
+  /**
+   * Moves a message to Junk, reporting it to the account's service as phishing.
+   * @param message The message the user was asked about, which may no longer be the open one.
+   */
+  public async reportPhishing(message: MailMessage): Promise<void> {
+    await this.leave(
+      message,
+      async (): Promise<UndoMove | undefined> => this.moveOne(message, BulkAction.ReportPhishing),
+      'Reported and moved to Junk',
+      'Orbit could not report that message, so it stays here. Check your connection, then try again.',
+    );
   }
 
   /** Moves the selection, or else the open message, out of Junk to the inbox. */
@@ -982,14 +999,13 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     }
   }
 
-  /** Leaves the open message's list in one click, at the address the message itself gives. */
-  public async unsubscribeOneClick(): Promise<void> {
-    const ref: MessageRef | undefined = this.openRef();
-    if (ref === undefined) {
-      return;
-    }
+  /**
+   * Leaves a message's list in one click, at the address the message itself gives.
+   * @param message The message the user was asked about, which may no longer be the open one.
+   */
+  public async unsubscribeOneClick(message: MailMessage): Promise<void> {
     try {
-      await this.bridge.mail.unsubscribe(ref);
+      await this.bridge.mail.unsubscribe({ accountId: message.accountId, messageId: message.id });
       this.toasts.show('Unsubscribed. It can take a few days for the mail to stop.', Intent.Success);
     } catch {
       this.toasts.show('The list did not answer, so you may still be on it. Try again later.', Intent.Danger);
@@ -1663,11 +1679,17 @@ export class MailStore implements OnDestroy, ComposeOutbox {
     } else {
       this.offerUndo(done, [undo]);
     }
-    this.openMessage.set(undefined);
     this.messageList.set(
       this.messageList().filter((summary: MailMessageSummary): boolean => summary.id !== message.id),
     );
-    if (after !== undefined) {
+    const open: MailMessage | undefined = this.openMessage();
+    if (open === undefined || !isSameMessage(open, message)) {
+      // The user opened another message meanwhile, and stays on it.
+      return;
+    }
+    this.openMessage.set(undefined);
+    // Nor does the next one replace a message the user clicked and is waiting for.
+    if (after !== undefined && this.requested() === undefined) {
       await this.open(after.latest);
     }
   }

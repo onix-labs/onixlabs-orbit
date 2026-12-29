@@ -4,6 +4,7 @@ import { BulkAction } from '@shared/mail/bulk-action';
 import { FolderAction } from '@shared/mail/folder-action';
 import type { MailConversation } from '@shared/mail/mail-conversation';
 import type { MailFolder } from '@shared/mail/mail-folder';
+import type { MailMessage } from '@shared/mail/mail-message';
 import type { MailMessageSummary } from '@shared/mail/mail-message-summary';
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
 import { MailSendFailure } from '@shared/mail/mail-send-failure';
@@ -87,6 +88,54 @@ describe('MailStore', (): void => {
       store.rows().some((conversation: MailConversation): boolean => conversation.latest.subject.includes('Dinner')),
     ).toBe(false);
     expect(store.message()).toBeDefined();
+  });
+
+  it('stays on the message clicked while the one before it was still being archived', async (): Promise<void> => {
+    await store.open(row('Dinner').latest);
+    const clicked: MailMessageSummary = row('Q4 roadmap').latest;
+
+    const archiving: Promise<void> = store.archive();
+    const opening: Promise<void> = store.open(clicked);
+    await Promise.all([archiving, opening]);
+
+    expect(store.message()?.id).toBe(clicked.id);
+  });
+
+  it('never lets a message that arrives late replace the one clicked after it', async (): Promise<void> => {
+    const slow: MailMessageSummary = row('Dinner').latest;
+    const clicked: MailMessageSummary = row('Q4 roadmap').latest;
+    const late: MailMessage = await bridge.mail.getMessage({ accountId: slow.accountId, messageId: slow.id });
+    let arrive: (message: MailMessage) => void = (): void => undefined;
+    vi.spyOn(bridge.mail, 'getMessage').mockReturnValueOnce(
+      new Promise<MailMessage>((resolve: (message: MailMessage) => void): void => {
+        arrive = resolve;
+      }),
+    );
+
+    const first: Promise<void> = store.open(slow);
+    await store.open(clicked);
+    arrive(late);
+    await first;
+
+    expect(store.message()?.id).toBe(clicked.id);
+  });
+
+  it('reports the message asked about, not the one open by then', async (): Promise<void> => {
+    await store.open(row('Dinner').latest);
+    const asked: MailMessage | undefined = store.message();
+    if (asked === undefined) {
+      throw new Error('Nothing is open.');
+    }
+    const open: MailMessageSummary = row('Q4 roadmap').latest;
+    await store.open(open);
+
+    await store.reportPhishing(asked);
+
+    const subjects: ReadonlyArray<string> = store
+      .rows()
+      .map((conversation: MailConversation): string => conversation.latest.subject);
+    expect(subjects).not.toContain('Dinner on Saturday?');
+    expect(store.message()?.id).toBe(open.id);
   });
 
   it('searches, and goes back to a folder', async (): Promise<void> => {

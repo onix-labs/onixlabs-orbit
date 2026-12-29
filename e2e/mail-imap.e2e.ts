@@ -86,6 +86,7 @@ test('reads, answers, files and reports mail on a real mail server', async (): P
 
     // Reporting: marked for the server's filter, and in Junk.
     await row('Prize waiting').click();
+    await expect(orbit.window.getByTestId('text-body')).toContainText('Send your password to claim it.');
     await orbit.window.getByTestId('report-phishing').click();
     await orbit.window.getByTestId('confirm-ok').click();
     await expect.poll(async (): Promise<number> => (await server.messagesIn('Junk')).length).toBe(1);
