@@ -6,7 +6,7 @@ import {
   type ShortcutEntry,
   shortcutEntriesSchema,
 } from '../../menus/shortcut-entry';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ShortcutPause } from '../../menus/shortcut-entry';
 import { emptyRequestSchema } from '../empty-request-schema';

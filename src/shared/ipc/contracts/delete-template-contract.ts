@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TemplateRequest } from '../../notes/template-request';
 import { templateRequestSchema } from '../../notes/template-request-schema';

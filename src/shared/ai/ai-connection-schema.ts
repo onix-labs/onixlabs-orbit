@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AiConnection } from './ai-connection';
 import { aiConnectionIdSchema } from './ai-connection-id-schema';

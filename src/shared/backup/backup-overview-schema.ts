@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { backupEntrySchema } from './backup-entry-schema';
 import type { BackupOverview } from './backup-overview';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { EventCategory } from './event-category';
 import { hexColorSchema } from './hex-color-schema';

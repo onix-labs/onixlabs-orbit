@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { DeclaredIcons } from './declared-icons';
 import type { IconCandidate } from './icon-candidate';

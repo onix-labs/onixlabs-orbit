@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { attachedItemSchema } from './attached-item-schema';
 import { chatFileLimits } from './chat-file-limits';

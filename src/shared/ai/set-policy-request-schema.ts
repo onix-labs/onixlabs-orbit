@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { ActionPolicy } from './action-policy';
 import type { SetPolicyRequest } from './set-policy-request';

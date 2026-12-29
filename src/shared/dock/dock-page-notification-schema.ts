@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { dockNotificationIdSchema } from './dock-notification-id-schema';
 import type { DockPageNotification } from './dock-page-notification';

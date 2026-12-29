@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { PageChannel } from '../page-channel';
 import type { PageMessageContract } from '../page-message-contract';

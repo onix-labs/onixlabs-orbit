@@ -1,5 +1,6 @@
 import { outgoingMailSchema } from '@shared/mail/outgoing-mail-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { QueuedSend } from './queued-send';
 

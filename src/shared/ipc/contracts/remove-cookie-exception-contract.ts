@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { BlockingExceptionRequest } from '../../browser/blocking-exception-request';
 import type { InvokeContract } from '../invoke-contract';

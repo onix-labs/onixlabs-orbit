@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ReminderItem } from '../../calendar/models/reminder-item';
 import { reminderItemSchema } from '../../calendar/models/reminder-item-schema';

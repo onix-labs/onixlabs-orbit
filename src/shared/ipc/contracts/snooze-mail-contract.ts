@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { SnoozeRequest } from '../../mail/snooze-request';
 import { snoozeRequestSchema } from '../../mail/snooze-request-schema';

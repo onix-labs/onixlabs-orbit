@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isMailFolderId } from './is-mail-folder-id';
 import type { MailFolderId } from './mail-folder-id';

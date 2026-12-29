@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { PrintRequest } from '../../mail/print-request';
 import { printRequestSchema } from '../../mail/print-request-schema';

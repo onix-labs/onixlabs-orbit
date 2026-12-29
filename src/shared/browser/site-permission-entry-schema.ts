@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { PermissionDecision } from './permission-decision';
 import { SitePermission } from './site-permission';

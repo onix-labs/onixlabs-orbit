@@ -1,6 +1,7 @@
 import type { Todo } from '@shared/todos/todo';
 import { todoSchema } from '@shared/todos/todo-schema';
-import type { z, ZodSafeParseResult } from 'zod';
+import type * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 /**
  * Makes sure a to-do built from an outside service's data passes Orbit's own checks, so one odd

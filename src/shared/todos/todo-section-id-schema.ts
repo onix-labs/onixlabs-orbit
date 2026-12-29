@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isTodoSectionId } from './is-todo-section-id';
 import type { TodoSectionId } from './todo-section-id';

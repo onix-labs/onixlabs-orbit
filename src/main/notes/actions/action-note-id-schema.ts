@@ -1,6 +1,7 @@
 import { isNoteId } from '@shared/notes/is-note-id';
 import type { NoteId } from '@shared/notes/note-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks a note id in an action's input. Unlike the messaging schema, this one is a pattern, so

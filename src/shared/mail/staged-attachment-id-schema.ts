@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isStagedAttachmentId } from './is-staged-attachment-id';
 import type { StagedAttachmentId } from './staged-attachment-id';

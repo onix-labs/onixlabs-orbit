@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { SmartListKind } from './smart-list-kind';
 import { todoListSummarySchema } from './todo-list-summary-schema';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks the id a window gives an attachment it is fetching: letters, digits and dashes only.

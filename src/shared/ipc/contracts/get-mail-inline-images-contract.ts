@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { InlineImage } from '../../mail/inline-image';
 import { inlineImageSchema } from '../../mail/inline-image-schema';

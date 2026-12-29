@@ -1,6 +1,7 @@
 import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import { remoteTodoListSchema } from '@shared/todos/remote-todo-list-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks what the lists script printed.

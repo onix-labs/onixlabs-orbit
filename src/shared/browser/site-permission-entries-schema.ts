@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { SitePermissionEntry } from './site-permission-entry';
 import { sitePermissionEntrySchema } from './site-permission-entry-schema';

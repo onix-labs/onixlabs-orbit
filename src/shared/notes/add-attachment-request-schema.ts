@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AddAttachmentRequest } from './add-attachment-request';
 import { noteLimits } from './note-limits';

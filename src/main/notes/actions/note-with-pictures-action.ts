@@ -5,7 +5,8 @@ import type { AddAttachmentRequest } from '@shared/notes/add-attachment-request'
 import type { AttachmentId } from '@shared/notes/attachment-id';
 import type { Note } from '@shared/notes/note';
 import { noteLimits } from '@shared/notes/note-limits';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ActionRegistry } from '../../actions/action-registry';
 import { NotesError } from '../notes-error';

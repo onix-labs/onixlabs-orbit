@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { busyBlockSchema } from '../models/busy-block-schema';
 import { personScheduleSchema } from '../models/person-schedule-schema';

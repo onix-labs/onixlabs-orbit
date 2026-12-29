@@ -1,7 +1,8 @@
 import type { BackgroundBudget } from '@shared/ai/background-budget';
 import { backgroundBudgetSchema } from '@shared/ai/background-budget-schema';
 import { defaultBackgroundBudget } from '@shared/ai/default-background-budget';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

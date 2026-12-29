@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CancelScheduledRequest } from './cancel-scheduled-request';
 import { scheduledMailIdSchema } from './scheduled-mail-id-schema';

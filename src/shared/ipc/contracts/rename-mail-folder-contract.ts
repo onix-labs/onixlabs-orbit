@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { RenameFolderRequest } from '../../mail/rename-folder-request';
 import { renameFolderRequestSchema } from '../../mail/rename-folder-request-schema';

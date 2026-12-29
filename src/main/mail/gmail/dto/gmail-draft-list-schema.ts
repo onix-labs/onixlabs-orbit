@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GmailDraftListDto } from './gmail-draft-list-dto';
 import { gmailDraftSchema } from './gmail-draft-schema';

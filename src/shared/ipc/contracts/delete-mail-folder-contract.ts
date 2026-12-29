@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MailFolderRef } from '../../mail/mail-folder-ref';
 import { mailFolderRefSchema } from '../../mail/mail-folder-ref-schema';

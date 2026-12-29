@@ -3,7 +3,7 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AttachedItem } from '@shared/ai/attached-item';
 import { AttachmentKind } from '@shared/ai/attachment-kind';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import { IdSource } from '../ids/id-source';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { UnsentDraft } from '../../mail/unsent-draft';
 import { unsentDraftSchema } from '../../mail/unsent-draft-schema';

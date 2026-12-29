@@ -1,7 +1,8 @@
 import type { CivilDateTime } from '@shared/calendar/time/civil-date-time';
 import { ianaTimeZoneFor } from '@shared/calendar/time/iana-time-zone-for';
 import { instantFromZoned } from '@shared/calendar/time/instant-from-zoned';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import { CalendarNetworkError } from '../http/calendar-network-error';
 import { HttpClient } from '../http/http-client';

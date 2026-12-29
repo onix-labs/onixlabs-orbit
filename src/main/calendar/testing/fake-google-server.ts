@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import { CalendarNetworkError } from '../http/calendar-network-error';
 import { HttpClient } from '../http/http-client';

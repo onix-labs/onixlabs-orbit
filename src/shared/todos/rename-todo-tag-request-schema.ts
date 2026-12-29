@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { RenameTodoTagRequest } from './rename-todo-tag-request';
 import { todoTagSchema } from './todo-tag-schema';

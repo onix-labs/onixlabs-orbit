@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { FolderAction } from './folder-action';
 import type { FolderActionRequest } from './folder-action-request';

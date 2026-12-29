@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { Weekday } from '../time/weekday';
 import { timeZoneSchema } from './time-zone-schema';

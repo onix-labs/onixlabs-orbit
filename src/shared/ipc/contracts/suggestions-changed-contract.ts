@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Suggestion } from '../../ai/suggestion';
 import { suggestionSchema } from '../../ai/suggestion-schema';

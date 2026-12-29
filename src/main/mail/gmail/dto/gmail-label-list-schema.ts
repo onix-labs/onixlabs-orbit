@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GmailLabelListDto } from './gmail-label-list-dto';
 import { gmailLabelSchema } from './gmail-label-schema';

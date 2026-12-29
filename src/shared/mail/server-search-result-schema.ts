@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { mailMessageSummarySchema } from './mail-message-summary-schema';
 import type { ServerSearchResult } from './server-search-result';

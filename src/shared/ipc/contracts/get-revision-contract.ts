@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { NoteRevisionDetail } from '../../notes/note-revision-detail';
 import { noteRevisionDetailSchema } from '../../notes/note-revision-detail-schema';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Attachment } from '../../notes/attachment';
 import { attachmentSchema } from '../../notes/attachment-schema';

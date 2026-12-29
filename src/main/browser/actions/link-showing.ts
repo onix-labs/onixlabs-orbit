@@ -1,7 +1,7 @@
 import { ActionEffect } from '@shared/actions/action-effect';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { webAddressSchema } from '@shared/browser/web-address-schema';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActionDefinition } from '../../actions/action-definition';
 import type { ActionRegistry } from '../../actions/action-registry';

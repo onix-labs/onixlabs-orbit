@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { MailSendFailure } from './mail-send-failure';
 import type { MailSendResult } from './mail-send-result';

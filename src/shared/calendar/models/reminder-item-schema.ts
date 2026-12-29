@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { calendarEventIdSchema } from './calendar-event-id-schema';
 import { eventTimeSchema } from './event-time-schema';

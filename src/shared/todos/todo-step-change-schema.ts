@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { TodoStepChange } from './todo-step-change';
 import { todoStepIdSchema } from './todo-step-id-schema';

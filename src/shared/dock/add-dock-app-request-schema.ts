@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AddDockAppRequest } from './add-dock-app-request';
 import { dockHomeUrlSchema } from './dock-home-url-schema';

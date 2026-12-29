@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isAcceptableArtworkUrl } from './is-acceptable-artwork-url';
 import { maxMediaTextLength } from './media-text-limits';

@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import { TodoPriority } from './todo-priority';
 

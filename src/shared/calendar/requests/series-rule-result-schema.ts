@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { recurrenceRuleSchema } from '../models/recurrence-rule-schema';
 import type { SeriesRuleResult } from './series-rule-result';

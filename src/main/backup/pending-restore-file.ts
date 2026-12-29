@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
 import { backupNamePattern } from '@shared/backup/backup-name-pattern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { PendingRestore } from './pending-restore';
 

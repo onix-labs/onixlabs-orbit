@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ConversationListRequest } from '../../ai/conversation-list-request';
 import { conversationListRequestSchema } from '../../ai/conversation-list-request-schema';

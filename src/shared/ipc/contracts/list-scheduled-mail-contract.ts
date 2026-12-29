@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ScheduledMail } from '../../mail/scheduled-mail';
 import { scheduledMailSchema } from '../../mail/scheduled-mail-schema';

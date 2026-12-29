@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { popupAnchorSchema } from '../popups/popup-anchor-schema';
 import type { SuggestRequest } from './suggest-request';

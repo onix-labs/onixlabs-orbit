@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { NoteTemplate } from '../../notes/note-template';
 import { noteTemplateSchema } from '../../notes/note-template-schema';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { DroppedFile } from '../../browser/dropped-file';
 import type { EmptyResponse } from '../empty-response';

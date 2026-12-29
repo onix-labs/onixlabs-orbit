@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MailSignature } from '../../mail/mail-signature';
 import { mailSignatureSchema } from '../../mail/mail-signature-schema';

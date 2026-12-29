@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { StorageLimitRequest } from '../../mail/storage-limit-request';
 import { storageLimitRequestSchema } from '../../mail/storage-limit-request-schema';

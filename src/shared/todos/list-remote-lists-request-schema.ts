@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ListRemoteListsRequest } from './list-remote-lists-request';
 import { todoAccountIdSchema } from './todo-account-id-schema';

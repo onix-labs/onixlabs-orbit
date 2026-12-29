@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AttachmentPreview } from './attachment-preview';
 import { AttachmentPreviewKind } from './attachment-preview-kind';

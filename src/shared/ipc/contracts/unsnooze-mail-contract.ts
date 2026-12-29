@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MessageRef } from '../../mail/message-ref';
 import { messageRefSchema } from '../../mail/message-ref-schema';

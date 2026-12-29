@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { BookmarkKind } from './bookmark-kind';
 import type { BookmarkNode } from './bookmark-node';

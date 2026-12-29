@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { TransferRef } from './transfer-ref';
 import { transferIdSchema } from './transfer-id-schema';

@@ -14,7 +14,8 @@ import type { TodoQuery } from '@shared/todos/todo-query';
 import type { TodoRequest } from '@shared/todos/todo-request';
 import { todoTagSchema } from '@shared/todos/todo-tag-schema';
 import type { UpdateTodoRequest } from '@shared/todos/update-todo-request';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ActionRegistry } from '../../actions/action-registry';
 import { TodoListNotFoundError } from '../todo-list-not-found-error';

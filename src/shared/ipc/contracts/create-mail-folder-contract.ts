@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { CreateFolderRequest } from '../../mail/create-folder-request';
 import { createFolderRequestSchema } from '../../mail/create-folder-request-schema';

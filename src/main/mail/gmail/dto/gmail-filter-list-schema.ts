@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GmailFilterListDto } from './gmail-filter-list-dto';
 import { gmailFilterSchema } from './gmail-filter-schema';

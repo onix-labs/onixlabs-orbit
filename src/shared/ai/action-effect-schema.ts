@@ -1,5 +1,6 @@
 import { ActionEffect } from '../actions/action-effect';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks an {@link ActionEffect}.

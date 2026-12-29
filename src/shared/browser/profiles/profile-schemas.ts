@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { BrowserProfile } from './browser-profile';
 import type { NewProfileRequest } from './new-profile-request';

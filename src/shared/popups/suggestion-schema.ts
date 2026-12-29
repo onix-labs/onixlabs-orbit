@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { tabIdSchema } from '../browser/tab-id-schema';
 import { SuggestionKind } from './suggestion-kind';

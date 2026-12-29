@@ -3,7 +3,7 @@ import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import { isTabId } from '@shared/browser/is-tab-id';
 import type { TabId } from '@shared/browser/tab-id';
 import { webAddressSchema } from '@shared/browser/web-address-schema';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActionDefinition } from '../../actions/action-definition';
 import type { ActionRegistry } from '../../actions/action-registry';

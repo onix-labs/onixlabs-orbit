@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { DailyTemplateRequest } from '../../notes/daily-template-request';
 import { dailyTemplateRequestSchema } from '../../notes/daily-template-request-schema';

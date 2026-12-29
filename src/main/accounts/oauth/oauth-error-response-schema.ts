@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { camelCaseKeys } from '../../net/camel-case-keys';
 import type { OAuthErrorResponseDto } from './oauth-error-response-dto';

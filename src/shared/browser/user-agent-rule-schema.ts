@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isHostPattern } from './is-host-pattern';
 import { normalizeHostPattern } from './normalize-host-pattern';

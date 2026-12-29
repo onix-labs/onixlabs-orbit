@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { NotebookRequest } from '../../notes/notebook-request';
 import { notebookRequestSchema } from '../../notes/notebook-request-schema';

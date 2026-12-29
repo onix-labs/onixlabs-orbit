@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { stagedAttachmentIdSchema } from './staged-attachment-id-schema';
 import type { StagedAttachmentRef } from './staged-attachment-ref';

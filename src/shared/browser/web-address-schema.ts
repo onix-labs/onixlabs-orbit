@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Checks that a value is an `http` or `https` address: the only kind Orbit bookmarks or opens.

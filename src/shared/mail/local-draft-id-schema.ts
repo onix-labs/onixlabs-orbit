@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isLocalDraftId } from './is-local-draft-id';
 import type { LocalDraftId } from './local-draft-id';

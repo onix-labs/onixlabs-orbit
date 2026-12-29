@@ -1,6 +1,6 @@
 import { ActionEffect } from '@shared/actions/action-effect';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
-import { z } from 'zod';
+import * as z from 'zod';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ActionRegistry } from './action-registry';

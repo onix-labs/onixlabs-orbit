@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AddTodoAttachmentRequest } from '../../todos/add-todo-attachment-request';
 import { addTodoAttachmentRequestSchema } from '../../todos/add-todo-attachment-request-schema';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { suggestionIdSchema } from './suggestion-id-schema';
 import type { SuggestionRequest } from './suggestion-request';
