@@ -6,7 +6,8 @@ import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
 
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import { toWireToolName } from '../to-wire-tool-name';
 

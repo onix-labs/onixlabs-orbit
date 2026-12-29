@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- The interfaces here mirror the provider's snake_case wire format. */
 import type { OllamaModel } from '@shared/ai/ollama-model';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { FetchFunction } from '../providers/fetch-function';
 import { ProviderError } from '../providers/provider-error';

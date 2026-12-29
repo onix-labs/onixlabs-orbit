@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActionPolicyEntry } from '../../ai/action-policy-entry';
 import { actionPolicyEntrySchema } from '../../ai/action-policy-entry-schema';

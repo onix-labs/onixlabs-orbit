@@ -1,5 +1,6 @@
 import { transferIdSchema } from './transfer-id-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { accountIdSchema } from '../accounts/account-id-schema';
 import type { AttachmentRequest } from './attachment-request';

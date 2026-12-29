@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { DockAppCommand } from './dock-app-command';
 import type { DockAppCommandRequest } from './dock-app-command-request';

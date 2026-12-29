@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { releaseVersionPattern } from './release-version-pattern';
 import type { UpdateFeed } from './update-feed';

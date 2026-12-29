@@ -9,7 +9,8 @@ import { NoteSort } from '@shared/notes/note-sort';
 import { NoteState } from '@shared/notes/note-state';
 import type { NoteSummary } from '@shared/notes/note-summary';
 import type { Notebook } from '@shared/notes/notebook';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ActionRegistry } from '../../actions/action-registry';
 import { actionNoteIdSchema } from './action-note-id-schema';

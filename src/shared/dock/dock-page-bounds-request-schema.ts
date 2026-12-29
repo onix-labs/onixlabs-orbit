@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { pageBoundsSchema } from '../browser/page-bounds-schema';
 import { dockAppIdSchema } from './dock-app-id-schema';

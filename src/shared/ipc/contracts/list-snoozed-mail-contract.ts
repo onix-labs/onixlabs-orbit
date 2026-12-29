@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { SnoozedMail } from '../../mail/snoozed-mail';
 import { snoozedMailSchema } from '../../mail/snoozed-mail-schema';

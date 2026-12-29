@@ -46,7 +46,8 @@ import type { TodoStep } from '@shared/todos/todo-step';
 import type { TodoStepChange } from '@shared/todos/todo-step-change';
 import { weekdayOf } from '@shared/todos/weekday-of';
 import { debounceTime } from 'rxjs';
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import type { CivilDate } from '@shared/calendar/time/civil-date';
 import { parseCivilDate } from '@shared/calendar/time/parse-civil-date';

@@ -1,5 +1,5 @@
 import type { AccountId } from '@shared/accounts/account-id';
-import { z } from 'zod';
+import * as z from 'zod';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AccessTokenSource } from '../../accounts/access-token-source';

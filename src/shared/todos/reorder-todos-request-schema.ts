@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ReorderTodosRequest } from './reorder-todos-request';
 import { todoIdSchema } from './todo-id-schema';

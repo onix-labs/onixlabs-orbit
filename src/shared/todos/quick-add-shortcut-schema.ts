@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks the quick-add shortcut as it is stored and sent: `''` (off), or modifiers and one key

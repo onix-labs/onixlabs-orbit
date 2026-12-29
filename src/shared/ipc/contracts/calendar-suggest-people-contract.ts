@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { CalendarPerson } from '../../calendar/models/calendar-person';
 import { calendarPersonSchema } from '../../calendar/models/calendar-person-schema';

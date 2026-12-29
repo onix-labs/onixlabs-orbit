@@ -3,7 +3,7 @@ import type { ChatMessage } from '@shared/ai/chat-message';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatReplay } from '@shared/ai/chat-replay';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { streamOf } from '../../testing/stream-of';
 import type { FetchFunction } from '../fetch-function';

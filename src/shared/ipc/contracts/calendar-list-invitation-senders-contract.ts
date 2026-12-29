@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { InvitationSender } from '../../calendar/models/invitation-sender';
 import { invitationSenderSchema } from '../../calendar/models/invitation-sender-schema';

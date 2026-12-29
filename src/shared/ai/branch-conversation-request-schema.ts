@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { BranchConversationRequest } from './branch-conversation-request';
 import { conversationIdSchema } from './conversation-id-schema';

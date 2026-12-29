@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { GraphMessageRuleDto } from './graph-message-rule-dto';
 import type { GraphMessageRulePageDto } from './graph-message-rule-page-dto';

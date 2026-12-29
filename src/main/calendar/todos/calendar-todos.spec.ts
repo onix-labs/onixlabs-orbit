@@ -2,7 +2,7 @@ import { ActionEffect } from '@shared/actions/action-effect';
 import { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import { CalendarTodos } from './calendar-todos';

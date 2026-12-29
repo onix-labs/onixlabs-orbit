@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { MoveTabRequest } from './move-tab-request';
 import { tabIdSchema } from './tab-id-schema';

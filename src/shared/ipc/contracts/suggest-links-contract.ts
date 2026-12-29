@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { NoteLink } from '../../notes/note-link';
 import { noteLinkSchema } from '../../notes/note-link-schema';

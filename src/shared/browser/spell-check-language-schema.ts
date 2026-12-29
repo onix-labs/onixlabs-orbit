@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /**
  * Checks a spell-check language's name, as Electron gives it (`en`, `en-GB`, `pt-BR`).

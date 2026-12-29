@@ -1,5 +1,6 @@
 import { noteIdSchema } from './note-id-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { FindNoteRequest } from './find-note-request';
 import { noteLimits } from './note-limits';

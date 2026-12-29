@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GmailHistoryChangeDto } from './gmail-history-change-dto';
 import type { GmailHistoryListDto } from './gmail-history-list-dto';

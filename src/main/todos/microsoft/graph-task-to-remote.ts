@@ -2,7 +2,8 @@ import { RepeatFrequency } from '@shared/todos/repeat-frequency';
 import type { RepeatRule } from '@shared/todos/repeat-rule';
 import type { TodoDue } from '@shared/todos/todo-due';
 import { Weekday } from '@shared/todos/weekday';
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import type { RemoteTodo } from '../sync/remote-todo';
 import type { RemoteTodoStep } from '../sync/remote-todo-step';

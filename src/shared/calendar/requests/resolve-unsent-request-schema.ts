@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { UnsentResolution } from '../models/unsent-resolution';
 import type { ResolveUnsentRequest } from './resolve-unsent-request';

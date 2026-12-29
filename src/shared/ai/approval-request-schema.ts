@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionEffectSchema } from './action-effect-schema';
 import { approvalIdSchema } from './approval-id-schema';

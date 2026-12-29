@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { BackupFrequency } from './backup-frequency';
 import { backupLimits } from './backup-limits';

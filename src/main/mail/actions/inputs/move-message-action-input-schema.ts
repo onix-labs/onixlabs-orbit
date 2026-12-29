@@ -1,5 +1,6 @@
 import { MailFolderRole } from '@shared/mail/mail-folder-role';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionAccountIdSchema } from './action-account-id-schema';
 import { actionMessageIdSchema } from './action-message-id-schema';

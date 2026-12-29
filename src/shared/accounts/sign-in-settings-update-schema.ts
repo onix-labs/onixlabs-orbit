@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { googleClientIdPattern } from './google-client-id-pattern';
 import { microsoftClientIdPattern } from './microsoft-client-id-pattern';

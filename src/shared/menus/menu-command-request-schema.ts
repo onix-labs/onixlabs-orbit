@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { maximumMailtoLength } from '../web/parse-mailto-url';
 import { MenuCommand } from './menu-command';

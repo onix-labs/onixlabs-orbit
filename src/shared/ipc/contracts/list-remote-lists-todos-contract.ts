@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ListRemoteListsRequest } from '../../todos/list-remote-lists-request';
 import { listRemoteListsRequestSchema } from '../../todos/list-remote-lists-request-schema';

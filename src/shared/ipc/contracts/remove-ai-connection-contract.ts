@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AiConnection } from '../../ai/ai-connection';
 import { aiConnectionSchema } from '../../ai/ai-connection-schema';

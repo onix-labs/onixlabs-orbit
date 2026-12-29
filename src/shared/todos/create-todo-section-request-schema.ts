@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CreateTodoSectionRequest } from './create-todo-section-request';
 import { todoListIdSchema } from './todo-list-id-schema';

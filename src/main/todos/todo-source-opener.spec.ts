@@ -6,7 +6,7 @@ import type { TodoSource } from '@shared/todos/todo-source';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { todoDraftSchema } from '@shared/todos/todo-draft-schema';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../actions/action-registry';
 import { asAccountId } from '../testing/as-account-id';

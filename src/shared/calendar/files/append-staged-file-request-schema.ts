@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AppendStagedFileRequest } from './append-staged-file-request';
 import { largestStagedChunk } from './largest-staged-chunk';

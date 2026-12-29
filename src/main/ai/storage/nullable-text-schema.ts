@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Reads a nullable text column as `string | undefined`, so SQLite's `null` stops at the storage

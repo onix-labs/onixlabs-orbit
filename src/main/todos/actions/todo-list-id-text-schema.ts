@@ -1,6 +1,7 @@
 import { isTodoListId } from '@shared/todos/is-todo-list-id';
 import type { TodoListId } from '@shared/todos/todo-list-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Reads a list id in an action's input, as a plain string checked on the way in (see

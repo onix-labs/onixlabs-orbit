@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GraphAutomaticRepliesDto } from './graph-automatic-replies-dto';
 import type { GraphDateTimeZoneDto } from './graph-date-time-zone-dto';

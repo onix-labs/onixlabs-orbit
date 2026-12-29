@@ -1,5 +1,6 @@
 import { noteLinkTargetSchema } from './note-link-target-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { noteIdSchema } from './note-id-schema';
 import { noteLimits } from './note-limits';

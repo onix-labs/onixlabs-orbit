@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { DraftSaveResult } from './draft-save-result';
 import { localDraftIdSchema } from './local-draft-id-schema';

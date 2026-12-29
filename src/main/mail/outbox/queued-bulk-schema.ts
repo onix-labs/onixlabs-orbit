@@ -1,7 +1,8 @@
 import { bulkMailRequestSchema } from '@shared/mail/bulk-mail-request-schema';
 import { mailFolderIdSchema } from '@shared/mail/mail-folder-id-schema';
 import { mailMessageSummarySchema } from '@shared/mail/mail-message-summary-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { QueuedBulk } from './queued-bulk';
 

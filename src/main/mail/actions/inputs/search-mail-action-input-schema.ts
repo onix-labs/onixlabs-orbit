@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionAccountIdSchema } from './action-account-id-schema';
 import type { SearchMailActionInput } from './search-mail-action-input';

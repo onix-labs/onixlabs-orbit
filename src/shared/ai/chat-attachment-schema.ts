@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { AttachmentKind } from './attachment-kind';
 import type { ChatAttachment } from './chat-attachment';

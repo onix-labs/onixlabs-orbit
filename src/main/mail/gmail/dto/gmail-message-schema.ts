@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GmailMessageDto } from './gmail-message-dto';
 import { gmailPartSchema } from './gmail-part-schema';

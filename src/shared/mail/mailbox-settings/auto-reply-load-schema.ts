@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AutoReplyLoad } from './auto-reply-load';
 import { autoReplySchema } from './auto-reply-schema';

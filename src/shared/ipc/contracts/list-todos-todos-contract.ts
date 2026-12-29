@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TodoQuery } from '../../todos/todo-query';
 import { todoQuerySchema } from '../../todos/todo-query-schema';

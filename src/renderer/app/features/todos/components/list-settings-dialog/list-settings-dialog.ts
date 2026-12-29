@@ -31,7 +31,8 @@ import { TodoListColour } from '@shared/todos/todo-list-colour';
 import type { TodoListSummary } from '@shared/todos/todo-list-summary';
 import type { TodoSyncResult } from '@shared/todos/todo-sync-result';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import type { ListSettingsData } from '../../models/list-settings-data';
 import type { TodosStore } from '../../services/todos-store';

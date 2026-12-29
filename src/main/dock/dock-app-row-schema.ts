@@ -4,7 +4,8 @@ import { DockIconSource } from '@shared/dock/dock-icon-source';
 import { dockIconUrlSchema } from '@shared/dock/dock-icon-url-schema';
 import { DockUnreadSource } from '@shared/dock/dock-unread-source';
 import { DockUserAgent } from '@shared/dock/dock-user-agent';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { DockAppRow } from './dock-app-row';
 

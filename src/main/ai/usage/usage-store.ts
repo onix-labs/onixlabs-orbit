@@ -3,7 +3,8 @@ import { AiPreset } from '@shared/ai/ai-preset';
 import { orbitPartNameSchema } from '@shared/ai/orbit-part-name-schema';
 import type { BackgroundSpend } from '@shared/ai/background-spend';
 import type { UsageRow } from '@shared/ai/usage-row';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

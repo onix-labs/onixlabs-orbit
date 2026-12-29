@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { EventAttachment } from '../../calendar/models/event-attachment';
 import { eventAttachmentSchema } from '../../calendar/models/event-attachment-schema';

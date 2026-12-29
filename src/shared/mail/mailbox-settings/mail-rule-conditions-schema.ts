@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { MailRuleConditions } from './mail-rule-conditions';
 import { ruleTextSchema } from './rule-text-schema';

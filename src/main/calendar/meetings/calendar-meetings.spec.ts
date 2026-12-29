@@ -11,7 +11,7 @@ import { readIcsEvents } from '@shared/calendar/ical/read-ics-events';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import type { RespondResult } from '@shared/calendar/requests/respond-result';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import type { CalendarRecord } from '../storage/calendar-record';

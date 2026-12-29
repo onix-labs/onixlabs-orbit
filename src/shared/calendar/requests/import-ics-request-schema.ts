@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { calendarIdSchema } from '../models/calendar-id-schema';
 import type { ImportIcsRequest } from './import-ics-request';

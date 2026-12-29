@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ApprovalAnswer } from './approval-answer';
 import { ApprovalDecision } from './approval-decision';

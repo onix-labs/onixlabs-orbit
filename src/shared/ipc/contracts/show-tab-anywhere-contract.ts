@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { tabIdSchema } from '../../browser/tab-id-schema';
 import type { WindowTabRequest } from '../../browser/window-tab-request';

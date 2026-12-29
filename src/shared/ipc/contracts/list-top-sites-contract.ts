@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { emptyRequestSchema } from '../empty-request-schema';
 import type { EmptyRequest } from '../empty-request';

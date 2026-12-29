@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import type { GraphChecklistItem } from '../microsoft/graph-checklist-item';
 import type { GraphRequest } from '../microsoft/graph-request';

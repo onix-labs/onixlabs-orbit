@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Large enough for a 256-pixel PNG; anything bigger is not an icon. */
 const maximumLength: number = 400_000;

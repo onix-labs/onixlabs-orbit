@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isTabId } from './is-tab-id';
 import type { TabId } from './tab-id';

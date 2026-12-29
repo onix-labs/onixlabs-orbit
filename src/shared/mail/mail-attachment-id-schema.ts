@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isMailAttachmentId } from './is-mail-attachment-id';
 import type { MailAttachmentId } from './mail-attachment-id';

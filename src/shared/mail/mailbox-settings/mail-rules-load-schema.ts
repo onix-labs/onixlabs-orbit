@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { mailRuleFeaturesSchema } from './mail-rule-features-schema';
 import { mailRuleSchema } from './mail-rule-schema';

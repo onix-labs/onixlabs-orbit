@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import type { BackupEntry } from '@shared/backup/backup-entry';
 import { backupNamePattern } from '@shared/backup/backup-name-pattern';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { BackupError } from './backup-error';
 import { parseBackupFileName } from './parse-backup-file-name';

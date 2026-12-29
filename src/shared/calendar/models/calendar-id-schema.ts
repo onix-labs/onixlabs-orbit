@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CalendarId } from './calendar-id';
 import { isCalendarId } from './is-calendar-id';

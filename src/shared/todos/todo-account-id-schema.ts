@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AccountId } from '../accounts/account-id';
 import { isAccountId } from '../accounts/is-account-id';

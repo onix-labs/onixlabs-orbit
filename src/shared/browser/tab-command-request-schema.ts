@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { TabCommand } from './tab-command';
 import type { TabCommandRequest } from './tab-command-request';

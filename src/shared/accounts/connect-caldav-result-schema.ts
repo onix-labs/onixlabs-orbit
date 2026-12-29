@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { connectedAccountSchema } from './connected-account-schema';
 import type { ConnectCalDavResult } from './connect-caldav-result';

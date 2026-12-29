@@ -1,5 +1,6 @@
 import { calendarEventIdSchema } from '@shared/calendar/models/calendar-event-id-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionTimeSchema } from './action-time-schema';
 import type { ReadEventInput } from './read-event-input';

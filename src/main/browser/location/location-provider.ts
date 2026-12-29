@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { access } from 'node:fs/promises';
 
-import { z } from 'zod';
+import * as z from 'zod';
 
 /** Where the Mac is, as its location service says. */
 export interface Position {

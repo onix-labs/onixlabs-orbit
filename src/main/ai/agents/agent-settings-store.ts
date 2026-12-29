@@ -2,7 +2,8 @@ import type { OrbitPartName } from '@shared/actions/orbit-part-name';
 import type { AiConnectionId } from '@shared/ai/ai-connection-id';
 import { aiConnectionIdSchema } from '@shared/ai/ai-connection-id-schema';
 import { orbitPartNameSchema } from '@shared/ai/orbit-part-name-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

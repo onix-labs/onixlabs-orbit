@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AddConnectionRequest } from './add-connection-request';
 import { AiPreset } from './ai-preset';

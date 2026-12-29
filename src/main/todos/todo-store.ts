@@ -17,7 +17,8 @@ import type { TodoSource } from '@shared/todos/todo-source';
 import { todoSourceSchema } from '@shared/todos/todo-source-schema';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
 import { isAccountId } from '@shared/accounts/is-account-id';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { Database } from '../storage/database';
 import type { SqliteRow } from '../storage/sqlite-row';

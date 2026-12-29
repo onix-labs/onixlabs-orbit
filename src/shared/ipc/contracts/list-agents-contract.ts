@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AgentSummary } from '../../ai/agent-summary';
 import { agentSummarySchema } from '../../ai/agent-summary-schema';

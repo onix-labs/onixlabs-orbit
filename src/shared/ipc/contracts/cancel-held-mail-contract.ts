@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { HeldSendRef } from '../../mail/held-send-ref';
 import { heldSendRefSchema } from '../../mail/held-send-ref-schema';

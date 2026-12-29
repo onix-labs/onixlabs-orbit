@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { UndoLinksRenamedRequest } from '../../notes/undo-links-renamed-request';
 import { undoLinksRenamedRequestSchema } from '../../notes/undo-links-renamed-request-schema';

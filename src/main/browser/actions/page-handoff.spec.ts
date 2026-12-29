@@ -4,7 +4,7 @@ import { NoteMarkdown } from '@shared/notes/markdown/note-markdown';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { ArticleBlockKind, type PageArticle } from '@shared/web/page-article';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import { PageArticleReader, PageArticleSender } from '../../web/page-article/page-article-reader';

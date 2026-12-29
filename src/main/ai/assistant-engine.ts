@@ -15,7 +15,8 @@ import type { SuggestionId } from '@shared/ai/suggestion-id';
 import { SuggestionStatus } from '@shared/ai/suggestion-status';
 import type { OrbitEvent } from '@shared/events/orbit-event';
 import { redactSecrets } from '@shared/redaction/redact-secrets';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { ActionRegistry } from '../actions/action-registry';
 import type { RegisteredAction } from '../actions/registered-action';

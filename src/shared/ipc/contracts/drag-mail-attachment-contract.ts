@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AttachmentRequest } from '../../mail/attachment-request';
 import { attachmentRequestSchema } from '../../mail/attachment-request-schema';

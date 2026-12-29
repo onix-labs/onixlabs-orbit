@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { calendarOccurrenceSchema } from '../models/calendar-occurrence-schema';
 import type { SearchEventsResult } from './search-events-result';

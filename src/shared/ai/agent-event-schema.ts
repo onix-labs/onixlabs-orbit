@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AgentEvent } from './agent-event';
 import { AgentEventKind } from './agent-event-kind';

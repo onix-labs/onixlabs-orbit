@@ -1,7 +1,8 @@
 import type { ModelPriceInfo } from '@shared/ai/model-price-info';
 import { ModelPriceSource } from '@shared/ai/model-price-source';
 import type { SetModelPriceRequest } from '@shared/ai/set-model-price-request';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CreateNotebookRequest } from './create-notebook-request';
 import { noteLimits } from './note-limits';

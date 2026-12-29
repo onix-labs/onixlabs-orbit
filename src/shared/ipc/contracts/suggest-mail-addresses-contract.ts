@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MailAddress } from '../../mail/mail-address';
 import { mailAddressSchema } from '../../mail/mail-address-schema';

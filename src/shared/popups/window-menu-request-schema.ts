@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { menuEntrySchema } from './menu-entry-schema';
 import { popupAnchorSchema } from './popup-anchor-schema';
