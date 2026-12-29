@@ -1,5 +1,6 @@
 import { calendarIdSchema } from '@shared/calendar/models/calendar-id-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ListEventsInput } from './list-events-input';
 

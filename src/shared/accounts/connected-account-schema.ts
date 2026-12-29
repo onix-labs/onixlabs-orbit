@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { AccountCapability } from './account-capability';
 import { accountIdSchema } from './account-id-schema';

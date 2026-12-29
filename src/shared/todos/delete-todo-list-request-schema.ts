@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { DeleteTodoListRequest } from './delete-todo-list-request';
 import { todoListIdSchema } from './todo-list-id-schema';

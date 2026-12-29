@@ -1,5 +1,6 @@
 import { redactSecrets } from '@shared/redaction/redact-secrets';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 interface ProviderErrorDetail {
   readonly message: string;

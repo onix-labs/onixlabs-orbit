@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { AutoReply } from './auto-reply';
 import { AutoReplyAudience } from './auto-reply-audience';

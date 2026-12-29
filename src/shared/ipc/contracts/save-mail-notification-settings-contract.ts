@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MailNotificationSettings } from '../../mail/mail-notification-settings';
 import { mailNotificationSettingsSchema } from '../../mail/mail-notification-settings-schema';

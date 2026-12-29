@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { calendarEventSchema } from '../models/calendar-event-schema';
 import type { RespondResult } from './respond-result';

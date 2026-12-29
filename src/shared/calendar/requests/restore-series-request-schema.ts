@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { calendarEventIdSchema } from '../models/calendar-event-id-schema';
 import type { RestoreSeriesRequest } from './restore-series-request';

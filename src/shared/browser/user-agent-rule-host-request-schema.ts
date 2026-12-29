@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { normalizeHostPattern } from './normalize-host-pattern';
 import type { UserAgentRuleHostRequest } from './user-agent-rule-host-request';

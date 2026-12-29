@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ConnectedAccount } from './connected-account';
 import { connectedAccountSchema } from './connected-account-schema';

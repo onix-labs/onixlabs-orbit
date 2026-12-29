@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ChatToolResult } from './chat-tool-result';
 import { ToolCallStatus } from './tool-call-status';

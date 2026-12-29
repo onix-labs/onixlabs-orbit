@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { SiteIcon } from '../../browser/site-icon';
 import { siteIconSchema } from '../../browser/site-icon-schema';

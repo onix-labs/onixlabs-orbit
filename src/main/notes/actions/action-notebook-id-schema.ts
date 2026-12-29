@@ -1,6 +1,7 @@
 import { isNotebookId } from '@shared/notes/is-notebook-id';
 import type { NotebookId } from '@shared/notes/notebook-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks a notebook id in an action's input, as a pattern an AI model can see.

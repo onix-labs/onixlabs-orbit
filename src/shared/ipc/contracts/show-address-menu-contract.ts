@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AddressMenuRequest } from '../../browser/address-menu-request';
 import { emptyResponseSchema } from '../empty-response-schema';

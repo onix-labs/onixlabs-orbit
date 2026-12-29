@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ImportNotesRequest } from '../../notes/import-notes-request';
 import { importNotesRequestSchema } from '../../notes/import-notes-request-schema';

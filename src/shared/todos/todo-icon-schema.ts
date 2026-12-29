@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks a list's icon: a Tabler icon name, which becomes part of a CSS class.

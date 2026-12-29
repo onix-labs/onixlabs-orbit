@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { CalendarOccurrence } from '../../calendar/models/calendar-occurrence';
 import { calendarOccurrenceSchema } from '../../calendar/models/calendar-occurrence-schema';

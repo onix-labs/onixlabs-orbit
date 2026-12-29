@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { Notebook } from '../../notes/notebook';
 import { notebookSchema } from '../../notes/notebook-schema';

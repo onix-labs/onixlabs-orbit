@@ -1,6 +1,7 @@
 import { calendarIdSchema } from '@shared/calendar/models/calendar-id-schema';
 import { timeZoneSchema } from '@shared/calendar/models/time-zone-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionTimeSchema } from './action-time-schema';
 import type { BookMeetingInput } from './book-meeting-input';

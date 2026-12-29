@@ -1,5 +1,6 @@
 import { ActionPolicy } from '@shared/ai/action-policy';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

@@ -11,7 +11,7 @@ import type { MessageRef } from '@shared/mail/message-ref';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { todoSourceSchema } from '@shared/todos/todo-source-schema';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import { MailTestRig } from '../../testing/mail-test-rig';

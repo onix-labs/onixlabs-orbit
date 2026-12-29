@@ -5,7 +5,7 @@ import type { ConversationId } from '@shared/ai/conversation-id';
 import { ConversationOrigin } from '@shared/ai/conversation-origin';
 import { ChatRole } from '@shared/ai/chat-role';
 import type { RunFinishReason } from '@shared/ai/run-finish-reason';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { ActionRegistry } from '../../actions/action-registry';
 import { AppLogger } from '../../logging/app-logger';

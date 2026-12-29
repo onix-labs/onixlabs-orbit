@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { AccountProvider } from './account-provider';
 import type { AddAccountRequest } from './add-account-request';

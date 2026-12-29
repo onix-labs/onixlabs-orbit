@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { dockAppStateSchema } from './dock-app-state-schema';
 import type { DockState } from './dock-state';

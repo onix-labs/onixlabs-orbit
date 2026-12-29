@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { todoListSchema } from './todo-list-schema';
 import { todoSchema } from './todo-schema';

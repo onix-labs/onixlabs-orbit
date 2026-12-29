@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { PageMediaAction } from '../../media/page-media-action';
 import type { PageMediaCommand } from '../../media/page-media-command';

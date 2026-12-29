@@ -1,7 +1,8 @@
 import { sniffImageType } from '@shared/files/sniff-image-type';
 import { TodoSourceKind } from '@shared/todos/todo-source-kind';
 import { ArticleBlockKind, type ArticleBlock, type PageArticle } from '@shared/web/page-article';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ActionRegistry } from '../../actions/action-registry';
 import type { RegisteredAction } from '../../actions/registered-action';

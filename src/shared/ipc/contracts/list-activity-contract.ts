@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActivityEntry } from '../../ai/activity-entry';
 import { activityEntrySchema } from '../../ai/activity-entry-schema';

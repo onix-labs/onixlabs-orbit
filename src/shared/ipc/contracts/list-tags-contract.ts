@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TagCount } from '../../notes/tag-count';
 import { tagCountSchema } from '../../notes/tag-count-schema';

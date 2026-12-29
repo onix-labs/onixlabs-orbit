@@ -51,6 +51,12 @@ const typeRules = {
     { selector: 'ExportDefaultDeclaration', message: 'Use named exports.' },
     { selector: 'PropertyDefinition > PrivateIdentifier', message: 'Use the private modifier, not # fields.' },
     { selector: 'TSEnumDeclaration[const=true]', message: 'Use a string enum, not a const enum.' },
+    {
+      // Taken as one object, all of zod goes into every bundle, page scripts included.
+      selector:
+        "ImportDeclaration[source.value='zod'] > :matches(ImportSpecifier[imported.name='z'], ImportDefaultSpecifier)",
+      message: "Use import * as z from 'zod', so the parts of zod that go unused are dropped.",
+    },
   ],
 };
 

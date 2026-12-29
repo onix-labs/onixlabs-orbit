@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { IconCandidate } from './icon-candidate';
 import { toIconCandidate } from './to-icon-candidate';

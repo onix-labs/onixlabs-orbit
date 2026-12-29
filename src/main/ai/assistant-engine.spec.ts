@@ -21,7 +21,7 @@ import { RunFinishReason } from '@shared/ai/run-finish-reason';
 import type { Suggestion } from '@shared/ai/suggestion';
 import { SuggestionStatus } from '@shared/ai/suggestion-status';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { AgentDirectory } from './agents/agent-directory';
 import { AgentSettingsStore } from './agents/agent-settings-store';

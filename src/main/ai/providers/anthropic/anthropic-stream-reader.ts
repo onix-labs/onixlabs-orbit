@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention -- The interfaces here mirror the provider's snake_case wire format. */
 import { AiProviderKind } from '@shared/ai/ai-provider-kind';
 import type { ChatToolCall } from '@shared/ai/chat-tool-call';
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import { fromWireToolName } from '../from-wire-tool-name';
 import { ModelFinishReason } from '../model-finish-reason';

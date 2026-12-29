@@ -1,6 +1,7 @@
 import { isTodoId } from '@shared/todos/is-todo-id';
 import type { TodoId } from '@shared/todos/todo-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Reads a to-do id in an action's input. Actions describe their input to AI models as JSON

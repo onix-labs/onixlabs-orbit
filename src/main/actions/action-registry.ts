@@ -1,6 +1,6 @@
 import type { ActionSummary } from '@shared/actions/action-summary';
 import type { OrbitPartName } from '@shared/actions/orbit-part-name';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActionDefinition } from './action-definition';
 import type { RegisteredAction } from './registered-action';

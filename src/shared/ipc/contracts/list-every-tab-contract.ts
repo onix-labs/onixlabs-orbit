@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TabListing } from '../../browser/tab-listing';
 import { tabListingSchema } from '../../browser/tab-listing-schema';

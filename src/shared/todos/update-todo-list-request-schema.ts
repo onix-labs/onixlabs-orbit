@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { todoIconSchema } from './todo-icon-schema';
 import { TodoListColour } from './todo-list-colour';

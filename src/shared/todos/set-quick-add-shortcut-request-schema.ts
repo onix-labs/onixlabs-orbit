@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { quickAddShortcutSchema } from './quick-add-shortcut-schema';
 import type { SetQuickAddShortcutRequest } from './set-quick-add-shortcut-request';

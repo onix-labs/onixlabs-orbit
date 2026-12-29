@@ -4,7 +4,8 @@ import type { DockAppRequest } from '@shared/dock/dock-app-request';
 import type { DockAppId } from '@shared/dock/dock-app-id';
 import { isDockAppId } from '@shared/dock/is-dock-app-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ActionRegistry } from '../actions/action-registry';
 import type { DockAppOpened } from './dock-app-opened';

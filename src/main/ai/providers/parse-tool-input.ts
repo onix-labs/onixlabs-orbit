@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 const inputSchema: ZodType<Readonly<Record<string, unknown>>> = z.record(z.string(), z.unknown());
 

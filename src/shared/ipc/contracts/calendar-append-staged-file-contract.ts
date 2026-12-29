@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { AppendStagedFileRequest } from '../../calendar/files/append-staged-file-request';
 import { appendStagedFileRequestSchema } from '../../calendar/files/append-staged-file-request-schema';

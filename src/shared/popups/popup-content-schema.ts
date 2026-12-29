@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { DialogButton } from './dialog-button';
 import { DialogButtonRole } from './dialog-button-role';

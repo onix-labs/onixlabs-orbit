@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { UserAgentPreset } from './user-agent-preset';
 import type { UserAgentRuleEntry } from './user-agent-rule-entry';

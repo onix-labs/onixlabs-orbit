@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { TodoRequest } from '../../todos/todo-request';
 import { todoRequestSchema } from '../../todos/todo-request-schema';

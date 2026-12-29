@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { NeoImportResult } from './neo-import-result';
 import { NeoImportStatus } from './neo-import-status';

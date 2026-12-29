@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isoDateSchema } from './iso-date-schema';
 import { repeatRuleSchema } from './repeat-rule-schema';

@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult, ZodType } from 'zod';
 
 import type { FetchFunction } from '../fetch-function';
 import type { ModelInfo } from '../model-info';

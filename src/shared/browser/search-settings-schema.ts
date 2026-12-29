@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isSearchTemplate } from './is-search-template';
 import { SearchEngine } from './search-engine';

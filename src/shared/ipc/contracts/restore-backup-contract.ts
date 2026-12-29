@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { RestoreBackupRequest } from '../../backup/restore-backup-request';
 import { restoreBackupRequestSchema } from '../../backup/restore-backup-request-schema';

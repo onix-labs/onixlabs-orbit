@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { UsageQuery } from '../../ai/usage-query';
 import { usageQuerySchema } from '../../ai/usage-query-schema';

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ActiveAutoReply } from '../../mail/mailbox-settings/active-auto-reply';
 import { activeAutoReplySchema } from '../../mail/mailbox-settings/active-auto-reply-schema';

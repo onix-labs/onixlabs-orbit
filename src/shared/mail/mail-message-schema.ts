@@ -1,5 +1,6 @@
 import { mailUnsubscribeSchema } from './mail-unsubscribe-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { accountIdSchema } from '../accounts/account-id-schema';
 import { mailAddressSchema } from './mail-address-schema';

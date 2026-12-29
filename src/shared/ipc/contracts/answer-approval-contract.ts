@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { ApprovalAnswer } from '../../ai/approval-answer';
 import { approvalAnswerSchema } from '../../ai/approval-answer-schema';

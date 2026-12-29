@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ListMessagesRequest } from './list-messages-request';
 import { mailFolderRefSchema } from './mail-folder-ref-schema';

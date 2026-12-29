@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 import { describe, expect, it } from 'vitest';
 
 import { createIpcResultSchema } from './create-ipc-result-schema';

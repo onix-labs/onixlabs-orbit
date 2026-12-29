@@ -1,7 +1,7 @@
 import { ChatRole } from '@shared/ai/chat-role';
 import type { ChatMessage } from '@shared/ai/chat-message';
 import type { ChatToolResult } from '@shared/ai/chat-tool-result';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import { withoutSentLine } from '../../time/without-sent-line';
 import { ModelFinishReason } from '../model-finish-reason';

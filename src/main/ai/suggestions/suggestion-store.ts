@@ -6,7 +6,8 @@ import type { Suggestion } from '@shared/ai/suggestion';
 import type { SuggestionId } from '@shared/ai/suggestion-id';
 import { suggestionIdSchema } from '@shared/ai/suggestion-id-schema';
 import { SuggestionStatus } from '@shared/ai/suggestion-status';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

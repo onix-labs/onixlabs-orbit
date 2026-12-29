@@ -1,7 +1,8 @@
 import { EditScope } from '@shared/calendar/models/edit-scope';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
 import { recurrenceRuleSchema } from '@shared/calendar/models/recurrence-rule-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { EventField } from './event-field';
 import type { OutboxPayload } from './outbox-payload';

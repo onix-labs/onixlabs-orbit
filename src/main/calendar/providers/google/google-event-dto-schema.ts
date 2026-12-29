@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { googleAttendeeDtoSchema } from './google-attendee-dto-schema';
 import type { GoogleEventDto } from './google-event-dto';

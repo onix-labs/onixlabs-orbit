@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { chatMessageSchema } from './chat-message-schema';
 import type { Conversation } from './conversation';

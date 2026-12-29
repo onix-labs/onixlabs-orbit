@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { PasswordImportResult } from './password-import-result';
 import type { PasswordReveal } from './password-reveal';

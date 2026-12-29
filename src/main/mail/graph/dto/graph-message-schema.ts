@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GraphAttachmentDto } from './graph-attachment-dto';
 import type { GraphMessageDto } from './graph-message-dto';

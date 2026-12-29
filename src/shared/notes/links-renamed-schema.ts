@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { LinksRenamed } from './links-renamed';
 import { noteIdSchema } from './note-id-schema';

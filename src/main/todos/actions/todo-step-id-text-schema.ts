@@ -1,6 +1,7 @@
 import { isTodoStepId } from '@shared/todos/is-todo-step-id';
 import type { TodoStepId } from '@shared/todos/todo-step-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Reads a step id in an action's input, as a plain string checked on the way in.

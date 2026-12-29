@@ -1,5 +1,6 @@
 import { isTabId } from '@shared/browser/is-tab-id';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ReadPageInput } from './read-page-input';
 

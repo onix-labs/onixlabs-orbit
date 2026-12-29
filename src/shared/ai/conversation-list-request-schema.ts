@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { ConversationListRequest } from './conversation-list-request';
 import { orbitPartNameSchema } from './orbit-part-name-schema';

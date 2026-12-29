@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { MoveFolderRequest } from '../../mail/move-folder-request';
 import { moveFolderRequestSchema } from '../../mail/move-folder-request-schema';

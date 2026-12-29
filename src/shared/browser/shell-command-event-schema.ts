@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { ShellCommand } from './shell-command';
 import type { ShellCommandEvent } from './shell-command-event';

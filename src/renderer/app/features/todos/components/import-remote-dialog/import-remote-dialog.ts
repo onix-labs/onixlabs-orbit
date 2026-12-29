@@ -22,7 +22,8 @@ import type { RemoteTodoList } from '@shared/todos/remote-todo-list';
 import type { TodoLinkAccount } from '@shared/todos/todo-link-account';
 import type { TodoLinkServiceInfo } from '@shared/todos/todo-link-service-info';
 import { TodoSyncService } from '@shared/todos/todo-sync-service';
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import type { ImportRemoteData } from '../../models/import-remote-data';
 import type { TodosStore } from '../../services/todos-store';

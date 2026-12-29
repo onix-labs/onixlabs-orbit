@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { largestEventUpload } from './largest-event-upload';
 import type { StageDroppedFileRequest } from './stage-dropped-file-request';

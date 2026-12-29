@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path';
 
 import { BackupFrequency } from '@shared/backup/backup-frequency';
 import { backupLimits } from '@shared/backup/backup-limits';
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { BackupConfig } from './backup-config';
 import type { StoredBackupConfig } from './stored-backup-config';

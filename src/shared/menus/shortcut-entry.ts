@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /** One command in the application menu and its keyboard shortcut, for Settings › Shortcuts. */
 export interface ShortcutEntry {

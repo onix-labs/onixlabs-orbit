@@ -1,4 +1,5 @@
-import { z, type ZodSafeParseResult } from 'zod';
+import * as z from 'zod';
+import type { ZodSafeParseResult } from 'zod';
 
 import { isoDateSchema } from './iso-date-schema';
 import { RepeatFrequency } from './repeat-frequency';

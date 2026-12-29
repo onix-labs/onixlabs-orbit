@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { downloadEntrySchema } from './download-entry-schema';
 import type { DownloadList } from './download-list';

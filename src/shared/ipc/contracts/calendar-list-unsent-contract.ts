@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { UnsentChange } from '../../calendar/models/unsent-change';
 import { unsentChangeSchema } from '../../calendar/models/unsent-change-schema';

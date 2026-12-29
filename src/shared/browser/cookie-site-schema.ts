@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CookieSite } from './cookie-site';
 import type { CookieSiteRequest } from './cookie-site-request';

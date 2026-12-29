@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { PagePromptQuestion } from '../../browser/page-prompt-question';
 import { PageChannel } from '../page-channel';

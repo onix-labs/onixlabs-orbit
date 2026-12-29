@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GraphIdPageDto } from './graph-id-page-dto';
 import { graphIdSchema } from './graph-id-schema';

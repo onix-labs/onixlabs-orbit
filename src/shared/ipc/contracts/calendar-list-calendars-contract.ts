@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 
 import type { CalendarSummary } from '../../calendar/models/calendar-summary';
 import { calendarSummarySchema } from '../../calendar/models/calendar-summary-schema';

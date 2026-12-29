@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * An account id as an agent gives it. A plain string, so its JSON Schema can be shown to a model.

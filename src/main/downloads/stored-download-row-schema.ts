@@ -1,5 +1,6 @@
 import { DownloadState } from '@shared/downloads/download-state';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { StoredDownloadRow } from './stored-download-row';
 

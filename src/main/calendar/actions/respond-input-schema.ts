@@ -1,6 +1,7 @@
 import { calendarEventIdSchema } from '@shared/calendar/models/calendar-event-id-schema';
 import { InvitationResponse } from '@shared/calendar/models/invitation-response';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { RespondInput } from './respond-input';
 

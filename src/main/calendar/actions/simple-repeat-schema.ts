@@ -1,5 +1,6 @@
 import { RecurrenceFrequency } from '@shared/calendar/models/recurrence-frequency';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { actionTimeSchema } from './action-time-schema';
 import type { SimpleRepeat } from './simple-repeat';

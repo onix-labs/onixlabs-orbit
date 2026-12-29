@@ -5,7 +5,8 @@ import type { ConversationId } from '@shared/ai/conversation-id';
 import { conversationIdSchema } from '@shared/ai/conversation-id-schema';
 import { ConversationOrigin } from '@shared/ai/conversation-origin';
 import { orbitPartNameSchema } from '@shared/ai/orbit-part-name-schema';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { Database } from '../../storage/database';
 import type { SqliteRow } from '../../storage/sqlite-row';

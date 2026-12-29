@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { isMailRuleId } from './is-mail-rule-id';
 import type { MailRuleId } from './mail-rule-id';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { GraphDateTime } from './graph-date-time';
 import type { GraphTask } from './graph-task';

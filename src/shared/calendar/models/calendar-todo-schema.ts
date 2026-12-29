@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import type { CalendarTodo } from './calendar-todo';
 import { calendarTodoDueSchema } from './calendar-todo-due-schema';

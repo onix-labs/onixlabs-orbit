@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { AssistantPanelWidths } from './assistant-panel-widths';
 import { ColorScheme } from './color-scheme';

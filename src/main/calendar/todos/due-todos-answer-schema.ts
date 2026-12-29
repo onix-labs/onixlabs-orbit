@@ -1,5 +1,6 @@
 import type { CalendarTodo } from '@shared/calendar/models/calendar-todo';
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 /**
  * Checks what `todos.list-due-todos` answered with, keeping only what the calendar shows. The

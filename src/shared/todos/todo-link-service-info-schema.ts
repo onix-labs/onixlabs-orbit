@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { todoAccountIdSchema } from './todo-account-id-schema';
 import type { TodoLinkServiceInfo } from './todo-link-service-info';

@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { ImportSource } from './import-source';
 import type { ImportNotesRequest } from './import-notes-request';

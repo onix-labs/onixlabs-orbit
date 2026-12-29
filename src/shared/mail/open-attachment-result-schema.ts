@@ -1,4 +1,5 @@
-import { z, type ZodType } from 'zod';
+import * as z from 'zod';
+import type { ZodType } from 'zod';
 
 import { AttachmentOpenRisk } from './attachment-open-risk';
 import type { OpenAttachmentResult } from './open-attachment-result';
