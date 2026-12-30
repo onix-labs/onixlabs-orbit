@@ -173,11 +173,14 @@ import { browserMigrations } from './storage/browser-migrations';
 import { EngineSuggestions } from './suggestions/engine-suggestions';
 import { ElectronHttpFetcher } from './suggestions/electron-http-fetcher';
 import { TabIdSource } from './tab-id-source';
+import { composeUserAgent } from './compose-user-agent';
+import { isWrappedNotificationCheck } from './permissions/is-wrapped-notification-check';
 import type { UserAgentParts } from './user-agent-parts';
 import type { BrowserWindowController } from './window/browser-window-controller';
 
 // A docked app's preload replaces the site's notifications with Orbit's own, so the real permission
-// is never given: it would let the site's service worker notify past the dock's mute.
+// is never given: it would let the site's service worker notify past the dock's mute. The page itself
+// is told it has it (see `isWrappedNotificationCheck`), as Orbit's replacement says.
 const refusedForDockedApps: ReadonlySet<string> = new Set<string>(['notifications']);
 
 /**
@@ -216,6 +219,9 @@ export class BrowserModule extends FeatureModule {
       brandName: 'Orbit',
       brandVersion: app.getVersion(),
     };
+    // A frame from another site reads this one, not its page's: without it, the frame's scripts name
+    // Electron while its requests name Orbit, and bot checks (which run in such frames) distrust that.
+    app.userAgentFallback = composeUserAgent(parts);
     const userAgentRules: UserAgentRuleStore = new UserAgentRuleStore(context.database);
     const userAgents: UserAgentPolicy = new UserAgentPolicy(
       composeBrowserIdentities(parts),
@@ -410,7 +416,7 @@ export class BrowserModule extends FeatureModule {
     // window showing them, and share the browser's remembered answers for their sites.
     context.webSessions.onRegistered((entry: WebSessionEntry): void => {
       if (entry.kind === WebSessionKind.DockApp) {
-        sessionSetup.applyPermissions(entry.session, first.gate, refusedForDockedApps);
+        sessionSetup.applyPermissions(entry.session, first.gate, refusedForDockedApps, isWrappedNotificationCheck);
         // Off for docked apps unless the user turns it on: web apps break more easily.
         sessionSetup.applyBlocking(
           entry.session,

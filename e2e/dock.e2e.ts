@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Frame, type Page, test } from '@playwright/test';
 
 import { OrbitApp } from './orbit-app';
 import { pressDialogButton } from './press-dialog-button';
@@ -55,6 +55,40 @@ test('reads the unread count from the site title, app badge and notifications', 
     // The title says 3 and the badge 5; the site's own larger count wins.
     await expect(orbit.window.getByTestId('dock-app-Test chat').getByTestId('dock-unread')).toHaveText('5');
     await expect(orbit.window.getByTestId('dock-app-Test chat')).toHaveAttribute('aria-label', 'Test chat, 5 unread');
+  } finally {
+    await orbit.dispose();
+    await site.stop();
+  }
+});
+
+test('gives a docked page and the frames in it one answer about the browser and notifications', async (): Promise<void> => {
+  const site: TestSite = await TestSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  try {
+    await dockByAddress(orbit.window, 'Test chat', site.url);
+    const page: Page = await new OrbitUi(orbit).webPage(site.url);
+    const permissions: ReadonlyArray<string> = await page.evaluate(async (): Promise<ReadonlyArray<string>> => [
+      Notification.permission,
+      (await navigator.permissions.query({ name: 'notifications' })).state,
+    ]);
+    expect(permissions).toEqual(['granted', 'granted']);
+
+    // Another site's frame, as a "verify you are human" box is.
+    const elsewhere: string = site.url.replace('127.0.0.1', 'localhost');
+    await page.evaluate((address: string): void => {
+      const frame: HTMLIFrameElement = document.createElement('iframe');
+      frame.src = address;
+      document.body.append(frame);
+    }, elsewhere);
+    await expect.poll((): boolean => page.frame({ url: elsewhere }) !== null).toBe(true);
+    const frame: Frame | null = page.frame({ url: elsewhere });
+    const pageAgent: string = await page.evaluate((): string => navigator.userAgent);
+    expect(pageAgent).toMatch(/ Orbit\/[\d.]+$/);
+    await expect
+      .poll(async (): Promise<string | undefined> => frame?.evaluate((): string => navigator.userAgent))
+      .toBe(pageAgent);
+    // The frame has the browser's own notifications, which would get past the dock's mute.
+    expect(await frame?.evaluate((): string => Notification.permission)).toBe('denied');
   } finally {
     await orbit.dispose();
     await site.stop();
