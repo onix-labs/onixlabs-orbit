@@ -5,6 +5,7 @@ import { Intent } from '@pebble/core/intent';
 import { PebbleConfirm } from '@pebble/services/pebble-confirm';
 import { PebbleDialog } from '@pebble/services/pebble-dialog';
 import { PebbleToasts } from '@pebble/services/pebble-toasts';
+import type { TabId } from '@shared/browser/tab-id';
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import type { UpdateDockAppRequest } from '@shared/dock/update-dock-app-request';
@@ -35,10 +36,11 @@ export class DockDialogs {
   /**
    * Asks which site to dock, docks it, and shows it. Web pages draw over everything, so the question
    * is asked on the apps page, where none is drawn; cancelling goes back to where the user was.
+   * @param tabId The browser tab offered first, already filled in; the current one when left out.
    * @returns Returns the new app, or `undefined` when the user cancelled.
    */
-  public async add(): Promise<DockAppState | undefined> {
-    const currentTab: DockTabCandidate | undefined = await this.store.currentTab();
+  public async add(tabId?: TabId): Promise<DockAppState | undefined> {
+    const tab: DockTabCandidate | undefined = await this.store.tabToDock(tabId);
     const appsUrl: string = `/${AppPath.Apps}`;
     const returnTo: string = this.router.url;
     if (returnTo !== appsUrl) {
@@ -49,7 +51,7 @@ export class DockDialogs {
       AddDockAppRequest,
       DockAddDialogData,
       DockAddDialog
-    >(component, { data: { currentTab }, label: 'Add an app', width: '36rem' });
+    >(component, { data: { tab }, label: 'Add an app', width: '36rem' });
     const request: AddDockAppRequest | undefined = await firstValueFrom(ref.closed);
     if (request === undefined) {
       if (returnTo !== appsUrl) {

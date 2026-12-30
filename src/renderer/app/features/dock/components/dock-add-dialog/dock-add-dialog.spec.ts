@@ -19,14 +19,14 @@ interface OpenedDialog {
   readonly result: Promise<AddDockAppRequest | undefined>;
 }
 
-function open(currentTab: DockTabCandidate | undefined): OpenedDialog {
+function open(tab: DockTabCandidate | undefined): OpenedDialog {
   // Any fixture anchors the harness environment; the dialog itself is drawn in the overlay.
   const fixture: ComponentFixture<Badge> = TestBed.createComponent(Badge);
   const ref: DialogRef<AddDockAppRequest, DockAddDialog> = TestBed.inject(PebbleDialog).open<
     AddDockAppRequest,
     DockAddDialogData,
     DockAddDialog
-  >(DockAddDialog, { data: { currentTab }, label: 'Add an app' });
+  >(DockAddDialog, { data: { tab }, label: 'Add an app' });
   return { loader: TestbedHarnessEnvironment.documentRootLoader(fixture), result: firstValueFrom(ref.closed) };
 }
 
@@ -51,7 +51,7 @@ describe('DockAddDialog', (): void => {
     });
   });
 
-  it('docks the current tab signed in, with its icon', async (): Promise<void> => {
+  it('docks the tab it was opened with, signed in, with its icon', async (): Promise<void> => {
     const { loader, result }: OpenedDialog = open({
       name: 'Inbox',
       url: 'https://outlook.live.com/mail/',

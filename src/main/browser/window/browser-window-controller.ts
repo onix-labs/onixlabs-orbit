@@ -1219,6 +1219,9 @@ export class BrowserWindowController {
       case TabMenuCommand.Unpin:
         tabs.setPinned(tabId, choice === TabMenuCommand.Pin);
         return;
+      case TabMenuCommand.Dock:
+        this.dependencies.events.command(ShellCommand.DockTab, tabId);
+        return;
       case TabMenuCommand.Mute:
       case TabMenuCommand.Unmute:
         tabs.setMuted(tabId, choice === TabMenuCommand.Mute);

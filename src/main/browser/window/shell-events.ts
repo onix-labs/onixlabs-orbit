@@ -1,6 +1,7 @@
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { FindResult } from '@shared/browser/find-result';
 import type { ShellCommand } from '@shared/browser/shell-command';
+import type { TabId } from '@shared/browser/tab-id';
 import type { Suggestion } from '@shared/popups/suggestion';
 
 /**
@@ -11,7 +12,11 @@ export abstract class ShellEvents {
 
   public abstract found(result: FindResult): void;
 
-  public abstract command(command: ShellCommand): void;
+  /**
+   * @param command What the page is to do.
+   * @param tabId The tab it is about, when it isn't the one shown.
+   */
+  public abstract command(command: ShellCommand, tabId?: TabId): void;
 
   public abstract suggestionChosen(suggestion: Suggestion): void;
 

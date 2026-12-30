@@ -46,6 +46,10 @@ export function buildTabMenu(
   }
   menu
     .item(tab.isPinned ? TabMenuCommand.Unpin : TabMenuCommand.Pin, tab.isPinned ? 'Unpin' : 'Pin', { icon: 'pin' })
+    .item(TabMenuCommand.Dock, 'Dock App', {
+      icon: 'layout-sidebar',
+      disabled: tab.internalPage !== undefined || tab.error !== undefined || !/^https?:\/\//.test(tab.url),
+    })
     .item(tab.isMuted ? TabMenuCommand.Unmute : TabMenuCommand.Mute, tab.isMuted ? 'Unmute Site' : 'Mute Site', {
       icon: tab.isMuted ? 'volume' : 'volume-off',
     })

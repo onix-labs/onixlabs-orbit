@@ -7,6 +7,7 @@ export enum TabMenuCommand {
   MoveToNewWindow = 'move-to-new-window',
   Pin = 'pin',
   Unpin = 'unpin',
+  Dock = 'dock',
   Mute = 'mute',
   Unmute = 'unmute',
   Bookmark = 'bookmark',
