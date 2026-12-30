@@ -12,4 +12,6 @@ export enum ShellCommand {
   SearchTabs = 'search-tabs',
   /** Hands the page on screen to the assistant, with a question asking for it in the user's language. */
   TranslatePage = 'translate-page',
+  /** Asks about docking a tab as an app, the one the event names. */
+  DockTab = 'dock-tab',
 }

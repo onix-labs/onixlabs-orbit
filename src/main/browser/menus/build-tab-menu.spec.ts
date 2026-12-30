@@ -49,6 +49,15 @@ describe('buildTabMenu', (): void => {
     expect(find(menu, 'reopen-closed')?.disabled).toBe(true);
   });
 
+  it('offers docking a web page as an app, after pinning, and nothing else', (): void => {
+    const menu: ReadonlyArray<MenuEntry> = buildTabMenu(first, state, 'darwin');
+    const ids: ReadonlyArray<string> = menu.map((entry: MenuEntry): string => entry.id);
+    expect(ids.indexOf('dock')).toBe(ids.indexOf('pin') + 1);
+    expect(find(menu, 'dock')?.disabled).toBe(false);
+    const file: TabState = tab('tab-1', { url: 'file:///Users/ada/page.html' });
+    expect(find(buildTabMenu(file, state, 'darwin'), 'dock')?.disabled).toBe(true);
+  });
+
   it('offers to unpin and unmute what is pinned and muted', (): void => {
     const menu: ReadonlyArray<MenuEntry> = buildTabMenu(
       tab('tab-1', { isPinned: true, isMuted: true }),

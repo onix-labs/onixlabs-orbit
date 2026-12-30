@@ -4,6 +4,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Badge } from '@pebble/components/badge/badge';
 import { DialogHarness } from '@pebble/components/dialog-shell/testing/dialog-harness';
+import type { TabId } from '@shared/browser/tab-id';
 import type { DockAppState } from '@shared/dock/dock-app-state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,5 +64,13 @@ describe('DockDialogs', (): void => {
     const app: DockAppState | undefined = await added;
     expect(app?.homeUrl).toBe('https://duckduckgo.com/');
     expect(router.url).toBe(`/apps/${app?.id ?? ''}`);
+  });
+
+  it('offers the tab it was asked about, though another is shown', async (): Promise<void> => {
+    const asked: TabId | undefined = (await bridge.browser.getState()).activeTabId;
+    await bridge.browser.newTab({ input: 'https://example.com/' });
+    const added: Promise<DockAppState | undefined> = TestBed.inject(DockDialogs).add(asked);
+    await (await openedDialog()).clickAction('Add');
+    expect((await added)?.homeUrl).toBe('https://duckduckgo.com/');
   });
 });

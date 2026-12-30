@@ -1,6 +1,7 @@
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { FindResult } from '@shared/browser/find-result';
 import type { ShellCommand } from '@shared/browser/shell-command';
+import type { TabId } from '@shared/browser/tab-id';
 import { browserStateChangedContract } from '@shared/ipc/contracts/browser-state-changed-contract';
 import { findResultContract } from '@shared/ipc/contracts/find-result-contract';
 import { menuCommandContract } from '@shared/ipc/contracts/menu-command-contract';
@@ -31,8 +32,8 @@ export class PublishedShellEvents extends ShellEvents {
     this.events.publishTo(findResultContract, this.contentsId, result);
   }
 
-  public command(command: ShellCommand): void {
-    this.events.publishTo(shellCommandContract, this.contentsId, { command });
+  public command(command: ShellCommand, tabId?: TabId): void {
+    this.events.publishTo(shellCommandContract, this.contentsId, { command, tabId });
   }
 
   public suggestionChosen(suggestion: Suggestion): void {

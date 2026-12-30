@@ -87,7 +87,7 @@ describe('DockStore', (): void => {
   });
 
   it('offers the current tab for docking when it shows a web page', async (): Promise<void> => {
-    await expect(store.currentTab()).resolves.toEqual({
+    await expect(store.tabToDock()).resolves.toEqual({
       name: 'duckduckgo.com',
       url: 'https://duckduckgo.com/',
       iconUrl: undefined,

@@ -237,8 +237,11 @@ class RecordingShellEvents extends ShellEvents {
     // Not needed here.
   }
 
-  public command(command: ShellCommand): void {
+  public readonly commandTabs: Array<TabId | undefined> = [];
+
+  public command(command: ShellCommand, tabId?: TabId): void {
     this.commands.push(command);
+    this.commandTabs.push(tabId);
   }
 
   public suggestionChosen(_suggestion: Suggestion): void {
@@ -670,6 +673,15 @@ describe('BrowserWindowController', (): void => {
     popups.menuAnswer = 'duplicate';
     await controller.showTabMenu(active());
     expect(tabs.state.tabs).toHaveLength(2);
+  });
+
+  it('asks its page to dock the tab whose menu it was, not the one shown', async (): Promise<void> => {
+    const clicked: TabId = active();
+    tabs.newTab('b.example');
+    popups.menuAnswer = 'dock';
+    await controller.showTabMenu(clicked);
+    expect(events.commands).toEqual([ShellCommand.DockTab]);
+    expect(events.commandTabs).toEqual([clicked]);
   });
 
   it('hands a tab, page and all, to a new window, never a window’s only tab', async (): Promise<void> => {

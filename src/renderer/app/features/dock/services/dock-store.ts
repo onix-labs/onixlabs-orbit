@@ -2,6 +2,7 @@ import { computed, Injectable, signal, type Signal, type WritableSignal } from '
 import { type Event, NavigationEnd, Router } from '@angular/router';
 import type { BrowserState } from '@shared/browser/browser-state';
 import type { PageBounds } from '@shared/browser/page-bounds';
+import type { TabId } from '@shared/browser/tab-id';
 import type { TabState } from '@shared/browser/tab-state';
 import type { AddDockAppRequest } from '@shared/dock/add-dock-app-request';
 import type { DockAppCommand } from '@shared/dock/dock-app-command';
@@ -173,12 +174,14 @@ export class DockStore {
     this.current.set(await this.bridge.dock.setPageBounds({ appId, bounds }));
   }
 
-  /** The window's current browser tab, when it shows a web page that could be docked. */
-  public async currentTab(): Promise<DockTabCandidate | undefined> {
+  /**
+   * One of the window's browser tabs, when it shows a web page that could be docked.
+   * @param tabId The tab; the current one when left out.
+   */
+  public async tabToDock(tabId?: TabId): Promise<DockTabCandidate | undefined> {
     const state: BrowserState = await this.bridge.browser.getState();
-    const tab: TabState | undefined = state.tabs.find(
-      (candidate: TabState): boolean => candidate.id === state.activeTabId,
-    );
+    const wanted: TabId | undefined = tabId ?? state.activeTabId;
+    const tab: TabState | undefined = state.tabs.find((candidate: TabState): boolean => candidate.id === wanted);
     if (tab === undefined || !/^https?:\/\//.test(tab.url)) {
       return undefined;
     }

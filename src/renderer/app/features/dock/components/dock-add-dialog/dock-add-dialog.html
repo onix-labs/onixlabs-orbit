@@ -1,10 +1,10 @@
 <form class="add" [formGroup]="form" (ngSubmit)="save()">
   <pebble-dialog heading="Add an app">
-    @if (currentTab; as tab) {
-      <button type="button" class="add__tab" data-testid="dock-add-current-tab" (click)="useCurrentTab()">
+    @if (tab; as tab) {
+      <button type="button" class="add__tab" data-testid="dock-add-current-tab" (click)="useTab()">
         <pebble-icon name="browser" />
         <span class="add__tab-text">
-          <span class="add__tab-name">Dock the current tab</span>
+          <span class="add__tab-name">Dock this tab</span>
           <span class="add__tab-url">{{ tab.url }}</span>
         </span>
       </button>

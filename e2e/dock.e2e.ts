@@ -1,5 +1,7 @@
-import { expect, type Frame, type Page, test } from '@playwright/test';
+import { expect, type Frame, type Locator, type Page, test } from '@playwright/test';
 
+import { BrowserSite } from './browser-site';
+import { chooseMenuItem } from './choose-menu-item';
 import { OrbitApp } from './orbit-app';
 import { pressDialogButton } from './press-dialog-button';
 import { OrbitUi } from './orbit-ui';
@@ -43,6 +45,32 @@ test('docks a site, shows it in app mode, and keeps it across a restart', async 
       await second.dispose();
     }
   } finally {
+    await site.stop();
+  }
+});
+
+test('docks a tab from its right-click menu, though another tab is shown', async (): Promise<void> => {
+  const site: BrowserSite = await BrowserSite.start();
+  const orbit: OrbitApp = await OrbitApp.launch();
+  const ui: OrbitUi = new OrbitUi(orbit);
+  try {
+    await ui.go(site.url('/a'));
+    const tab: Locator = orbit.window.locator('[data-testid^="tab-tab-"]').filter({ hasText: 'Page A' });
+    await expect(tab).toHaveCount(1);
+    await orbit.window.getByTestId('new-tab').click();
+    await ui.go(site.url('/b'));
+
+    await tab.click({ button: 'right' });
+    await chooseMenuItem(await ui.interactivePopup(), 'dock');
+    const dialog: Locator = orbit.window.getByRole('dialog', { name: 'Add an app' });
+    await expect(dialog.getByLabel('Name')).toHaveValue('Page A');
+    await expect(dialog.getByLabel('Address')).toHaveValue(site.url('/a'));
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+
+    await expect(orbit.window.getByTestId('dock-app-Page A')).toBeVisible();
+    await expect(orbit.window).toHaveURL(/\/apps\/[0-9a-f-]{36}$/);
+  } finally {
+    await orbit.dispose();
     await site.stop();
   }
 });

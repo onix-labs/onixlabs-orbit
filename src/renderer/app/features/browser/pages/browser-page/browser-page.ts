@@ -43,6 +43,7 @@ import type { AttachedItem } from '@shared/ai/attached-item';
 import { OpenOverlays } from '../../../../shared/overlays/open-overlays';
 import { AssistantPanelRequests } from '../../../../shared/parts/assistant-panel-requests';
 import { TitleStripSlot } from '../../../../shell/title-strip-slot';
+import { DockDialogs } from '../../../dock/services/dock-dialogs';
 import type { BookmarkAction } from '../../components/bookmark-tree/bookmark-action';
 import { BookmarkActionKind } from '../../components/bookmark-tree/bookmark-action-kind';
 import { AddressBar } from '../../components/address-bar/address-bar';
@@ -145,6 +146,7 @@ export class BrowserPage implements OnInit {
     private readonly overlays: OpenOverlays,
     private readonly dialogs: PebbleDialog,
     private readonly assistant: AssistantPanelRequests,
+    private readonly dock: DockDialogs,
     titleStrip: TitleStripSlot,
     viewContainer: ViewContainerRef,
     destroyRef: DestroyRef,
@@ -211,7 +213,7 @@ export class BrowserPage implements OnInit {
         // Untracked, or the state a command reads (whether the find bar is open) would re-run the
         // last command whenever it changes: closing the find bar would open it again.
         untracked((): void => {
-          this.onCommand(event.command);
+          this.onCommand(event);
         });
       }
     });
@@ -430,7 +432,7 @@ export class BrowserPage implements OnInit {
     }
   }
 
-  private onCommand(command: ShellCommand): void {
+  private onCommand({ command, tabId }: ShellCommandEvent): void {
     switch (command) {
       case ShellCommand.Find:
         if (this.isFindOpen()) {
@@ -452,6 +454,9 @@ export class BrowserPage implements OnInit {
         return;
       case ShellCommand.TranslatePage:
         this.translatePage();
+        return;
+      case ShellCommand.DockTab:
+        void this.dock.add(tabId);
         return;
       case ShellCommand.FocusAddress:
         return;
