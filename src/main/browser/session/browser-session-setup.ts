@@ -1,4 +1,4 @@
-import { type Session, type WebContents, webContents } from 'electron';
+import { BrowserWindow, type Session, type WebContents, webContents } from 'electron';
 
 import type { AppLogger } from '../../logging/app-logger';
 import { strictTransportSecurity } from '../certificates/strict-transport-security';
@@ -11,6 +11,7 @@ import type { LocationSupply } from '../location/location-supply';
 import type { BrowserPreferences } from '@shared/browser/browser-preferences';
 import type { UserAgentPolicy } from '../identity/user-agent-policy';
 import type { PasskeySupport } from '../passkeys/passkey-support';
+import type { PermissionCheckAnswer } from '../permissions/permission-check-answer';
 import type { PermissionGate } from '../permissions/permission-gate';
 import type { ScreenShareGate } from '../permissions/screen-share-gate';
 import type { ScreenSource } from '../permissions/screen-source';
@@ -90,11 +91,13 @@ export class BrowserSessionSetup {
    * @param session The session.
    * @param gate What answers its requests.
    * @param refused Permissions refused outright, without asking.
+   * @param isGranted Says when a page asking whether it has a permission hears that it does, even a refused one.
    */
   public applyPermissions(
     session: Session,
     gate: PermissionGate,
     refused: ReadonlySet<string> = new Set<string>(),
+    isGranted: PermissionCheckAnswer = (): boolean => false,
   ): void {
     session.setPermissionRequestHandler(
       (
@@ -121,8 +124,15 @@ export class BrowserSessionSetup {
         requestingOrigin: string,
         details: Electron.PermissionCheckHandlerHandlerDetails,
       ): boolean =>
-        !refused.has(permission) &&
-        gate.check(details.requestingUrl ?? contents?.getURL() ?? requestingOrigin, permission, details.mediaType),
+        isGranted(permission, {
+          isMainFrame: details.isMainFrame,
+          requestingUrl: details.requestingUrl,
+          isWindowOfItsOwn: BrowserWindow.getAllWindows().some(
+            (window: BrowserWindow): boolean => window.webContents === contents,
+          ),
+        }) ||
+        (!refused.has(permission) &&
+          gate.check(details.requestingUrl ?? contents?.getURL() ?? requestingOrigin, permission, details.mediaType)),
     );
     // Where the system has its own picker (macOS 15 and later) it asks, and this handler is never
     // called; elsewhere Orbit asks. Nothing is shared without the user choosing it.
